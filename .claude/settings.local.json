@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cmake -B build .)",
+      "Bash(make)",
+      "Bash(./mlx_demo)"
+    ]
+  }
+}

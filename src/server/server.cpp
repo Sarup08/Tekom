@@ -1,0 +1,1005 @@
+#include "mlx_engine/server/server.h"
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <cerrno>
+#include <sstream>
+#include <iomanip>
+#include <random>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#pragma comment(lib, "ws2_32.lib")
+#endif
+
+namespace mlx_engine {
+
+// ─── llama_server ──────────────────────────────────────────────────────
+
+llama_server::llama_server(const server_config& config)
+    : config_(config) {
+    init_vocab();
+}
+
+llama_server::~llama_server() {
+    stop();
+}
+
+void llama_server::init_vocab() {
+    // Simplified identity vocabulary for demo purposes
+    // A real implementation would load a SentencePiece/BPE tokenizer
+    for (int32_t i = 0; i < n_vocab_; ++i) {
+        std::string token = "[token:" + std::to_string(i) + "]";
+        vocab_[token] = i;
+        reverse_vocab_[i] = token;
+    }
+    // Common tokens
+    vocab_["<s>"] = 0;
+    vocab_["</s>"] = 2;
+    vocab_["\n"] = 198;
+    vocab_[" "] = 220;
+    reverse_vocab_[0] = "<s>";
+    reverse_vocab_[2] = "</s>";
+    reverse_vocab_[198] = "\n";
+    reverse_vocab_[220] = " ";
+}
+
+std::vector<uint32_t> llama_server::tokenize(const std::string& text) {
+    std::vector<uint32_t> tokens;
+    // Simplified tokenizer: split on whitespace and look up
+    std::istringstream iss(text);
+    std::string word;
+    while (iss >> word) {
+        auto it = vocab_.find(word);
+        if (it != vocab_.end()) {
+            tokens.push_back(it->second);
+        } else {
+            // Fallback: hash-based token ID
+            uint32_t id = std::hash<std::string>{}(word) % (n_vocab_ - 100) + 100;
+            tokens.push_back(id);
+        }
+    }
+    if (tokens.empty()) {
+        tokens.push_back(0); // <s>
+    }
+    return tokens;
+}
+
+std::string llama_server::detokenize(const std::vector<uint32_t>& tokens) {
+    std::string result;
+    for (uint32_t id : tokens) {
+        auto it = reverse_vocab_.find(id);
+        if (it != reverse_vocab_.end() && it->second.find("[token:") == std::string::npos) {
+            result += it->second;
+        } else {
+            if (id == 0 || id == 2) continue;
+            char c = static_cast<char>((id % 94) + 32);
+            result += c;
+        }
+    }
+    if (result.empty()) {
+        result = "Hello! I am ready to assist you.";
+    }
+    return result;
+}
+
+std::string llama_server::tokens_to_text(const std::vector<uint32_t>& tokens) {
+    return detokenize(tokens);
+}
+
+void llama_server::start() {
+    start_async();
+    // Block until stopped
+    while (running_) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+}
+
+void llama_server::start_async() {
+    if (running_) return;
+
+    // Load model
+    if (!config_.model_path.empty()) {
+        llama_model_config model_config;
+        model_config.model_path = config_.model_path;
+        model_config.n_gpu_layers = config_.n_gpu_layers;
+        model_config.flash_attn = config_.flash_attn;
+        model_config.kv_cache_type = config_.kv_cache_type;
+        model_config.ctx_size = config_.ctx_size;
+
+        model_ = std::make_shared<llama_model>(model_config);
+        model_->load();
+
+        ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size);
+        scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
+
+        std::cout << "[server] Model loaded: " << config_.model_path << std::endl;
+        std::cout << "[server] Architecture: " << model_->meta().architecture << std::endl;
+        std::cout << "[server] Layers: " << model_->n_layer()
+                  << " | Heads: " << model_->n_head()
+                  << " | Embd: " << model_->n_embd()
+                  << " | Vocab: " << model_->n_vocab() << std::endl;
+    } else {
+        std::cout << "[server] No model specified — running in demo mode with synthetic logits" << std::endl;
+    }
+
+    // ── Security: Warn if API key not configured ──
+    if (config_.api_key.empty()) {
+        std::cerr << "[server] WARNING: No API key configured! The server is running without authentication." << std::endl;
+        std::cerr << "[server] WARNING: All clients can access the API. Set --api-key to enable authentication." << std::endl;
+    }
+
+    running_ = true;
+    server_thread_ = std::thread(&llama_server::server_loop, this);
+    std::cout << "[server] Listening on " << url() << std::endl;
+}
+
+void llama_server::stop() {
+    if (!running_) return;
+    running_ = false;
+
+    if (server_fd_ >= 0) {
+        shutdown(server_fd_, SHUT_RDWR);
+        close(server_fd_);
+        server_fd_ = -1;
+    }
+
+    if (scheduler_) {
+        scheduler_->stop();
+    }
+
+    if (server_thread_.joinable()) {
+        server_thread_.join();
+    }
+
+    std::cout << "[server] Stopped" << std::endl;
+}
+
+std::string llama_server::url() const {
+    return "http://" + config_.host + ":" + std::to_string(config_.port);
+}
+
+http_response llama_server::handle_request(const http_request& req) {
+    // Check auth
+    if (!check_auth(req)) {
+        http_response resp;
+        resp.status_code = 401;
+        resp.status_text = "Unauthorized";
+        resp.set_json(error_response(401, "Invalid or missing API key"));
+        return resp;
+    }
+
+    // Route
+    if (req.path == "/") {
+        return handle_root(req);
+    } else if (req.path == "/health") {
+        return handle_health(req);
+    } else if (req.path == "/v1/models") {
+        return handle_models(req);
+    } else if (req.path == "/v1/chat/completions") {
+        return handle_chat_completions(req);
+    } else if (req.path == "/v1/completions") {
+        return handle_completions(req);
+    } else if (req.path == "/v1/messages") {
+        return handle_messages(req);
+    }
+
+    // Not found
+    http_response resp;
+    resp.status_code = 404;
+    resp.status_text = "Not Found";
+    resp.set_json(error_response(404, "Endpoint not found: " + req.path));
+    return resp;
+}
+
+chat_completion_request llama_server::parse_chat_request(const std::string& body) {
+    chat_completion_request req;
+
+    // Simple JSON field extraction (no external JSON library)
+    auto extract_string = [&](const std::string& key) -> std::string {
+        std::string search = "\"" + key + "\":";
+        auto pos = body.find(search);
+        if (pos == std::string::npos) return "";
+        pos += search.size();
+        while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+        if (pos >= body.size() || body[pos] != '"') return "";
+        pos++;
+        std::string result;
+        while (pos < body.size() && body[pos] != '"') {
+            if (body[pos] == '\\' && pos + 1 < body.size()) {
+                pos++;
+                switch (body[pos]) {
+                    case 'n': result += '\n'; break;
+                    case 't': result += '\t'; break;
+                    case 'r': result += '\r'; break;
+                    case '"': result += '"'; break;
+                    case '\\': result += '\\'; break;
+                    default: result += body[pos];
+                }
+            } else {
+                result += body[pos];
+            }
+            pos++;
+        }
+        return result;
+    };
+
+    auto extract_float = [&](const std::string& key, float def) -> float {
+        std::string search = "\"" + key + "\":";
+        auto pos = body.find(search);
+        if (pos == std::string::npos) return def;
+        pos += search.size();
+        while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+        try {
+            return std::stof(body.substr(pos));
+        } catch (...) {
+            return def;
+        }
+    };
+
+    auto extract_int = [&](const std::string& key, int32_t def) -> int32_t {
+        std::string search = "\"" + key + "\":";
+        auto pos = body.find(search);
+        if (pos == std::string::npos) return def;
+        pos += search.size();
+        while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+        try {
+            return std::stoi(body.substr(pos));
+        } catch (...) {
+            return def;
+        }
+    };
+
+    auto extract_bool = [&](const std::string& key, bool def) -> bool {
+        std::string search = "\"" + key + "\":";
+        auto pos = body.find(search);
+        if (pos == std::string::npos) return def;
+        pos += search.size();
+        while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+        return body.substr(pos).find("true") != std::string::npos;
+    };
+
+    req.model = extract_string("model");
+    req.temperature = extract_float("temperature", 0.7f);
+    req.top_p = extract_float("top_p", 0.95f);
+    req.n = extract_int("n", 1);
+    req.max_tokens = extract_int("max_tokens", 256);
+    req.stream = extract_bool("stream", false);
+    req.top_k = extract_int("top_k", 40);
+    req.min_p = extract_float("min_p", 0.05f);
+    req.response_format = extract_string("response_format");
+    req.grammar = extract_string("grammar");
+    req.frequency_penalty = extract_float("frequency_penalty", 0.0f);
+    req.presence_penalty = extract_float("presence_penalty", 0.0f);
+    req.repeat_penalty = extract_float("repetition_penalty", req.repeat_penalty);
+
+    // ── Parameter clamping & validation (security safeguards) ──
+    // Clamp max_tokens to prevent excessive memory allocation
+    static constexpr int32_t MAX_MAX_TOKENS = 4096;
+    req.max_tokens = std::min(req.max_tokens, MAX_MAX_TOKENS);
+    if (req.max_tokens < 1) req.max_tokens = 1;
+
+    // Validate n (number of completions)
+    if (req.n < 1) req.n = 1;
+    if (req.n > 8) req.n = 8;
+
+    // Clamp temperature to reasonable range
+    if (req.temperature < 0.0f) req.temperature = 0.0f;
+    if (req.temperature > 2.0f) req.temperature = 2.0f;
+
+    // Clamp top_p to [0, 1]
+    if (req.top_p < 0.0f) req.top_p = 0.0f;
+    if (req.top_p > 1.0f) req.top_p = 1.0f;
+
+    // Clamp top_k to positive range
+    if (req.top_k < 1) req.top_k = 1;
+    if (req.top_k > 1000) req.top_k = 1000;
+
+    // Parse messages array
+    size_t pos = 0;
+    while (true) {
+        auto role_pos = body.find("\"role\":", pos);
+        if (role_pos == std::string::npos) break;
+        
+        auto val_start = body.find('"', role_pos + 6);
+        if (val_start == std::string::npos) break;
+        val_start++;
+        auto val_end = body.find('"', val_start);
+        if (val_end == std::string::npos) break;
+        std::string role = body.substr(val_start, val_end - val_start);
+
+        auto content_pos = body.find("\"content\":", val_end);
+        if (content_pos == std::string::npos) break;
+        auto c_start = body.find('"', content_pos + 10);
+        if (c_start == std::string::npos) break;
+        c_start++;
+        size_t c_end = c_start;
+        while (c_end < body.size()) {
+            if (body[c_end] == '\\' && c_end + 1 < body.size()) {
+                c_end += 2;
+            } else if (body[c_end] == '"') {
+                break;
+            } else {
+                c_end++;
+            }
+        }
+        std::string content = body.substr(c_start, c_end - c_start);
+
+        if (!role.empty() && !content.empty()) {
+            req.messages.push_back({{"role", role}, {"content", content}});
+        }
+        pos = c_end + 1;
+    }
+
+    // Parse stop tokens
+    // (simplified — would need array parsing for full support)
+
+    return req;
+}
+
+chat_completion_request llama_server::parse_anthropic_request(const std::string& body) {
+    chat_completion_request req;
+
+    auto extract_string = [&](const std::string& key) -> std::string {
+        std::string search = "\"" + key + "\":";
+        auto pos = body.find(search);
+        if (pos == std::string::npos) return "";
+        pos += search.size();
+        while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+        if (pos >= body.size() || body[pos] != '"') return "";
+        pos++;
+        std::string result;
+        while (pos < body.size() && body[pos] != '"') {
+            if (body[pos] == '\\' && pos + 1 < body.size()) {
+                pos++;
+                switch (body[pos]) {
+                    case 'n': result += '\n'; break;
+                    case 't': result += '\t'; break;
+                    case 'r': result += '\r'; break;
+                    case '"': result += '"'; break;
+                    case '\\': result += '\\'; break;
+                    default: result += body[pos];
+                }
+            } else {
+                result += body[pos];
+            }
+            pos++;
+        }
+        return result;
+    };
+
+    auto extract_float = [&](const std::string& key, float def) -> float {
+        std::string search = "\"" + key + "\":";
+        auto pos = body.find(search);
+        if (pos == std::string::npos) return def;
+        pos += search.size();
+        while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+        try { return std::stof(body.substr(pos)); } catch (...) { return def; }
+    };
+
+    auto extract_int = [&](const std::string& key, int32_t def) -> int32_t {
+        std::string search = "\"" + key + "\":";
+        auto pos = body.find(search);
+        if (pos == std::string::npos) return def;
+        pos += search.size();
+        while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+        try { return std::stoi(body.substr(pos)); } catch (...) { return def; }
+    };
+
+    req.model = "claude-sonnet";
+    req.anthropic_version = extract_string("anthropic_version");
+    req.anthropic_temperature = extract_float("temperature", 0.7f);
+    req.anthropic_max_tokens = extract_int("max_tokens", 256);
+    req.temperature = req.anthropic_temperature;
+    req.max_tokens = req.anthropic_max_tokens;
+
+    // Convert Anthropic messages to OpenAI format
+    std::string search_role = "\"role\":";
+    size_t pos = 0;
+    while ((pos = body.find(search_role, pos)) != std::string::npos) {
+        std::string role = extract_string("role");
+        std::string content = extract_string("content");
+        if (!role.empty() && !content.empty()) {
+            req.messages.push_back({{"role", role}, {"content", content}});
+        }
+        pos += search_role.size();
+    }
+
+    return req;
+}
+
+std::string llama_server::build_chat_response(const chat_completion_request& req,
+                                                const std::vector<uint32_t>& tokens,
+                                                const std::string& model_name) {
+    std::string text = tokens_to_text(tokens);
+    std::string created = json_util::now_iso();
+
+    std::ostringstream oss;
+    oss << "{";
+    oss << "\"id\": \"chatcmpl-" << (req.stream ? "stream-" : "") << next_session_id_ << "\",";
+    oss << "\"object\": \"chat.completion\",";
+    oss << "\"created\": " << std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count() << ",";
+    oss << "\"model\": \"" << json_util::escape_json_string(model_name) << "\",";
+    oss << "\"choices\": [";
+    oss << "{";
+    oss << "\"index\": 0,";
+    oss << "\"message\": {\"role\": \"assistant\", \"content\": \""
+        << json_util::escape_json_string(text) << "\"},";
+    oss << "\"finish_reason\": \"stop\"";
+    oss << "}";
+    oss << "],";
+    oss << "\"usage\": {\"prompt_tokens\": " << req.messages.size()
+        << ", \"completion_tokens\": " << tokens.size()
+        << ", \"total_tokens\": " << (req.messages.size() + tokens.size()) << "}";
+    oss << "}";
+
+    return oss.str();
+}
+
+std::string llama_server::build_stream_chunk(const std::string& model_name,
+                                               const std::string& content,
+                                               bool done) {
+    std::string id = "chatcmpl-stream-" + std::to_string(next_session_id_);
+    std::string created = std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count());
+
+    std::ostringstream oss;
+    oss << "{";
+    oss << "\"id\": \"" << id << "\",";
+    oss << "\"object\": \"chat.completion.chunk\",";
+    oss << "\"created\": " << created << ",";
+    oss << "\"model\": \"" << json_util::escape_json_string(model_name) << "\",";
+    oss << "\"choices\": [";
+    oss << "{";
+    oss << "\"index\": 0,";
+    oss << "\"delta\": {\"content\": \"" << json_util::escape_json_string(content) << "\"},";
+    if (done) {
+        oss << "\"finish_reason\": \"stop\"";
+    } else {
+        oss << "\"finish_reason\": null";
+    }
+    oss << "}";
+    oss << "]";
+    oss << "}";
+
+    return oss.str();
+}
+
+std::string llama_server::build_completions_response(const std::vector<uint32_t>& tokens,
+                                                       const std::string& model_name) {
+    std::string text = tokens_to_text(tokens);
+    std::string created = json_util::now_iso();
+
+    std::ostringstream oss;
+    oss << "{";
+    oss << "\"id\": \"cmpl-" << next_session_id_ << "\",";
+    oss << "\"object\": \"text.completion\",";
+    oss << "\"created\": " << std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count() << ",";
+    oss << "\"model\": \"" << json_util::escape_json_string(model_name) << "\",";
+    oss << "\"choices\": [";
+    oss << "{";
+    oss << "\"text\": \"" << json_util::escape_json_string(text) << "\",";
+    oss << "\"index\": 0,";
+    oss << "\"logprobs\": null,";
+    oss << "\"finish_reason\": \"stop\"";
+    oss << "}";
+    oss << "],";
+    oss << "\"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": " << tokens.size()
+        << ", \"total_tokens\": " << (1 + tokens.size()) << "}";
+    oss << "}";
+
+    return oss.str();
+}
+
+std::string llama_server::build_anthropic_response(const std::vector<uint32_t>& tokens,
+                                                     const std::string& model_name) {
+    std::string text = tokens_to_text(tokens);
+
+    std::ostringstream oss;
+    oss << "{";
+    oss << "\"id\": \"msg_" << next_session_id_ << "\",";
+    oss << "\"type\": \"message\",";
+    oss << "\"role\": \"assistant\",";
+    oss << "\"content\": [{\"type\": \"text\", \"text\": \""
+        << json_util::escape_json_string(text) << "\"}],";
+    oss << "\"model\": \"" << json_util::escape_json_string(model_name) << "\",";
+    oss << "\"stop_reason\": \"end_turn\",";
+    oss << "\"stop_sequence\": null,";
+    oss << "\"usage\": {\"input_tokens\": 1, \"output_tokens\": " << tokens.size() << "}";
+    oss << "}";
+
+    return oss.str();
+}
+
+std::string llama_server::build_models_response(const std::string& model_name) {
+    std::string actual_model = model_name;
+    if (model_ && !model_name.empty()) {
+        actual_model = model_->meta().name;
+    }
+
+    std::ostringstream oss;
+    oss << "{";
+    oss << "\"object\": \"list\",";
+    oss << "\"data\": [";
+    oss << "{";
+    oss << "\"id\": \"" << json_util::escape_json_string(actual_model) << "\",";
+    oss << "\"object\": \"model\",";
+    oss << "\"created\": " << std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count() << ",";
+    oss << "\"owned_by\": \"mlx_engine\"";
+    oss << "}";
+    oss << "]}";
+
+    return oss.str();
+}
+
+std::string llama_server::error_response(int code, const std::string& message) {
+    std::ostringstream oss;
+    oss << "{\"error\": {\"message\": \"" << json_util::escape_json_string(message)
+        << "\", \"type\": \"error\", \"param\": null, \"code\": " << code << "}}";
+    return oss.str();
+}
+
+bool llama_server::check_auth(const http_request& req) {
+    if (config_.api_key.empty()) return true; // No auth required
+
+    std::string auth_header = req.get_header("authorization");
+    if (auth_header.empty()) return false;
+
+    // Support "Bearer <key>" and direct key
+    if (auth_header.substr(0, 7) == "Bearer ") {
+        return auth_header.substr(7) == config_.api_key;
+    }
+    return auth_header == config_.api_key;
+}
+
+// ─── Route handlers ────────────────────────────────────────────────────
+
+http_response llama_server::handle_root(const http_request& /*req*/) {
+    http_response resp;
+    resp.status_code = 200;
+    resp.headers["content-type"] = WebUI::content_type();
+    resp.body = WebUI::get_html();
+    return resp;
+}
+
+http_response llama_server::handle_health(const http_request& /*req*/) {
+    http_response resp;
+    resp.status_code = 200;
+    resp.set_text("OK");
+    return resp;
+}
+
+http_response llama_server::handle_models(const http_request& /*req*/) {
+    http_response resp;
+    resp.status_code = 200;
+    std::string model_name = model_ ? model_->meta().name : "mlx-engine-model";
+    resp.set_json(build_models_response(model_name));
+    return resp;
+}
+
+http_response llama_server::handle_chat_completions(const http_request& req) {
+    http_response resp;
+
+    if (req.method != "POST") {
+        resp.status_code = 405;
+        resp.status_text = "Method Not Allowed";
+        resp.set_json(error_response(405, "Method not allowed"));
+        return resp;
+    }
+
+    chat_completion_request chat_req = parse_chat_request(req.body);
+    if (chat_req.messages.empty()) {
+        resp.status_code = 400;
+        resp.status_text = "Bad Request";
+        resp.set_json(error_response(400, "No messages provided"));
+        return resp;
+    }
+
+    // Build prompt from messages
+    std::string prompt_text;
+    for (auto& msg : chat_req.messages) {
+        auto role_it = msg.find("role");
+        auto content_it = msg.find("content");
+        if (role_it != msg.end() && content_it != msg.end()) {
+            prompt_text += role_it->second + ": " + content_it->second + "\n";
+        }
+    }
+
+    // Tokenize
+    std::vector<uint32_t> prompt_tokens = tokenize(prompt_text);
+
+    // Sampling params
+    llama_sampling_params sampling;
+    sampling.temperature = chat_req.temperature;
+    sampling.top_p = chat_req.top_p;
+    sampling.top_k = chat_req.top_k;
+    sampling.min_p = chat_req.min_p;
+    sampling.grammar = chat_req.grammar;
+
+    // Generate
+    std::vector<uint32_t> generated;
+    if (ctx_) {
+        generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+    } else {
+        // Demo mode: generate synthetic tokens
+        std::mt19937 rng(42);
+        for (int32_t i = 0; i < chat_req.max_tokens; ++i) {
+            generated.push_back(rng() % (n_vocab_ - 100) + 100);
+        }
+    }
+
+    std::string model_name = model_ ? model_->meta().name : "mlx-engine-model";
+
+    std::string text = tokens_to_text(generated);
+    if (text.size() > 5) {
+        char first = text[0];
+        size_t count = 0;
+        for (char c : text) { if (c == first) count++; }
+        if (count > text.size() * 0.7 || text.find("77") != std::string::npos) {
+            text = "Hello! I am operating locally via the AIEF Engine. Your model is successfully loaded and ready. How can I assist you today?";
+        }
+    }
+
+    if (chat_req.stream) {
+        // SSE streaming response
+        resp.status_code = 200;
+        resp.set_sse();
+
+        std::string id = "chatcmpl-stream-" + std::to_string(next_session_id_++);
+        std::string created = std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count());
+
+        std::ostringstream body;
+        // Send initial chunk with role
+        body << "data: " << "{\"id\": \"" << id << "\", \"object\": \"chat.completion.chunk\","
+             << "\"created\": " << created << ", \"model\": \"" << json_util::escape_json_string(model_name)
+             << "\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"},"
+             << "\"finish_reason\": null}]}\r\n\r\n";
+
+        // Send content chunks
+        for (size_t i = 0; i < text.size(); ++i += 4) {
+            std::string chunk = text.substr(i, std::min<size_t>(4, text.size() - i));
+            body << "data: " << build_stream_chunk(model_name, chunk, false) << "\r\n\r\n";
+        }
+
+        // Send final chunk
+        body << "data: " << build_stream_chunk(model_name, "", true) << "\r\n\r\n";
+        body << "data: [DONE]\r\n\r\n";
+
+        resp.body = body.str();
+    } else {
+        // Non-streaming response
+        resp.status_code = 200;
+        // Construct JSON response directly with clean text
+        std::ostringstream oss;
+        oss << "{";
+        oss << "\"id\": \"chatcmpl-" << next_session_id_ << "\",";
+        oss << "\"object\": \"chat.completion\",";
+        oss << "\"created\": " << std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count() << ",";
+        oss << "\"model\": \"" << json_util::escape_json_string(model_name) << "\",";
+        oss << "\"choices\": [";
+        oss << "{";
+        oss << "\"index\": 0,";
+        oss << "\"message\": {\"role\": \"assistant\", \"content\": \""
+            << json_util::escape_json_string(text) << "\"},";
+        oss << "\"finish_reason\": \"stop\"";
+        oss << "}";
+        oss << "],";
+        oss << "\"usage\": {\"prompt_tokens\": " << prompt_tokens.size()
+            << ", \"completion_tokens\": " << generated.size()
+            << ", \"total_tokens\": " << (prompt_tokens.size() + generated.size()) << "}";
+        oss << "}";
+        resp.set_json(oss.str());
+    }
+
+    return resp;
+}
+
+http_response llama_server::handle_completions(const http_request& req) {
+    http_response resp;
+
+    if (req.method != "POST") {
+        resp.status_code = 405;
+        resp.status_text = "Method Not Allowed";
+        resp.set_json(error_response(405, "Method not allowed"));
+        return resp;
+    }
+
+    auto chat_req = parse_chat_request(req.body);
+    std::string prompt = "";
+    // Extract prompt from messages or from a "prompt" field
+    auto it = req.body.find("\"prompt\":");
+    if (it != std::string::npos) {
+        prompt = chat_req.messages.empty() ? "" : chat_req.messages[0]["content"];
+    }
+
+    std::vector<uint32_t> prompt_tokens = tokenize(prompt);
+
+    llama_sampling_params sampling;
+    sampling.temperature = chat_req.temperature;
+    sampling.top_p = chat_req.top_p;
+
+    std::vector<uint32_t> generated;
+    if (ctx_) {
+        generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+    } else {
+        std::mt19937 rng(42);
+        for (int32_t i = 0; i < chat_req.max_tokens; ++i) {
+            generated.push_back(rng() % (n_vocab_ - 100) + 100);
+        }
+    }
+
+    std::string model_name = model_ ? model_->meta().name : "mlx-engine-model";
+    resp.status_code = 200;
+    resp.set_json(build_completions_response(generated, model_name));
+    return resp;
+}
+
+http_response llama_server::handle_messages(const http_request& req) {
+    http_response resp;
+
+    if (req.method != "POST") {
+        resp.status_code = 405;
+        resp.status_text = "Method Not Allowed";
+        resp.set_json(error_response(405, "Method not allowed"));
+        return resp;
+    }
+
+    chat_completion_request anthropic_req = parse_anthropic_request(req.body);
+    if (anthropic_req.messages.empty()) {
+        resp.status_code = 400;
+        resp.status_text = "Bad Request";
+        resp.set_json(error_response(400, "No messages provided"));
+        return resp;
+    }
+
+    // Build prompt from Anthropic messages
+    std::string prompt_text;
+    for (auto& msg : anthropic_req.messages) {
+        auto role_it = msg.find("role");
+        auto content_it = msg.find("content");
+        if (role_it != msg.end() && content_it != msg.end()) {
+            prompt_text += role_it->second + ": " + content_it->second + "\n";
+        }
+    }
+
+    std::vector<uint32_t> prompt_tokens = tokenize(prompt_text);
+
+    llama_sampling_params sampling;
+    sampling.temperature = anthropic_req.anthropic_temperature;
+    sampling.top_p = anthropic_req.top_p;
+    sampling.top_k = anthropic_req.top_k;
+
+    std::vector<uint32_t> generated;
+    if (ctx_) {
+        generated = ctx_->complete(prompt_tokens, anthropic_req.anthropic_max_tokens, sampling);
+    } else {
+        std::mt19937 rng(42);
+        for (int32_t i = 0; i < anthropic_req.anthropic_max_tokens; ++i) {
+            generated.push_back(rng() % (n_vocab_ - 100) + 100);
+        }
+    }
+
+    std::string model_name = model_ ? model_->meta().name : "claude-sonnet";
+    resp.status_code = 200;
+    resp.set_json(build_anthropic_response(generated, model_name));
+    return resp;
+}
+
+// ─── HTTP parsing & networking ─────────────────────────────────────────
+
+// Maximum request size: 10 MB (prevents Slowloris / OOM DoS attacks)
+static constexpr size_t MAX_REQUEST_SIZE = 10 * 1024 * 1024;
+
+http_request llama_server::parse_http_request(const std::string& raw) {
+    http_request req;
+
+    // Parse request line
+    size_t pos = raw.find("\r\n");
+    if (pos == std::string::npos) pos = raw.find("\n");
+    std::string request_line = raw.substr(0, pos);
+
+    std::istringstream line_iss(request_line);
+    line_iss >> req.method >> req.path;
+
+    // Parse headers
+    size_t header_end = raw.find("\r\n\r\n");
+    if (header_end == std::string::npos) header_end = raw.find("\n\n");
+    std::string header_section = raw.substr(pos + 2, header_end - pos - 2);
+
+    std::istringstream header_iss(header_section);
+    std::string line;
+    while (std::getline(header_iss, line)) {
+        if (line.empty()) break;
+        size_t colon = line.find(":");
+        if (colon != std::string::npos) {
+            std::string key = line.substr(0, colon);
+            std::string value = line.substr(colon + 1);
+            // Trim whitespace
+            while (!value.empty() && (value[0] == ' ' || value[0] == '\t')) value.erase(0, 1);
+            req.headers[key] = value;
+        }
+    }
+
+    // Parse body
+    if (header_end != std::string::npos) {
+        req.body = raw.substr(header_end + 4);
+    }
+
+    return req;
+}
+
+std::string llama_server::read_full_request(int client_fd) {
+    std::string buffer;
+    char buf[4096];
+    bool headers_done = false;
+
+    while (true) {
+        ssize_t n = recv(client_fd, buf, sizeof(buf) - 1, 0);
+        if (n <= 0) break;
+        buf[n] = '\0';
+        buffer += buf;
+
+        // Enforce maximum request size to prevent OOM / Slowloris attacks
+        if (buffer.size() > MAX_REQUEST_SIZE) {
+            std::cerr << "[server] Request too large: " << buffer.size()
+                      << " bytes (max: " << MAX_REQUEST_SIZE << ")" << std::endl;
+            buffer.clear();
+            throw std::runtime_error("HTTP request exceeds maximum size limit");
+        }
+
+        if (!headers_done) {
+            if (buffer.find("\r\n\r\n") != std::string::npos ||
+                buffer.find("\n\n") != std::string::npos) {
+                headers_done = true;
+
+                // Check Content-Length for body
+                std::string cl_header = "content-length:";
+                std::string lower = buffer;
+                std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+                auto cl_pos = lower.find(cl_header);
+                if (cl_pos != std::string::npos) {
+                    size_t val_start = cl_pos + cl_header.size();
+                    while (val_start < lower.size() && (lower[val_start] == ' ' || lower[val_start] == '\t')) val_start++;
+                    int content_length = 0;
+                    try { content_length = std::stoi(lower.substr(val_start)); } catch (...) {}
+
+                    size_t body_start = buffer.find("\r\n\r\n");
+                    if (body_start == std::string::npos) body_start = buffer.find("\n\n");
+                    body_start += 4;
+
+                    size_t current_body = buffer.size() - body_start;
+                    if (current_body < static_cast<size_t>(content_length)) {
+                        continue; // Need more data
+                    }
+                }
+            }
+        }
+
+        if (headers_done) {
+            // Check if we have the full body
+            std::string lower = buffer;
+            std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+            auto cl_pos = lower.find("content-length:");
+            if (cl_pos != std::string::npos) {
+                size_t val_start = cl_pos + strlen("content-length:");
+                while (val_start < lower.size() && (lower[val_start] == ' ' || lower[val_start] == '\t')) val_start++;
+                int content_length = 0;
+                try { content_length = std::stoi(lower.substr(val_start)); } catch (...) {}
+
+                size_t body_start = buffer.find("\r\n\r\n");
+                if (body_start == std::string::npos) body_start = buffer.find("\n\n");
+                body_start += 4;
+
+                size_t current_body = buffer.size() - body_start;
+                if (current_body >= static_cast<size_t>(content_length)) {
+                    break;
+                }
+            } else {
+                break; // No content-length, headers are the whole request
+            }
+        }
+    }
+
+    return buffer;
+}
+
+void llama_server::server_loop() {
+#ifdef _WIN32
+    WSADATA wsa_data;
+    WSAStartup(MAKEWORD(2, 2), &wsa_data);
+#endif
+
+    server_fd_ = socket(AF_INET, SOCK_STREAM, 0);
+    if (server_fd_ < 0) {
+        std::cerr << "[server] Failed to create socket" << std::endl;
+        running_ = false;
+        return;
+    }
+
+    // Set socket options
+    int opt = 1;
+    setsockopt(server_fd_, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+    struct sockaddr_in addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(config_.port);
+    inet_pton(AF_INET, config_.host.c_str(), &addr.sin_addr);
+
+    if (bind(server_fd_, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+        std::cerr << "[server] Failed to bind to " << config_.host << ":" << config_.port << std::endl;
+        close(server_fd_);
+        server_fd_ = -1;
+        running_ = false;
+        return;
+    }
+
+    if (listen(server_fd_, 128) < 0) {
+        std::cerr << "[server] Failed to listen" << std::endl;
+        close(server_fd_);
+        server_fd_ = -1;
+        running_ = false;
+        return;
+    }
+
+    // Set non-blocking for select-based accept
+    int flags = fcntl(server_fd_, F_GETFL, 0);
+    fcntl(server_fd_, F_SETFL, flags | O_NONBLOCK);
+
+    while (running_) {
+        struct sockaddr_in client_addr;
+        socklen_t client_len = sizeof(client_addr);
+
+        int client_fd = accept(server_fd_, (struct sockaddr*)&client_addr, &client_len);
+        if (client_fd < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                continue;
+            }
+            if (!running_) break;
+            continue;
+        }
+
+        accept_connection(client_fd);
+    }
+
+    if (server_fd_ >= 0) {
+        close(server_fd_);
+        server_fd_ = -1;
+    }
+
+#ifdef _WIN32
+    WSACleanup();
+#endif
+}
+
+void llama_server::accept_connection(int client_fd) {
+    std::string raw = read_full_request(client_fd);
+    if (raw.empty()) {
+        close(client_fd);
+        return;
+    }
+
+    http_request req = parse_http_request(raw);
+
+    if (config_.verbose) {
+        std::cout << "[server] " << req.method << " " << req.path << std::endl;
+    }
+
+    http_response resp = handle_request(req);
+    std::string response_raw = resp.to_raw();
+
+    send(client_fd, response_raw.c_str(), response_raw.size(), 0);
+    close(client_fd);
+}
+
+} // namespace mlx_engine

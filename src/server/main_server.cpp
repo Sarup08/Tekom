@@ -1,0 +1,228 @@
+#include "mlx_engine/server/server.h"
+#include <iostream>
+#include <cstring>
+#include <csignal>
+#include <getopt.h>
+
+using namespace mlx_engine;
+
+static llama_server* g_server = nullptr;
+
+void sigint_handler(int /*sig*/) {
+    std::cout << "\n[server] Received SIGINT — shutting down..." << std::endl;
+    if (g_server) {
+        g_server->stop();
+    }
+}
+
+void print_usage(const char* prog) {
+    std::cout << "Usage: " << prog << " [options]\n"
+              << "\n"
+              << "Model & Path:\n"
+              << "  -m, --model <path>        Path to GGUF/Safetensors model file\n"
+              << "      --model-alias <name>  Display name for the model in API responses\n"
+              << "      --lora <path>         Apply LoRA adapter(s) to the model\n"
+              << "      --lora-scaled <p,s>   Apply scaled LoRA adapters (path,scale)\n"
+              << "\n"
+              << "Hardware, Context & Memory:\n"
+              << "  -c, --ctx-size <n>        Text context size in tokens (default: 4096)\n"
+              << "  -ngl, --n-gpu-layers <n>  Number of layers to offload to GPU (default: 0)\n"
+              << "  -b, --batch-size <n>      Logical batch size for prompt processing (default: 512)\n"
+              << "  -ub, --ubatch-size <n>    Physical micro-batch size (default: 512)\n"
+              << "  -t, --threads <n>         Number of CPU threads (default: 4)\n"
+              << "  -tb, --threads-batch <n>  CPU threads for batch processing (default: 4)\n"
+              << "  -fa, --flash-attn         Enable FlashAttention optimization\n"
+              << "      --kv-cache-type <t>   KV cache type: f16, q8_0, q4_0, fp8_e5m2 (default: f16)\n"
+              << "      --no-mmap             Do not memory-map model file\n"
+              << "      --mlock               Lock model in RAM, preventing OS swapping\n"
+              << "\n"
+              << "Server Network & Security:\n"
+              << "  --host <ip>               IP address to listen on (default: 127.0.0.1)\n"
+              << "  -p, --port <port>         Port number to listen on (default: 8080)\n"
+              << "      --api-key <key>       Require Authorization Bearer token\n"
+              << "      --path <dir>          Serve static web files from custom directory\n"
+              << "      --timeout <s>         Request timeout in seconds (default: 300)\n"
+              << "      --threads-http <n>    Background worker threads for HTTP (default: 4)\n"
+              << "  -P, --parallel <n>        Concurrent request slots (default: 4)\n"
+              << "\n"
+              << "Sampling & Generation Defaults:\n"
+              << "      --temp <f>            Default sampling temperature (default: 0.8)\n"
+              << "      --top-k <n>           Default top-k sampling (default: 40)\n"
+              << "      --top-p <f>           Default top-p sampling (default: 0.95)\n"
+              << "      --min-p <f>           Default min-p sampling (default: 0.05)\n"
+              << "      --repeat-penalty <f>  Default repetition penalty (default: 1.1)\n"
+              << "\n"
+              << "Logging:\n"
+              << "  -v, --verbose             Enable verbose logging\n"
+              << "  -h, --help                Show this help message\n"
+              << "\n"
+              << "Endpoints:\n"
+              << "  POST /                    Web UI chat interface\n"
+              << "  POST /v1/chat/completions OpenAI-compatible chat completions (SSE streaming)\n"
+              << "  POST /v1/completions      OpenAI-compatible text completions\n"
+              << "  GET  /v1/models           List available models\n"
+              << "  POST /v1/messages         Anthropic-compatible messages API\n"
+              << "  GET  /health              Health check\n"
+              << "\n"
+              << "Examples:\n"
+              << "  " << prog << " -m models/llama-3-8b.gguf --ctx-size 16384 --flash-attn\n"
+              << "  " << prog << " -m models/mistral-7b.gguf -ngl 33 --kv-cache-type fp8_e5m2 --port 9000\n"
+              << "  " << prog << " --host 0.0.0.0 --port 8080 --parallel 8 --threads 8\n"
+              << "  " << prog << " -m model.gguf --lora adapter.gguf --temp 0.7 --top-p 0.9\n"
+              << std::endl;
+}
+
+int main(int argc, char* argv[]) {
+    llama_server::server_config config;
+
+    static struct option long_options[] = {
+        {"model",              required_argument, 0, 'm'},
+        {"model-alias",        required_argument, 0, 'M'},
+        {"lora",               required_argument, 0, 'L'},
+        {"lora-scaled",        required_argument, 0, 'S'},
+        {"host",               required_argument, 0, 'H'},
+        {"port",               required_argument, 0, 'p'},
+        {"ctx-size",           required_argument, 0, 'c'},
+        {"n-gpu-layers",       required_argument, 0, 'g'},
+        {"batch-size",         required_argument, 0, 'B'},
+        {"ubatch-size",        required_argument, 0, 'U'},
+        {"threads",            required_argument, 0, 't'},
+        {"threads-batch",      required_argument, 0, 'T'},
+        {"flash-attn",         no_argument,       0, 'f'},
+        {"kv-cache-type",      required_argument, 0, 'k'},
+        {"no-mmap",            no_argument,       0, 'N'},
+        {"mlock",              no_argument,       0, 'Lk'},
+        {"api-key",            required_argument, 0, 'A'},
+        {"path",               required_argument, 0, 'W'},
+        {"timeout",            required_argument, 0, 'O'},
+        {"threads-http",       required_argument, 0, 'hT'},
+        {"parallel",           required_argument, 0, 'P'},
+        {"temp",               required_argument, 0, 'Tm'},
+        {"top-k",              required_argument, 0, 'K'},
+        {"top-p",              required_argument, 0, 'Pp'},
+        {"min-p",              required_argument, 0, 'mp'},
+        {"repeat-penalty",     required_argument, 0, 'rp'},
+        {"verbose",            no_argument,       0, 'v'},
+        {"help",               no_argument,       0, 'h'},
+        {0, 0, 0, 0}
+    };
+
+    int opt;
+    while ((opt = getopt_long(argc, argv, "m:H:p:c:g:B:U:t:T:fk:Nvhp:P:K:", long_options, nullptr)) != -1) {
+        switch (opt) {
+            case 'm':
+                config.model_path = optarg;
+                break;
+            case 'M':
+                config.model_alias = optarg;
+                break;
+            case 'L':
+                config.lora_path = optarg;
+                break;
+            case 'S': {
+                // Parse path,scale format
+                std::string arg(optarg);
+                auto comma = arg.find(',');
+                if (comma != std::string::npos) {
+                    std::string path = arg.substr(0, comma);
+                    float scale = 1.0f;
+                    try { scale = std::stof(arg.substr(comma + 1)); } catch (...) { scale = 1.0f; }
+                    config.lora_scales[path] = scale;
+                }
+                break;
+            }
+            case 'H':
+                config.host = optarg;
+                break;
+            case 'p':
+                config.port = std::stoi(optarg);
+                break;
+            case 'c':
+                config.ctx_size = std::stoi(optarg);
+                break;
+            case 'g':
+                config.n_gpu_layers = std::stoi(optarg);
+                break;
+            case 'B':
+                config.batch_size = std::stoi(optarg);
+                break;
+            case 'U':
+                config.ubatch_size = std::stoi(optarg);
+                break;
+            case 't':
+                config.n_threads = std::stoi(optarg);
+                break;
+            case 'T':
+                config.n_threads_batch = std::stoi(optarg);
+                break;
+            case 'f':
+                config.flash_attn = true;
+                break;
+            case 'k':
+                config.kv_cache_type = optarg;
+                break;
+            case 'N':
+                config.no_mmap = true;
+                break;
+            case 'Lk':
+                config.mlock = true;
+                break;
+            case 'A':
+                config.api_key = optarg;
+                break;
+            case 'W':
+                config.web_root = optarg;
+                break;
+            case 'O':
+                config.timeout_seconds = std::stoi(optarg);
+                break;
+            case 'hT':
+                config.n_http_threads = std::stoi(optarg);
+                break;
+            case 'P':
+                config.parallel = std::stoi(optarg);
+                break;
+            case 'Tm':
+                config.temperature = std::stof(optarg);
+                break;
+            case 'K':
+                config.top_k = std::stoi(optarg);
+                break;
+            case 'Pp':
+                config.top_p = std::stof(optarg);
+                break;
+            case 'mp':
+                config.min_p = std::stof(optarg);
+                break;
+            case 'rp':
+                config.repeat_penalty = std::stof(optarg);
+                break;
+            case 'v':
+                config.verbose = true;
+                break;
+            case 'h':
+                print_usage(argv[0]);
+                return 0;
+            default:
+                print_usage(argv[0]);
+                return 1;
+        }
+    }
+
+    // Install SIGINT handler
+    std::signal(SIGINT, sigint_handler);
+
+    std::cout << "╔══════════════════════════════════════════════════════════╗" << std::endl;
+    std::cout << "║           AIEF Engine Server v0.9.0                     ║" << std::endl;
+    std::cout << "║  OpenAI & Anthropic Compatible API Server               ║" << std::endl;
+    std::cout << "╚══════════════════════════════════════════════════════════╝" << std::endl;
+    std::cout << std::endl;
+
+    g_server = new llama_server(config);
+    g_server->start();
+
+    delete g_server;
+    g_server = nullptr;
+
+    return 0;
+}

@@ -1,0 +1,9 @@
+/Users/sarup/Projects/AIEF/build/CMakeFiles/mlx_engine.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/mlx_demo.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/demo_phase7.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/demo_phase8.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/demo_phase9.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/test_gguf_parser.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/aief_server.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/edit_cache.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/rebuild_cache.dir

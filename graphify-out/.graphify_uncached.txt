@@ -1,0 +1,4 @@
+/Users/sarup/Projects/AIEF/CMakeLists.txt
+/Users/sarup/Projects/AIEF/specs/state.yaml
+/Users/sarup/Projects/AIEF/specs/tech-architecture/conv.txt
+/Users/sarup/Projects/AIEF/specs/tech-architecture/tech-stack.md

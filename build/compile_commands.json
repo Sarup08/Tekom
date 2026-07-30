@@ -1,0 +1,158 @@
+[
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu_allocator.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu_allocator.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu_backend.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/backend/gpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/gpu_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/gpu_backend.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/backend/gpu_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o -c /Users/sarup/Projects/AIEF/src/backend/metal_backend.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/metal_backend.mm",
+  "output": "CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cuda_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cuda_backend.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/backend/kernel_tuner.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/kernel_tuner.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/kernel_tuner.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/backend/kernel_tuner.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o -c /Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o -c /Users/sarup/Projects/AIEF/src/core/quantization.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/quantization.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/core/batching.cpp.o -c /Users/sarup/Projects/AIEF/src/core/batching.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/batching.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/core/batching.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/core/observability.cpp.o -c /Users/sarup/Projects/AIEF/src/core/observability.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/observability.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/core/observability.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o -c /Users/sarup/Projects/AIEF/src/llama/llama_model.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/llama/llama_model.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o -c /Users/sarup/Projects/AIEF/src/llama/llama_context.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/llama/llama_context.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/server.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/server.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o -c /Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/mlx_demo.dir/main.cpp.o -c /Users/sarup/Projects/AIEF/main.cpp",
+  "file": "/Users/sarup/Projects/AIEF/main.cpp",
+  "output": "CMakeFiles/mlx_demo.dir/main.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase7.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/demo_phase7.cpp",
+  "output": "CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase8.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/demo_phase8.cpp",
+  "output": "CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase9.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/demo_phase9.cpp",
+  "output": "CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp",
+  "output": "CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic -o CMakeFiles/aief_server.dir/src/server/main_server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/main_server.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/main_server.cpp",
+  "output": "CMakeFiles/aief_server.dir/src/server/main_server.cpp.o"
+}
+]

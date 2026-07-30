@@ -1,0 +1,192 @@
+{
+  ".claude/settings.local.json": {
+    "mtime": 1785058648.6266038,
+    "ast_hash": "34c2c8182d7a0aef0291567e610ac923",
+    "semantic_hash": "34c2c8182d7a0aef0291567e610ac923"
+  },
+  "include/mlx_engine/backend/backend.h": {
+    "mtime": 1785045080.3599913,
+    "ast_hash": "1c8f64100c99388ca8832dec1d4912c5",
+    "semantic_hash": "1c8f64100c99388ca8832dec1d4912c5"
+  },
+  "include/mlx_engine/backend/cpu_allocator.h": {
+    "mtime": 1784963512.303084,
+    "ast_hash": "9a532fa53525c44f7d147b73394fa706",
+    "semantic_hash": "9a532fa53525c44f7d147b73394fa706"
+  },
+  "include/mlx_engine/backend/cpu_backend.h": {
+    "mtime": 1785045116.8749185,
+    "ast_hash": "108ce30fa688cfda0e1636b80d077612",
+    "semantic_hash": "108ce30fa688cfda0e1636b80d077612"
+  },
+  "include/mlx_engine/backend/cuda_backend.h": {
+    "mtime": 1785133873.6388016,
+    "ast_hash": "80841d25a2eecf538e3961e397fd06c2",
+    "semantic_hash": "80841d25a2eecf538e3961e397fd06c2"
+  },
+  "include/mlx_engine/backend/gpu_backend.h": {
+    "mtime": 1784966515.154074,
+    "ast_hash": "a631473fe0f7c6eb3e79de0ef3a1ffd3",
+    "semantic_hash": "a631473fe0f7c6eb3e79de0ef3a1ffd3"
+  },
+  "include/mlx_engine/backend/kernel_tuner.h": {
+    "mtime": 1784970204.7363467,
+    "ast_hash": "e8f3537262ade3ae6017a8c0c4648477",
+    "semantic_hash": "e8f3537262ade3ae6017a8c0c4648477"
+  },
+  "include/mlx_engine/backend/metal_backend.h": {
+    "mtime": 1785134383.5608344,
+    "ast_hash": "115823eeb65482e48a81ebb2fca1f715",
+    "semantic_hash": "115823eeb65482e48a81ebb2fca1f715"
+  },
+  "include/mlx_engine/core/batching.h": {
+    "mtime": 1785041800.545865,
+    "ast_hash": "04b84c875e68c53c30edde02a24381b6",
+    "semantic_hash": "04b84c875e68c53c30edde02a24381b6"
+  },
+  "include/mlx_engine/core/gradient_tape.h": {
+    "mtime": 1785045729.7768319,
+    "ast_hash": "a7a50db7ef6df2b21f488d71b5a2c046",
+    "semantic_hash": "a7a50db7ef6df2b21f488d71b5a2c046"
+  },
+  "include/mlx_engine/core/memory.h": {
+    "mtime": 1784963393.864733,
+    "ast_hash": "102881a783ba0ce786846db01dba50d8",
+    "semantic_hash": "102881a783ba0ce786846db01dba50d8"
+  },
+  "include/mlx_engine/core/observability.h": {
+    "mtime": 1785038073.1286075,
+    "ast_hash": "a9099da6c60067545db407c44db08c42",
+    "semantic_hash": "a9099da6c60067545db407c44db08c42"
+  },
+  "include/mlx_engine/core/operation.h": {
+    "mtime": 1784964254.7298574,
+    "ast_hash": "540f1d82c2188f80c1b37cda8ddf78f0",
+    "semantic_hash": "540f1d82c2188f80c1b37cda8ddf78f0"
+  },
+  "include/mlx_engine/core/ops.h": {
+    "mtime": 1785054474.8821423,
+    "ast_hash": "8c72e7b4c5524954abbabfb5ffa0ad74",
+    "semantic_hash": "8c72e7b4c5524954abbabfb5ffa0ad74"
+  },
+  "include/mlx_engine/core/program.h": {
+    "mtime": 1785054519.4573143,
+    "ast_hash": "64b62304955d9c2b0ec5c04d7c2e3dee",
+    "semantic_hash": "64b62304955d9c2b0ec5c04d7c2e3dee"
+  },
+  "include/mlx_engine/core/quantization.h": {
+    "mtime": 1785044813.1249328,
+    "ast_hash": "1dea030201e18e37a012d75374416a3d",
+    "semantic_hash": "1dea030201e18e37a012d75374416a3d"
+  },
+  "include/mlx_engine/core/tensor.h": {
+    "mtime": 1784970998.8151693,
+    "ast_hash": "9a01027a850608a5fbfea5ed1f70cef0",
+    "semantic_hash": "9a01027a850608a5fbfea5ed1f70cef0"
+  },
+  "include/mlx_engine/core/types.h": {
+    "mtime": 1785041544.8026845,
+    "ast_hash": "76ef7d7fcef55ce12086455deb8cbd3b",
+    "semantic_hash": "76ef7d7fcef55ce12086455deb8cbd3b"
+  },
+  "include/mlx_engine/ir/gguf_parser.h": {
+    "mtime": 1785037486.4771535,
+    "ast_hash": "e43824812abf86d53ab1a8bc9736f4cc",
+    "semantic_hash": "e43824812abf86d53ab1a8bc9736f4cc"
+  },
+  "include/mlx_engine/ir/ir.h": {
+    "mtime": 1784969847.7879581,
+    "ast_hash": "5446a9fa28ecbffc5b55980a421da225",
+    "semantic_hash": "5446a9fa28ecbffc5b55980a421da225"
+  },
+  "include/mlx_engine/ir/ir_executor.h": {
+    "mtime": 1784972580.8969288,
+    "ast_hash": "b56d0bf1c7b2b8458df91e2b66d2a140",
+    "semantic_hash": "b56d0bf1c7b2b8458df91e2b66d2a140"
+  },
+  "include/mlx_engine/ir/onnx_parser.h": {
+    "mtime": 1784969884.446964,
+    "ast_hash": "18b37539808f7d9ea43e44028e8c36a6",
+    "semantic_hash": "18b37539808f7d9ea43e44028e8c36a6"
+  },
+  "main.cpp": {
+    "mtime": 1785140155.866631,
+    "ast_hash": "27eb6e7e0c6ab252915975d765ebbfe2",
+    "semantic_hash": "27eb6e7e0c6ab252915975d765ebbfe2"
+  },
+  "src/backend/cpu_allocator.cpp": {
+    "mtime": 1784963493.0315776,
+    "ast_hash": "dd30a88e12762a2a0972b7e4dbab8070",
+    "semantic_hash": "dd30a88e12762a2a0972b7e4dbab8070"
+  },
+  "src/backend/cpu_backend.cpp": {
+    "mtime": 1785045179.396196,
+    "ast_hash": "0d6e3f1a45749b03bcb359561aee9cf8",
+    "semantic_hash": "0d6e3f1a45749b03bcb359561aee9cf8"
+  },
+  "src/backend/cuda_backend.cpp": {
+    "mtime": 1785129159.5932646,
+    "ast_hash": "10b198e7d5a76793e214f50b41c16fbb",
+    "semantic_hash": "10b198e7d5a76793e214f50b41c16fbb"
+  },
+  "src/backend/gpu_backend.cpp": {
+    "mtime": 1784966623.962207,
+    "ast_hash": "8542d801a6caa5a87d0f3678247f3d8a",
+    "semantic_hash": "8542d801a6caa5a87d0f3678247f3d8a"
+  },
+  "src/backend/kernel_tuner.cpp": {
+    "mtime": 1784970297.9441776,
+    "ast_hash": "b0105bee56f95e3c24c8d0161ed063bc",
+    "semantic_hash": "b0105bee56f95e3c24c8d0161ed063bc"
+  },
+  "src/backend/metal_backend.mm": {
+    "mtime": 1785138037.260638,
+    "ast_hash": "201423cb73361408a51353e0f41feff2",
+    "semantic_hash": "201423cb73361408a51353e0f41feff2"
+  },
+  "src/core/batching.cpp": {
+    "mtime": 1785041812.6477249,
+    "ast_hash": "69769cd0ee9514661f628f87452a154a",
+    "semantic_hash": "69769cd0ee9514661f628f87452a154a"
+  },
+  "src/core/gradient_tape.cpp": {
+    "mtime": 1785058663.6966264,
+    "ast_hash": "39905a9dc119f7e3e47fe880e96b4092",
+    "semantic_hash": "39905a9dc119f7e3e47fe880e96b4092"
+  },
+  "src/core/observability.cpp": {
+    "mtime": 1785038194.2020824,
+    "ast_hash": "2deb94d5d3f5705a008962e9b9b84a9f",
+    "semantic_hash": "2deb94d5d3f5705a008962e9b9b84a9f"
+  },
+  "src/core/quantization.cpp": {
+    "mtime": 1785045000.8089595,
+    "ast_hash": "bdb19551cd05150b04b060407a26c485",
+    "semantic_hash": "bdb19551cd05150b04b060407a26c485"
+  },
+  "src/demo_phase6.cpp": {
+    "mtime": 1785046001.3640082,
+    "ast_hash": "ba068182b6fae684148597e5003d84a9",
+    "semantic_hash": "ba068182b6fae684148597e5003d84a9"
+  },
+  "src/demo_phase7.cpp": {
+    "mtime": 1785141893.646944,
+    "ast_hash": "e19d96ad3eb9b328a4f6ba8d692af197",
+    "semantic_hash": "e19d96ad3eb9b328a4f6ba8d692af197"
+  },
+  "src/ir/gguf_parser.cpp": {
+    "mtime": 1785038676.0319905,
+    "ast_hash": "8da8cbf523505e0c86ff22caf743fc20",
+    "semantic_hash": "8da8cbf523505e0c86ff22caf743fc20"
+  },
+  "src/ir/ir_executor.cpp": {
+    "mtime": 1784972597.7040257,
+    "ast_hash": "8771bd60c4cf8ed0e61e78cd05bbb9f6",
+    "semantic_hash": "8771bd60c4cf8ed0e61e78cd05bbb9f6"
+  },
+  "src/ir/onnx_parser.cpp": {
+    "mtime": 1784970927.6326783,
+    "ast_hash": "2f3cfdd87d16d97851d13dc169359447",
+    "semantic_hash": "2f3cfdd87d16d97851d13dc169359447"
+  }
+}
