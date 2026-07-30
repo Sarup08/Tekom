@@ -351,6 +351,30 @@ src/core/gradient_tape.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.s
 .PHONY : src/core/gradient_tape.cpp.s
 
+src/core/log.o: src/core/log.cpp.o
+.PHONY : src/core/log.o
+
+# target to build an object file
+src/core/log.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/log.cpp.o
+.PHONY : src/core/log.cpp.o
+
+src/core/log.i: src/core/log.cpp.i
+.PHONY : src/core/log.i
+
+# target to preprocess a source file
+src/core/log.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/log.cpp.i
+.PHONY : src/core/log.cpp.i
+
+src/core/log.s: src/core/log.cpp.s
+.PHONY : src/core/log.s
+
+# target to generate assembly for a file
+src/core/log.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/log.cpp.s
+.PHONY : src/core/log.cpp.s
+
 src/core/quantization.o: src/core/quantization.cpp.o
 .PHONY : src/core/quantization.o
 
@@ -768,6 +792,9 @@ help:
 	@echo "... src/core/gradient_tape.o"
 	@echo "... src/core/gradient_tape.i"
 	@echo "... src/core/gradient_tape.s"
+	@echo "... src/core/log.o"
+	@echo "... src/core/log.i"
+	@echo "... src/core/log.s"
 	@echo "... src/core/quantization.o"
 	@echo "... src/core/quantization.i"
 	@echo "... src/core/quantization.s"

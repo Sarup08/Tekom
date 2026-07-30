@@ -1,4 +1,5 @@
 #include "mlx_engine/server/server.h"
+#include "mlx_engine/core/log.h"
 #include <iostream>
 #include <cstring>
 #include <csignal>
@@ -9,7 +10,7 @@ using namespace mlx_engine;
 static llama_server* g_server = nullptr;
 
 void sigint_handler(int /*sig*/) {
-    std::cout << "\n[server] Received SIGINT — shutting down..." << std::endl;
+    LOG_ERROR("\nReceived SIGINT — shutting down...");
     if (g_server) {
         g_server->stop();
     }
@@ -53,7 +54,8 @@ void print_usage(const char* prog) {
               << "      --repeat-penalty <f>  Default repetition penalty (default: 1.1)\n"
               << "\n"
               << "Logging:\n"
-              << "  -v, --verbose             Enable verbose logging\n"
+              << "      --log-level <level>   Log level: off(0), error(1), warn(2), info(3), debug(4) (default: 3)\n"
+              << "  -v, --verbose             Shorthand for --log-level=debug\n"
               << "  -h, --help                Show this help message\n"
               << "\n"
               << "Endpoints:\n"
@@ -69,6 +71,7 @@ void print_usage(const char* prog) {
               << "  " << prog << " -m models/mistral-7b.gguf -ngl 33 --kv-cache-type fp8_e5m2 --port 9000\n"
               << "  " << prog << " --host 0.0.0.0 --port 8080 --parallel 8 --threads 8\n"
               << "  " << prog << " -m model.gguf --lora adapter.gguf --temp 0.7 --top-p 0.9\n"
+              << "  " << prog << " -m model.gguf --log-level debug\n"
               << std::endl;
 }
 
@@ -102,13 +105,14 @@ int main(int argc, char* argv[]) {
         {"top-p",              required_argument, 0, 'Pp'},
         {"min-p",              required_argument, 0, 'mp'},
         {"repeat-penalty",     required_argument, 0, 'rp'},
+        {"log-level",          required_argument, 0, 'l'},
         {"verbose",            no_argument,       0, 'v'},
         {"help",               no_argument,       0, 'h'},
         {0, 0, 0, 0}
     };
 
     int opt;
-    while ((opt = getopt_long(argc, argv, "m:H:p:c:g:B:U:t:T:fk:Nvhp:P:K:", long_options, nullptr)) != -1) {
+    while ((opt = getopt_long(argc, argv, "m:H:p:c:g:B:U:t:T:fk:Nvhp:P:K:l:", long_options, nullptr)) != -1) {
         switch (opt) {
             case 'm':
                 config.model_path = optarg;
@@ -197,8 +201,11 @@ int main(int argc, char* argv[]) {
             case 'rp':
                 config.repeat_penalty = std::stof(optarg);
                 break;
+            case 'l':
+                g_log_level() = log_level_from_str(optarg);
+                break;
             case 'v':
-                config.verbose = true;
+                g_log_level() = LogLevel::DEBUG;
                 break;
             case 'h':
                 print_usage(argv[0]);
@@ -212,11 +219,11 @@ int main(int argc, char* argv[]) {
     // Install SIGINT handler
     std::signal(SIGINT, sigint_handler);
 
-    std::cout << "╔══════════════════════════════════════════════════════════╗" << std::endl;
-    std::cout << "║           AIEF Engine Server v0.9.0                     ║" << std::endl;
-    std::cout << "║  OpenAI & Anthropic Compatible API Server               ║" << std::endl;
-    std::cout << "╚══════════════════════════════════════════════════════════╝" << std::endl;
-    std::cout << std::endl;
+    LOG_INFO("╔══════════════════════════════════════════════════════════╗");
+    LOG_INFO("║           AIEF Engine Server v0.9.0                     ║");
+    LOG_INFO("║  OpenAI & Anthropic Compatible API Server               ║");
+    LOG_INFO("╚══════════════════════════════════════════════════════════╝");
+    LOG_INFO("Log level: %s", log_level_name(g_log_level()));
 
     g_server = new llama_server(config);
     g_server->start();

@@ -1,4 +1,5 @@
 #include "mlx_engine/server/server.h"
+#include "mlx_engine/core/log.h"
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <netinet/in.h>
@@ -117,25 +118,23 @@ void llama_server::start_async() {
         ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size);
         scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
 
-        std::cout << "[server] Model loaded: " << config_.model_path << std::endl;
-        std::cout << "[server] Architecture: " << model_->meta().architecture << std::endl;
-        std::cout << "[server] Layers: " << model_->n_layer()
-                  << " | Heads: " << model_->n_head()
-                  << " | Embd: " << model_->n_embd()
-                  << " | Vocab: " << model_->n_vocab() << std::endl;
+        LOG_INFO("Model loaded: %s", config_.model_path.c_str());
+        LOG_INFO("Architecture: %s", model_->meta().architecture.c_str());
+        LOG_INFO("Layers: %d | Heads: %d | Embd: %d | Vocab: %d",
+                  model_->n_layer(), model_->n_head(), model_->n_embd(), model_->n_vocab());
     } else {
-        std::cout << "[server] No model specified — running in demo mode with synthetic logits" << std::endl;
+        LOG_INFO("No model specified — running in demo mode with synthetic logits");
     }
 
     // ── Security: Warn if API key not configured ──
     if (config_.api_key.empty()) {
-        std::cerr << "[server] WARNING: No API key configured! The server is running without authentication." << std::endl;
-        std::cerr << "[server] WARNING: All clients can access the API. Set --api-key to enable authentication." << std::endl;
+        LOG_WARN("No API key configured! The server is running without authentication.");
+        LOG_WARN("All clients can access the API. Set --api-key to enable authentication.");
     }
 
     running_ = true;
     server_thread_ = std::thread(&llama_server::server_loop, this);
-    std::cout << "[server] Listening on " << url() << std::endl;
+    LOG_INFO("Listening on %s", url().c_str());
 }
 
 void llama_server::stop() {
@@ -156,7 +155,7 @@ void llama_server::stop() {
         server_thread_.join();
     }
 
-    std::cout << "[server] Stopped" << std::endl;
+    LOG_INFO("Stopped");
 }
 
 std::string llama_server::url() const {
@@ -850,8 +849,7 @@ std::string llama_server::read_full_request(int client_fd) {
 
         // Enforce maximum request size to prevent OOM / Slowloris attacks
         if (buffer.size() > MAX_REQUEST_SIZE) {
-            std::cerr << "[server] Request too large: " << buffer.size()
-                      << " bytes (max: " << MAX_REQUEST_SIZE << ")" << std::endl;
+            LOG_ERROR("Request too large: %zu bytes (max: %zu)", buffer.size(), MAX_REQUEST_SIZE);
             buffer.clear();
             throw std::runtime_error("HTTP request exceeds maximum size limit");
         }
@@ -920,7 +918,7 @@ void llama_server::server_loop() {
 
     server_fd_ = socket(AF_INET, SOCK_STREAM, 0);
     if (server_fd_ < 0) {
-        std::cerr << "[server] Failed to create socket" << std::endl;
+        LOG_ERROR("Failed to create socket");
         running_ = false;
         return;
     }
@@ -936,7 +934,7 @@ void llama_server::server_loop() {
     inet_pton(AF_INET, config_.host.c_str(), &addr.sin_addr);
 
     if (bind(server_fd_, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
-        std::cerr << "[server] Failed to bind to " << config_.host << ":" << config_.port << std::endl;
+        LOG_ERROR("Failed to bind to %s:%d", config_.host.c_str(), config_.port);
         close(server_fd_);
         server_fd_ = -1;
         running_ = false;
@@ -944,7 +942,7 @@ void llama_server::server_loop() {
     }
 
     if (listen(server_fd_, 128) < 0) {
-        std::cerr << "[server] Failed to listen" << std::endl;
+        LOG_ERROR("Failed to listen");
         close(server_fd_);
         server_fd_ = -1;
         running_ = false;
@@ -991,8 +989,8 @@ void llama_server::accept_connection(int client_fd) {
 
     http_request req = parse_http_request(raw);
 
-    if (config_.verbose) {
-        std::cout << "[server] " << req.method << " " << req.path << std::endl;
+    if (static_cast<int>(g_log_level()) >= static_cast<int>(LogLevel::DEBUG)) {
+        LOG_DEBUG("%s %s", req.method.c_str(), req.path.c_str());
     }
 
     http_response resp = handle_request(req);

@@ -16,6 +16,7 @@ add_library(mlx_engine STATIC
     src/backend/cuda_backend.cpp
     src/core/gradient_tape.cpp
     src/core/quantization.cpp
+    src/core/log.cpp
     src/ir/onnx_parser.cpp
     src/ir/ir_executor.cpp
     src/ir/gguf_parser.cpp

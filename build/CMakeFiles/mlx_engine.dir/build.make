@@ -156,10 +156,24 @@ CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/src/core/quantization.cpp -o CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.s
 
+CMakeFiles/mlx_engine.dir/src/core/log.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
+CMakeFiles/mlx_engine.dir/src/core/log.cpp.o: /Users/sarup/Projects/AIEF/src/core/log.cpp
+CMakeFiles/mlx_engine.dir/src/core/log.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_7) "Building CXX object CMakeFiles/mlx_engine.dir/src/core/log.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/core/log.cpp.o -MF CMakeFiles/mlx_engine.dir/src/core/log.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/core/log.cpp.o -c /Users/sarup/Projects/AIEF/src/core/log.cpp
+
+CMakeFiles/mlx_engine.dir/src/core/log.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/mlx_engine.dir/src/core/log.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/src/core/log.cpp > CMakeFiles/mlx_engine.dir/src/core/log.cpp.i
+
+CMakeFiles/mlx_engine.dir/src/core/log.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/mlx_engine.dir/src/core/log.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/src/core/log.cpp -o CMakeFiles/mlx_engine.dir/src/core/log.cpp.s
+
 CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o: /Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp
 CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_7) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_8) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o -MF CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp
 
 CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.i: cmake_force
@@ -173,7 +187,7 @@ CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o: /Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp
 CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_8) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_9) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o -MF CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp
 
 CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.i: cmake_force
@@ -187,7 +201,7 @@ CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o: /Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp
 CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_9) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_10) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o -MF CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp
 
 CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.i: cmake_force
@@ -201,7 +215,7 @@ CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o: /Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp
 CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_10) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_11) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o -MF CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp
 
 CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.i: cmake_force
@@ -215,7 +229,7 @@ CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o: /Users/sarup/Projects/AIEF/src/ir/model_loader.cpp
 CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_11) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_12) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o -MF CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/model_loader.cpp
 
 CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.i: cmake_force
@@ -229,7 +243,7 @@ CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o: /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp
 CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_12) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_13) "Building CXX object CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o -MF CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp
 
 CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.i: cmake_force
@@ -243,7 +257,7 @@ CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o: /Users/sarup/Projects/AIEF/src/llama/llama_model.cpp
 CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_13) "Building CXX object CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_14) "Building CXX object CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o -MF CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o -c /Users/sarup/Projects/AIEF/src/llama/llama_model.cpp
 
 CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.i: cmake_force
@@ -257,7 +271,7 @@ CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o: /Users/sarup/Projects/AIEF/src/llama/llama_context.cpp
 CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_14) "Building CXX object CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_15) "Building CXX object CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o -MF CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o -c /Users/sarup/Projects/AIEF/src/llama/llama_context.cpp
 
 CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.i: cmake_force
@@ -271,7 +285,7 @@ CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/server/server.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/server/server.cpp.o: /Users/sarup/Projects/AIEF/src/server/server.cpp
 CMakeFiles/mlx_engine.dir/src/server/server.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_15) "Building CXX object CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_16) "Building CXX object CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -MF CMakeFiles/mlx_engine.dir/src/server/server.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/server.cpp
 
 CMakeFiles/mlx_engine.dir/src/server/server.cpp.i: cmake_force
@@ -285,7 +299,7 @@ CMakeFiles/mlx_engine.dir/src/server/server.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o: /Users/sarup/Projects/AIEF/src/server/web_ui.cpp
 CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_16) "Building CXX object CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_17) "Building CXX object CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o -MF CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o -c /Users/sarup/Projects/AIEF/src/server/web_ui.cpp
 
 CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.i: cmake_force
@@ -304,6 +318,7 @@ mlx_engine_OBJECTS = \
 "CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o" \
+"CMakeFiles/mlx_engine.dir/src/core/log.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o" \
@@ -324,6 +339,7 @@ libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o
+libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/core/log.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o
@@ -336,7 +352,7 @@ libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/server/server.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/build.make
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_17) "Linking CXX static library libmlx_engine.a"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_18) "Linking CXX static library libmlx_engine.a"
 	$(CMAKE_COMMAND) -P CMakeFiles/mlx_engine.dir/cmake_clean_target.cmake
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/mlx_engine.dir/link.txt --verbose=$(VERBOSE)
 
