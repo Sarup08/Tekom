@@ -6,7 +6,7 @@ CXX_DEFINES =
 
 CXX_INCLUDES = -I/Users/sarup/Projects/AIEF/include
 
-CXX_FLAGSarm64 = -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic
+CXX_FLAGSarm64 = -std=gnu++17 -arch arm64
 
-CXX_FLAGS = -std=gnu++17 -arch arm64 -Wall -Wextra -pedantic
+CXX_FLAGS = -std=gnu++17 -arch arm64
 

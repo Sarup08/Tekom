@@ -303,54 +303,6 @@ src/backend/cuda_backend.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.s
 .PHONY : src/backend/cuda_backend.cpp.s
 
-src/backend/gpu_backend.o: src/backend/gpu_backend.cpp.o
-.PHONY : src/backend/gpu_backend.o
-
-# target to build an object file
-src/backend/gpu_backend.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/gpu_backend.cpp.o
-.PHONY : src/backend/gpu_backend.cpp.o
-
-src/backend/gpu_backend.i: src/backend/gpu_backend.cpp.i
-.PHONY : src/backend/gpu_backend.i
-
-# target to preprocess a source file
-src/backend/gpu_backend.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/gpu_backend.cpp.i
-.PHONY : src/backend/gpu_backend.cpp.i
-
-src/backend/gpu_backend.s: src/backend/gpu_backend.cpp.s
-.PHONY : src/backend/gpu_backend.s
-
-# target to generate assembly for a file
-src/backend/gpu_backend.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/gpu_backend.cpp.s
-.PHONY : src/backend/gpu_backend.cpp.s
-
-src/backend/kernel_tuner.o: src/backend/kernel_tuner.cpp.o
-.PHONY : src/backend/kernel_tuner.o
-
-# target to build an object file
-src/backend/kernel_tuner.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/kernel_tuner.cpp.o
-.PHONY : src/backend/kernel_tuner.cpp.o
-
-src/backend/kernel_tuner.i: src/backend/kernel_tuner.cpp.i
-.PHONY : src/backend/kernel_tuner.i
-
-# target to preprocess a source file
-src/backend/kernel_tuner.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/kernel_tuner.cpp.i
-.PHONY : src/backend/kernel_tuner.cpp.i
-
-src/backend/kernel_tuner.s: src/backend/kernel_tuner.cpp.s
-.PHONY : src/backend/kernel_tuner.s
-
-# target to generate assembly for a file
-src/backend/kernel_tuner.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/kernel_tuner.cpp.s
-.PHONY : src/backend/kernel_tuner.cpp.s
-
 src/backend/metal_backend.o: src/backend/metal_backend.mm.o
 .PHONY : src/backend/metal_backend.o
 
@@ -375,30 +327,6 @@ src/backend/metal_backend.mm.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.s
 .PHONY : src/backend/metal_backend.mm.s
 
-src/core/batching.o: src/core/batching.cpp.o
-.PHONY : src/core/batching.o
-
-# target to build an object file
-src/core/batching.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/batching.cpp.o
-.PHONY : src/core/batching.cpp.o
-
-src/core/batching.i: src/core/batching.cpp.i
-.PHONY : src/core/batching.i
-
-# target to preprocess a source file
-src/core/batching.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/batching.cpp.i
-.PHONY : src/core/batching.cpp.i
-
-src/core/batching.s: src/core/batching.cpp.s
-.PHONY : src/core/batching.s
-
-# target to generate assembly for a file
-src/core/batching.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/batching.cpp.s
-.PHONY : src/core/batching.cpp.s
-
 src/core/gradient_tape.o: src/core/gradient_tape.cpp.o
 .PHONY : src/core/gradient_tape.o
 
@@ -422,30 +350,6 @@ src/core/gradient_tape.s: src/core/gradient_tape.cpp.s
 src/core/gradient_tape.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.s
 .PHONY : src/core/gradient_tape.cpp.s
-
-src/core/observability.o: src/core/observability.cpp.o
-.PHONY : src/core/observability.o
-
-# target to build an object file
-src/core/observability.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.cpp.o
-.PHONY : src/core/observability.cpp.o
-
-src/core/observability.i: src/core/observability.cpp.i
-.PHONY : src/core/observability.i
-
-# target to preprocess a source file
-src/core/observability.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.cpp.i
-.PHONY : src/core/observability.cpp.i
-
-src/core/observability.s: src/core/observability.cpp.s
-.PHONY : src/core/observability.s
-
-# target to generate assembly for a file
-src/core/observability.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.cpp.s
-.PHONY : src/core/observability.cpp.s
 
 src/core/quantization.o: src/core/quantization.cpp.o
 .PHONY : src/core/quantization.o
@@ -858,24 +762,12 @@ help:
 	@echo "... src/backend/cuda_backend.o"
 	@echo "... src/backend/cuda_backend.i"
 	@echo "... src/backend/cuda_backend.s"
-	@echo "... src/backend/gpu_backend.o"
-	@echo "... src/backend/gpu_backend.i"
-	@echo "... src/backend/gpu_backend.s"
-	@echo "... src/backend/kernel_tuner.o"
-	@echo "... src/backend/kernel_tuner.i"
-	@echo "... src/backend/kernel_tuner.s"
 	@echo "... src/backend/metal_backend.o"
 	@echo "... src/backend/metal_backend.i"
 	@echo "... src/backend/metal_backend.s"
-	@echo "... src/core/batching.o"
-	@echo "... src/core/batching.i"
-	@echo "... src/core/batching.s"
 	@echo "... src/core/gradient_tape.o"
 	@echo "... src/core/gradient_tape.i"
 	@echo "... src/core/gradient_tape.s"
-	@echo "... src/core/observability.o"
-	@echo "... src/core/observability.i"
-	@echo "... src/core/observability.s"
 	@echo "... src/core/quantization.o"
 	@echo "... src/core/quantization.i"
 	@echo "... src/core/quantization.s"

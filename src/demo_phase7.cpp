@@ -62,7 +62,7 @@ bool verify_results(const std::vector<float>& cpu_result, const std::vector<floa
 }
 
 void test_backend(const std::string& backend_name, bool is_available,
-                  std::shared_ptr<IBackend> backend, std::shared_ptr<IMemoryAllocator> allocator) {
+                  std::shared_ptr<IMemoryAllocator> allocator) {
     std::cout << "\n=== Testing " << backend_name << " ===" << std::endl;
 
     Program prog;
@@ -73,14 +73,14 @@ void test_backend(const std::string& backend_name, bool is_available,
         return;
     }
 
-    std::cout << "  Backend ID: " << backend->backend_id() << std::endl;
+    std::cout << "  Backend ID: " << backend_name << std::endl;
 
     // Test 1: Add operation
     {
         std::cout << "\n  Test 1: Add Operation" << std::endl;
-        auto a = make_filled_tensor(2.0f, Shape{4}, DType::FLOAT32, allocator, backend);
-        auto b = make_filled_tensor(3.0f, Shape{4}, DType::FLOAT32, allocator, backend);
-        auto c = add(a, b, prog, allocator, backend);
+        auto a = make_filled_tensor(2.0f, Shape{4}, DType::FLOAT32, allocator);
+        auto b = make_filled_tensor(3.0f, Shape{4}, DType::FLOAT32, allocator);
+        auto c = add(a, b, prog, allocator);
         prog.sync();
 
         auto* c_data = static_cast<float*>(c.data_ptr());
@@ -101,9 +101,9 @@ void test_backend(const std::string& backend_name, bool is_available,
     // Test 2: Matmul operation
     {
         std::cout << "\n  Test 2: Matrix Multiplication" << std::endl;
-        auto a = make_filled_tensor(1.0f, Shape{2, 2}, DType::FLOAT32, allocator, backend);
-        auto b = make_filled_tensor(2.0f, Shape{2, 2}, DType::FLOAT32, allocator, backend);
-        auto c = matmul(a, b, prog, allocator, backend);
+        auto a = make_filled_tensor(1.0f, Shape{2, 2}, DType::FLOAT32, allocator);
+        auto b = make_filled_tensor(2.0f, Shape{2, 2}, DType::FLOAT32, allocator);
+        auto c = matmul(a, b, prog, allocator);
         prog.sync();
 
         auto* c_data = static_cast<float*>(c.data_ptr());
@@ -124,14 +124,14 @@ void test_backend(const std::string& backend_name, bool is_available,
     // Test 3: ReLU operation
     {
         std::cout << "\n  Test 3: ReLU Operation" << std::endl;
-        auto x = make_filled_tensor(0.0f, Shape{4}, DType::FLOAT32, allocator, backend);
+        auto x = make_filled_tensor(0.0f, Shape{4}, DType::FLOAT32, allocator);
         auto* x_data = static_cast<float*>(x.data_ptr());
         x_data[0] = -2.0f;
         x_data[1] = -1.0f;
         x_data[2] = 1.0f;
         x_data[3] = 2.0f;
 
-        auto y = relu(x, prog, allocator, backend);
+        auto y = relu(x, prog, allocator);
         prog.sync();
         auto* y_data = static_cast<float*>(y.data_ptr());
 
@@ -150,14 +150,14 @@ void test_backend(const std::string& backend_name, bool is_available,
     // Test 4: Sum operation
     {
         std::cout << "\n  Test 4: Sum Operation" << std::endl;
-        auto x = make_filled_tensor(0.0f, Shape{4}, DType::FLOAT32, allocator, backend);
+        auto x = make_filled_tensor(0.0f, Shape{4}, DType::FLOAT32, allocator);
         auto* x_data = static_cast<float*>(x.data_ptr());
         x_data[0] = 1.0f;
         x_data[1] = 2.0f;
         x_data[2] = 3.0f;
         x_data[3] = 4.0f;
 
-        auto sum_result = sum(x, prog, allocator, backend);
+        auto sum_result = sum(x, prog, allocator);
         prog.sync();
         float sum_val = *static_cast<float*>(sum_result.data_ptr());
 
@@ -171,11 +171,11 @@ void test_backend(const std::string& backend_name, bool is_available,
     // Test 5: Transpose operation
     {
         std::cout << "\n  Test 5: Transpose Operation" << std::endl;
-        auto x = make_filled_tensor(0.0f, Shape{2, 3}, DType::FLOAT32, allocator, backend);
+        auto x = make_filled_tensor(0.0f, Shape{2, 3}, DType::FLOAT32, allocator);
         auto* x_data = static_cast<float*>(x.data_ptr());
         for (int i = 0; i < 6; ++i) x_data[i] = static_cast<float>(i + 1);
 
-        auto x_t = transpose(x, prog, allocator, backend);
+        auto x_t = transpose(x, prog, allocator);
         prog.sync();
         auto* x_t_data = static_cast<float*>(x_t.data_ptr());
 
@@ -192,14 +192,14 @@ void test_backend(const std::string& backend_name, bool is_available,
     // Test 6: Negate operation
     {
         std::cout << "\n  Test 6: Negate Operation" << std::endl;
-        auto x = make_filled_tensor(0.0f, Shape{4}, DType::FLOAT32, allocator, backend);
+        auto x = make_filled_tensor(0.0f, Shape{4}, DType::FLOAT32, allocator);
         auto* x_data = static_cast<float*>(x.data_ptr());
         x_data[0] = 1.0f;
         x_data[1] = -2.0f;
         x_data[2] = 3.0f;
         x_data[3] = -4.0f;
 
-        auto y = negate(x, prog, allocator, backend);
+        auto y = negate(x, prog, allocator);
         prog.sync();
         auto* y_data = static_cast<float*>(y.data_ptr());
 
@@ -220,19 +220,19 @@ void test_backend(const std::string& backend_name, bool is_available,
         std::cout << "\n  Test 7: Performance Benchmark (1000x1000 Matmul)" << std::endl;
         const int N = 1000;
 
-        auto a = make_filled_tensor(1.0f, Shape{N, N}, DType::FLOAT32, allocator, backend);
-        auto b = make_filled_tensor(1.0f, Shape{N, N}, DType::FLOAT32, allocator, backend);
-        auto c = matmul(a, b, prog, allocator, backend);
+        auto a = make_filled_tensor(1.0f, Shape{N, N}, DType::FLOAT32, allocator);
+        auto b = make_filled_tensor(1.0f, Shape{N, N}, DType::FLOAT32, allocator);
+        auto c = matmul(a, b, prog, allocator);
 
         // Warmup
         for (int i = 0; i < 3; ++i) {
-            c = matmul(a, b, prog, allocator, backend);
+            c = matmul(a, b, prog, allocator);
         }
 
         // Benchmark
         auto start = std::chrono::high_resolution_clock::now();
         for (int i = 0; i < 10; ++i) {
-            c = matmul(a, b, prog, allocator, backend);
+            c = matmul(a, b, prog, allocator);
         }
         auto end = std::chrono::high_resolution_clock::now();
 
@@ -252,16 +252,13 @@ int main() {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
 
     // Test CPU backend (baseline)
-    test_backend("CPU Backend", true,
-                 std::make_shared<CpuBackend>(), allocator);
+    test_backend("CPU Backend", true, allocator);
 
     // Test Metal backend
-    test_backend("Metal Backend", MetalBackend::is_available(),
-                 std::make_shared<MetalBackend>(), allocator);
+    test_backend("Metal Backend", MetalBackend::is_available(), allocator);
 
     // Test CUDA backend
-    test_backend("CUDA Backend", CudaBackend::is_available(),
-                 std::make_shared<CudaBackend>(), allocator);
+    test_backend("CUDA Backend", CudaBackend::is_available(), allocator);
 
     std::cout << "\n========================================" << std::endl;
     std::cout << "Phase 7 Complete!" << std::endl;

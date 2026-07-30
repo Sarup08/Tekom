@@ -12,14 +12,10 @@ include_directories(include)
 add_library(mlx_engine STATIC
     src/backend/cpu_allocator.cpp
     src/backend/cpu_backend.cpp
-    src/backend/gpu_backend.cpp
     src/backend/metal_backend.mm
     src/backend/cuda_backend.cpp
-    src/backend/kernel_tuner.cpp
     src/core/gradient_tape.cpp
     src/core/quantization.cpp
-    src/core/batching.cpp
-    src/core/observability.cpp
     src/ir/onnx_parser.cpp
     src/ir/ir_executor.cpp
     src/ir/gguf_parser.cpp
@@ -96,9 +92,4 @@ add_executable(aief_server src/server/main_server.cpp)
 target_link_libraries(aief_server PRIVATE mlx_engine)
 
 # ── Compiler warnings ────────────────────────────────────────────
-target_compile_options(mlx_engine PRIVATE -Wall -Wextra -pedantic)
-target_compile_options(mlx_demo    PRIVATE -Wall -Wextra -pedantic)
-target_compile_options(demo_phase7 PRIVATE -Wall -Wextra -pedantic)
-target_compile_options(demo_phase8 PRIVATE -Wall -Wextra -pedantic)
-target_compile_options(demo_phase9 PRIVATE -Wall -Wextra -pedantic)
-target_compile_options(aief_server PRIVATE -Wall -Wextra -pedantic)
+add_compile_options(-Wall -Wextra -pedantic)

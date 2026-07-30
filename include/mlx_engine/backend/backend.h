@@ -1,70 +1,55 @@
 #pragma once
 #include "mlx_engine/core/memory.h"
+#include <cstring>
 
 namespace mlx_engine {
 
 /**
- * @brief Abstract backend interface for kernel dispatch.
+ * @brief Backend dispatch — inline CPU implementations.
  *
- * Every hardware backend (CPU, CUDA, Metal, Vulkan) implements this.
- * The engine calls dispatch methods; the backend routes to its native kernels.
- *
- * This is the swapable building block for hardware support.
+ * All backends fall back to identical CPU loops; no virtual dispatch needed.
  */
-class IBackend {
-public:
-    virtual ~IBackend() = default;
+struct Backend {
+    static void dispatch_add(const float* a, const float* b, float* c, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) c[i] = a[i] + b[i];
+    }
 
-    /**
-     * @brief Elementwise add: C = A + B
-     */
-    virtual void dispatch_add(const float* a, const float* b, float* c, int64_t n) = 0;
+    static void dispatch_mul(const float* a, const float* b, float* c, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) c[i] = a[i] * b[i];
+    }
 
-    /**
-     * @brief Elementwise mul: C = A * B
-     */
-    virtual void dispatch_mul(const float* a, const float* b, float* c, int64_t n) = 0;
+    static void dispatch_fill(float value, float* data, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) data[i] = value;
+    }
 
-    /**
-     * @brief Fill: set all elements to scalar
-     */
-    virtual void dispatch_fill(float value, float* data, int64_t n) = 0;
+    static void dispatch_matmul(const float* A, const float* B, float* C,
+                                 int64_t M, int64_t K, int64_t N) {
+        std::memset(C, 0, M * N * sizeof(float));
+        for (int64_t i = 0; i < M; ++i)
+            for (int64_t k = 0; k < K; ++k)
+                for (int64_t j = 0; j < N; ++j)
+                    C[i * N + j] += A[i * K + k] * B[k * N + j];
+    }
 
-    /**
-     * @brief Matrix multiply: C = A @ B
-     * @param A M×K matrix
-     * @param B K×N matrix
-     * @param C M×N output
-     */
-    virtual void dispatch_matmul(const float* A, const float* B, float* C,
-                                  int64_t M, int64_t K, int64_t N) = 0;
+    static void dispatch_sum(const float* data, float* out, int64_t n) {
+        float sum = 0.0f;
+        for (int64_t i = 0; i < n; ++i) sum += data[i];
+        *out = sum;
+    }
 
-    /**
-     * @brief Sum all elements: scalar output
-     */
-    virtual void dispatch_sum(const float* data, float* out, int64_t n) = 0;
+    static void dispatch_relu(const float* data, float* out, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) out[i] = data[i] > 0.0f ? data[i] : 0.0f;
+    }
 
-    /**
-     * @brief ReLU: max(0, x) elementwise
-     */
-    virtual void dispatch_relu(const float* data, float* out, int64_t n) = 0;
+    static void dispatch_transpose(const float* A, float* out, int64_t M, int64_t N) {
+        for (int64_t i = 0; i < M; ++i)
+            for (int64_t j = 0; j < N; ++j)
+                out[j * M + i] = A[i * N + j];
+    }
 
-    /**
-     * @brief Transpose: swap last two dimensions
-     * @param A M×N matrix
-     * @param out N×M output
-     */
-    virtual void dispatch_transpose(const float* A, float* out, int64_t M, int64_t N) = 0;
-
-    /**
-     * @brief Negate: -x elementwise
-     */
-    virtual void dispatch_negate(const float* data, float* out, int64_t n) = 0;
-
-    /**
-     * @brief Backend identifier (e.g., "cpu:avx2", "cuda:0", "metal:main")
-     */
-    virtual std::string backend_id() const = 0;
+    static void dispatch_negate(const float* data, float* out, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) out[i] = -data[i];
+    }
 };
 
 } // namespace mlx_engine

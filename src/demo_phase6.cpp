@@ -47,14 +47,14 @@ void test_autograd_basic() {
     GradientTape tape(allocator);
     
     // Create input tensor
-    auto x = make_filled_tensor(2.0f, Shape{2, 2}, DType::FLOAT32, allocator, backend);
+    auto x = make_filled_tensor(2.0f, Shape{2, 2}, DType::FLOAT32, allocator);
     std::cout << "Input x:" << std::endl;
     print_tensor("", x);
     
     // Forward pass: f = sum(x * x)
     Program prog(tape);
-    auto x_sq = mul_tape(x, x, prog, allocator, backend, tape);
-    auto f = sum_tape(x_sq, prog, allocator, backend, tape);
+    auto x_sq = mul_tape(x, x, prog, allocator, tape);
+    auto f = sum_tape(x_sq, prog, allocator, tape);
     
     // Execute forward
     prog.sync();
@@ -91,14 +91,14 @@ void test_autograd_chain() {
     GradientTape tape(allocator);
     
     // Create input
-    auto x = make_filled_tensor(3.0f, Shape{1, 1}, DType::FLOAT32, allocator, backend);
+    auto x = make_filled_tensor(3.0f, Shape{1, 1}, DType::FLOAT32, allocator);
     std::cout << "Input x = " << *static_cast<float*>(x.data_ptr()) << std::endl;
     
     // Forward: f = sum((x*x + 1) * 2)
     Program prog(tape);
-    auto x_sq = mul_tape(x, x, prog, allocator, backend, tape);
-    auto plus_one = add_tape(x_sq, make_filled_tensor(1.0f, Shape{1, 1}, DType::FLOAT32, allocator, backend), prog, allocator, backend, tape);
-    auto f = mul_tape(plus_one, make_filled_tensor(2.0f, Shape{1, 1}, DType::FLOAT32, allocator, backend), prog, allocator, backend, tape);
+    auto x_sq = mul_tape(x, x, prog, allocator, tape);
+    auto plus_one = add_tape(x_sq, make_filled_tensor(1.0f, Shape{1, 1}, DType::FLOAT32, allocator), prog, allocator, tape);
+    auto f = mul_tape(plus_one, make_filled_tensor(2.0f, Shape{1, 1}, DType::FLOAT32, allocator), prog, allocator, tape);
     
     prog.sync();
     
@@ -124,7 +124,7 @@ void test_autograd_relu() {
     GradientTape tape(allocator);
     
     // Create input with mixed positive/negative values
-    auto x = make_filled_tensor(0.0f, Shape{1, 4}, DType::FLOAT32, allocator, backend);
+    auto x = make_filled_tensor(0.0f, Shape{1, 4}, DType::FLOAT32, allocator);
     auto* x_data = static_cast<float*>(x.data_ptr());
     x_data[0] = -2.0f;  // Negative
     x_data[1] = -1.0f;  // Negative
@@ -137,8 +137,8 @@ void test_autograd_relu() {
     
     // Forward: f = sum(relu(x))
     Program prog(tape);
-    auto relu_out = relu_tape(x, prog, allocator, backend, tape);
-    auto f = sum_tape(relu_out, prog, allocator, backend, tape);
+    auto relu_out = relu_tape(x, prog, allocator, tape);
+    auto f = sum_tape(relu_out, prog, allocator, tape);
     
     prog.sync();
     
@@ -168,7 +168,7 @@ void test_autograd_transpose() {
     GradientTape tape(allocator);
     
     // Create 2x3 input
-    auto x = make_filled_tensor(0.0f, Shape{2, 3}, DType::FLOAT32, allocator, backend);
+    auto x = make_filled_tensor(0.0f, Shape{2, 3}, DType::FLOAT32, allocator);
     auto* x_data = static_cast<float*>(x.data_ptr());
     for (int i = 0; i < 6; ++i) x_data[i] = static_cast<float>(i + 1);
     
@@ -177,8 +177,8 @@ void test_autograd_transpose() {
     
     // Forward: f = sum(x)
     Program prog(tape);
-    auto x_t = transpose_tape(x, prog, allocator, backend, tape);
-    auto f = sum_tape(x_t, prog, allocator, backend, tape);
+    auto x_t = transpose_tape(x, prog, allocator, tape);
+    auto f = sum_tape(x_t, prog, allocator, tape);
     
     prog.sync();
     

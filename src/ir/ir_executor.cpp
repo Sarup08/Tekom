@@ -4,9 +4,8 @@
 
 namespace mlx_engine {
 
-IRExecutor::IRExecutor(std::shared_ptr<IMemoryAllocator> allocator,
-                       std::shared_ptr<IBackend> backend)
-    : allocator_(std::move(allocator)), backend_(std::move(backend)) {}
+IRExecutor::IRExecutor(std::shared_ptr<IMemoryAllocator> allocator)
+    : allocator_(std::move(allocator)) {}
 
 void IRExecutor::bind_shape(const std::string& name, int64_t value) {
     shape_bindings_[name] = value;
@@ -19,7 +18,6 @@ Shape IRExecutor::resolve_shape(const std::vector<std::string>& hints) {
         if (it != shape_bindings_.end()) {
             dims.push_back(it->second);
         } else {
-            // Try parsing as literal number
             try {
                 dims.push_back(std::stoll(hint));
             } catch (...) {
@@ -33,47 +31,40 @@ Shape IRExecutor::resolve_shape(const std::vector<std::string>& hints) {
 std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
     auto prog = std::make_unique<Program>();
 
-    // Merge shape bindings from graph
     for (auto& [name, value] : graph.shape_bindings) {
         shape_bindings_[name] = value;
     }
 
-    // Process each layer
     for (auto& layer : graph.layers) {
         switch (layer.op_type) {
             case IRLayer::OpType::ADD: {
                 auto& a = tensors_[layer.input_names[0]];
                 auto& b = tensors_[layer.input_names[1]];
-                auto out = add(a, b, *prog, allocator_, backend_);
+                auto out = add(a, b, *prog, allocator_);
                 tensors_[layer.output_names[0]] = out;
                 break;
             }
             case IRLayer::OpType::MUL: {
                 auto& a = tensors_[layer.input_names[0]];
                 auto& b = tensors_[layer.input_names[1]];
-                auto out = mul(a, b, *prog, allocator_, backend_);
+                auto out = mul(a, b, *prog, allocator_);
                 tensors_[layer.output_names[0]] = out;
                 break;
             }
             case IRLayer::OpType::MATMUL: {
                 auto& a = tensors_[layer.input_names[0]];
                 auto& b = tensors_[layer.input_names[1]];
-                auto out = matmul(a, b, *prog, allocator_, backend_);
+                auto out = matmul(a, b, *prog, allocator_);
                 tensors_[layer.output_names[0]] = out;
                 break;
             }
             case IRLayer::OpType::IDENTITY: {
-                // Input tensor — pass through (user provides via set_input)
-                if (layer.input_names.empty()) {
-                    // No input specified — skip (input will be set later)
-                    break;
-                }
+                if (layer.input_names.empty()) break;
                 auto& inp = tensors_[layer.input_names[0]];
                 tensors_[layer.output_names[0]] = inp;
                 break;
             }
             case IRLayer::OpType::WEIGHT: {
-                // Pre-computed weight tensor — create it directly from weight_data
                 int64_t nelem = 1;
                 for (auto d : layer.weight_shape) nelem *= d;
                 size_t nbytes = nelem * sizeof(float);
@@ -87,7 +78,7 @@ std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
             }
             case IRLayer::OpType::RELU: {
                 auto& inp = tensors_[layer.input_names[0]];
-                auto out = relu(inp, *prog, allocator_, backend_);
+                auto out = relu(inp, *prog, allocator_);
                 tensors_[layer.output_names[0]] = out;
                 break;
             }
@@ -102,18 +93,16 @@ std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
             }
             case IRLayer::OpType::TRANSPOSE: {
                 auto& inp = tensors_[layer.input_names[0]];
-                auto out = transpose(inp, *prog, allocator_, backend_);
+                auto out = transpose(inp, *prog, allocator_);
                 tensors_[layer.output_names[0]] = out;
                 break;
             }
             case IRLayer::OpType::CONCAT: {
-                // Concatenate along last dimension
                 std::vector<const float*> inputs;
                 for (auto& in_name : layer.input_names) {
                     auto& t = tensors_[in_name];
                     inputs.push_back(static_cast<const float*>(t.data_ptr()));
                 }
-                // Output shape: same as first input except last dim = sum of last dims
                 auto out_shape = tensors_[layer.input_names[0]].shape().dims;
                 out_shape.back() = 0;
                 for (auto& in_name : layer.input_names) {
@@ -136,22 +125,18 @@ std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
                 break;
             }
             case IRLayer::OpType::LINEAR: {
-                // MatMul + optional bias add
                 auto& a = tensors_[layer.input_names[0]];
                 auto& b = tensors_[layer.input_names[1]];
-                auto out = matmul(a, b, *prog, allocator_, backend_);
-                // Optional bias
+                auto out = matmul(a, b, *prog, allocator_);
                 if (layer.input_names.size() > 2) {
                     auto& bias = tensors_[layer.input_names[2]];
-                    out = add(out, bias, *prog, allocator_, backend_);
+                    out = add(out, bias, *prog, allocator_);
                 }
                 tensors_[layer.output_names[0]] = out;
                 break;
             }
-            default: {
-                // Skip unsupported ops for now
+            default:
                 break;
-            }
         }
     }
 

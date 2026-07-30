@@ -154,9 +154,9 @@ int main() {
 
     mlp_graph.outputs.push_back("output");
 
-    IRExecutor executor(allocator, backend);
+    IRExecutor executor(allocator);
     std::vector<float> input_data = {1.0f, 2.0f, 3.0f, 4.0f};
-    auto input_tensor = make_filled_tensor(0.0f, Shape{1, 4}, DType::FLOAT32, allocator, backend);
+    auto input_tensor = make_filled_tensor(0.0f, Shape{1, 4}, DType::FLOAT32, allocator);
     std::memcpy(input_tensor.data_ptr(), input_data.data(), 4 * sizeof(float));
     executor.set_input("input", input_tensor);
 

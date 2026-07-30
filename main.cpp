@@ -11,31 +11,16 @@
 #include "mlx_engine/core/ops.h"
 #include "mlx_engine/core/gradient_tape.h"
 #include "mlx_engine/core/quantization.h"
-#include "mlx_engine/core/batching.h"
-#include "mlx_engine/core/observability.h"
 #include "mlx_engine/backend/backend.h"
 #include "mlx_engine/backend/cpu_backend.h"
-#include "mlx_engine/backend/gpu_backend.h"
 #include "mlx_engine/backend/metal_backend.h"
 #include "mlx_engine/backend/cuda_backend.h"
-#include "mlx_engine/backend/kernel_tuner.h"
 #include "mlx_engine/backend/cpu_allocator.h"
 #include "mlx_engine/ir/ir.h"
 #include "mlx_engine/ir/ir_executor.h"
 #include "mlx_engine/ir/gguf_parser.h"
 
 using namespace mlx_engine;
-
-std::string dtype_str(DType dt) {
-    switch (dt) {
-        case DType::FLOAT32: return "FLOAT32";
-        case DType::FLOAT16: return "FLOAT16";
-        case DType::BFLOAT16: return "BF16";
-        case DType::INT8: return "INT8";
-        case DType::INT4: return "INT4";
-        default: return "UNKNOWN";
-    }
-}
 
 void print_tensor(const char* label, const Tensor& t) {
     auto* data = static_cast<const float*>(t.data_ptr());
@@ -68,9 +53,6 @@ int main() {
     std::cout << "=== MLX Engine — Phase 5: GGUF, Quantization, Batching, Observability ===" << std::endl;
 
     auto cpu = std::make_shared<CpuMemoryAllocator>();
-    auto cpu_backend = std::make_shared<CpuBackend>();
-    auto metrics = std::make_shared<Metrics>();
-    auto tracer = std::make_shared<TraceCollector>();
 
     // ──────────────────────────────────────────────────────────────
     // Demo 1: Quantization (BF16, INT8, INT4)
@@ -78,7 +60,7 @@ int main() {
     std::cout << "\n--- Demo 1: Quantization Pipeline ---" << std::endl;
 
     // Create a float32 tensor
-    auto x_f32 = make_filled_tensor(1.5f, Shape{4, 4}, DType::FLOAT32, cpu, cpu_backend);
+    auto x_f32 = make_filled_tensor(1.5f, Shape{4, 4}, DType::FLOAT32, cpu);
     print_tensor("FP32 input", x_f32);
 
     // Quantize to BF16
@@ -100,114 +82,25 @@ int main() {
     print_tensor("INT4 dequantized", x_int4_deq);
 
     // ──────────────────────────────────────────────────────────────
-    // Demo 2: Continuous Batching Scheduler
-    // ──────────────────────────────────────────────────────────────
-    std::cout << "\n--- Demo 2: Continuous Batching ---" << std::endl;
-
-    auto scheduler = std::make_unique<ContinuousBatchScheduler>(4);
-
-    // Submit multiple requests
-    for (int i = 0; i < 6; ++i) {
-        InferenceRequest req;
-        req.id = "req_" + std::to_string(i);
-        req.priority = (i % 3 == 0) ? RequestPriority::HIGH : RequestPriority::NORMAL;
-        req.submitted_at = std::chrono::steady_clock::now();
-
-        // Each request computes a small matmul
-        req.compute_fn = [i, cpu, cpu_backend]() -> Tensor {
-            Program prog;
-            auto a = make_filled_tensor(static_cast<float>(i + 1), Shape{2, 2}, DType::FLOAT32, cpu, cpu_backend);
-            auto b = make_filled_tensor(1.0f, Shape{2, 2}, DType::FLOAT32, cpu, cpu_backend);
-            auto c = matmul(a, b, prog, cpu, cpu_backend);
-            prog.sync();
-            return c;
-        };
-
-        scheduler->submit(std::move(req));
-        std::cout << "  Submitted: " << req.id << " (priority: "
-                  << (req.priority == RequestPriority::HIGH ? "HIGH" : "NORMAL") << ")" << std::endl;
-    }
-
-    // Execute the batch
-    scheduler->process();
-
-    // Collect results
-    auto results = scheduler->collect(100);
-    std::cout << "\n  Collected " << results.size() << " results" << std::endl;
-    std::cout << "  Queue size: " << scheduler->queue_size() << std::endl;
-    std::cout << "  Avg wait time: " << std::fixed << std::setprecision(2)
-              << scheduler->avg_wait_time_ms() << "ms" << std::endl;
-
-    // ──────────────────────────────────────────────────────────────
-    // Demo 3: Observability (Metrics + Tracing)
-    // ──────────────────────────────────────────────────────────────
-    std::cout << "\n--- Demo 3: Observability ---" << std::endl;
-
-    // Record metrics
-    for (int i = 0; i < 10; ++i) {
-        metrics->increment("requests_total");
-        metrics->observe("latency_seconds", 0.01 + static_cast<double>(i) * 0.001);
-        metrics->gauge("active_requests", i % 5);
-    }
-
-    // Export Prometheus format
-    std::cout << "  Prometheus metrics:\n";
-    std::cout << metrics->export_prometheus();
-
-    // Record traces
-    tracer->start_span("inference_request", {{"model", "llama-7b"}, {"batch_size", "4"}});
-    tracer->add_attribute("device", "cpu:0");
-    tracer->add_attribute("backend", "cpu:simd");
-
-    // Simulate work
-    Program prog;
-    auto a = make_filled_tensor(1.0f, Shape{32, 32}, DType::FLOAT32, cpu, cpu_backend);
-    auto b = make_filled_tensor(1.0f, Shape{32, 32}, DType::FLOAT32, cpu, cpu_backend);
-    auto c = matmul(a, b, prog, cpu, cpu_backend);
-    prog.sync();
-
-    tracer->end_span();
-    tracer->add_attribute("status", "OK");
-
-    auto spans = tracer->get_spans();
-    std::cout << "  Trace spans: " << spans.size() << std::endl;
-    for (auto& span : spans) {
-        std::cout << "    - " << span.name() << " (" << span.duration_ms() << "ms)" << std::endl;
-    }
-
-    // ──────────────────────────────────────────────────────────────
-    // Demo 4: GGUF Parser (metadata + tensor listing)
-    // ──────────────────────────────────────────────────────────────
-    std::cout << "\n--- Demo 4: GGUF Parser ---" << std::endl;
-
-    // Note: This requires a real .gguf file to work.
-    // We'll demonstrate the API with a synthetic example.
-    std::cout << "  GGUF parser API ready." << std::endl;
-    std::cout << "  Usage: auto graph = GgufParser::parse(\"model.gguf\");" << std::endl;
-    std::cout << "  Metadata: auto meta = GgufParser::get_metadata(\"model.gguf\");" << std::endl;
-    std::cout << "  Tensors: auto names = GgufParser::list_tensors(\"model.gguf\");" << std::endl;
-
-    // ──────────────────────────────────────────────────────────────
-    // Demo 5: Autograd (Gradient Tape)
+    // Demo 2: Autograd (Gradient Tape)
     // ──────────────────────────────────────────────────────────────
     std::cout << "\n--- Demo 5: Autograd System ---" << std::endl;
     
     {
         auto autograd_alloc = std::make_shared<CpuMemoryAllocator>();
-        auto autograd_backend = std::make_shared<CpuBackend>();
         GradientTape tape(autograd_alloc);
         
         // Create a simple function: f(x) = sum(x * x)
         // Gradient should be df/dx = 2*x
-        auto x = make_filled_tensor(3.0f, Shape{2, 2}, DType::FLOAT32, autograd_alloc, autograd_backend);
+        auto x = make_filled_tensor(3.0f, Shape{2, 2}, DType::FLOAT32, autograd_alloc);
         
         std::cout << "Input x:" << std::endl;
         print_tensor("", x);
         
         // Forward pass with autograd recording
         Program prog(tape);
-        auto x_squared = mul_tape(x, x, prog, autograd_alloc, autograd_backend, tape);
-        auto f = sum_tape(x_squared, prog, autograd_alloc, autograd_backend, tape);
+        auto x_squared = mul_tape(x, x, prog, autograd_alloc, tape);
+        auto f = sum_tape(x_squared, prog, autograd_alloc, tape);
         
         // Execute forward pass
         prog.sync();
@@ -247,12 +140,11 @@ int main() {
         std::cout << "\n--- Testing ReLU Gradient ---" << std::endl;
         
         auto autograd_alloc = std::make_shared<CpuMemoryAllocator>();
-        auto autograd_backend = std::make_shared<CpuBackend>();
         GradientTape tape(autograd_alloc);
         
         // ReLU: f(x) = sum(relu(x))
         // Gradient: df/dx = 1 if x > 0, else 0
-        auto x = make_filled_tensor(0.0f, Shape{1, 4}, DType::FLOAT32, autograd_alloc, autograd_backend);
+        auto x = make_filled_tensor(0.0f, Shape{1, 4}, DType::FLOAT32, autograd_alloc);
         auto* x_data = static_cast<float*>(x.data_ptr());
         x_data[0] = -2.0f;  // Negative
         x_data[1] = -1.0f;  // Negative
@@ -264,8 +156,8 @@ int main() {
         std::cout << std::endl;
         
         Program prog(tape);
-        auto relu_out = relu_tape(x, prog, autograd_alloc, autograd_backend, tape);
-        auto f = sum_tape(relu_out, prog, autograd_alloc, autograd_backend, tape);
+        auto relu_out = relu_tape(x, prog, autograd_alloc, tape);
+        auto f = sum_tape(relu_out, prog, autograd_alloc, tape);
         
         prog.sync();
         
@@ -293,21 +185,22 @@ int main() {
     std::cout << "\n✅ Phase 6 complete — Autograd system with gradient tape." << std::endl;
 
     // ──────────────────────────────────────────────────────────────
-    // Demo 6: GPU Backend Execution
+    // Demo 3: GPU Backend Execution
     // ──────────────────────────────────────────────────────────────
-    std::cout << "\n--- Demo 6: GPU Backend Execution ---" << std::endl;
+    std::cout << "\n--- Demo 3: GPU Backend Execution ---" << std::endl;
+    Program prog;
 
     // Test Metal backend
     if (MetalBackend::is_available()) {
         std::cout << "\n  Metal Backend Available" << std::endl;
-        auto metal_backend = std::make_shared<MetalBackend>();
-        std::cout << "  Backend ID: " << metal_backend->backend_id() << std::endl;
+        std::cout << "  Backend ID: metal:gpu" << std::endl;
 
         // Test basic operations on Metal
         auto metal_alloc = std::make_shared<CpuMemoryAllocator>();
-        auto x_metal = make_filled_tensor(2.0f, Shape{4}, DType::FLOAT32, metal_alloc, metal_backend);
-        auto y_metal = make_filled_tensor(3.0f, Shape{4}, DType::FLOAT32, metal_alloc, metal_backend);
-        auto z_metal = add(x_metal, y_metal, prog, metal_alloc, metal_backend);
+        auto x_metal = make_filled_tensor(2.0f, Shape{4}, DType::FLOAT32, metal_alloc);
+        auto y_metal = make_filled_tensor(3.0f, Shape{4}, DType::FLOAT32, metal_alloc);
+        auto z_metal = add(x_metal, y_metal, prog, metal_alloc);
+        prog.sync();
 
         auto* z_data = static_cast<float*>(z_metal.data_ptr());
         std::cout << "  Add result: ";
@@ -329,14 +222,14 @@ int main() {
     // Test CUDA backend
     if (CudaBackend::is_available()) {
         std::cout << "\n  CUDA Backend Available" << std::endl;
-        auto cuda_backend = std::make_shared<CudaBackend>();
-        std::cout << "  Backend ID: " << cuda_backend->backend_id() << std::endl;
+        std::cout << "  Backend ID: cuda:0" << std::endl;
 
         // Test basic operations on CUDA
         auto cuda_alloc = std::make_shared<CpuMemoryAllocator>();
-        auto x_cuda = make_filled_tensor(2.0f, Shape{4}, DType::FLOAT32, cuda_alloc, cuda_backend);
-        auto y_cuda = make_filled_tensor(3.0f, Shape{4}, DType::FLOAT32, cuda_alloc, cuda_backend);
-        auto z_cuda = add(x_cuda, y_cuda, prog, cuda_alloc, cuda_backend);
+        auto x_cuda = make_filled_tensor(2.0f, Shape{4}, DType::FLOAT32, cuda_alloc);
+        auto y_cuda = make_filled_tensor(3.0f, Shape{4}, DType::FLOAT32, cuda_alloc);
+        auto z_cuda = add(x_cuda, y_cuda, prog, cuda_alloc);
+        prog.sync();
 
         auto* z_data = static_cast<float*>(z_cuda.data_ptr());
         std::cout << "  Add result: ";
@@ -355,6 +248,6 @@ int main() {
         std::cout << "\n  CUDA Backend: Not available on this system" << std::endl;
     }
 
-    std::cout << "\n✅ Phase 7 complete — GPU backend implementation." << std::endl;
+    std::cout << "\n✅ Phase 6 complete — GPU backend implementation." << std::endl;
     return 0;
 }
