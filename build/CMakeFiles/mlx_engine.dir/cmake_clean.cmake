@@ -11,6 +11,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o.d"
   "CMakeFiles/mlx_engine.dir/src/core/log.cpp.o"
   "CMakeFiles/mlx_engine.dir/src/core/log.cpp.o.d"
+  "CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o"
+  "CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o.d"
   "CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o"
   "CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o.d"
   "CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o"

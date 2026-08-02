@@ -1,4 +1,5 @@
 #include "mlx_engine/backend/cuda_backend.h"
+#include "mlx_engine/backend/cuda_kernels.h"
 
 #include <iostream>
 
@@ -200,6 +201,20 @@ void CudaBackend::dispatch_paged_attention(
     paged_attention_v1_cuda(q, k_cache, v_cache, out, block_tables, context_lens,
                            total_tokens, n_heads, n_kv_heads, head_dim,
                            block_size, max_blocks_per_seq, scale, stream_->get());
+}
+
+void CudaBackend::dispatch_fused_rms_norm_gemv(
+    const float* x, const float* W, float* out,
+    int64_t hidden_dim, int64_t out_dim, float eps)
+{
+    fused_rms_norm_gemv_cuda(x, W, out, hidden_dim, out_dim, eps, stream_->get());
+}
+
+void CudaBackend::dispatch_fused_add_swiglu(
+    const float* x, const float* bias, const float* gate, float* out,
+    int64_t hidden_dim)
+{
+    fused_add_swiglu_cuda(x, bias, gate, out, hidden_dim, stream_->get());
 }
 
 #else // !HAVE_CUDA

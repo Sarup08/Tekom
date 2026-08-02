@@ -87,6 +87,67 @@ struct Backend {
             y[i] = x_val * sigmoid * gate_val;
         }
     }
+
+    // ── Phase 6: Fused CPU Kernels ─────────────────────────────────────
+
+    /**
+     * @brief Fused RMSNorm + GEMV on CPU.
+     *
+     * Computes: y[j] = (x / RMS(x)) · W[j]
+     * in a single pass without staging the normalized intermediate.
+     *
+     * @param x Input [hidden_dim]
+     * @param W Weight matrix [out_dim, hidden_dim] (row-major)
+     * @param out Output [out_dim]
+     * @param hidden_dim Input dimension
+     * @param out_dim Output dimension
+     * @param eps Epsilon for RMSNorm
+     */
+    static void dispatch_fused_rms_norm_gemv(const float* x, const float* W, float* out,
+                                              int64_t hidden_dim, int64_t out_dim,
+                                              float eps = 1e-6f) {
+        // Compute RMSNorm scaling factor
+        float sum_sq = 0.0f;
+        for (int64_t i = 0; i < hidden_dim; ++i) {
+            sum_sq += x[i] * x[i];
+        }
+        float rms = 1.0f / std::sqrt(sum_sq / hidden_dim + eps);
+
+        // Compute dot product of scaled input with each weight row
+        for (int64_t j = 0; j < out_dim; ++j) {
+            const float* w_row = W + j * hidden_dim;
+            float dot = 0.0f;
+            for (int64_t i = 0; i < hidden_dim; ++i) {
+                dot += (x[i] * rms) * w_row[i];
+            }
+            out[j] = dot;
+        }
+    }
+
+    /**
+     * @brief Fused Add + SwiGLU on CPU.
+     *
+     * Computes: y[i] = (x[i] + bias[i]) * sigmoid(x[i] + bias[i]) * gate[i]
+     * in a single pass.
+     *
+     * @param x Input [hidden_dim]
+     * @param bias Bias [hidden_dim] (may be nullptr)
+     * @param gate Gate [hidden_dim]
+     * @param out Output [hidden_dim]
+     * @param hidden_dim Dimension
+     */
+    static void dispatch_fused_add_swiglu(const float* x, const float* bias,
+                                           const float* gate, float* out,
+                                           int64_t hidden_dim) {
+        for (int64_t i = 0; i < hidden_dim; ++i) {
+            float x_val = x[i];
+            if (bias) {
+                x_val += bias[i];
+            }
+            float sigmoid = 1.0f / (1.0f + std::exp(-x_val));
+            out[i] = x_val * sigmoid * gate[i];
+        }
+    }
 };
 
 // ============================================================================

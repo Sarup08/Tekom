@@ -1,6 +1,7 @@
 #pragma once
 #include <iostream>
 #include "mlx_engine/core/memory.h"
+#include "mlx_engine/core/types.h"
 
 namespace mlx_engine {
 
@@ -66,6 +67,41 @@ public:
      */
     std::string device_id() const {
         return buffer_ ? buffer_->device_id : "none";
+    }
+
+    /**
+     * @brief Physical device type where this tensor's data resides.
+     */
+    DeviceType device_type() const {
+        return buffer_ ? buffer_->device_type : DeviceType::UNKNOWN;
+    }
+
+    /**
+     * @brief Current residency state of this tensor.
+     */
+    ResidencyState residency() const {
+        return buffer_ ? buffer_->residency : ResidencyState::UNKNOWN;
+    }
+
+    /**
+     * @brief Whether this tensor uses host-pinned (page-locked) memory.
+     */
+    bool is_pinned() const {
+        return buffer_ ? buffer_->is_pinned : false;
+    }
+
+    /**
+     * @brief Whether this tensor is a scratch buffer managed by MemoryPlanner.
+     */
+    bool is_scratch() const {
+        return buffer_ ? buffer_->is_scratch : false;
+    }
+
+    /**
+     * @brief Whether this tensor is a staging buffer for async transfers.
+     */
+    bool is_staging() const {
+        return buffer_ ? buffer_->is_staging : false;
     }
 
     /**

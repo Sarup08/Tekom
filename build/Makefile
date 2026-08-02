@@ -182,6 +182,19 @@ demo_phase9/fast:
 .PHONY : demo_phase9/fast
 
 #=============================================================================
+# Target rules for targets named demo_phase10
+
+# Build rule for target.
+demo_phase10: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 demo_phase10
+.PHONY : demo_phase10
+
+# fast build rule for target.
+demo_phase10/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/build
+.PHONY : demo_phase10/fast
+
+#=============================================================================
 # Target rules for targets named test_gguf_parser
 
 # Build rule for target.
@@ -414,6 +427,30 @@ src/core/log.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/log.cpp.s
 .PHONY : src/core/log.cpp.s
 
+src/core/memory_planner.o: src/core/memory_planner.cpp.o
+.PHONY : src/core/memory_planner.o
+
+# target to build an object file
+src/core/memory_planner.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o
+.PHONY : src/core/memory_planner.cpp.o
+
+src/core/memory_planner.i: src/core/memory_planner.cpp.i
+.PHONY : src/core/memory_planner.i
+
+# target to preprocess a source file
+src/core/memory_planner.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.i
+.PHONY : src/core/memory_planner.cpp.i
+
+src/core/memory_planner.s: src/core/memory_planner.cpp.s
+.PHONY : src/core/memory_planner.s
+
+# target to generate assembly for a file
+src/core/memory_planner.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.s
+.PHONY : src/core/memory_planner.cpp.s
+
 src/core/quantization.o: src/core/quantization.cpp.o
 .PHONY : src/core/quantization.o
 
@@ -437,6 +474,30 @@ src/core/quantization.s: src/core/quantization.cpp.s
 src/core/quantization.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.s
 .PHONY : src/core/quantization.cpp.s
+
+src/demo_phase10.o: src/demo_phase10.cpp.o
+.PHONY : src/demo_phase10.o
+
+# target to build an object file
+src/demo_phase10.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.o
+.PHONY : src/demo_phase10.cpp.o
+
+src/demo_phase10.i: src/demo_phase10.cpp.i
+.PHONY : src/demo_phase10.i
+
+# target to preprocess a source file
+src/demo_phase10.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.i
+.PHONY : src/demo_phase10.cpp.i
+
+src/demo_phase10.s: src/demo_phase10.cpp.s
+.PHONY : src/demo_phase10.s
+
+# target to generate assembly for a file
+src/demo_phase10.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.s
+.PHONY : src/demo_phase10.cpp.s
 
 src/demo_phase7.o: src/demo_phase7.cpp.o
 .PHONY : src/demo_phase7.o
@@ -1047,6 +1108,7 @@ help:
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
 	@echo "... aief_server"
+	@echo "... demo_phase10"
 	@echo "... demo_phase7"
 	@echo "... demo_phase8"
 	@echo "... demo_phase9"
@@ -1077,9 +1139,15 @@ help:
 	@echo "... src/core/log.o"
 	@echo "... src/core/log.i"
 	@echo "... src/core/log.s"
+	@echo "... src/core/memory_planner.o"
+	@echo "... src/core/memory_planner.i"
+	@echo "... src/core/memory_planner.s"
 	@echo "... src/core/quantization.o"
 	@echo "... src/core/quantization.i"
 	@echo "... src/core/quantization.s"
+	@echo "... src/demo_phase10.o"
+	@echo "... src/demo_phase10.i"
+	@echo "... src/demo_phase10.s"
 	@echo "... src/demo_phase7.o"
 	@echo "... src/demo_phase7.i"
 	@echo "... src/demo_phase7.s"

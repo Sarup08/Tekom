@@ -129,6 +129,12 @@ public:
         int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
         int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
         float scale);
+    void dispatch_fused_rms_norm_gemv(
+        const float* x, const float* W, float* out,
+        int64_t hidden_dim, int64_t out_dim, float eps = 1e-6f);
+    void dispatch_fused_add_swiglu(
+        const float* x, const float* bias, const float* gate, float* out,
+        int64_t hidden_dim);
 #endif
 
 private:

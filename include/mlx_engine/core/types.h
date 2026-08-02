@@ -83,4 +83,58 @@ inline std::string dtype_to_string(DType type) {
     }
 }
 
+// ============================================================================
+// Device & Residency Types
+// ============================================================================
+
+/**
+ * @brief Physical device where tensor data resides.
+ */
+enum class DeviceType : uint8_t {
+    CPU,    // Host memory (std::malloc)
+    CUDA,   // NVIDIA GPU (cudaMalloc)
+    METAL,  // Apple GPU (MTLBuffer)
+    UNKNOWN
+};
+
+/**
+ * @brief Current residency state of a tensor's buffer.
+ *
+ * Tracks whether data is on the device, staged for transfer, or needs migration.
+ */
+enum class ResidencyState : uint8_t {
+    ON_DEVICE,      // Data is resident on the device
+    STAGING,        // Data is in a staging buffer being transferred
+    NEEDS_TRANSFER, // Data needs to be moved to device before use
+    HOST_ONLY,      // Data only exists on host (CPU)
+    UNKNOWN
+};
+
+/**
+ * @brief Convert DeviceType to a human-readable string.
+ */
+inline std::string device_type_to_string(DeviceType dt) {
+    switch (dt) {
+        case DeviceType::CPU:    return "cpu";
+        case DeviceType::CUDA:   return "cuda";
+        case DeviceType::METAL:  return "metal";
+        case DeviceType::UNKNOWN: return "unknown";
+        default: return "unknown";
+    }
+}
+
+/**
+ * @brief Convert ResidencyState to a human-readable string.
+ */
+inline std::string residency_state_to_string(ResidencyState rs) {
+    switch (rs) {
+        case ResidencyState::ON_DEVICE:    return "on_device";
+        case ResidencyState::STAGING:      return "staging";
+        case ResidencyState::NEEDS_TRANSFER: return "needs_transfer";
+        case ResidencyState::HOST_ONLY:    return "host_only";
+        case ResidencyState::UNKNOWN:      return "unknown";
+        default: return "unknown";
+    }
+}
+
 } // namespace mlx_engine

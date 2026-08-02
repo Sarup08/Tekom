@@ -59,6 +59,20 @@ public:
         int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
         float scale);
 
+    /**
+     * @brief Dispatch Fused RMSNorm + GEMV to Metal GPU.
+     */
+    void dispatch_fused_rms_norm_gemv(
+        const float* x, const float* W, float* out,
+        int64_t hidden_dim, int64_t out_dim, float eps = 1e-6f);
+
+    /**
+     * @brief Dispatch Fused Add + SwiGLU to Metal GPU.
+     */
+    void dispatch_fused_add_swiglu(
+        const float* x, const float* bias, const float* gate, float* out,
+        int64_t hidden_dim);
+
 private:
     std::unique_ptr<MetalCommandQueue> command_queue_;
     std::shared_ptr<MetalMemoryAllocator> allocator_;

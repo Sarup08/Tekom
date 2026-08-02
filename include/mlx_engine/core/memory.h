@@ -44,16 +44,42 @@ public:
  * The destructor automatically frees memory via the allocator when no references remain.
  */
 struct Buffer {
-    void* data;             // Raw pointer to device/host memory
-    size_t nbytes;          // Total allocated bytes
-    std::string device_id;  // Which device owns this?
+    void* data;                     // Raw pointer to device/host memory
+    size_t nbytes;                  // Total allocated bytes
+    std::string device_id;          // Which device owns this? (e.g., "cpu:0", "cuda:0", "metal:gpu")
+    DeviceType device_type;         // Physical device type
+    ResidencyState residency;       // Current residency state
+    bool is_pinned;                 // Host-pinned (page-locked) memory for fast async transfers
+    bool is_scratch;                // Allocated as a scratch/reusable buffer by MemoryPlanner
+    bool is_staging;                // This buffer is a staging buffer for host↔device transfer
 
     // Allocator lives as long as the buffer
     std::shared_ptr<IMemoryAllocator> allocator;
 
+    // Full constructor (all params required)
+    Buffer(void* ptr, size_t n, const std::string& dev,
+           std::shared_ptr<IMemoryAllocator> alloc,
+           DeviceType dt, ResidencyState rs,
+           bool pinned, bool scratch, bool staging)
+        : data(ptr), nbytes(n), device_id(dev),
+          device_type(dt), residency(rs),
+          is_pinned(pinned), is_scratch(scratch), is_staging(staging),
+          allocator(std::move(alloc)) {}
+
+    // Convenience constructor with defaults
     Buffer(void* ptr, size_t n, const std::string& dev,
            std::shared_ptr<IMemoryAllocator> alloc)
-        : data(ptr), nbytes(n), device_id(dev), allocator(std::move(alloc)) {}
+        : data(ptr), nbytes(n), device_id(dev),
+          device_type(DeviceType::CPU), residency(ResidencyState::HOST_ONLY),
+          is_pinned(false), is_scratch(false), is_staging(false),
+          allocator(std::move(alloc)) {}
+
+    // Explicit copy constructor (needed because user-defined ctor deletes implicit)
+    Buffer(const Buffer& other)
+        : data(other.data), nbytes(other.nbytes), device_id(other.device_id),
+          device_type(other.device_type), residency(other.residency),
+          is_pinned(other.is_pinned), is_scratch(other.is_scratch),
+          is_staging(other.is_staging), allocator(other.allocator) {}
 
     // Destructor frees memory automatically
     ~Buffer() {

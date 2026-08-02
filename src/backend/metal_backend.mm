@@ -123,6 +123,68 @@ kernel void flash_attention_v2(
 }
 )METAL";
 
+static const char* FUSED_RMS_NORM_GEMV_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void fused_rms_norm_gemv(
+    constant const float* x [[buffer(0)]],
+    constant const float* W [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& hidden_dim [[buffer(3)]],
+    constant const int& out_dim [[buffer(4)]],
+    constant const float& eps [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= out_dim) return;
+
+    constant const float* w_row = W + gid * hidden_dim;
+
+    // Compute RMSNorm scaling factor
+    float sum_sq = 0.0f;
+    for (int d = 0; d < hidden_dim; d++) {
+        float val = x[d];
+        sum_sq += val * val;
+    }
+
+    float rms = rsqrt(sum_sq / float(hidden_dim) + eps);
+
+    // Compute dot product with scaled input
+    float dot = 0.0f;
+    for (int d = 0; d < hidden_dim; d++) {
+        dot += (x[d] * rms) * w_row[d];
+    }
+
+    Out[gid] = dot;
+}
+)METAL";
+
+static const char* FUSED_ADD_SWIGLU_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void fused_add_swiglu(
+    constant const float* x [[buffer(0)]],
+    constant const float* bias [[buffer(1)]],
+    constant const float* gate [[buffer(2)]],
+    device float* Out [[buffer(3)]],
+    constant const int& hidden_dim [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= hidden_dim) return;
+
+    float x_val = x[gid];
+    if (bias) {
+        x_val += bias[gid];
+    }
+
+    // sigmoid(x) = 1 / (1 + exp(-x))
+    float sigmoid = 1.0 / (1.0 + exp(-x_val));
+
+    Out[gid] = x_val * sigmoid * gate[gid];
+}
+)METAL";
+
 static const char* PAGED_ATTN_V1_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
@@ -418,6 +480,44 @@ void MetalBackend::initialize_hardware() {
         pipeline_cache_["paged_attention_v1"] = (void*)paged_attn_pipeline;
     }
     std::cout << "[MetalBackend] Compiled PagedAttention V1 pipeline." << std::endl;
+
+    // Compile Fused RMSNorm + GEMV shader
+    id<MTLLibrary> fused_rms_gemv_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FUSED_RMS_NORM_GEMV_SHADER_SOURCE]
+                                                                options:nil
+                                                                  error:&error];
+    if (fused_rms_gemv_library) {
+        id<MTLFunction> fused_rms_gemv_function = [fused_rms_gemv_library functionWithName:@"fused_rms_norm_gemv"];
+        if (fused_rms_gemv_function) {
+            id<MTLComputePipelineState> fused_rms_gemv_pipeline = [device newComputePipelineStateWithFunction:fused_rms_gemv_function
+                                                                                                    error:&pipeline_error];
+            if (fused_rms_gemv_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["fused_rms_norm_gemv"] = (void*)fused_rms_gemv_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled Fused RMSNorm+GEMV pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile Fused Add + SwiGLU shader
+    id<MTLLibrary> fused_swiglu_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FUSED_ADD_SWIGLU_SHADER_SOURCE]
+                                                             options:nil
+                                                               error:&error];
+    if (fused_swiglu_library) {
+        id<MTLFunction> fused_swiglu_function = [fused_swiglu_library functionWithName:@"fused_add_swiglu"];
+        if (fused_swiglu_function) {
+            id<MTLComputePipelineState> fused_swiglu_pipeline = [device newComputePipelineStateWithFunction:fused_swiglu_function
+                                                                                                 error:&pipeline_error];
+            if (fused_swiglu_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["fused_add_swiglu"] = (void*)fused_swiglu_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled Fused Add+SwiGLU pipeline." << std::endl;
+            }
+        }
+    }
 }
 
 void* MetalBackend::get_or_create_pipeline(const std::string& kernel_name) {
@@ -604,6 +704,144 @@ void MetalBackend::dispatch_paged_attention(
     [command_buffer waitUntilCompleted];
 
     std::cout << "[MetalBackend] PagedAttention dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_fused_rms_norm_gemv(
+    const float* x, const float* W, float* out,
+    int64_t hidden_dim, int64_t out_dim, float eps)
+{
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] FusedRMSNormGEMV: Backend not initialized." << std::endl;
+        return;
+    }
+
+    // Ensure pipelines are compiled
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("fused_rms_norm_gemv");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] FusedRMSNormGEMV: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] FusedRMSNormGEMV: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] FusedRMSNormGEMV: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    // Create MTLBuffers
+    size_t x_size = hidden_dim * sizeof(float);
+    size_t w_size = out_dim * hidden_dim * sizeof(float);
+    size_t out_size = out_dim * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> w_buffer = [device newBufferWithBytes:W length:w_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> out_buffer = [device newBufferWithBytes:out length:out_size options:MTLResourceStorageModeShared];
+
+    // Set pipeline and encode
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:x_buffer offset:0 atIndex:0];
+    [encoder setBuffer:w_buffer offset:0 atIndex:1];
+    [encoder setBuffer:out_buffer offset:0 atIndex:2];
+
+    // Set scalar parameters
+    int hidden_dim_int = (int)hidden_dim;
+    int out_dim_int = (int)out_dim;
+    float eps_float = eps;
+
+    [encoder setBytes:&hidden_dim_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&out_dim_int length:sizeof(int) atIndex:4];
+    [encoder setBytes:&eps_float length:sizeof(float) atIndex:5];
+
+    // Threadgroup size
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake((out_dim + 63) / 64, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] Fused RMSNorm+GEMV dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_fused_add_swiglu(
+    const float* x, const float* bias, const float* gate, float* out,
+    int64_t hidden_dim)
+{
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] FusedAddSwiGLU: Backend not initialized." << std::endl;
+        return;
+    }
+
+    // Ensure pipelines are compiled
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("fused_add_swiglu");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] FusedAddSwiGLU: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] FusedAddSwiGLU: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] FusedAddSwiGLU: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    // Create MTLBuffers
+    size_t x_size = hidden_dim * sizeof(float);
+    size_t bias_size = hidden_dim * sizeof(float);
+    size_t gate_size = hidden_dim * sizeof(float);
+    size_t out_size = hidden_dim * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> bias_buffer = bias ? [device newBufferWithBytes:bias length:bias_size options:MTLResourceStorageModeShared] : nil;
+    id<MTLBuffer> gate_buffer = [device newBufferWithBytes:gate length:gate_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> out_buffer = [device newBufferWithBytes:out length:out_size options:MTLResourceStorageModeShared];
+
+    // Set pipeline and encode
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:x_buffer offset:0 atIndex:0];
+    [encoder setBuffer:bias_buffer offset:0 atIndex:1];
+    [encoder setBuffer:gate_buffer offset:0 atIndex:2];
+    [encoder setBuffer:out_buffer offset:0 atIndex:3];
+
+    // Set scalar parameters
+    int hidden_dim_int = (int)hidden_dim;
+    [encoder setBytes:&hidden_dim_int length:sizeof(int) atIndex:4];
+
+    // Threadgroup size
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake((hidden_dim + 63) / 64, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] Fused Add+SwiGLU dispatched successfully." << std::endl;
 }
 
 bool MetalBackend::is_available() {

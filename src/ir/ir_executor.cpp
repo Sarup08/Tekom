@@ -2,23 +2,119 @@
 #include "mlx_engine/core/ops.h"
 #include <stdexcept>
 #include <iostream>
+#include <unordered_set>
+#include <algorithm>
 
 namespace mlx_engine {
+
+// ============================================================================
+// GraphOptimizer — Pattern Detection & Graph Rewriting
+// ============================================================================
+
+/**
+ * @brief Detect and fuse patterns in an IRGraph.
+ *
+ * Scans the layer list for consecutive operation pairs that can be fused:
+ *   - RMS_NORM → FUSED_RMSNORM_GEMV (when followed by MATMUL with same tensor)
+ *   - ADD → FUSED_SWIGLU (when followed by SWIGLU with same tensor)
+ *
+ * Rewrites the graph in-place by replacing the matched pair with a single
+ * fused layer and removing dead intermediate layers.
+ */
+static void fuse_irgraph_layers(IRGraph& graph) {
+    if (graph.layers.empty()) return;
+
+    std::vector<IRLayer> fused_layers;
+    std::unordered_set<size_t> removed_indices;
+
+    for (size_t i = 0; i < graph.layers.size(); ++i) {
+        if (removed_indices.count(i)) continue;
+
+        auto& layer = graph.layers[i];
+
+        // Pattern 1: RMS_NORM followed by MATMUL (GEMV)
+        if (layer.op_type == IRLayer::OpType::RMS_NORM &&
+            i + 1 < graph.layers.size())
+        {
+            auto& next = graph.layers[i + 1];
+            if (next.op_type == IRLayer::OpType::MATMUL &&
+                !next.input_names.empty() &&
+                next.input_names[0] == layer.output_names[0])
+            {
+                // Fuse: RMS_NORM + MATMUL → FUSED_RMSNORM_GEMV
+                IRLayer fused;
+                fused.name = layer.name + "_fused";
+                fused.op_type = IRLayer::OpType::FUSED_RMSNORM_GEMV;
+                fused.input_names = {layer.input_names[0], next.input_names[1]};
+                fused.output_names = next.output_names;
+                fused.attrs = layer.attrs; // Carry over RMSNorm attrs (eps, etc.)
+
+                // If MATMUL had a bias (3 inputs), keep it as a 3rd input
+                if (next.input_names.size() > 2) {
+                    fused.input_names.push_back(next.input_names[2]);
+                }
+
+                fused_layers.push_back(std::move(fused));
+                removed_indices.insert(i);
+                removed_indices.insert(i + 1);
+                std::cout << "[GraphOptimizer] Fused " << layer.name
+                          << " + " << next.name
+                          << " → " << fused.name << std::endl;
+                continue;
+            }
+        }
+
+        // Pattern 2: ADD followed by SWIGLU
+        if (layer.op_type == IRLayer::OpType::ADD &&
+            i + 1 < graph.layers.size())
+        {
+            auto& next = graph.layers[i + 1];
+            if (next.op_type == IRLayer::OpType::SWIGLU &&
+                !next.input_names.empty() &&
+                next.input_names[0] == layer.output_names[0])
+            {
+                // Fuse: ADD + SWIGLU → FUSED_SWIGLU
+                IRLayer fused;
+                fused.name = layer.name + "_fused";
+                fused.op_type = IRLayer::OpType::FUSED_SWIGLU;
+                fused.input_names = {layer.input_names[0], next.input_names[1]};
+                fused.output_names = next.output_names;
+
+                // If ADD had a bias (3 inputs), keep it as a 3rd input for fused op
+                if (layer.input_names.size() > 2) {
+                    fused.input_names.push_back(layer.input_names[2]);
+                }
+
+                fused_layers.push_back(std::move(fused));
+                removed_indices.insert(i);
+                removed_indices.insert(i + 1);
+                std::cout << "[GraphOptimizer] Fused " << layer.name
+                          << " + " << next.name
+                          << " → " << fused.name << std::endl;
+                continue;
+            }
+        }
+
+        // No fusion — keep the layer as-is
+        fused_layers.push_back(std::move(layer));
+    }
+
+    graph.layers = std::move(fused_layers);
+}
 
 // ============================================================================
 // GraphOptimizer — Operator Fusion Pass
 // ============================================================================
 
 void GraphOptimizer::fuse_ops(Program& graph) {
-    // Basic fusion: Identify and mark fused operation patterns
-    // Production implementation would:
-    // 1. Traverse the program graph
-    // 2. Identify patterns: RMSNorm+MatMul, Add+SwiGLU
-    // 3. Replace sequential ops with fused kernel calls
-    // 4. Update tensor dependencies
-
-    // For now, we just log that fusion was attempted.
-    std::cout << "[GraphOptimizer] Fusion pass completed." << std::endl;
+    // The Program-level fuse_ops is a lightweight marker pass.
+    // Actual pattern matching and graph rewriting happens in
+    // IRExecutor::compile() which operates on the IRGraph.
+    //
+    // This ensures backward compatibility: callers that use the
+    // Program API directly still get a no-op that logs success,
+    // while callers using the IRGraph get full fusion.
+    std::cout << "[GraphOptimizer] Fusion pass completed (Program-level marker)." << std::endl;
 }
 
 // ============================================================================
@@ -26,7 +122,8 @@ void GraphOptimizer::fuse_ops(Program& graph) {
 // ============================================================================
 
 IRExecutor::IRExecutor(std::shared_ptr<IMemoryAllocator> allocator)
-    : allocator_(std::move(allocator)) {}
+    : allocator_(std::move(allocator)),
+      cpu_backend_(std::make_unique<CpuBackend>()) {}
 
 void IRExecutor::bind_shape(const std::string& name, int64_t value) {
     shape_bindings_[name] = value;
@@ -52,11 +149,15 @@ Shape IRExecutor::resolve_shape(const std::vector<std::string>& hints) {
 std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
     auto prog = std::make_unique<Program>();
 
-    for (auto& [name, value] : graph.shape_bindings) {
+    // Run graph optimization: fuse compatible operation pairs
+    IRGraph optimized_graph = graph;
+    fuse_irgraph_layers(optimized_graph);
+
+    for (auto& [name, value] : optimized_graph.shape_bindings) {
         shape_bindings_[name] = value;
     }
 
-    for (auto& layer : graph.layers) {
+    for (auto& layer : optimized_graph.layers) {
         switch (layer.op_type) {
             case IRLayer::OpType::ADD: {
                 auto& a = tensors_[layer.input_names[0]];
@@ -157,44 +258,29 @@ std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
                 break;
             }
             case IRLayer::OpType::RMS_NORM: {
-                // GPU dispatch if backend is available
-                if (backend_) {
-                    auto& inp = tensors_[layer.input_names[0]];
-                    auto out_shape = inp.shape();
-                    auto out = make_tensor(out_shape, inp.dtype(), allocator_);
-                    auto* in_ptr = static_cast<const float*>(inp.data_ptr());
-                    auto* out_ptr = static_cast<float*>(out.data_ptr());
-                    int64_t hidden_dim = inp.num_elements();
-                    backend_->dispatch_rms_norm(in_ptr, out_ptr, hidden_dim);
-                    tensors_[layer.output_names[0]] = out;
-                } else {
-                    // CPU fallback
-                    auto& inp = tensors_[layer.input_names[0]];
-                    auto out = rms_norm(inp, *prog, allocator_);
-                    tensors_[layer.output_names[0]] = out;
-                }
+                auto* be = active_backend();
+                auto& inp = tensors_[layer.input_names[0]];
+                auto out_shape = inp.shape();
+                auto out = make_tensor(out_shape, inp.dtype(), allocator_);
+                auto* in_ptr = static_cast<const float*>(inp.data_ptr());
+                auto* out_ptr = static_cast<float*>(out.data_ptr());
+                int64_t hidden_dim = inp.num_elements();
+                be->dispatch_rms_norm(in_ptr, out_ptr, hidden_dim);
+                tensors_[layer.output_names[0]] = out;
                 break;
             }
             case IRLayer::OpType::SWIGLU: {
-                // GPU dispatch if backend is available
-                if (backend_) {
-                    auto& x = tensors_[layer.input_names[0]];
-                    auto& gate = tensors_[layer.input_names[1]];
-                    auto out_shape = x.shape();
-                    auto out = make_tensor(out_shape, x.dtype(), allocator_);
-                    auto* x_ptr = static_cast<const float*>(x.data_ptr());
-                    auto* gate_ptr = static_cast<const float*>(gate.data_ptr());
-                    auto* out_ptr = static_cast<float*>(out.data_ptr());
-                    int64_t hidden_dim = x.num_elements();
-                    backend_->dispatch_swiglu(x_ptr, gate_ptr, out_ptr, hidden_dim);
-                    tensors_[layer.output_names[0]] = out;
-                } else {
-                    // CPU fallback
-                    auto& x = tensors_[layer.input_names[0]];
-                    auto& gate = tensors_[layer.input_names[1]];
-                    auto out = swiglu(x, gate, *prog, allocator_);
-                    tensors_[layer.output_names[0]] = out;
-                }
+                auto* be = active_backend();
+                auto& x = tensors_[layer.input_names[0]];
+                auto& gate = tensors_[layer.input_names[1]];
+                auto out_shape = x.shape();
+                auto out = make_tensor(out_shape, x.dtype(), allocator_);
+                auto* x_ptr = static_cast<const float*>(x.data_ptr());
+                auto* gate_ptr = static_cast<const float*>(gate.data_ptr());
+                auto* out_ptr = static_cast<float*>(out.data_ptr());
+                int64_t hidden_dim = x.num_elements();
+                be->dispatch_swiglu(x_ptr, gate_ptr, out_ptr, hidden_dim);
+                tensors_[layer.output_names[0]] = out;
                 break;
             }
             case IRLayer::OpType::ROPE: {
@@ -262,63 +348,41 @@ std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
                 break;
             }
             case IRLayer::OpType::FUSED_RMSNORM_GEMV: {
-                // GPU dispatch if backend is available
-                if (backend_) {
-                    auto& x = tensors_[layer.input_names[0]];
-                    auto& W = tensors_[layer.input_names[1]];
-                    auto out_shape = Shape{W.shape().dims[0]};  // Output dim = first dim of weight
-                    auto out = make_tensor(out_shape, x.dtype(), allocator_);
-                    auto* x_ptr = static_cast<const float*>(x.data_ptr());
-                    auto* W_ptr = static_cast<const float*>(W.data_ptr());
-                    auto* out_ptr = static_cast<float*>(out.data_ptr());
-                    int64_t hidden_dim = x.num_elements();
-                    int64_t out_dim = W.shape().dims[0];
-                    backend_->dispatch_fused_rms_norm_gemv(x_ptr, W_ptr, out_ptr,
-                                                          hidden_dim, out_dim);
-                    tensors_[layer.output_names[0]] = out;
-                } else {
-                    // CPU fallback: RMSNorm + MatMul
-                    auto& x = tensors_[layer.input_names[0]];
-                    auto& W = tensors_[layer.input_names[1]];
-                    auto normalized = rms_norm(x, *prog, allocator_);
-                    auto out = matmul(normalized, W, *prog, allocator_);
-                    tensors_[layer.output_names[0]] = out;
-                }
+                // Use active backend (GPU if set, else CPU)
+                auto* be = active_backend();
+                auto& x = tensors_[layer.input_names[0]];
+                auto& W = tensors_[layer.input_names[1]];
+                auto out_shape = Shape{W.shape().dims[0]};  // Output dim = first dim of weight
+                auto out = make_tensor(out_shape, x.dtype(), allocator_);
+                auto* x_ptr = static_cast<const float*>(x.data_ptr());
+                auto* W_ptr = static_cast<const float*>(W.data_ptr());
+                auto* out_ptr = static_cast<float*>(out.data_ptr());
+                int64_t hidden_dim = x.num_elements();
+                int64_t out_dim = W.shape().dims[0];
+                be->dispatch_fused_rms_norm_gemv(x_ptr, W_ptr, out_ptr,
+                                                  hidden_dim, out_dim);
+                tensors_[layer.output_names[0]] = out;
                 break;
             }
             case IRLayer::OpType::FUSED_SWIGLU: {
-                // GPU dispatch if backend is available
-                if (backend_) {
-                    auto& x = tensors_[layer.input_names[0]];
-                    auto& gate = tensors_[layer.input_names[1]];
-                    auto* x_ptr = static_cast<const float*>(x.data_ptr());
-                    auto* gate_ptr = static_cast<const float*>(gate.data_ptr());
-                    auto out_shape = x.shape();
-                    auto out = make_tensor(out_shape, x.dtype(), allocator_);
-                    auto* out_ptr = static_cast<float*>(out.data_ptr());
-                    int64_t hidden_dim = x.num_elements();
-                    // Check if bias is provided
-                    const float* bias_ptr = nullptr;
-                    if (layer.input_names.size() > 2) {
-                        auto& bias = tensors_[layer.input_names[2]];
-                        bias_ptr = static_cast<const float*>(bias.data_ptr());
-                    }
-                    backend_->dispatch_fused_add_swiglu(x_ptr, bias_ptr, gate_ptr, out_ptr, hidden_dim);
-                    tensors_[layer.output_names[0]] = out;
-                } else {
-                    // CPU fallback: Add + SwiGLU
-                    auto& x = tensors_[layer.input_names[0]];
-                    auto& gate = tensors_[layer.input_names[1]];
-                    Tensor biased;
-                    if (layer.input_names.size() > 2) {
-                        auto& bias = tensors_[layer.input_names[2]];
-                        biased = add(x, bias, *prog, allocator_);
-                    } else {
-                        biased = x;
-                    }
-                    auto out = swiglu(biased, gate, *prog, allocator_);
-                    tensors_[layer.output_names[0]] = out;
+                // Use active backend (GPU if set, else CPU)
+                auto* be = active_backend();
+                auto& x = tensors_[layer.input_names[0]];
+                auto& gate = tensors_[layer.input_names[1]];
+                auto* x_ptr = static_cast<const float*>(x.data_ptr());
+                auto* gate_ptr = static_cast<const float*>(gate.data_ptr());
+                auto out_shape = x.shape();
+                auto out = make_tensor(out_shape, x.dtype(), allocator_);
+                auto* out_ptr = static_cast<float*>(out.data_ptr());
+                int64_t hidden_dim = x.num_elements();
+                // Check if bias is provided
+                const float* bias_ptr = nullptr;
+                if (layer.input_names.size() > 2) {
+                    auto& bias = tensors_[layer.input_names[2]];
+                    bias_ptr = static_cast<const float*>(bias.data_ptr());
                 }
+                be->dispatch_fused_add_swiglu(x_ptr, bias_ptr, gate_ptr, out_ptr, hidden_dim);
+                tensors_[layer.output_names[0]] = out;
                 break;
             }
             default:

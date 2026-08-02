@@ -18,6 +18,7 @@ set(MLX_ENGINE_SOURCES
     src/core/gradient_tape.cpp
     src/core/quantization.cpp
     src/core/log.cpp
+    src/core/memory_planner.cpp
     src/ir/onnx_parser.cpp
     src/ir/ir_executor.cpp
     src/ir/gguf_parser.cpp
@@ -122,6 +123,9 @@ target_link_libraries(demo_phase8 PRIVATE mlx_engine)
 
 add_executable(demo_phase9 src/demo_phase9.cpp)
 target_link_libraries(demo_phase9 PRIVATE mlx_engine)
+
+add_executable(demo_phase10 src/demo_phase10.cpp)
+target_link_libraries(demo_phase10 PRIVATE mlx_engine)
 
 add_executable(test_gguf_parser src/test_gguf_parser.cpp)
 target_link_libraries(test_gguf_parser PRIVATE mlx_engine)

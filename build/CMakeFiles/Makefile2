@@ -68,6 +68,7 @@ all: CMakeFiles/mlx_demo.dir/all
 all: CMakeFiles/demo_phase7.dir/all
 all: CMakeFiles/demo_phase8.dir/all
 all: CMakeFiles/demo_phase9.dir/all
+all: CMakeFiles/demo_phase10.dir/all
 all: CMakeFiles/test_gguf_parser.dir/all
 all: CMakeFiles/aief_server.dir/all
 all: CMakeFiles/test_tokenizer.dir/all
@@ -81,6 +82,7 @@ codegen: CMakeFiles/mlx_demo.dir/codegen
 codegen: CMakeFiles/demo_phase7.dir/codegen
 codegen: CMakeFiles/demo_phase8.dir/codegen
 codegen: CMakeFiles/demo_phase9.dir/codegen
+codegen: CMakeFiles/demo_phase10.dir/codegen
 codegen: CMakeFiles/test_gguf_parser.dir/codegen
 codegen: CMakeFiles/aief_server.dir/codegen
 codegen: CMakeFiles/test_tokenizer.dir/codegen
@@ -98,6 +100,7 @@ clean: CMakeFiles/mlx_demo.dir/clean
 clean: CMakeFiles/demo_phase7.dir/clean
 clean: CMakeFiles/demo_phase8.dir/clean
 clean: CMakeFiles/demo_phase9.dir/clean
+clean: CMakeFiles/demo_phase10.dir/clean
 clean: CMakeFiles/test_gguf_parser.dir/clean
 clean: CMakeFiles/aief_server.dir/clean
 clean: CMakeFiles/test_tokenizer.dir/clean
@@ -112,12 +115,12 @@ clean: CMakeFiles/test_tokenizers.dir/clean
 CMakeFiles/mlx_engine.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35 "Built target mlx_engine"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38 "Built target mlx_engine"
 .PHONY : CMakeFiles/mlx_engine.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/mlx_engine.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 25
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 26
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/mlx_engine.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/mlx_engine.dir/rule
@@ -129,7 +132,7 @@ mlx_engine: CMakeFiles/mlx_engine.dir/rule
 # codegen rule for target.
 CMakeFiles/mlx_engine.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35 "Finished codegen for target mlx_engine"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38 "Finished codegen for target mlx_engine"
 .PHONY : CMakeFiles/mlx_engine.dir/codegen
 
 # clean rule for target.
@@ -144,12 +147,12 @@ CMakeFiles/mlx_engine.dir/clean:
 CMakeFiles/mlx_demo.dir/all: CMakeFiles/mlx_engine.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_demo.dir/build.make CMakeFiles/mlx_demo.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_demo.dir/build.make CMakeFiles/mlx_demo.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=9,10 "Built target mlx_demo"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=11,12 "Built target mlx_demo"
 .PHONY : CMakeFiles/mlx_demo.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/mlx_demo.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 27
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/mlx_demo.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/mlx_demo.dir/rule
@@ -161,7 +164,7 @@ mlx_demo: CMakeFiles/mlx_demo.dir/rule
 # codegen rule for target.
 CMakeFiles/mlx_demo.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_demo.dir/build.make CMakeFiles/mlx_demo.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=9,10 "Finished codegen for target mlx_demo"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=11,12 "Finished codegen for target mlx_demo"
 .PHONY : CMakeFiles/mlx_demo.dir/codegen
 
 # clean rule for target.
@@ -176,12 +179,12 @@ CMakeFiles/mlx_demo.dir/clean:
 CMakeFiles/demo_phase7.dir/all: CMakeFiles/mlx_engine.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase7.dir/build.make CMakeFiles/demo_phase7.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase7.dir/build.make CMakeFiles/demo_phase7.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=3,4 "Built target demo_phase7"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=5,6 "Built target demo_phase7"
 .PHONY : CMakeFiles/demo_phase7.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/demo_phase7.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 27
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/demo_phase7.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/demo_phase7.dir/rule
@@ -193,7 +196,7 @@ demo_phase7: CMakeFiles/demo_phase7.dir/rule
 # codegen rule for target.
 CMakeFiles/demo_phase7.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase7.dir/build.make CMakeFiles/demo_phase7.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=3,4 "Finished codegen for target demo_phase7"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=5,6 "Finished codegen for target demo_phase7"
 .PHONY : CMakeFiles/demo_phase7.dir/codegen
 
 # clean rule for target.
@@ -208,12 +211,12 @@ CMakeFiles/demo_phase7.dir/clean:
 CMakeFiles/demo_phase8.dir/all: CMakeFiles/mlx_engine.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase8.dir/build.make CMakeFiles/demo_phase8.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase8.dir/build.make CMakeFiles/demo_phase8.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=5,6 "Built target demo_phase8"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=7,8 "Built target demo_phase8"
 .PHONY : CMakeFiles/demo_phase8.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/demo_phase8.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 27
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/demo_phase8.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/demo_phase8.dir/rule
@@ -225,7 +228,7 @@ demo_phase8: CMakeFiles/demo_phase8.dir/rule
 # codegen rule for target.
 CMakeFiles/demo_phase8.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase8.dir/build.make CMakeFiles/demo_phase8.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=5,6 "Finished codegen for target demo_phase8"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=7,8 "Finished codegen for target demo_phase8"
 .PHONY : CMakeFiles/demo_phase8.dir/codegen
 
 # clean rule for target.
@@ -240,12 +243,12 @@ CMakeFiles/demo_phase8.dir/clean:
 CMakeFiles/demo_phase9.dir/all: CMakeFiles/mlx_engine.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase9.dir/build.make CMakeFiles/demo_phase9.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase9.dir/build.make CMakeFiles/demo_phase9.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=7,8 "Built target demo_phase9"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=9,10 "Built target demo_phase9"
 .PHONY : CMakeFiles/demo_phase9.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/demo_phase9.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 27
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/demo_phase9.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/demo_phase9.dir/rule
@@ -257,7 +260,7 @@ demo_phase9: CMakeFiles/demo_phase9.dir/rule
 # codegen rule for target.
 CMakeFiles/demo_phase9.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase9.dir/build.make CMakeFiles/demo_phase9.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=7,8 "Finished codegen for target demo_phase9"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=9,10 "Finished codegen for target demo_phase9"
 .PHONY : CMakeFiles/demo_phase9.dir/codegen
 
 # clean rule for target.
@@ -266,18 +269,50 @@ CMakeFiles/demo_phase9.dir/clean:
 .PHONY : CMakeFiles/demo_phase9.dir/clean
 
 #=============================================================================
+# Target rules for target CMakeFiles/demo_phase10.dir
+
+# All Build rule for target.
+CMakeFiles/demo_phase10.dir/all: CMakeFiles/mlx_engine.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=3,4 "Built target demo_phase10"
+.PHONY : CMakeFiles/demo_phase10.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/demo_phase10.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/demo_phase10.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
+.PHONY : CMakeFiles/demo_phase10.dir/rule
+
+# Convenience name for target.
+demo_phase10: CMakeFiles/demo_phase10.dir/rule
+.PHONY : demo_phase10
+
+# codegen rule for target.
+CMakeFiles/demo_phase10.dir/codegen:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/codegen
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=3,4 "Finished codegen for target demo_phase10"
+.PHONY : CMakeFiles/demo_phase10.dir/codegen
+
+# clean rule for target.
+CMakeFiles/demo_phase10.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/clean
+.PHONY : CMakeFiles/demo_phase10.dir/clean
+
+#=============================================================================
 # Target rules for target CMakeFiles/test_gguf_parser.dir
 
 # All Build rule for target.
 CMakeFiles/test_gguf_parser.dir/all: CMakeFiles/mlx_engine.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=36,37 "Built target test_gguf_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=39,40 "Built target test_gguf_parser"
 .PHONY : CMakeFiles/test_gguf_parser.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/test_gguf_parser.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 27
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/test_gguf_parser.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/test_gguf_parser.dir/rule
@@ -289,7 +324,7 @@ test_gguf_parser: CMakeFiles/test_gguf_parser.dir/rule
 # codegen rule for target.
 CMakeFiles/test_gguf_parser.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=36,37 "Finished codegen for target test_gguf_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=39,40 "Finished codegen for target test_gguf_parser"
 .PHONY : CMakeFiles/test_gguf_parser.dir/codegen
 
 # clean rule for target.
@@ -309,7 +344,7 @@ CMakeFiles/aief_server.dir/all: CMakeFiles/mlx_engine.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/aief_server.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 27
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/aief_server.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/aief_server.dir/rule
@@ -336,12 +371,12 @@ CMakeFiles/aief_server.dir/clean:
 CMakeFiles/test_tokenizer.dir/all: CMakeFiles/mlx_engine.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=38,39 "Built target test_tokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=41,42 "Built target test_tokenizer"
 .PHONY : CMakeFiles/test_tokenizer.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/test_tokenizer.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 27
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/test_tokenizer.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/test_tokenizer.dir/rule
@@ -353,7 +388,7 @@ test_tokenizer: CMakeFiles/test_tokenizer.dir/rule
 # codegen rule for target.
 CMakeFiles/test_tokenizer.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=38,39 "Finished codegen for target test_tokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=41,42 "Finished codegen for target test_tokenizer"
 .PHONY : CMakeFiles/test_tokenizer.dir/codegen
 
 # clean rule for target.
@@ -368,12 +403,12 @@ CMakeFiles/test_tokenizer.dir/clean:
 CMakeFiles/test_unigram.dir/all: CMakeFiles/mlx_engine.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=42,43 "Built target test_unigram"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=45,46 "Built target test_unigram"
 .PHONY : CMakeFiles/test_unigram.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/test_unigram.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 27
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/test_unigram.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/test_unigram.dir/rule
@@ -385,7 +420,7 @@ test_unigram: CMakeFiles/test_unigram.dir/rule
 # codegen rule for target.
 CMakeFiles/test_unigram.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=42,43 "Finished codegen for target test_unigram"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=45,46 "Finished codegen for target test_unigram"
 .PHONY : CMakeFiles/test_unigram.dir/codegen
 
 # clean rule for target.
@@ -400,12 +435,12 @@ CMakeFiles/test_unigram.dir/clean:
 CMakeFiles/test_tokenizers.dir/all: CMakeFiles/mlx_engine.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=40,41 "Built target test_tokenizers"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=43,44 "Built target test_tokenizers"
 .PHONY : CMakeFiles/test_tokenizers.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/test_tokenizers.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 27
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 28
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/test_tokenizers.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/test_tokenizers.dir/rule
@@ -417,7 +452,7 @@ test_tokenizers: CMakeFiles/test_tokenizers.dir/rule
 # codegen rule for target.
 CMakeFiles/test_tokenizers.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=40,41 "Finished codegen for target test_tokenizers"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=43,44 "Finished codegen for target test_tokenizers"
 .PHONY : CMakeFiles/test_tokenizers.dir/codegen
 
 # clean rule for target.
