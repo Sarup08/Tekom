@@ -1,9 +1,9 @@
 # Product Requirements Document — AIEF Engine (mlx_engine)
 
-**Version:** 0.1.0
+**Version:** 0.2.0
 **Language:** C++17
 **Build System:** CMake
-**Status:** Draft — derived from source code analysis
+**Status:** Current — derived from source code analysis (2026-08-02)
 
 ---
 
@@ -16,10 +16,20 @@ AIEF Engine (mlx_engine) is a low-level, zero-dependency C++17 machine learning 
 - **Quantization** support for BF16, INT8, and INT4.
 - **Multi-backend** execution (CPU, CUDA, Metal) via a strategy-pattern interface.
 - An **IR (Internal Representation)** layer with parsers for ONNX, GGUF, and Safetensors model formats.
+- A **tokenizer library** supporting BPE, WordPiece, and Unigram algorithms with normalizer, pretokenizer, and JSON config loading.
 - **LLM-specific** components: model loading, KV-cache management (PagedAttention), token sampling, and chunked prefill scheduling.
 - A **standalone HTTP server** (`aief_server`) exposing OpenAI-compatible (`/v1/chat/completions`, `/v1/completions`, `/v1/models`) and Anthropic-compatible (`/v1/messages`) APIs, with SSE streaming and a web chat UI.
 
-The project is organized in phases (Phase 5 through Phase 9), with each phase adding a layer of capability. There is no web framework dependency, no external ML library, and no test framework — verification is done via inline assertions in demo executables.
+The project is organized in phases (Phase 5 through Phase 9), with each phase adding a layer of capability. There is no web framework dependency, no external ML library, and no test framework — verification is done via inline assertions in demo executables and dedicated test binaries (`test_tokenizer`, `test_unigram`, `test_tokenizers`).
+
+---
+
+## 1.1 Change Log
+
+| Version | Date | Changes |
+|---------|------|---------|
+| 0.1.0 | Initial | Draft derived from source code analysis. |
+| 0.2.0 | 2026-08-02 | Updated assumptions and gaps section based on full source review. Added tokenizer library integration status. Corrected YaRN RoPE scaling status (implemented, not config-only). Added scheduler implementation status. Added server request size limit (10 MB). Added A-9 through A-11 assumptions. Added R-7 review item (tokenizer not wired into HTTP path). |
 
 ---
 
@@ -700,38 +710,54 @@ Sampling:
 
 | Section | Issue | Details |
 |---------|-------|---------|
-| **Tokenization** | Simplified / placeholder | The server uses a trivial identity-hash tokenizer (`init_vocab()` creates `[token:N]` entries). A real SentencePiece/BPE tokenizer is not implemented. This is a known gap. |
+| **Server Tokenizer** | Simplified fallback | `llama_server` uses a trivial identity-hash tokenizer (`init_vocab()` creates `[token:N]` entries) for its own tokenize/detokenize path. The full `Tokenizer` library (BPE/WordPiece/Unigram) exists and is loaded by `llama_model::load_tokenizer()` but is not yet wired into the HTTP server's request path. |
 | **GPU Kernels** | Not implemented | CUDA and Metal backends are stubs that fall back to CPU for all ops. Real GPU kernels are a future phase. |
 | **IR Executor** | Limited op coverage | The executor only handles ADD, MUL, MATMUL. Other IR op types (LINEAR, CONV2D, RESHAPE, etc.) are defined but not executed. |
-| **GGUF Dequantization** | Simplified | The GGUF parser uses simplified F16/BF16 conversion. Full quantization type support (Q4_0, Q5_0, etc.) may be incomplete. |
+| **GGUF Dequantization** | Simplified | The GGUF parser loads tensor data via the IR layer; `llama_model` currently marks all tensors as F32 regardless of actual GGUF quantization type. Full quantization type support (Q4_0, Q5_0, Q8_0, etc.) is not yet applied to weight data. |
 | **ONNX Parser** | Minimal implementation | Uses protobuf-lite parsing; full ONNX op coverage is not verified. |
 | **Safetensors Parser** | Minimal implementation | Parsing logic exists but detailed format handling is not documented. |
 | **Model Forward Pass** | Demo mode | `llama_context::encode()`/`decode()` work in demo mode with synthetic logits when no model file is loaded. Real model inference through the loaded weights is not fully implemented. |
 | **LoRA** | Config only | LoRA paths and scales are accepted as config but actual adapter application during inference is not verified in demos. |
-| **GBNF Grammar** | Simplified | Grammar state machine is defined in `llama_sampler` but full GBNF parsing is not implemented. |
-| **YaRN RoPE Scaling** | Config only | RoPE YaRN parameters are stored in metadata but actual scaling application in `apply_rope_yarn()` is not demonstrated. |
+| **GBNF Grammar** | Simplified | Grammar state machine is defined in `llama_sampler` but full GBNF parsing is not implemented. `build_grammar()` and `mask_grammar()` are no-ops that allow all tokens. |
+| **YaRN RoPE Scaling** | Implemented | `apply_rope_yarn()` is fully implemented in `llama_context.cpp:755-803` with dynamic scale factor computation. Parameters are read from GGUF metadata. |
 | **Observability Export** | In-memory only | Metrics and traces are collected in-memory; no HTTP endpoint for Prometheus scraping is exposed. |
-| **Batching** | Partial | `batching.cpp` is compiled into the library but no public header or detailed API is exposed in the headers examined. |
+| **Scheduler** | Implemented | `llama_scheduler` is fully implemented with chunked prefill (512-token chunks), continuous batching, TTFT/ITL tracking, and a background worker thread. |
 
 ### 8.2 Explicit Assumptions
 
 - **A-1:** The project is in active development across phases (5–9). Not all planned features are fully implemented.
 - **A-2:** The server is designed for single-model deployment (one model loaded per server instance).
-- **A-3:** The demo executables (`mlx_demo`, `demo_phase7`, `demo_phase8`, `demo_phase9`) serve as the only tests — there is no test framework.
+- **A-3:** The demo executables (`mlx_demo`, `demo_phase7`, `demo_phase8`, `demo_phase9`) and tokenizer test executables (`test_tokenizer`, `test_unigram`, `test_tokenizers`) serve as the only tests — there is no test framework.
 - **A-4:** The `static_cast<float*>` pattern used throughout the codebase bypasses type safety for non-FLOAT32 tensors. Consumers are expected to know the actual dtype.
 - **A-5:** The project assumes a Unix-like environment for the HTTP server (uses `<sys/socket.h>`, `<netinet/in.h>`). Windows support uses `<winsock2.h>` conditionally.
 - **A-6:** The KV cache block size defaults to 16 tokens. This is a tunable parameter exposed via the constructor.
 - **A-7:** The scheduler's prefill chunk size is hardcoded to 512 tokens (`PREFILL_CHUNK_SIZE`).
-- **A-8:** The vocabulary size defaults to 32,000 tokens in the server's simplified tokenizer.
+- **A-8:** The server's simplified tokenizer uses a 32,000-entry identity vocabulary with hash-based fallback for unknown words.
+- **A-9:** The full `Tokenizer` library (BPE/WordPiece/Unigram with normalizer, pretokenizer, and JSON config loading) is implemented and loaded by `llama_model::load_tokenizer()` but is not yet wired into the HTTP server's request/response path.
+- **A-10:** The server enforces a 10 MB maximum request size to prevent OOM/Slowloris attacks.
+- **A-11:** `llama_context::forward_pass()` generates synthetic random logits — real weight-based inference through the loaded GGUF/safetensors tensors is not yet connected.
 
 ### 8.3 Items Requiring Review
 
-- **R-1:** The relationship between `IRGraph`/`IRExecutor` and the `llama_model`/`llama_context` pipeline is not fully clear from headers alone. It is unclear whether the IR layer is used in the LLM inference path or is a separate model-loading pathway.
+- **R-1:** The relationship between `IRGraph`/`IRExecutor` and the `llama_model`/`llama_context` pipeline: the IR layer is used as an intermediate representation during GGUF/safetensors parsing (via `GgufParser::parse()` and `ModelLoader::load()`), but the actual forward pass in `llama_context::forward_pass()` does not yet use loaded weight data — it generates synthetic logits. Connecting real weight-based inference is a known gap.
 - **R-2:** The `batching.cpp` source file exists but has no corresponding public header among the examined files. Its API surface is unknown.
 - **R-3:** The `log.cpp` source file is compiled but `log.h` appears self-contained. The purpose of `log.cpp` is unclear.
 - **R-4:** The `gpu_backend.cpp` source file exists but no corresponding header was found. Its API is undocumented.
 - **R-5:** The `kernel_tuner.cpp` source is compiled but has no header. Its purpose and API are unknown.
 - **R-6:** The `metal_backend.mm` source uses Objective-C++ but the header shows it falls back to CPU. The actual Metal API usage is not visible from headers.
+- **R-7:** The server's `tokenize()`/`detokenize()` methods use a simplified identity-hash approach. The full `Tokenizer` library is loaded by `llama_model` but not integrated into the HTTP request path. This means the server cannot properly tokenize arbitrary user input or detokenize generated tokens for real models.
+
+---
+
+## 9. Non-Functional Requirements: Legal & Compliance Safeguards
+
+### 9.1 GPL Contamination Defense
+* **Boundary**: Code files must strictly remain clear of copy-pasted implementation blocks from GPL-licensed software (e.g., core llama.cpp helper utilities).
+* **Implementation**: The architecture must wrap logic through completely custom, modular interfaces. AI code generation prompts must define logic using functional pseudocode descriptions rather than structural matching.
+
+### 9.2 Zero-Liability Architecture
+* **Boundary**: All memory offloading, RAM locking (--mlock), and asynchronous SSD layer-streaming functions must be wrapped in strict OS-level exception-handling scopes.
+* **Text Requirement**: Every file header must reference an absolute "AS IS" liability waiver protecting the individual developer from claims involving consumer system crashes, data corruption, or hardware depletion.
 
 ---
 

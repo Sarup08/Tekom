@@ -93,4 +93,27 @@ std::vector<std::string> ModelLoader::supported_extensions() {
     return {".onnx", ".gguf", ".safetensors", ".pt"};
 }
 
+std::string ModelLoader::find_tokenizer_file(const std::string& model_path) {
+    // Get the directory of the model file
+    auto last_slash = model_path.rfind('/');
+    std::string dir = (last_slash != std::string::npos) ? model_path.substr(0, last_slash + 1) : "./";
+
+    // Standard tokenizer filenames to search for
+    const char* tokenizer_filenames[] = {
+        "tokenizer.json",
+        "vocab.json",
+        "tokenizer.model"
+    };
+
+    for (const char* filename : tokenizer_filenames) {
+        std::string candidate = dir + filename;
+        std::ifstream test(candidate);
+        if (test.good()) {
+            return candidate;
+        }
+    }
+
+    return "";
+}
+
 } // namespace mlx_engine

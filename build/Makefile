@@ -207,6 +207,45 @@ aief_server/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/aief_server.dir/build.make CMakeFiles/aief_server.dir/build
 .PHONY : aief_server/fast
 
+#=============================================================================
+# Target rules for targets named test_tokenizer
+
+# Build rule for target.
+test_tokenizer: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_tokenizer
+.PHONY : test_tokenizer
+
+# fast build rule for target.
+test_tokenizer/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/build
+.PHONY : test_tokenizer/fast
+
+#=============================================================================
+# Target rules for targets named test_unigram
+
+# Build rule for target.
+test_unigram: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_unigram
+.PHONY : test_unigram
+
+# fast build rule for target.
+test_unigram/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/build
+.PHONY : test_unigram/fast
+
+#=============================================================================
+# Target rules for targets named test_tokenizers
+
+# Build rule for target.
+test_tokenizers: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_tokenizers
+.PHONY : test_tokenizers
+
+# fast build rule for target.
+test_tokenizers/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/build
+.PHONY : test_tokenizers/fast
+
 main.o: main.cpp.o
 .PHONY : main.o
 
@@ -759,6 +798,246 @@ src/test_gguf_parser.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.s
 .PHONY : src/test_gguf_parser.cpp.s
 
+src/test_tokenizer.o: src/test_tokenizer.cpp.o
+.PHONY : src/test_tokenizer.o
+
+# target to build an object file
+src/test_tokenizer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.o
+.PHONY : src/test_tokenizer.cpp.o
+
+src/test_tokenizer.i: src/test_tokenizer.cpp.i
+.PHONY : src/test_tokenizer.i
+
+# target to preprocess a source file
+src/test_tokenizer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.i
+.PHONY : src/test_tokenizer.cpp.i
+
+src/test_tokenizer.s: src/test_tokenizer.cpp.s
+.PHONY : src/test_tokenizer.s
+
+# target to generate assembly for a file
+src/test_tokenizer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.s
+.PHONY : src/test_tokenizer.cpp.s
+
+src/test_tokenizers.o: src/test_tokenizers.cpp.o
+.PHONY : src/test_tokenizers.o
+
+# target to build an object file
+src/test_tokenizers.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o
+.PHONY : src/test_tokenizers.cpp.o
+
+src/test_tokenizers.i: src/test_tokenizers.cpp.i
+.PHONY : src/test_tokenizers.i
+
+# target to preprocess a source file
+src/test_tokenizers.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.i
+.PHONY : src/test_tokenizers.cpp.i
+
+src/test_tokenizers.s: src/test_tokenizers.cpp.s
+.PHONY : src/test_tokenizers.s
+
+# target to generate assembly for a file
+src/test_tokenizers.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.s
+.PHONY : src/test_tokenizers.cpp.s
+
+src/test_unigram.o: src/test_unigram.cpp.o
+.PHONY : src/test_unigram.o
+
+# target to build an object file
+src/test_unigram.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o
+.PHONY : src/test_unigram.cpp.o
+
+src/test_unigram.i: src/test_unigram.cpp.i
+.PHONY : src/test_unigram.i
+
+# target to preprocess a source file
+src/test_unigram.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/src/test_unigram.cpp.i
+.PHONY : src/test_unigram.cpp.i
+
+src/test_unigram.s: src/test_unigram.cpp.s
+.PHONY : src/test_unigram.s
+
+# target to generate assembly for a file
+src/test_unigram.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/src/test_unigram.cpp.s
+.PHONY : src/test_unigram.cpp.s
+
+src/tokenizer/bpe_tokenizer.o: src/tokenizer/bpe_tokenizer.cpp.o
+.PHONY : src/tokenizer/bpe_tokenizer.o
+
+# target to build an object file
+src/tokenizer/bpe_tokenizer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o
+.PHONY : src/tokenizer/bpe_tokenizer.cpp.o
+
+src/tokenizer/bpe_tokenizer.i: src/tokenizer/bpe_tokenizer.cpp.i
+.PHONY : src/tokenizer/bpe_tokenizer.i
+
+# target to preprocess a source file
+src/tokenizer/bpe_tokenizer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.i
+.PHONY : src/tokenizer/bpe_tokenizer.cpp.i
+
+src/tokenizer/bpe_tokenizer.s: src/tokenizer/bpe_tokenizer.cpp.s
+.PHONY : src/tokenizer/bpe_tokenizer.s
+
+# target to generate assembly for a file
+src/tokenizer/bpe_tokenizer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.s
+.PHONY : src/tokenizer/bpe_tokenizer.cpp.s
+
+src/tokenizer/normalizer.o: src/tokenizer/normalizer.cpp.o
+.PHONY : src/tokenizer/normalizer.o
+
+# target to build an object file
+src/tokenizer/normalizer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o
+.PHONY : src/tokenizer/normalizer.cpp.o
+
+src/tokenizer/normalizer.i: src/tokenizer/normalizer.cpp.i
+.PHONY : src/tokenizer/normalizer.i
+
+# target to preprocess a source file
+src/tokenizer/normalizer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.i
+.PHONY : src/tokenizer/normalizer.cpp.i
+
+src/tokenizer/normalizer.s: src/tokenizer/normalizer.cpp.s
+.PHONY : src/tokenizer/normalizer.s
+
+# target to generate assembly for a file
+src/tokenizer/normalizer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.s
+.PHONY : src/tokenizer/normalizer.cpp.s
+
+src/tokenizer/pretokenizer.o: src/tokenizer/pretokenizer.cpp.o
+.PHONY : src/tokenizer/pretokenizer.o
+
+# target to build an object file
+src/tokenizer/pretokenizer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o
+.PHONY : src/tokenizer/pretokenizer.cpp.o
+
+src/tokenizer/pretokenizer.i: src/tokenizer/pretokenizer.cpp.i
+.PHONY : src/tokenizer/pretokenizer.i
+
+# target to preprocess a source file
+src/tokenizer/pretokenizer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.i
+.PHONY : src/tokenizer/pretokenizer.cpp.i
+
+src/tokenizer/pretokenizer.s: src/tokenizer/pretokenizer.cpp.s
+.PHONY : src/tokenizer/pretokenizer.s
+
+# target to generate assembly for a file
+src/tokenizer/pretokenizer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.s
+.PHONY : src/tokenizer/pretokenizer.cpp.s
+
+src/tokenizer/tokenizer.o: src/tokenizer/tokenizer.cpp.o
+.PHONY : src/tokenizer/tokenizer.o
+
+# target to build an object file
+src/tokenizer/tokenizer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o
+.PHONY : src/tokenizer/tokenizer.cpp.o
+
+src/tokenizer/tokenizer.i: src/tokenizer/tokenizer.cpp.i
+.PHONY : src/tokenizer/tokenizer.i
+
+# target to preprocess a source file
+src/tokenizer/tokenizer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.i
+.PHONY : src/tokenizer/tokenizer.cpp.i
+
+src/tokenizer/tokenizer.s: src/tokenizer/tokenizer.cpp.s
+.PHONY : src/tokenizer/tokenizer.s
+
+# target to generate assembly for a file
+src/tokenizer/tokenizer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.s
+.PHONY : src/tokenizer/tokenizer.cpp.s
+
+src/tokenizer/unigram_tokenizer.o: src/tokenizer/unigram_tokenizer.cpp.o
+.PHONY : src/tokenizer/unigram_tokenizer.o
+
+# target to build an object file
+src/tokenizer/unigram_tokenizer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o
+.PHONY : src/tokenizer/unigram_tokenizer.cpp.o
+
+src/tokenizer/unigram_tokenizer.i: src/tokenizer/unigram_tokenizer.cpp.i
+.PHONY : src/tokenizer/unigram_tokenizer.i
+
+# target to preprocess a source file
+src/tokenizer/unigram_tokenizer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.i
+.PHONY : src/tokenizer/unigram_tokenizer.cpp.i
+
+src/tokenizer/unigram_tokenizer.s: src/tokenizer/unigram_tokenizer.cpp.s
+.PHONY : src/tokenizer/unigram_tokenizer.s
+
+# target to generate assembly for a file
+src/tokenizer/unigram_tokenizer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.s
+.PHONY : src/tokenizer/unigram_tokenizer.cpp.s
+
+src/tokenizer/utf8.o: src/tokenizer/utf8.cpp.o
+.PHONY : src/tokenizer/utf8.o
+
+# target to build an object file
+src/tokenizer/utf8.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o
+.PHONY : src/tokenizer/utf8.cpp.o
+
+src/tokenizer/utf8.i: src/tokenizer/utf8.cpp.i
+.PHONY : src/tokenizer/utf8.i
+
+# target to preprocess a source file
+src/tokenizer/utf8.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.i
+.PHONY : src/tokenizer/utf8.cpp.i
+
+src/tokenizer/utf8.s: src/tokenizer/utf8.cpp.s
+.PHONY : src/tokenizer/utf8.s
+
+# target to generate assembly for a file
+src/tokenizer/utf8.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.s
+.PHONY : src/tokenizer/utf8.cpp.s
+
+src/tokenizer/wordpiece_tokenizer.o: src/tokenizer/wordpiece_tokenizer.cpp.o
+.PHONY : src/tokenizer/wordpiece_tokenizer.o
+
+# target to build an object file
+src/tokenizer/wordpiece_tokenizer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o
+.PHONY : src/tokenizer/wordpiece_tokenizer.cpp.o
+
+src/tokenizer/wordpiece_tokenizer.i: src/tokenizer/wordpiece_tokenizer.cpp.i
+.PHONY : src/tokenizer/wordpiece_tokenizer.i
+
+# target to preprocess a source file
+src/tokenizer/wordpiece_tokenizer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.i
+.PHONY : src/tokenizer/wordpiece_tokenizer.cpp.i
+
+src/tokenizer/wordpiece_tokenizer.s: src/tokenizer/wordpiece_tokenizer.cpp.s
+.PHONY : src/tokenizer/wordpiece_tokenizer.s
+
+# target to generate assembly for a file
+src/tokenizer/wordpiece_tokenizer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.s
+.PHONY : src/tokenizer/wordpiece_tokenizer.cpp.s
+
 # Help Target
 help:
 	@echo "The following are some of the valid targets for this Makefile:"
@@ -774,6 +1053,9 @@ help:
 	@echo "... mlx_demo"
 	@echo "... mlx_engine"
 	@echo "... test_gguf_parser"
+	@echo "... test_tokenizer"
+	@echo "... test_tokenizers"
+	@echo "... test_unigram"
 	@echo "... main.o"
 	@echo "... main.i"
 	@echo "... main.s"
@@ -843,6 +1125,36 @@ help:
 	@echo "... src/test_gguf_parser.o"
 	@echo "... src/test_gguf_parser.i"
 	@echo "... src/test_gguf_parser.s"
+	@echo "... src/test_tokenizer.o"
+	@echo "... src/test_tokenizer.i"
+	@echo "... src/test_tokenizer.s"
+	@echo "... src/test_tokenizers.o"
+	@echo "... src/test_tokenizers.i"
+	@echo "... src/test_tokenizers.s"
+	@echo "... src/test_unigram.o"
+	@echo "... src/test_unigram.i"
+	@echo "... src/test_unigram.s"
+	@echo "... src/tokenizer/bpe_tokenizer.o"
+	@echo "... src/tokenizer/bpe_tokenizer.i"
+	@echo "... src/tokenizer/bpe_tokenizer.s"
+	@echo "... src/tokenizer/normalizer.o"
+	@echo "... src/tokenizer/normalizer.i"
+	@echo "... src/tokenizer/normalizer.s"
+	@echo "... src/tokenizer/pretokenizer.o"
+	@echo "... src/tokenizer/pretokenizer.i"
+	@echo "... src/tokenizer/pretokenizer.s"
+	@echo "... src/tokenizer/tokenizer.o"
+	@echo "... src/tokenizer/tokenizer.i"
+	@echo "... src/tokenizer/tokenizer.s"
+	@echo "... src/tokenizer/unigram_tokenizer.o"
+	@echo "... src/tokenizer/unigram_tokenizer.i"
+	@echo "... src/tokenizer/unigram_tokenizer.s"
+	@echo "... src/tokenizer/utf8.o"
+	@echo "... src/tokenizer/utf8.i"
+	@echo "... src/tokenizer/utf8.s"
+	@echo "... src/tokenizer/wordpiece_tokenizer.o"
+	@echo "... src/tokenizer/wordpiece_tokenizer.i"
+	@echo "... src/tokenizer/wordpiece_tokenizer.s"
 .PHONY : help
 
 

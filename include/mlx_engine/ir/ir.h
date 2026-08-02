@@ -18,7 +18,11 @@ struct IRLayer {
     enum class OpType : uint8_t {
         ADD, MUL, MATMUL, RELU, LINEAR, CONV2D,
         RESHAPE, TRANSPOSE, CONCAT, IDENTITY,
-        WEIGHT  // Pre-computed weight tensor (loaded from model file)
+        WEIGHT,  // Pre-computed weight tensor (loaded from model file)
+        // Phase 2+ operations
+        RMS_NORM, SWIGLU, ROPE, PAGED_ATTENTION,
+        // Fused operations (result of optimization)
+        FUSED_RMSNORM_GEMV, FUSED_SWIGLU
     };
 
     std::string name;

@@ -824,6 +824,15 @@ CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o: \
   /Users/sarup/Projects/AIEF/include/mlx_engine/ir/ir.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/ir/safetensors_parser.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/ir/model_loader.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/tokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/tokenizer_base.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/normalizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/pretokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/bpe_tokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/wordpiece_tokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/unigram_tokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/json_parser.h \
+  /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/sstream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/fstream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__filesystem/path.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/iomanip \

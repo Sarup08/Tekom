@@ -1,1 +1,1 @@
-/usr/bin/c++  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o -o test_gguf_parser  libmlx_engine.a -framework Metal -framework MetalPerformanceShaders -lobjc
+/usr/bin/c++  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o -o test_gguf_parser  libmlx_engine.a -framework Metal -framework MetalPerformanceShaders -framework Foundation -lobjc

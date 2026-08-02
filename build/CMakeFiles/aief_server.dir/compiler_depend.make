@@ -912,6 +912,7 @@ CMakeFiles/aief_server.dir/src/server/main_server.cpp.o: /Users/sarup/Projects/A
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/log.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
@@ -2037,6 +2038,8 @@ CMakeFiles/aief_server.dir/src/server/main_server.cpp.o: /Users/sarup/Projects/A
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__functional/function.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__cstddef/ptrdiff_t.h:
+
+/Users/sarup/Projects/AIEF/include/mlx_engine/core/log.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__functional/default_searcher.h:
 

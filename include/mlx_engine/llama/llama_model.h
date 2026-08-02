@@ -11,6 +11,8 @@
 
 namespace mlx_engine {
 
+class ITokenizer;
+
 /**
  * @brief Quantization types for GGUF models (llama.cpp compatible).
  */
@@ -258,12 +260,33 @@ public:
      */
     void free();
 
+    /**
+     * @brief Load tokenizer from the same directory as the model.
+     * @param model_path Path to the model file
+     * @return true if tokenizer loaded successfully, false otherwise
+     */
+    bool load_tokenizer(const std::string& model_path);
+
+    /**
+     * @brief Get the loaded tokenizer.
+     * @return Pointer to the tokenizer, or nullptr if not loaded
+     */
+    const ITokenizer* tokenizer() const { return tokenizer_.get(); }
+
+    /**
+     * @brief Get the tokenizer vocabulary size.
+     * @return Vocabulary size from tokenizer, or 0 if no tokenizer loaded
+     */
+    int32_t tokenizer_vocab_size() const { return tokenizer_vocab_size_; }
+
 private:
     llama_model_config config_;
     llama_model_meta meta_;
     std::map<std::string, llama_tensor_info> tensor_infos_;
     std::map<std::string, std::vector<float>> weight_data_;
     std::vector<std::string> tensor_names_;
+    std::unique_ptr<ITokenizer> tokenizer_;
+    int32_t tokenizer_vocab_size_ = 0;
 
     void parse_gguf();
     void parse_safetensors();

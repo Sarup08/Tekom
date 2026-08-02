@@ -1,18 +1,142 @@
 #pragma once
+
+#ifdef HAVE_CUDA
+#include <cuda_runtime.h>
+#endif
+
+#include <memory>
 #include <string>
+#include <stdexcept>
+
+#include "mlx_engine/core/memory.h"
 
 namespace mlx_engine {
 
-/**
- * @brief CUDA backend stub — real kernels not yet implemented.
- */
+#ifdef HAVE_CUDA
+
+// ---------------------------------------------------------------------------
+// CUDA_CHECK — convert any non-success CUDA runtime call into a structured
+// exception with file/line context.
+// ---------------------------------------------------------------------------
+#define CUDA_CHECK(call)                                                       \
+    do {                                                                       \
+        cudaError_t _err = (call);                                             \
+        if (_err != cudaSuccess) {                                             \
+            throw std::runtime_error(                                          \
+                std::string("CUDA error at ") + __FILE__ + ":" +                \
+                std::to_string(__LINE__) + " — " + cudaGetErrorString(_err));   \
+        }                                                                      \
+    } while (0)
+
+// ---------------------------------------------------------------------------
+// CudaStream — RAII wrapper around a cudaStream_t.
+//
+// Every non-default-stream allocation / kernel launch should be tagged with a
+// stream so that work on different streams can overlap.  The default stream
+// (nullptr) is used when no explicit stream is supplied.
+// ---------------------------------------------------------------------------
+class CudaStream {
+public:
+    CudaStream() {
+        CUDA_CHECK(cudaStreamCreate(&stream_));
+    }
+
+    ~CudaStream() {
+        if (stream_) {
+            cudaStreamDestroy(stream_);
+        }
+    }
+
+    // Non-copyable, movable
+    CudaStream(const CudaStream&) = delete;
+    CudaStream& operator=(const CudaStream&) = delete;
+    CudaStream(CudaStream&& other) noexcept : stream_(other.stream_) {
+        other.stream_ = nullptr;
+    }
+    CudaStream& operator=(CudaStream&& other) noexcept {
+        if (this != &other) {
+            if (stream_) cudaStreamDestroy(stream_);
+            stream_ = other.stream_;
+            other.stream_ = nullptr;
+        }
+        return *this;
+    }
+
+    cudaStream_t get() const noexcept { return stream_; }
+
+private:
+    cudaStream_t stream_ = nullptr;
+};
+
+// ---------------------------------------------------------------------------
+// CudaMemoryAllocator — device-memory allocator implementing IMemoryAllocator.
+//
+// Uses cudaMalloc / cudaFree by default.  When the runtime reports CUDA >= 11.2
+// the async variants (cudaMallocAsync / cudaFreeAsync) are used automatically
+// via allocate_async() / free_async().  The sync methods always fall back to
+// the classic API so callers that don't need async behaviour get deterministic
+// behaviour on any CUDA version.
+// ---------------------------------------------------------------------------
+class CudaMemoryAllocator : public IMemoryAllocator {
+public:
+    /**
+     * @param device_id  CUDA device ordinal (0-based).
+     * @param stream     Stream used by async variants.  nullptr ⇒ default stream.
+     */
+    CudaMemoryAllocator(int device_id = 0, cudaStream_t stream = nullptr);
+    ~CudaMemoryAllocator() override;
+
+    // IMemoryAllocator
+    void* allocate(size_t size_bytes) override;
+    void  free(void* ptr) override;
+    std::string get_device_id() const override;
+
+    // Async variants (CUDA 11.2+).  Fall back to sync API on older runtimes.
+    void* allocate_async(size_t size_bytes);
+    void  free_async(void* ptr);
+
+private:
+    int         device_id_;
+    cudaStream_t stream_;
+    bool        use_async_api_;   // true when runtime >= 11.2
+};
+
+#endif // HAVE_CUDA
+
+// ---------------------------------------------------------------------------
+// CudaBackend — always defined.  When HAVE_CUDA is set it owns a real
+// CudaStream + CudaMemoryAllocator; otherwise it is a no-op stub so that
+// demo code can call is_available() on every platform.
+// ---------------------------------------------------------------------------
 class CudaBackend {
 public:
     explicit CudaBackend(int device_id = 0);
     ~CudaBackend();
 
-    std::string backend_id() const { return "cuda:0"; }
+    std::string backend_id() const;
     static bool is_available();
+
+#ifdef HAVE_CUDA
+    CudaMemoryAllocator& allocator();
+    void dispatch_flash_attention(
+        const float* q, const float* k, const float* v, float* out,
+        int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
+        int64_t seq_q, int64_t seq_k, int64_t head_dim,
+        float scale, bool is_causal);
+    void dispatch_paged_attention(
+        const float* q, const float* k_cache, const float* v_cache, float* out,
+        const int32_t* block_tables, const int32_t* context_lens,
+        int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
+        int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
+        float scale);
+#endif
+
+private:
+    int device_id_;
+#ifdef HAVE_CUDA
+    std::unique_ptr<CudaStream> stream_;
+    std::shared_ptr<CudaMemoryAllocator> allocator_;
+#endif
 };
 
 } // namespace mlx_engine

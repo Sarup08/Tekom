@@ -2,6 +2,7 @@
 #include "mlx_engine/ir/gguf_parser.h"
 #include "mlx_engine/ir/safetensors_parser.h"
 #include "mlx_engine/ir/model_loader.h"
+#include "mlx_engine/tokenizer/tokenizer.h"
 #include <fstream>
 #include <iostream>
 #include <algorithm>
@@ -191,6 +192,28 @@ void llama_model::free() {
     weight_data_.clear();
     tensor_infos_.clear();
     tensor_names_.clear();
+}
+
+bool llama_model::load_tokenizer(const std::string& model_path) {
+    // Find tokenizer file in the same directory as the model
+    std::string tokenizer_path = ModelLoader::find_tokenizer_file(model_path);
+
+    if (tokenizer_path.empty()) {
+        std::cerr << "[llama_model] No tokenizer file found for model: " << model_path << std::endl;
+        return false;
+    }
+
+    std::cout << "[llama_model] Loading tokenizer from: " << tokenizer_path << std::endl;
+
+    try {
+        tokenizer_ = Tokenizer::from_file(tokenizer_path);
+        tokenizer_vocab_size_ = static_cast<int32_t>(tokenizer_->vocab_size());
+        std::cout << "[llama_model] Tokenizer loaded successfully. Vocab size: " << tokenizer_vocab_size_ << std::endl;
+        return true;
+    } catch (const std::exception& e) {
+        std::cerr << "[llama_model] Failed to load tokenizer: " << e.what() << std::endl;
+        return false;
+    }
 }
 
 } // namespace mlx_engine

@@ -305,6 +305,72 @@ inline Tensor negate(const Tensor& input, Program& prog,
 }
 
 // ──────────────────────────────────────────────────────────────────
+// RMSNorm: y = x / sqrt(mean(x*x) + eps)
+// ──────────────────────────────────────────────────────────────────
+class RMSNormOp : public IOperation {
+private:
+    float eps_;
+    std::vector<Tensor> inputs_;
+    std::vector<Tensor> outputs_;
+
+public:
+    RMSNormOp(Tensor input, Tensor out, float eps = 1e-6f)
+        : eps_(eps), inputs_{std::move(input)}, outputs_{std::move(out)} {}
+
+    const std::vector<Tensor>& inputs() const override { return inputs_; }
+    const std::vector<Tensor>& outputs() const override { return outputs_; }
+
+    void evaluate() override {
+        auto* x = static_cast<const float*>(inputs_[0].data_ptr());
+        auto* y = static_cast<float*>(outputs_[0].data_ptr());
+        int64_t hidden_dim = inputs_[0].num_elements();
+        Backend::dispatch_rms_norm(x, y, hidden_dim, eps_);
+    }
+
+    std::string name() const override { return "RMSNorm"; }
+};
+
+inline Tensor rms_norm(const Tensor& input, Program& prog,
+                std::shared_ptr<IMemoryAllocator> allocator, float eps = 1e-6f) {
+    auto out = make_tensor(input.shape(), input.dtype(), allocator);
+    prog.add_op(std::make_shared<RMSNormOp>(input, out, eps));
+    return out;
+}
+
+// ──────────────────────────────────────────────────────────────────
+// SwiGLU: y = x * sigmoid(x) * gate
+// ──────────────────────────────────────────────────────────────────
+class SwiGLUOp : public IOperation {
+private:
+    std::vector<Tensor> inputs_;
+    std::vector<Tensor> outputs_;
+
+public:
+    SwiGLUOp(Tensor x, Tensor gate, Tensor out)
+        : inputs_{std::move(x), std::move(gate)}, outputs_{std::move(out)} {}
+
+    const std::vector<Tensor>& inputs() const override { return inputs_; }
+    const std::vector<Tensor>& outputs() const override { return outputs_; }
+
+    void evaluate() override {
+        auto* x = static_cast<const float*>(inputs_[0].data_ptr());
+        auto* gate = static_cast<const float*>(inputs_[1].data_ptr());
+        auto* y = static_cast<float*>(outputs_[0].data_ptr());
+        int64_t hidden_dim = inputs_[0].num_elements();
+        Backend::dispatch_swiglu(x, gate, y, hidden_dim);
+    }
+
+    std::string name() const override { return "SwiGLU"; }
+};
+
+inline Tensor swiglu(const Tensor& x, const Tensor& gate, Program& prog,
+               std::shared_ptr<IMemoryAllocator> allocator) {
+    auto out = make_tensor(x.shape(), x.dtype(), allocator);
+    prog.add_op(std::make_shared<SwiGLUOp>(x, gate, out));
+    return out;
+}
+
+// ──────────────────────────────────────────────────────────────────
 // Tape-aware factory functions — record on gradient tape
 // ──────────────────────────────────────────────────────────────────
 

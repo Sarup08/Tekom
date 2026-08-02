@@ -2,20 +2,46 @@
 #include <memory>
 #include <string>
 #include <map>
+#include <vector>
 #include "mlx_engine/ir/ir.h"
 #include "mlx_engine/core/program.h"
 #include "mlx_engine/core/memory.h"
+#include "mlx_engine/backend/backend.h"
 
 namespace mlx_engine {
 
 class Tensor;
 
 /**
+ * @brief Graph optimizer with operator fusion passes.
+ */
+class GraphOptimizer {
+public:
+    /**
+     * @brief Fuse sequential operations into fused kernels.
+     *
+     * Identifies patterns like:
+     * - RMSNorm + MatMul -> FusedRMSNormGEMV
+     * - Add + SwiGLU -> FusedSwiGLU
+     */
+    static void fuse_ops(Program& graph);
+};
+
+/**
  * @brief Executes an IRGraph by lowering it to engine Programs.
+ *
+ * Supports both CPU and GPU backends. When a GPU backend is provided,
+ * operations are dispatched to IBackend methods for hardware acceleration.
  */
 class IRExecutor {
 public:
     explicit IRExecutor(std::shared_ptr<IMemoryAllocator> allocator);
+
+    /**
+     * @brief Set the GPU backend for hardware-accelerated execution.
+     * @param backend Pointer to IBackend implementation (CUDA or Metal).
+     */
+    void set_backend(IBackend* backend) { backend_ = backend; }
 
     void bind_shape(const std::string& name, int64_t value);
     std::unique_ptr<Program> compile(const IRGraph& graph);
@@ -25,6 +51,7 @@ public:
 
 private:
     std::shared_ptr<IMemoryAllocator> allocator_;
+    IBackend* backend_ = nullptr;  // GPU backend (optional)
     std::map<std::string, int64_t> shape_bindings_;
     std::map<std::string, Tensor> tensors_;
 

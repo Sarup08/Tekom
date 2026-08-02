@@ -36,6 +36,17 @@ public:
 
     static std::vector<std::string> supported_extensions();
 
+    /**
+     * @brief Find a tokenizer file in the same directory as the model.
+     *
+     * Searches for standard tokenizer filenames in the model's directory:
+     * tokenizer.json, vocab.json, tokenizer.model
+     *
+     * @param model_path Path to the model file
+     * @return Path to the tokenizer file, or empty string if not found
+     */
+    static std::string find_tokenizer_file(const std::string& model_path);
+
 private:
     static std::string detect_format(const std::string& filepath);
 };

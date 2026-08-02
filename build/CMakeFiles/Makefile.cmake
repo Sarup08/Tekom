@@ -55,4 +55,7 @@ set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/demo_phase9.dir/DependInfo.cmake"
   "CMakeFiles/test_gguf_parser.dir/DependInfo.cmake"
   "CMakeFiles/aief_server.dir/DependInfo.cmake"
+  "CMakeFiles/test_tokenizer.dir/DependInfo.cmake"
+  "CMakeFiles/test_unigram.dir/DependInfo.cmake"
+  "CMakeFiles/test_tokenizers.dir/DependInfo.cmake"
   )
