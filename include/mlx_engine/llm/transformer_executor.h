@@ -375,6 +375,54 @@ private:
      * @brief Get the device type for the backend.
      */
     DeviceType device_type() const;
+
+    // ── Embedding & LM Head Operations ─────────────────────────────────
+
+    /**
+     * @brief Look up token embeddings from the embedding table.
+     *
+     * Performs GEMV with the token embedding weight matrix to retrieve
+     * embeddings for the given token IDs.
+     *
+     * @param tokens Vector of token IDs
+     * @param output Output tensor [n_tokens, n_embd] containing embeddings
+     */
+    void lookup_token_embeddings(
+        const std::vector<uint32_t>& tokens,
+        Tensor& output);
+
+    /**
+     * @brief Add positional embeddings to token embeddings.
+     *
+     * Computes sinusoidal positional embeddings and adds them to the
+     * token embeddings. Supports YaRN scaling if configured.
+     *
+     * @param embeddings Token embeddings tensor [n_tokens, n_embd] (modified in-place)
+     * @param positions Token positions [n_tokens]
+     */
+    void add_positional_embeddings(
+        Tensor& embeddings,
+        const std::vector<int32_t>& positions);
+
+    /**
+     * @brief Apply final RMSNorm before LM head projection.
+     *
+     * Normalizes the hidden states using RMSNorm with the configured epsilon.
+     *
+     * @param hidden_states Hidden states tensor [n_tokens, n_embd] (normalized in-place)
+     */
+    void apply_final_rms_norm(Tensor& hidden_states);
+
+    /**
+     * @brief Project normalized states through LM head to produce logits.
+     *
+     * Performs GEMV with the output/LM head weight matrix to compute
+     * logits over the vocabulary.
+     *
+     * @param normalized_states Normalized hidden states [n_tokens, n_embd]
+     * @return Logits tensor [n_tokens, n_vocab]
+     */
+    Tensor project_lm_head(const Tensor& normalized_states);
 };
 
 } // namespace mlx_engine

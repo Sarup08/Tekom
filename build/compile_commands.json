@@ -1,224 +1,224 @@
 [
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu_allocator.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu_allocator.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/cpu_allocator.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/cpu_allocator.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu_backend.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu_backend.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/cpu_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/cpu_backend.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o -c /Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/core/gradient_tape.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/core/gradient_tape.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o -c /Users/sarup/Projects/AIEF/src/core/quantization.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/core/quantization.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/core/quantization.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/core/quantization.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/log.cpp.o -c /Users/sarup/Projects/AIEF/src/core/log.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/core/log.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/log.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/core/log.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/core/log.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/core/log.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o -c /Users/sarup/Projects/AIEF/src/core/memory_planner.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/core/memory_planner.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/core/memory_planner.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/core/memory_planner.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/onnx_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/onnx_parser.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/ir_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/ir_executor.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/gguf_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/gguf_parser.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/safetensors_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/safetensors_parser.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/model_loader.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/model_loader.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/hf_cache_resolver.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/hf_cache_resolver.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o -c /Users/sarup/Projects/AIEF/src/llama/llama_model.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/llama/llama_model.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llama/llama_model.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llama/llama_model.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o -c /Users/sarup/Projects/AIEF/src/llama/llama_context.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/llama/llama_context.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llama/llama_context.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llama/llama_context.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/llm/transformer_executor.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/llm/transformer_executor.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/transformer_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/transformer_executor.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/server.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/server/server.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/server.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/server.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o -c /Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/web_ui.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/web_ui.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/utf8.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/utf8.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/utf8.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/utf8.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/normalizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/normalizer.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/pretokenizer.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/pretokenizer.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/pretokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/pretokenizer.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/bpe_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/bpe_tokenizer.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/wordpiece_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/wordpiece_tokenizer.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/unigram_tokenizer.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/unigram_tokenizer.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/unigram_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/unigram_tokenizer.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/tokenizer.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/tokenizer.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/tokenizer.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o -c /Users/sarup/Projects/AIEF/src/backend/metal_backend.mm",
-  "file": "/Users/sarup/Projects/AIEF/src/backend/metal_backend.mm",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/metal_backend.mm",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/metal_backend.mm",
   "output": "CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cuda_backend.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/backend/cuda_backend.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/cuda_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/cuda_backend.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_demo.dir/main.cpp.o -c /Users/sarup/Projects/AIEF/main.cpp",
-  "file": "/Users/sarup/Projects/AIEF/main.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_demo.dir/main.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/main.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/main.cpp",
   "output": "CMakeFiles/mlx_demo.dir/main.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase7.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/demo_phase7.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/demo_phase7.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/demo_phase7.cpp",
   "output": "CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase8.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/demo_phase8.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/demo_phase8.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/demo_phase8.cpp",
   "output": "CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase9.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/demo_phase9.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/demo_phase9.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/demo_phase9.cpp",
   "output": "CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase10.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/demo_phase10.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/demo_phase10.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/demo_phase10.cpp",
   "output": "CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_gguf_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_gguf_parser.cpp",
   "output": "CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/aief_server.dir/src/server/main_server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/main_server.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/server/main_server.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/aief_server.dir/src/server/main_server.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/main_server.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/main_server.cpp",
   "output": "CMakeFiles/aief_server.dir/src/server/main_server.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/test_tokenizer.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_tokenizer.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_tokenizer.cpp",
   "output": "CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o -c /Users/sarup/Projects/AIEF/src/test_unigram.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_unigram.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_unigram.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_unigram.cpp",
   "output": "CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_transformer_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_transformer_executor.cpp",
   "output": "CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o"
 },
 {
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o -c /Users/sarup/Projects/AIEF/src/test_tokenizers.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_tokenizers.cpp",
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_tokenizers.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_tokenizers.cpp",
   "output": "CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o"
 }
 ]

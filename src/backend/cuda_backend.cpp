@@ -217,6 +217,121 @@ void CudaBackend::dispatch_fused_add_swiglu(
     fused_add_swiglu_cuda(x, bias, gate, out, hidden_dim, stream_->get());
 }
 
+// ============================================================================
+// Missing Dispatch Methods — Basic Elementwise & Matrix Operations
+// ============================================================================
+// Note: CUDA lambda kernels require CUDA 7.0+. For older versions, these would
+// need to be regular __global__ functions defined in a separate .cu file.
+
+void CudaBackend::dispatch_add(const float* a, const float* b, float* c, int64_t n) {
+    if (n == 0) return;
+
+    const int block_size = 256;
+    const int grid_size = (n + block_size - 1) / block_size;
+
+    // Lambda kernel for elementwise add (requires CUDA 7.0+)
+    auto add_kernel = [] __global__ (const float* a, const float* b, float* c, int64_t n) {
+        int64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
+        if (idx < n) {
+            c[idx] = a[idx] + b[idx];
+        }
+    };
+    add_kernel<<<grid_size, block_size, 0, stream_->get()>>>(a, b, c, n);
+}
+
+void CudaBackend::dispatch_mul(const float* a, const float* b, float* c, int64_t n) {
+    if (n == 0) return;
+
+    const int block_size = 256;
+    const int grid_size = (n + block_size - 1) / block_size;
+
+    // Lambda kernel for elementwise multiply (requires CUDA 7.0+)
+    auto mul_kernel = [] __global__ (const float* a, const float* b, float* c, int64_t n) {
+        int64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
+        if (idx < n) {
+            c[idx] = a[idx] * b[idx];
+        }
+    };
+    mul_kernel<<<grid_size, block_size, 0, stream_->get()>>>(a, b, c, n);
+}
+
+void CudaBackend::dispatch_fill(float value, float* data, int64_t n) {
+    if (n == 0) return;
+
+    const int block_size = 256;
+    const int grid_size = (n + block_size - 1) / block_size;
+
+    // Lambda kernel for fill (requires CUDA 7.0+)
+    auto fill_kernel = [] __global__ (float value, float* data, int64_t n) {
+        int64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
+        if (idx < n) {
+            data[idx] = value;
+        }
+    };
+    fill_kernel<<<grid_size, block_size, 0, stream_->get()>>>(value, data, n);
+}
+
+void CudaBackend::dispatch_matmul(const float* A, const float* B, float* C,
+                                   int64_t M, int64_t K, int64_t N) {
+    if (M == 0 || K == 0 || N == 0) return;
+
+    // Simple naive matmul kernel (not optimized, but functional)
+    // For production, would use cuBLAS or a tiled kernel
+    const int block_size = 16;
+    dim3 threads(block_size, block_size);
+    dim3 grid((N + block_size - 1) / block_size, (M + block_size - 1) / block_size);
+
+    // Lambda kernel for matmul (requires CUDA 7.0+)
+    auto matmul_kernel = [] __global__ (const float* A, const float* B, float* C,
+                                         int64_t M, int64_t K, int64_t N) {
+        int row = blockIdx.y * blockDim.y + threadIdx.y;
+        int col = blockIdx.x * blockDim.x + threadIdx.x;
+
+        if (row >= M || col >= N) return;
+
+        float sum = 0.0f;
+        for (int64_t k = 0; k < K; ++k) {
+            sum += A[row * K + k] * B[k * N + col];
+        }
+        C[row * N + col] = sum;
+    };
+
+    matmul_kernel<<<grid, threads, 0, stream_->get()>>>(A, B, C, M, K, N);
+}
+
+void CudaBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps) {
+    rms_norm_cuda(x, y, hidden_dim, eps, stream_->get());
+}
+
+void CudaBackend::dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) {
+    swiglu_cuda(x, gate, y, hidden_dim, stream_->get());
+}
+
+void CudaBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
+                                     int64_t seq_len, int64_t head_dim,
+                                     float base, float scale,
+                                     float low_freq_factor, float high_freq_factor) {
+    yarn_rope_cuda(q, k, positions, seq_len, head_dim, base, scale,
+                   low_freq_factor, high_freq_factor, stream_->get());
+}
+
+void CudaBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
+                                      const float* x, float* y,
+                                      int64_t n_rows, int64_t n_cols) {
+    gemv_q4_0_cuda(A, scales, x, y, n_rows, n_cols, stream_->get());
+}
+
+void CudaBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
+                                      const float* x, float* y,
+                                      int64_t n_rows, int64_t n_cols) {
+    gemv_q8_0_cuda(A, scales, x, y, n_rows, n_cols, stream_->get());
+}
+
+void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
+                                          int64_t n_rows, int64_t n_cols) {
+    gemv_fp8_e5m2_cuda(A, x, y, n_rows, n_cols, stream_->get());
+}
+
 #else // !HAVE_CUDA
 
 // ── Stub implementations when CUDA is not compiled in ──────────────────────

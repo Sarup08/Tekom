@@ -4,7 +4,7 @@
 # compile CXX with /usr/bin/c++
 CXX_DEFINES = 
 
-CXX_INCLUDES = -I/Users/sarup/Projects/AIEF/include
+CXX_INCLUDES = -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include
 
 CXX_FLAGSarm64 = -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic
 

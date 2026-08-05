@@ -8,7 +8,7 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/Users/sarup/Projects/AIEF/main.cpp" "CMakeFiles/mlx_demo.dir/main.cpp.o" "gcc" "CMakeFiles/mlx_demo.dir/main.cpp.o.d"
+  "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/main.cpp" "CMakeFiles/mlx_demo.dir/main.cpp.o" "gcc" "CMakeFiles/mlx_demo.dir/main.cpp.o.d"
   )
 
 # Targets to which this target links which contain Fortran sources.

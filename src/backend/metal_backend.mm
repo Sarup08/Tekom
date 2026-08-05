@@ -185,6 +185,319 @@ kernel void fused_add_swiglu(
 }
 )METAL";
 
+static const char* ADD_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void add_kernel(
+    constant const float* a [[buffer(0)]],
+    constant const float* b [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n) return;
+    Out[gid] = a[gid] + b[gid];
+}
+)METAL";
+
+static const char* MUL_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void mul_kernel(
+    constant const float* a [[buffer(0)]],
+    constant const float* b [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n) return;
+    Out[gid] = a[gid] * b[gid];
+}
+)METAL";
+
+static const char* FILL_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void fill_kernel(
+    device float* data [[buffer(0)]],
+    constant const float& value [[buffer(1)]],
+    constant const int& n [[buffer(2)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n) return;
+    data[gid] = value;
+}
+)METAL";
+
+static const char* MATMUL_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void matmul_kernel(
+    constant const float* A [[buffer(0)]],
+    constant const float* B [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& M [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    constant const int& N [[buffer(5)]],
+    uint3 gid [[threadgroup_position_in_grid]],
+    uint3 tid [[thread_position_in_threadgroup]],
+    uint3 tpb [[threads_per_threadgroup]]
+) {
+    int row = gid.y * tpb.y + tid.y;
+    int col = gid.x * tpb.x + tid.x;
+
+    if (row >= M || col >= N) return;
+
+    float sum = 0.0f;
+    for (int k = 0; k < K; ++k) {
+        sum += A[row * K + k] * B[k * N + col];
+    }
+    Out[row * N + col] = sum;
+}
+)METAL";
+
+static const char* RMS_NORM_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void rms_norm_kernel(
+    constant const float* x [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& hidden_dim [[buffer(2)]],
+    constant const float& eps [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= hidden_dim) return;
+
+    // Compute sum of squares
+    float sum_sq = 0.0f;
+    for (int i = 0; i < hidden_dim; i++) {
+        float val = x[i];
+        sum_sq += val * val;
+    }
+
+    float rms = rsqrt(sum_sq / float(hidden_dim) + eps);
+    Out[gid] = x[gid] * rms;
+}
+)METAL";
+
+static const char* SWIGLU_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void swiglu_kernel(
+    constant const float* x [[buffer(0)]],
+    constant const float* gate [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& hidden_dim [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= hidden_dim) return;
+
+    float x_val = x[gid];
+    float gate_val = gate[gid];
+
+    // sigmoid(x) = 1 / (1 + exp(-x))
+    float sigmoid = 1.0 / (1.0 + exp(-x_val));
+
+    Out[gid] = x_val * sigmoid * gate_val;
+}
+)METAL";
+
+static const char* YARN_ROPE_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void yarn_rope_kernel(
+    device float* q [[buffer(0)]],
+    device float* k [[buffer(1)]],
+    constant const int32_t* positions [[buffer(2)]],
+    constant const int& seq_len [[buffer(3)]],
+    constant const int& head_dim [[buffer(4)]],
+    constant const float& base [[buffer(5)]],
+    constant const float& scale [[buffer(6)]],
+    constant const float& low_freq_factor [[buffer(7)]],
+    constant const float& high_freq_factor [[buffer(8)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= seq_len * head_dim) return;
+
+    int pos_idx = gid / head_dim;
+    int dim_idx = gid % head_dim;
+
+    int32_t pos = positions[pos_idx];
+
+    // Compute frequency with YaRN scaling
+    float dim_float = float(dim_idx);
+    float freq = pow(base, -dim_float / float(head_dim));
+
+    // YaRN low/high frequency pass
+    if (freq < low_freq_factor) {
+        freq = freq * scale;
+    } else if (freq > high_freq_factor) {
+        freq = freq / scale;
+    }
+
+    float angle = float(pos) * freq;
+    float cos_val = cos(angle);
+    float sin_val = sin(angle);
+
+    // Apply rotation to Q and K
+    int qk_idx = gid * 2;
+    float q_val = q[qk_idx];
+    float k_val = k[qk_idx];
+
+    q[qk_idx] = q_val * cos_val - k_val * sin_val;
+    k[qk_idx] = k_val * cos_val + q_val * sin_val;
+}
+)METAL";
+
+static const char* GEMV_Q4_0_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void gemv_q4_0_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* scales [[buffer(1)]],
+    constant const float* x [[buffer(2)]],
+    device float* Out [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint3 gid [[threadgroup_position_in_grid]],
+    uint3 tid [[thread_position_in_threadgroup]],
+    uint3 tpb [[threads_per_threadgroup]]
+) {
+    int row_idx = gid.x * tpb.x + tid.x;
+    if (row_idx >= n_rows) return;
+
+    constant const uint8_t* row = A + row_idx * (n_cols / 2);
+    float scale = scales[row_idx];
+    float sum = 0.0f;
+
+    // Each thread processes multiple columns
+    for (int i = tid.x; i < n_cols / 2; i += tpb.x) {
+        uint8_t nibbles = row[i];
+        int8_t a0 = int8_t((nibbles & 0x0F) - 8);  // Lower nibble, signed
+        int8_t a1 = int8_t(((nibbles >> 4) & 0x0F) - 8);  // Upper nibble, signed
+
+        sum += float(a0) * x[i * 2];
+        sum += float(a1) * x[i * 2 + 1];
+    }
+
+    // Threadgroup reduction
+    threadgroup float shared_sum[256];
+    shared_sum[tid.x] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    for (int offset = tpb.x / 2; offset > 0; offset /= 2) {
+        if (tid.x < offset) {
+            shared_sum[tid.x] += shared_sum[tid.x + offset];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+
+    if (tid.x == 0) {
+        Out[row_idx] = shared_sum[0] * scale;
+    }
+}
+)METAL";
+
+static const char* GEMV_Q8_0_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void gemv_q8_0_kernel(
+    constant const int8_t* A [[buffer(0)]],
+    constant const float* scales [[buffer(1)]],
+    constant const float* x [[buffer(2)]],
+    device float* Out [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint3 gid [[threadgroup_position_in_grid]],
+    uint3 tid [[thread_position_in_threadgroup]],
+    uint3 tpb [[threads_per_threadgroup]]
+) {
+    int row_idx = gid.x * tpb.x + tid.x;
+    if (row_idx >= n_rows) return;
+
+    constant const int8_t* row = A + row_idx * n_cols;
+    float scale = scales[row_idx];
+    float sum = 0.0f;
+
+    // Each thread processes multiple columns
+    for (int i = tid.x; i < n_cols; i += tpb.x) {
+        sum += float(row[i]) * x[i];
+    }
+
+    // Threadgroup reduction
+    threadgroup float shared_sum[256];
+    shared_sum[tid.x] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    for (int offset = tpb.x / 2; offset > 0; offset /= 2) {
+        if (tid.x < offset) {
+            shared_sum[tid.x] += shared_sum[tid.x + offset];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+
+    if (tid.x == 0) {
+        Out[row_idx] = shared_sum[0] * scale;
+    }
+}
+)METAL";
+
+static const char* GEMV_FP8_E5M2_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void gemv_fp8_e5m2_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint3 gid [[threadgroup_position_in_grid]],
+    uint3 tid [[thread_position_in_threadgroup]],
+    uint3 tpb [[threads_per_threadgroup]]
+) {
+    int row_idx = gid.x * tpb.x + tid.x;
+    if (row_idx >= n_rows) return;
+
+    constant const uint8_t* row = A + row_idx * n_cols;
+    float sum = 0.0f;
+
+    // Each thread processes multiple columns
+    for (int i = tid.x; i < n_cols; i += tpb.x) {
+        // FP8 E5M2 unpacking (simplified)
+        uint8_t fp8_val = row[i];
+        float fp32_val = convert_float(fp8_val);  // Simplified unpacking
+
+        sum += fp32_val * x[i];
+    }
+
+    // Threadgroup reduction
+    threadgroup float shared_sum[256];
+    shared_sum[tid.x] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    for (int offset = tpb.x / 2; offset > 0; offset /= 2) {
+        if (tid.x < offset) {
+            shared_sum[tid.x] += shared_sum[tid.x + offset];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+
+    if (tid.x == 0) {
+        Out[row_idx] = shared_sum[0];
+    }
+}
+)METAL";
+
 static const char* PAGED_ATTN_V1_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
@@ -518,6 +831,196 @@ void MetalBackend::initialize_hardware() {
             }
         }
     }
+
+    // Compile Add shader
+    id<MTLLibrary> add_library = [device newLibraryWithSource:[NSString stringWithUTF8String:ADD_SHADER_SOURCE]
+                                                     options:nil
+                                                       error:&error];
+    if (add_library) {
+        id<MTLFunction> add_function = [add_library functionWithName:@"add_kernel"];
+        if (add_function) {
+            id<MTLComputePipelineState> add_pipeline = [device newComputePipelineStateWithFunction:add_function
+                                                                                          error:&pipeline_error];
+            if (add_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["add"] = (void*)add_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled Add pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile Mul shader
+    id<MTLLibrary> mul_library = [device newLibraryWithSource:[NSString stringWithUTF8String:MUL_SHADER_SOURCE]
+                                                     options:nil
+                                                       error:&error];
+    if (mul_library) {
+        id<MTLFunction> mul_function = [mul_library functionWithName:@"mul_kernel"];
+        if (mul_function) {
+            id<MTLComputePipelineState> mul_pipeline = [device newComputePipelineStateWithFunction:mul_function
+                                                                                          error:&pipeline_error];
+            if (mul_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["mul"] = (void*)mul_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled Mul pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile Fill shader
+    id<MTLLibrary> fill_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FILL_SHADER_SOURCE]
+                                                      options:nil
+                                                        error:&error];
+    if (fill_library) {
+        id<MTLFunction> fill_function = [fill_library functionWithName:@"fill_kernel"];
+        if (fill_function) {
+            id<MTLComputePipelineState> fill_pipeline = [device newComputePipelineStateWithFunction:fill_function
+                                                                                             error:&pipeline_error];
+            if (fill_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["fill"] = (void*)fill_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled Fill pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile MatMul shader
+    id<MTLLibrary> matmul_library = [device newLibraryWithSource:[NSString stringWithUTF8String:MATMUL_SHADER_SOURCE]
+                                                      options:nil
+                                                        error:&error];
+    if (matmul_library) {
+        id<MTLFunction> matmul_function = [matmul_library functionWithName:@"matmul_kernel"];
+        if (matmul_function) {
+            id<MTLComputePipelineState> matmul_pipeline = [device newComputePipelineStateWithFunction:matmul_function
+                                                                                               error:&pipeline_error];
+            if (matmul_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["matmul"] = (void*)matmul_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled MatMul pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile RMSNorm shader
+    id<MTLLibrary> rms_norm_library = [device newLibraryWithSource:[NSString stringWithUTF8String:RMS_NORM_SHADER_SOURCE]
+                                                      options:nil
+                                                        error:&error];
+    if (rms_norm_library) {
+        id<MTLFunction> rms_norm_function = [rms_norm_library functionWithName:@"rms_norm_kernel"];
+        if (rms_norm_function) {
+            id<MTLComputePipelineState> rms_norm_pipeline = [device newComputePipelineStateWithFunction:rms_norm_function
+                                                                                               error:&pipeline_error];
+            if (rms_norm_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["rms_norm"] = (void*)rms_norm_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled RMSNorm pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile SwiGLU shader
+    id<MTLLibrary> swiglu_library = [device newLibraryWithSource:[NSString stringWithUTF8String:SWIGLU_SHADER_SOURCE]
+                                                      options:nil
+                                                        error:&error];
+    if (swiglu_library) {
+        id<MTLFunction> swiglu_function = [swiglu_library functionWithName:@"swiglu_kernel"];
+        if (swiglu_function) {
+            id<MTLComputePipelineState> swiglu_pipeline = [device newComputePipelineStateWithFunction:swiglu_function
+                                                                                               error:&pipeline_error];
+            if (swiglu_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["swiglu"] = (void*)swiglu_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled SwiGLU pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile YaRN RoPE shader
+    id<MTLLibrary> yarn_rope_library = [device newLibraryWithSource:[NSString stringWithUTF8String:YARN_ROPE_SHADER_SOURCE]
+                                                         options:nil
+                                                           error:&error];
+    if (yarn_rope_library) {
+        id<MTLFunction> yarn_rope_function = [yarn_rope_library functionWithName:@"yarn_rope_kernel"];
+        if (yarn_rope_function) {
+            id<MTLComputePipelineState> yarn_rope_pipeline = [device newComputePipelineStateWithFunction:yarn_rope_function
+                                                                                                 error:&pipeline_error];
+            if (yarn_rope_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["yarn_rope"] = (void*)yarn_rope_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled YaRN RoPE pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile GEMV Q4_0 shader
+    id<MTLLibrary> gemv_q4_0_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q4_0_SHADER_SOURCE]
+                                                         options:nil
+                                                           error:&error];
+    if (gemv_q4_0_library) {
+        id<MTLFunction> gemv_q4_0_function = [gemv_q4_0_library functionWithName:@"gemv_q4_0_kernel"];
+        if (gemv_q4_0_function) {
+            id<MTLComputePipelineState> gemv_q4_0_pipeline = [device newComputePipelineStateWithFunction:gemv_q4_0_function
+                                                                                                  error:&pipeline_error];
+            if (gemv_q4_0_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["gemv_q4_0"] = (void*)gemv_q4_0_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled GEMV Q4_0 pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile GEMV Q8_0 shader
+    id<MTLLibrary> gemv_q8_0_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q8_0_SHADER_SOURCE]
+                                                         options:nil
+                                                           error:&error];
+    if (gemv_q8_0_library) {
+        id<MTLFunction> gemv_q8_0_function = [gemv_q8_0_library functionWithName:@"gemv_q8_0_kernel"];
+        if (gemv_q8_0_function) {
+            id<MTLComputePipelineState> gemv_q8_0_pipeline = [device newComputePipelineStateWithFunction:gemv_q8_0_function
+                                                                                                  error:&pipeline_error];
+            if (gemv_q8_0_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["gemv_q8_0"] = (void*)gemv_q8_0_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled GEMV Q8_0 pipeline." << std::endl;
+            }
+        }
+    }
+
+    // Compile GEMV FP8 E5M2 shader
+    id<MTLLibrary> gemv_fp8_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_FP8_E5M2_SHADER_SOURCE]
+                                                        options:nil
+                                                          error:&error];
+    if (gemv_fp8_library) {
+        id<MTLFunction> gemv_fp8_function = [gemv_fp8_library functionWithName:@"gemv_fp8_e5m2_kernel"];
+        if (gemv_fp8_function) {
+            id<MTLComputePipelineState> gemv_fp8_pipeline = [device newComputePipelineStateWithFunction:gemv_fp8_function
+                                                                                                 error:&pipeline_error];
+            if (gemv_fp8_pipeline) {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["gemv_fp8_e5m2"] = (void*)gemv_fp8_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled GEMV FP8 E5M2 pipeline." << std::endl;
+            }
+        }
+    }
 }
 
 void* MetalBackend::get_or_create_pipeline(const std::string& kernel_name) {
@@ -842,6 +1345,611 @@ void MetalBackend::dispatch_fused_add_swiglu(
     [command_buffer waitUntilCompleted];
 
     std::cout << "[MetalBackend] Fused Add+SwiGLU dispatched successfully." << std::endl;
+}
+
+// ============================================================================
+// Missing Dispatch Methods — Basic Elementwise & Matrix Operations
+// ============================================================================
+
+void MetalBackend::dispatch_add(const float* a, const float* b, float* c, int64_t n) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] Add: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("add");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] Add: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] Add: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] Add: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = n * sizeof(float);
+    size_t b_size = n * sizeof(float);
+    size_t c_size = n * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:a length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> b_buffer = [device newBufferWithBytes:b length:b_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> c_buffer = [device newBufferWithBytes:c length:c_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:b_buffer offset:0 atIndex:1];
+    [encoder setBuffer:c_buffer offset:0 atIndex:2];
+
+    int n_int = (int)n;
+    [encoder setBytes:&n_int length:sizeof(int) atIndex:3];
+
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake((n + 63) / 64, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] Add dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_mul(const float* a, const float* b, float* c, int64_t n) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] Mul: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("mul");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] Mul: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] Mul: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] Mul: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = n * sizeof(float);
+    size_t b_size = n * sizeof(float);
+    size_t c_size = n * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:a length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> b_buffer = [device newBufferWithBytes:b length:b_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> c_buffer = [device newBufferWithBytes:c length:c_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:b_buffer offset:0 atIndex:1];
+    [encoder setBuffer:c_buffer offset:0 atIndex:2];
+
+    int n_int = (int)n;
+    [encoder setBytes:&n_int length:sizeof(int) atIndex:3];
+
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake((n + 63) / 64, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] Mul dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_fill(float value, float* data, int64_t n) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] Fill: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("fill");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] Fill: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] Fill: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] Fill: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t data_size = n * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> data_buffer = [device newBufferWithBytes:data length:data_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:data_buffer offset:0 atIndex:0];
+
+    float value_float = value;
+    int n_int = (int)n;
+    [encoder setBytes:&value_float length:sizeof(float) atIndex:1];
+    [encoder setBytes:&n_int length:sizeof(int) atIndex:2];
+
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake((n + 63) / 64, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] Fill dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
+                                    int64_t M, int64_t K, int64_t N) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] MatMul: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("matmul");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] MatMul: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] MatMul: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] MatMul: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = M * K * sizeof(float);
+    size_t b_size = K * N * sizeof(float);
+    size_t c_size = M * N * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> b_buffer = [device newBufferWithBytes:B length:b_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> c_buffer = [device newBufferWithBytes:C length:c_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:b_buffer offset:0 atIndex:1];
+    [encoder setBuffer:c_buffer offset:0 atIndex:2];
+
+    int m_int = (int)M;
+    int k_int = (int)K;
+    int n_int = (int)N;
+    [encoder setBytes:&m_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&k_int length:sizeof(int) atIndex:4];
+    [encoder setBytes:&n_int length:sizeof(int) atIndex:5];
+
+    MTLSize threadgroup_size = MTLSizeMake(16, 16, 1);
+    MTLSize grid_size = MTLSizeMake((N + 15) / 16, (M + 15) / 16, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] MatMul dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] RMSNorm: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("rms_norm");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] RMSNorm: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] RMSNorm: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] RMSNorm: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t x_size = hidden_dim * sizeof(float);
+    size_t y_size = hidden_dim * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:x_buffer offset:0 atIndex:0];
+    [encoder setBuffer:y_buffer offset:0 atIndex:1];
+
+    int hidden_dim_int = (int)hidden_dim;
+    float eps_float = eps;
+    [encoder setBytes:&hidden_dim_int length:sizeof(int) atIndex:2];
+    [encoder setBytes:&eps_float length:sizeof(float) atIndex:3];
+
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake((hidden_dim + 63) / 64, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] RMSNorm dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] SwiGLU: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("swiglu");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] SwiGLU: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] SwiGLU: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] SwiGLU: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t x_size = hidden_dim * sizeof(float);
+    size_t gate_size = hidden_dim * sizeof(float);
+    size_t y_size = hidden_dim * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> gate_buffer = [device newBufferWithBytes:gate length:gate_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:x_buffer offset:0 atIndex:0];
+    [encoder setBuffer:gate_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int hidden_dim_int = (int)hidden_dim;
+    [encoder setBytes:&hidden_dim_int length:sizeof(int) atIndex:3];
+
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake((hidden_dim + 63) / 64, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] SwiGLU dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
+                                       int64_t seq_len, int64_t head_dim,
+                                       float base, float scale,
+                                       float low_freq_factor, float high_freq_factor) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] YaRN RoPE: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("yarn_rope");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] YaRN RoPE: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] YaRN RoPE: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] YaRN RoPE: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t q_size = seq_len * head_dim * 2 * sizeof(float);
+    size_t k_size = seq_len * head_dim * 2 * sizeof(float);
+    size_t positions_size = seq_len * sizeof(int32_t);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> q_buffer = [device newBufferWithBytes:q length:q_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> k_buffer = [device newBufferWithBytes:k length:k_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> positions_buffer = [device newBufferWithBytes:positions length:positions_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:q_buffer offset:0 atIndex:0];
+    [encoder setBuffer:k_buffer offset:0 atIndex:1];
+    [encoder setBuffer:positions_buffer offset:0 atIndex:2];
+
+    int seq_len_int = (int)seq_len;
+    int head_dim_int = (int)head_dim;
+    float base_float = base;
+    float scale_float = scale;
+    float low_freq_float = low_freq_factor;
+    float high_freq_float = high_freq_factor;
+    [encoder setBytes:&seq_len_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&head_dim_int length:sizeof(int) atIndex:4];
+    [encoder setBytes:&base_float length:sizeof(float) atIndex:5];
+    [encoder setBytes:&scale_float length:sizeof(float) atIndex:6];
+    [encoder setBytes:&low_freq_float length:sizeof(float) atIndex:7];
+    [encoder setBytes:&high_freq_float length:sizeof(float) atIndex:8];
+
+    int total_elems = seq_len * head_dim;
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake((total_elems + 63) / 64, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] YaRN RoPE dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
+                                       const float* x, float* y,
+                                       int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q4_0: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_0");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q4_0: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q4_0: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q4_0: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = n_rows * (n_cols / 2);
+    size_t scales_size = n_rows * sizeof(float);
+    size_t x_size = n_cols * sizeof(float);
+    size_t y_size = n_rows * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> scales_buffer = [device newBufferWithBytes:scales length:scales_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:scales_buffer offset:0 atIndex:1];
+    [encoder setBuffer:x_buffer offset:0 atIndex:2];
+    [encoder setBuffer:y_buffer offset:0 atIndex:3];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:4];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake((n_rows + 255) / 256, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] GEMV Q4_0 dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
+                                       const float* x, float* y,
+                                       int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q8_0: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_0");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q8_0: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q8_0: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q8_0: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = n_rows * n_cols;
+    size_t scales_size = n_rows * sizeof(float);
+    size_t x_size = n_cols * sizeof(float);
+    size_t y_size = n_rows * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> scales_buffer = [device newBufferWithBytes:scales length:scales_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:scales_buffer offset:0 atIndex:1];
+    [encoder setBuffer:x_buffer offset:0 atIndex:2];
+    [encoder setBuffer:y_buffer offset:0 atIndex:3];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:4];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake((n_rows + 255) / 256, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] GEMV Q8_0 dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV FP8 E5M2: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_fp8_e5m2");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV FP8 E5M2: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV FP8 E5M2: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV FP8 E5M2: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = n_rows * n_cols;
+    size_t x_size = n_cols * sizeof(float);
+    size_t y_size = n_rows * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake((n_rows + 255) / 256, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] GEMV FP8 E5M2 dispatched successfully." << std::endl;
 }
 
 bool MetalBackend::is_available() {

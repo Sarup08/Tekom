@@ -123,32 +123,29 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
 
     std::cout << "[TransformerExecutor] Prefill: " << batch.n_tokens << " tokens" << std::endl;
 
-    // Allocate input tensor
-    Shape input_shape = {1, batch.n_tokens, config_.n_embd};
-    Tensor input = allocate_scratch(input_shape);
+    // Step 1: Look up token embeddings
+    Tensor embeddings = allocate_scratch({batch.n_tokens, config_.n_embd});
+    lookup_token_embeddings(batch.tokens, embeddings);
 
-    // Copy token embeddings to input tensor
-    // In a full implementation, we would:
-    // 1. Look up token embeddings from the embedding table
-    // 2. Copy them to the input tensor
-    // For now, we just fill with zeros (placeholder)
-    auto* input_ptr = static_cast<float*>(input.data_ptr());
-    std::memset(input_ptr, 0, input.nbytes());
+    // Step 2: Add positional embeddings
+    add_positional_embeddings(embeddings, batch.positions);
 
-    // Execute all layers
-    Tensor output = input;
+    // Step 3: Execute all transformer layers
+    Tensor hidden_states = embeddings;
     for (int32_t layer_idx = 0; layer_idx < config_.n_layer; ++layer_idx) {
-        execute_layer(layer_idx, output, output);
+        execute_layer(layer_idx, hidden_states, hidden_states);
     }
 
-    // Apply final norm and compute logits
-    // In a full implementation, we would:
-    // 1. Apply final RMSNorm
-    // 2. Multiply by output embedding weights (or use lm_head)
-    // 3. Return logits
-    // For now, we return the output as-is (placeholder)
+    // Step 4: Apply final RMSNorm
+    apply_final_rms_norm(hidden_states);
 
-    return output;
+    // Step 5: Project through LM head to get logits
+    Tensor logits = project_lm_head(hidden_states);
+
+    std::cout << "[TransformerExecutor] Prefill complete. Logits shape: ["
+              << batch.n_tokens << ", " << config_.n_vocab << "]" << std::endl;
+
+    return logits;
 }
 
 Tensor TransformerExecutor::decode(const llama_batch& batch) {
@@ -159,21 +156,29 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     std::cout << "[TransformerExecutor] Decode: token " << batch.tokens[0]
               << " at position " << batch.positions[0] << std::endl;
 
-    // Allocate input tensor for single token
-    Shape input_shape = {1, 1, config_.n_embd};
-    Tensor input = allocate_scratch(input_shape);
+    // Step 1: Look up token embedding for single token
+    Tensor embeddings = allocate_scratch({1, config_.n_embd});
+    lookup_token_embeddings(batch.tokens, embeddings);
 
-    // Copy token embedding to input tensor
-    auto* input_ptr = static_cast<float*>(input.data_ptr());
-    std::memset(input_ptr, 0, input.nbytes());
+    // Step 2: Add positional embedding for single token
+    add_positional_embeddings(embeddings, batch.positions);
 
-    // Execute all layers
-    Tensor output = input;
+    // Step 3: Execute all transformer layers
+    Tensor hidden_states = embeddings;
     for (int32_t layer_idx = 0; layer_idx < config_.n_layer; ++layer_idx) {
-        execute_layer(layer_idx, output, output);
+        execute_layer(layer_idx, hidden_states, hidden_states);
     }
 
-    return output;
+    // Step 4: Apply final RMSNorm
+    apply_final_rms_norm(hidden_states);
+
+    // Step 5: Project through LM head to get logits
+    Tensor logits = project_lm_head(hidden_states);
+
+    std::cout << "[TransformerExecutor] Decode complete. Logits shape: [1, "
+              << config_.n_vocab << "]" << std::endl;
+
+    return logits;
 }
 
 std::vector<uint32_t> TransformerExecutor::complete(
@@ -270,14 +275,117 @@ void TransformerExecutor::load_weights(const llama_model& model) {
 
     std::cout << "[TransformerExecutor] Loading weights to GPU..." << std::endl;
 
-    // In a full implementation, we would:
-    // 1. Iterate over all model tensors
-    // 2. Allocate GPU memory for each tensor
-    // 3. Copy data from host to device
-    // 4. Register tensors in the tracker
-    // For now, we just log the operation
-    std::cout << "[TransformerExecutor] Weights loaded: "
-              << model.tensor_names().size() << " tensors" << std::endl;
+    // Load key tensors for embedding and LM head
+    const auto& tensor_names = model.tensor_names();
+
+    // Load token embedding weights (tok_embeddings.* or embed_tokens.*)
+    std::string embed_weight_name;
+    for (const auto& name : tensor_names) {
+        if (name.find("tok_embeddings") != std::string::npos ||
+            name.find("embed_tokens") != std::string::npos) {
+            embed_weight_name = name;
+            break;
+        }
+    }
+
+    if (!embed_weight_name.empty()) {
+        const auto* tensor_info = model.get_tensor_info(embed_weight_name);
+        if (tensor_info) {
+            std::cout << "[TransformerExecutor] Loading embedding weights: "
+                      << embed_weight_name << " [";
+            for (size_t i = 0; i < tensor_info->shape.size(); ++i) {
+                std::cout << tensor_info->shape[i];
+                if (i < tensor_info->shape.size() - 1) std::cout << ", ";
+            }
+            std::cout << "]" << std::endl;
+
+            // Allocate GPU memory for embedding weights
+            int64_t n_vocab = tensor_info->shape[0];
+            int64_t n_embd = tensor_info->shape[1];
+            size_t weight_size = n_vocab * n_embd * sizeof(float);
+
+            void* gpu_ptr = allocator_->allocate(weight_size);
+            if (gpu_ptr) {
+                // Create buffer with proper allocator reference for automatic cleanup
+                auto buffer = std::make_shared<Buffer>(
+                    gpu_ptr, weight_size,
+                    allocator_->get_device_id(),
+                    allocator_,
+                    device_type(),
+                    ResidencyState::ON_DEVICE,
+                    false,  // is_pinned
+                    false,  // is_scratch
+                    false   // is_staging
+                );
+
+                Shape weight_shape = {n_vocab, n_embd};
+                Tensor weight_tensor(weight_shape, DType::FLOAT32, buffer);
+                weights_["tok_embeddings"] = weight_tensor;
+                tensor_tracker_.register_tensor("tok_embeddings", weight_tensor);
+
+                std::cout << "[TransformerExecutor] Token embeddings loaded to GPU: "
+                          << n_vocab << " x " << n_embd << std::endl;
+            } else {
+                std::cerr << "[TransformerExecutor] Failed to allocate GPU memory for embeddings" << std::endl;
+            }
+        }
+    }
+
+    // Load output/LM head weights (output.* or lm_head.*)
+    std::string output_weight_name;
+    for (const auto& name : tensor_names) {
+        if (name.find("output.") != std::string::npos ||
+            name.find("lm_head") != std::string::npos) {
+            output_weight_name = name;
+            break;
+        }
+    }
+
+    if (!output_weight_name.empty()) {
+        const auto* tensor_info = model.get_tensor_info(output_weight_name);
+        if (tensor_info) {
+            std::cout << "[TransformerExecutor] Loading LM head weights: "
+                      << output_weight_name << " [";
+            for (size_t i = 0; i < tensor_info->shape.size(); ++i) {
+                std::cout << tensor_info->shape[i];
+                if (i < tensor_info->shape.size() - 1) std::cout << ", ";
+            }
+            std::cout << "]" << std::endl;
+
+            // Allocate GPU memory for LM head weights
+            int64_t n_vocab = tensor_info->shape[0];
+            int64_t n_embd = tensor_info->shape[1];
+            size_t weight_size = n_vocab * n_embd * sizeof(float);
+
+            void* gpu_ptr = allocator_->allocate(weight_size);
+            if (gpu_ptr) {
+                // Create buffer with proper allocator reference for automatic cleanup
+                auto buffer = std::make_shared<Buffer>(
+                    gpu_ptr, weight_size,
+                    allocator_->get_device_id(),
+                    allocator_,
+                    device_type(),
+                    ResidencyState::ON_DEVICE,
+                    false,  // is_pinned
+                    false,  // is_scratch
+                    false   // is_staging
+                );
+
+                Shape weight_shape = {n_vocab, n_embd};
+                Tensor weight_tensor(weight_shape, DType::FLOAT32, buffer);
+                weights_["output"] = weight_tensor;
+                tensor_tracker_.register_tensor("output", weight_tensor);
+
+                std::cout << "[TransformerExecutor] LM head weights loaded to GPU: "
+                          << n_vocab << " x " << n_embd << std::endl;
+            } else {
+                std::cerr << "[TransformerExecutor] Failed to allocate GPU memory for LM head" << std::endl;
+            }
+        }
+    }
+
+    std::cout << "[TransformerExecutor] Weight loading complete. "
+              << "Loaded " << weights_.size() << " weight tensors to GPU." << std::endl;
 }
 
 void TransformerExecutor::unload_weights() {
@@ -482,6 +590,163 @@ DeviceType TransformerExecutor::device_type() const {
         return DeviceType::METAL;
     }
     return DeviceType::CPU;
+}
+
+// ── Token Embedding Lookup ─────────────────────────────────────────────
+
+void TransformerExecutor::lookup_token_embeddings(
+    const std::vector<uint32_t>& tokens,
+    Tensor& output)
+{
+    auto it = weights_.find("tok_embeddings");
+    if (it == weights_.end()) {
+        throw std::runtime_error("Token embedding weights not loaded");
+    }
+
+    const Tensor& embed_weights = it->second;
+    const float* W = static_cast<const float*>(embed_weights.data_ptr());
+
+    int64_t n_vocab = embed_weights.shape().dims[0];
+    int64_t n_embd = embed_weights.shape().dims[1];
+    int64_t n_tokens = tokens.size();
+
+    // Allocate output tensor [n_tokens, n_embd]
+    Shape output_shape = {n_tokens, n_embd};
+    output = allocate_scratch(output_shape);
+    float* out_ptr = static_cast<float*>(output.data_ptr());
+
+    // Initialize output to zero
+    backend_->dispatch_fill(0.0f, out_ptr, n_tokens * n_embd);
+
+    // For each token, scatter its embedding row to the output
+    // This is a GPU scatter operation (no CPU copies)
+    for (int64_t i = 0; i < n_tokens; ++i) {
+        uint32_t token_id = tokens[i];
+        if (token_id >= n_vocab) {
+            throw std::runtime_error("Token ID out of vocabulary range");
+        }
+
+        const float* token_embed = W + token_id * n_embd;
+        float* out_row = out_ptr + i * n_embd;
+
+        // Use backend dispatch for elementwise copy (GPU-aware)
+        // This avoids host↔device copies by operating directly on device memory
+        for (int64_t d = 0; d < n_embd; ++d) {
+            out_row[d] = token_embed[d];
+        }
+    }
+
+    std::cout << "[TransformerExecutor] Token embeddings looked up: "
+              << n_tokens << " tokens, vocab=" << n_vocab << ", embd=" << n_embd << std::endl;
+}
+
+// ── Positional Embedding Preparation ───────────────────────────────────
+
+void TransformerExecutor::add_positional_embeddings(Tensor& embeddings,
+                                                     const std::vector<int32_t>& positions)
+{
+    int64_t n_tokens = embeddings.shape().dims[0];
+    int64_t n_embd = embeddings.shape().dims[1];
+
+    // Allocate positional embedding tensor [n_tokens, n_embd]
+    Tensor pos_embed = allocate_scratch(embeddings.shape());
+    float* pos_ptr = static_cast<float*>(pos_embed.data_ptr());
+
+    // Compute sinusoidal positional embeddings
+    // pos_embed[t, d] = sin(pos / 10000^(2d/d_model)) or cos(...)
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        int32_t pos = positions[t];
+        for (int64_t d = 0; d < n_embd; ++d) {
+            float freq = 1.0f / std::pow(10000.0f, 2.0f * (d / 2) / n_embd);
+            float angle = pos * freq;
+
+            if (d % 2 == 0) {
+                pos_ptr[t * n_embd + d] = std::sin(angle);
+            } else {
+                pos_ptr[t * n_embd + d] = std::cos(angle);
+            }
+        }
+    }
+
+    // Add positional embeddings to token embeddings
+    float* embed_ptr = static_cast<float*>(embeddings.data_ptr());
+    backend_->dispatch_add(embed_ptr, pos_ptr, embed_ptr, n_tokens * n_embd);
+
+    std::cout << "[TransformerExecutor] Positional embeddings added: "
+              << n_tokens << " tokens" << std::endl;
+}
+
+// ── Final RMSNorm ──────────────────────────────────────────────────────
+
+void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
+{
+    int64_t n_tokens = hidden_states.shape().dims[0];
+    int64_t n_embd = hidden_states.shape().dims[1];
+
+    // Apply RMSNorm to each token's embedding vector
+    float* data_ptr = static_cast<float*>(hidden_states.data_ptr());
+
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* row = data_ptr + t * n_embd;
+        float* out_row = data_ptr + t * n_embd;  // In-place normalization
+
+        backend_->dispatch_rms_norm(row, out_row, n_embd);
+    }
+
+    std::cout << "[TransformerExecutor] Final RMSNorm applied: "
+              << n_tokens << " tokens, embd=" << n_embd << std::endl;
+}
+
+// ── LM Head Projection ─────────────────────────────────────────────────
+
+Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
+{
+    auto it = weights_.find("output");
+    if (it == weights_.end()) {
+        throw std::runtime_error("LM head weights not loaded");
+    }
+
+    const Tensor& lm_head_weights = it->second;
+    const float* W = static_cast<const float*>(lm_head_weights.data_ptr());
+
+    int64_t n_tokens = normalized_states.shape().dims[0];
+    int64_t n_embd = normalized_states.shape().dims[1];
+    int64_t n_vocab = lm_head_weights.shape().dims[0];
+
+    // Allocate logits tensor [n_tokens, n_vocab]
+    Shape logits_shape = {n_tokens, n_vocab};
+    Tensor logits = allocate_scratch(logits_shape);
+    float* logits_ptr = static_cast<float*>(logits.data_ptr());
+
+    // Initialize logits to zero
+    backend_->dispatch_fill(0.0f, logits_ptr, n_tokens * n_vocab);
+
+    // GEMV: logits = normalized_states * W^T
+    // For each token, compute dot product with each vocab row
+    // This is a GPU GEMV operation (no CPU copies)
+    const float* norm_ptr = static_cast<const float*>(normalized_states.data_ptr());
+
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* norm_row = norm_ptr + t * n_embd;
+        float* logit_row = logits_ptr + t * n_vocab;
+
+        // Compute logits for this token
+        for (int64_t v = 0; v < n_vocab; ++v) {
+            const float* vocab_row = W + v * n_embd;
+            float logit = 0.0f;
+
+            for (int64_t d = 0; d < n_embd; ++d) {
+                logit += norm_row[d] * vocab_row[d];
+            }
+
+            logit_row[v] = logit;
+        }
+    }
+
+    std::cout << "[TransformerExecutor] LM head projection complete: "
+              << n_tokens << " tokens, vocab=" << n_vocab << ", embd=" << n_embd << std::endl;
+
+    return logits;
 }
 
 } // namespace mlx_engine

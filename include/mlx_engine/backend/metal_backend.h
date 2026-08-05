@@ -73,6 +73,33 @@ public:
         const float* x, const float* bias, const float* gate, float* out,
         int64_t hidden_dim);
 
+    // ── Basic Elementwise Operations ─────────────────────────────────
+    void dispatch_add(const float* a, const float* b, float* c, int64_t n);
+    void dispatch_mul(const float* a, const float* b, float* c, int64_t n);
+    void dispatch_fill(float value, float* data, int64_t n);
+
+    // ── Matrix Operations ────────────────────────────────────────────
+    void dispatch_matmul(const float* A, const float* B, float* C,
+                         int64_t M, int64_t K, int64_t N);
+
+    // ── Phase 2: Fused Elementwise Kernels ───────────────────────────
+    void dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps = 1e-6f);
+    void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim);
+    void dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
+                            int64_t seq_len, int64_t head_dim,
+                            float base, float scale,
+                            float low_freq_factor, float high_freq_factor);
+
+    // ── Phase 2: Quantized GEMV Kernels ──────────────────────────────
+    void dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
+                            const float* x, float* y,
+                            int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q8_0(const int8_t* A, const float* scales,
+                            const float* x, float* y,
+                            int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+
 private:
     std::unique_ptr<MetalCommandQueue> command_queue_;
     std::shared_ptr<MetalMemoryAllocator> allocator_;
