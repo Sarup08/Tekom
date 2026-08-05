@@ -282,10 +282,24 @@ CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/transformer_executor.cpp -o CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.s
 
+CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
+CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/weight_dispatcher.cpp
+CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_16) "Building CXX object CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o -MF CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/weight_dispatcher.cpp
+
+CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/weight_dispatcher.cpp > CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.i
+
+CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/weight_dispatcher.cpp -o CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.s
+
 CMakeFiles/mlx_engine.dir/src/server/server.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/server/server.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/server.cpp
 CMakeFiles/mlx_engine.dir/src/server/server.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_16) "Building CXX object CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_17) "Building CXX object CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -MF CMakeFiles/mlx_engine.dir/src/server/server.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/server.cpp
 
 CMakeFiles/mlx_engine.dir/src/server/server.cpp.i: cmake_force
@@ -299,7 +313,7 @@ CMakeFiles/mlx_engine.dir/src/server/server.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/web_ui.cpp
 CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_17) "Building CXX object CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_18) "Building CXX object CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o -MF CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/web_ui.cpp
 
 CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.i: cmake_force
@@ -313,7 +327,7 @@ CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/utf8.cpp
 CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_18) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_19) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o -MF CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/utf8.cpp
 
 CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.i: cmake_force
@@ -327,7 +341,7 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/normalizer.cpp
 CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_19) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_20) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o -MF CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/normalizer.cpp
 
 CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.i: cmake_force
@@ -341,7 +355,7 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/pretokenizer.cpp
 CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_20) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_21) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o -MF CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/pretokenizer.cpp
 
 CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.i: cmake_force
@@ -355,7 +369,7 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/bpe_tokenizer.cpp
 CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_21) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_22) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o -MF CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/bpe_tokenizer.cpp
 
 CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.i: cmake_force
@@ -369,7 +383,7 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/wordpiece_tokenizer.cpp
 CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_22) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_23) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o -MF CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/wordpiece_tokenizer.cpp
 
 CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.i: cmake_force
@@ -383,7 +397,7 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/unigram_tokenizer.cpp
 CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_23) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_24) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o -MF CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/unigram_tokenizer.cpp
 
 CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.i: cmake_force
@@ -397,7 +411,7 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/tokenizer.cpp
 CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_24) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_25) "Building CXX object CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o -MF CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/tokenizer/tokenizer.cpp
 
 CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.i: cmake_force
@@ -411,7 +425,7 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/metal_backend.mm
 CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_25) "Building CXX object CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_26) "Building CXX object CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o -MF CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o.d -o CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/metal_backend.mm
 
 CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.i: cmake_force
@@ -425,7 +439,7 @@ CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.s: cmake_force
 CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o: CMakeFiles/mlx_engine.dir/flags.make
 CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/cuda_backend.cpp
 CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o: CMakeFiles/mlx_engine.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_26) "Building CXX object CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_27) "Building CXX object CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o -MF CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o.d -o CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/cuda_backend.cpp
 
 CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.i: cmake_force
@@ -453,6 +467,7 @@ mlx_engine_OBJECTS = \
 "CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o" \
+"CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/server/server.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o" \
 "CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o" \
@@ -483,6 +498,7 @@ libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o
+libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/server/server.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o
@@ -496,7 +512,7 @@ libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/build.make
 libmlx_engine.a: CMakeFiles/mlx_engine.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_27) "Linking CXX static library libmlx_engine.a"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_28) "Linking CXX static library libmlx_engine.a"
 	$(CMAKE_COMMAND) -P CMakeFiles/mlx_engine.dir/cmake_clean_target.cmake
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/mlx_engine.dir/link.txt --verbose=$(VERBOSE)
 

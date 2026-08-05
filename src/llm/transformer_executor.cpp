@@ -90,7 +90,8 @@ TransformerExecutor::TransformerExecutor(
     : config_(config),
       backend_(backend),
       allocator_(std::move(allocator)),
-      tensor_tracker_(allocator)
+      tensor_tracker_(allocator),
+      weight_dispatcher_(std::make_unique<WeightDispatcher>(backend, allocator_))
 {
     if (!backend_) {
         throw std::runtime_error("TransformerExecutor requires a valid backend");
@@ -110,7 +111,9 @@ TransformerExecutor::TransformerExecutor(
 }
 
 TransformerExecutor::~TransformerExecutor() {
-    unload_weights();
+    if (weight_dispatcher_) {
+        weight_dispatcher_->unload_weights();
+    }
     reset_kv_cache();
 }
 
@@ -271,130 +274,16 @@ void TransformerExecutor::wait(const AsyncHandle& handle) {
 // ── Tensor Residency Management ──────────────────────────────────────────
 
 void TransformerExecutor::load_weights(const llama_model& model) {
-    std::lock_guard<std::mutex> lock(weights_mutex_);
-
-    std::cout << "[TransformerExecutor] Loading weights to GPU..." << std::endl;
-
-    const auto& tensor_names = model.tensor_names();
-
-    // Helper lambda to load a weight tensor to GPU
-    auto load_weight = [&](const std::string& name, const std::string& key) {
-        const auto* tensor_info = model.get_tensor_info(name);
-        if (!tensor_info) return;
-
-        int64_t dim0 = tensor_info->shape[0];
-        int64_t dim1 = tensor_info->shape[1];
-        size_t weight_size = dim0 * dim1 * sizeof(float);
-
-        void* gpu_ptr = allocator_->allocate(weight_size);
-        if (!gpu_ptr) {
-            std::cerr << "[TransformerExecutor] Failed to allocate GPU memory for " << name << std::endl;
-            return;
-        }
-
-        auto buffer = std::make_shared<Buffer>(
-            gpu_ptr, weight_size,
-            allocator_->get_device_id(),
-            allocator_,
-            device_type(),
-            ResidencyState::ON_DEVICE,
-            false, false, false
-        );
-
-        Shape weight_shape = {dim0, dim1};
-        Tensor weight_tensor(weight_shape, DType::FLOAT32, buffer);
-        weights_[key] = weight_tensor;
-        tensor_tracker_.register_tensor(key, weight_tensor);
-
-        std::cout << "[TransformerExecutor] Loaded " << key << ": "
-                  << dim0 << " x " << dim1 << std::endl;
-    };
-
-    // Load token embedding weights
-    for (const auto& name : tensor_names) {
-        if (name.find("token_embd") != std::string::npos ||
-            name.find("tok_embeddings") != std::string::npos ||
-            name.find("embed_tokens") != std::string::npos) {
-            load_weight(name, "token_embd");
-            break;
-        }
-    }
-
-    // Load output/LM head weights
-    for (const auto& name : tensor_names) {
-        if (name.find("output.") != std::string::npos ||
-            name.find("lm_head") != std::string::npos) {
-            load_weight(name, "output");
-            break;
-        }
-    }
-
-    // Load per-layer weights
-    for (int32_t layer_idx = 0; layer_idx < config_.n_layer; ++layer_idx) {
-        std::string prefix = "blk." + std::to_string(layer_idx) + ".";
-
-        // Attention norm
-        for (const auto& name : tensor_names) {
-            if (name.find(prefix + "attn_norm") != std::string::npos) {
-                load_weight(name, prefix + "attn_norm");
-                break;
-            }
-        }
-
-        // QKV projections
-        for (const auto& name : tensor_names) {
-            if (name.find(prefix + "attn_q") != std::string::npos) {
-                load_weight(name, prefix + "attn_q");
-            }
-            if (name.find(prefix + "attn_k") != std::string::npos) {
-                load_weight(name, prefix + "attn_k");
-            }
-            if (name.find(prefix + "attn_v") != std::string::npos) {
-                load_weight(name, prefix + "attn_v");
-            }
-        }
-
-        // Output projection
-        for (const auto& name : tensor_names) {
-            if (name.find(prefix + "attn_output") != std::string::npos ||
-                name.find(prefix + "attn_out") != std::string::npos) {
-                load_weight(name, prefix + "attn_output");
-                break;
-            }
-        }
-
-        // FFN norm
-        for (const auto& name : tensor_names) {
-            if (name.find(prefix + "ffn_norm") != std::string::npos) {
-                load_weight(name, prefix + "ffn_norm");
-                break;
-            }
-        }
-
-        // FFN projections
-        for (const auto& name : tensor_names) {
-            if (name.find(prefix + "ffn_gate") != std::string::npos) {
-                load_weight(name, prefix + "ffn_gate");
-            }
-            if (name.find(prefix + "ffn_up") != std::string::npos) {
-                load_weight(name, prefix + "ffn_up");
-            }
-            if (name.find(prefix + "ffn_down") != std::string::npos) {
-                load_weight(name, prefix + "ffn_down");
-                break;
-            }
-        }
-    }
-
-    std::cout << "[TransformerExecutor] Weight loading complete. "
-              << "Loaded " << weights_.size() << " weight tensors to GPU." << std::endl;
+    std::cout << "[TransformerExecutor] Loading weights via WeightDispatcher..." << std::endl;
+    weight_dispatcher_->load_weights(model);
+    std::cout << "[TransformerExecutor] Weight loading complete." << std::endl;
 }
 
 void TransformerExecutor::unload_weights() {
-    std::lock_guard<std::mutex> lock(weights_mutex_);
-
     std::cout << "[TransformerExecutor] Unloading weights from GPU..." << std::endl;
-    weights_.clear();
+    if (weight_dispatcher_) {
+        weight_dispatcher_->unload_weights();
+    }
     tensor_tracker_.clear();
 }
 
@@ -510,23 +399,15 @@ void TransformerExecutor::execute_attention(
 
     std::string prefix = "blk." + std::to_string(layer_idx) + ".";
 
-    // Get weights
-    auto attn_norm_it = weights_.find(prefix + "attn_norm");
-    auto q_proj_it = weights_.find(prefix + "attn_q");
-    auto k_proj_it = weights_.find(prefix + "attn_k");
-    auto v_proj_it = weights_.find(prefix + "attn_v");
-    auto o_proj_it = weights_.find(prefix + "attn_output");
+    // Get weights via WeightDispatcher
+    const auto* q_proj = weight_dispatcher_->get_weight(prefix + "attn_q");
+    const auto* k_proj = weight_dispatcher_->get_weight(prefix + "attn_k");
+    const auto* v_proj = weight_dispatcher_->get_weight(prefix + "attn_v");
+    const auto* o_proj = weight_dispatcher_->get_weight(prefix + "attn_output");
 
-    if (attn_norm_it == weights_.end() || q_proj_it == weights_.end() ||
-        k_proj_it == weights_.end() || v_proj_it == weights_.end() ||
-        o_proj_it == weights_.end()) {
+    if (!q_proj || !k_proj || !v_proj || !o_proj) {
         throw std::runtime_error("Attention weights not loaded for layer " + std::to_string(layer_idx));
     }
-
-    const Tensor& q_proj = q_proj_it->second;
-    const Tensor& k_proj = k_proj_it->second;
-    const Tensor& v_proj = v_proj_it->second;
-    const Tensor& o_proj = o_proj_it->second;
 
     int64_t n_embd = config_.n_embd;
     int64_t n_heads = config_.n_head;
@@ -535,25 +416,19 @@ void TransformerExecutor::execute_attention(
     int64_t n_tokens = input.shape().dims[0];
 
     // Step 1-3: Fused RMSNorm + QKV projection
-    // Q: [n_tokens, n_embd] -> [n_tokens, n_embd]
-    // K: [n_tokens, n_embd_kv] -> [n_tokens, n_embd_kv]
-    // V: [n_tokens, n_embd_kv] -> [n_tokens, n_embd_kv]
     Tensor q_out = allocate_scratch({n_tokens, n_embd});
-    Tensor k_out = allocate_scratch({n_tokens, n_embd});  // Will be reshaped later
-    Tensor v_out = allocate_scratch({n_tokens, n_embd});  // Will be reshaped later
+    Tensor k_out = allocate_scratch({n_tokens, n_embd});
+    Tensor v_out = allocate_scratch({n_tokens, n_embd});
 
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
-    const float* q_weight = static_cast<const float*>(q_proj.data_ptr());
-    const float* k_weight = static_cast<const float*>(k_proj.data_ptr());
-    const float* v_weight = static_cast<const float*>(v_proj.data_ptr());
     float* q_ptr = static_cast<float*>(q_out.data_ptr());
     float* k_ptr = static_cast<float*>(k_out.data_ptr());
     float* v_ptr = static_cast<float*>(v_out.data_ptr());
 
-    // Fused RMSNorm + GEMV for Q, K, V projections
-    backend_->dispatch_fused_rms_norm_gemv(input_ptr, q_weight, q_ptr, n_embd, n_embd);
-    backend_->dispatch_fused_rms_norm_gemv(input_ptr, k_weight, k_ptr, n_embd, n_embd);
-    backend_->dispatch_fused_rms_norm_gemv(input_ptr, v_weight, v_ptr, n_embd, n_embd);
+    // Use WeightDispatcher for QKV projections (automatic quantization handling)
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_q", input_ptr, q_ptr, n_embd, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_k", input_ptr, k_ptr, n_embd, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_v", input_ptr, v_ptr, n_embd, n_embd);
 
     // Step 4: Apply RoPE to Q and K
     std::vector<int32_t> positions(n_tokens);
@@ -563,17 +438,13 @@ void TransformerExecutor::execute_attention(
     apply_rope(q_out, k_out, positions);
 
     // Step 5: FlashAttention or PagedAttention
-    // Reshape Q, K, V to [n_tokens, n_heads, head_dim] for FlashAttention
-    // For simplicity, we'll use a naive attention implementation here
-    // In production, would reshape and call dispatch_flash_attention or dispatch_paged_attention
     Tensor attn_output = compute_attention(q_out, k_out, v_out, n_tokens, n_heads, n_kv_heads, head_dim);
 
     // Step 6: Output projection
     Tensor attn_proj = allocate_scratch({n_tokens, n_embd});
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());
-    const float* o_weight = static_cast<const float*>(o_proj.data_ptr());
     float* proj_ptr = static_cast<float*>(attn_proj.data_ptr());
-    backend_->dispatch_matmul(attn_ptr, o_weight, proj_ptr, n_tokens, n_embd, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_embd, n_embd);
 
     // Step 7: Residual add
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
@@ -597,20 +468,14 @@ void TransformerExecutor::execute_ffn(
 
     std::string prefix = "blk." + std::to_string(layer_idx) + ".";
 
-    // Get weights
-    auto ffn_norm_it = weights_.find(prefix + "ffn_norm");
-    auto gate_proj_it = weights_.find(prefix + "ffn_gate");
-    auto up_proj_it = weights_.find(prefix + "ffn_up");
-    auto down_proj_it = weights_.find(prefix + "ffn_down");
+    // Get weights via WeightDispatcher
+    const auto* gate_proj = weight_dispatcher_->get_weight(prefix + "ffn_gate");
+    const auto* up_proj = weight_dispatcher_->get_weight(prefix + "ffn_up");
+    const auto* down_proj = weight_dispatcher_->get_weight(prefix + "ffn_down");
 
-    if (ffn_norm_it == weights_.end() || gate_proj_it == weights_.end() ||
-        up_proj_it == weights_.end() || down_proj_it == weights_.end()) {
+    if (!gate_proj || !up_proj || !down_proj) {
         throw std::runtime_error("FFN weights not loaded for layer " + std::to_string(layer_idx));
     }
-
-    const Tensor& gate_proj = gate_proj_it->second;
-    const Tensor& up_proj = up_proj_it->second;
-    const Tensor& down_proj = down_proj_it->second;
 
     int64_t n_embd = config_.n_embd;
     int64_t n_ff = config_.n_ff;
@@ -621,14 +486,12 @@ void TransformerExecutor::execute_ffn(
     Tensor up_out = allocate_scratch({n_tokens, n_ff});
 
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
-    const float* gate_weight = static_cast<const float*>(gate_proj.data_ptr());
-    const float* up_weight = static_cast<const float*>(up_proj.data_ptr());
     float* gate_ptr = static_cast<float*>(gate_out.data_ptr());
     float* up_ptr = static_cast<float*>(up_out.data_ptr());
 
-    // Fused RMSNorm + GEMV for gate and up projections
-    backend_->dispatch_fused_rms_norm_gemv(input_ptr, gate_weight, gate_ptr, n_embd, n_ff);
-    backend_->dispatch_fused_rms_norm_gemv(input_ptr, up_weight, up_ptr, n_embd, n_ff);
+    // Use WeightDispatcher for gate and up projections
+    weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate", input_ptr, gate_ptr, n_ff, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", input_ptr, up_ptr, n_ff, n_embd);
 
     // Step 3: SwiGLU(gate, up) -> ffn_hidden
     Tensor ffn_hidden = allocate_scratch({n_tokens, n_ff});
@@ -637,9 +500,8 @@ void TransformerExecutor::execute_ffn(
     // Step 4: Down projection
     Tensor ffn_output = allocate_scratch({n_tokens, n_embd});
     const float* hidden_ptr = static_cast<const float*>(ffn_hidden.data_ptr());
-    const float* down_weight = static_cast<const float*>(down_proj.data_ptr());
     float* down_ptr = static_cast<float*>(ffn_output.data_ptr());
-    backend_->dispatch_matmul(hidden_ptr, down_weight, down_ptr, n_tokens, n_ff, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr, n_embd, n_ff);
 
     // Step 5: Residual add
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
@@ -731,16 +593,16 @@ void TransformerExecutor::lookup_token_embeddings(
     const std::vector<uint32_t>& tokens,
     Tensor& output)
 {
-    auto it = weights_.find("tok_embeddings");
-    if (it == weights_.end()) {
+    const auto* embed_weights = weight_dispatcher_->get_weight("token_embd");
+    if (!embed_weights) {
         throw std::runtime_error("Token embedding weights not loaded");
     }
 
-    const Tensor& embed_weights = it->second;
-    const float* W = static_cast<const float*>(embed_weights.data_ptr());
+    const auto& embed_tensor = embed_weights->gpu_tensor;
+    const float* W = static_cast<const float*>(embed_tensor.data_ptr());
 
-    int64_t n_vocab = embed_weights.shape().dims[0];
-    int64_t n_embd = embed_weights.shape().dims[1];
+    int64_t n_vocab = embed_tensor.shape().dims[0];
+    int64_t n_embd = embed_tensor.shape().dims[1];
     int64_t n_tokens = tokens.size();
 
     // Allocate output tensor [n_tokens, n_embd]
@@ -834,17 +696,17 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
 
 Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
 {
-    auto it = weights_.find("output");
-    if (it == weights_.end()) {
+    const auto* lm_head_weights = weight_dispatcher_->get_weight("output");
+    if (!lm_head_weights) {
         throw std::runtime_error("LM head weights not loaded");
     }
 
-    const Tensor& lm_head_weights = it->second;
-    const float* W = static_cast<const float*>(lm_head_weights.data_ptr());
+    const auto& lm_tensor = lm_head_weights->gpu_tensor;
+    const float* W = static_cast<const float*>(lm_tensor.data_ptr());
 
     int64_t n_tokens = normalized_states.shape().dims[0];
     int64_t n_embd = normalized_states.shape().dims[1];
-    int64_t n_vocab = lm_head_weights.shape().dims[0];
+    int64_t n_vocab = lm_tensor.shape().dims[0];
 
     // Allocate logits tensor [n_tokens, n_vocab]
     Shape logits_shape = {n_tokens, n_vocab};

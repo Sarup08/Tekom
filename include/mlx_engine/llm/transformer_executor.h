@@ -9,6 +9,7 @@
 #include "mlx_engine/core/tensor.h"
 #include "mlx_engine/core/memory.h"
 #include "mlx_engine/backend/backend.h"
+#include "mlx_engine/llm/weight_dispatcher.h"
 #include "mlx_engine/llama/llama_context.h"
 #include "mlx_engine/llama/llama_model.h"
 
@@ -287,9 +288,8 @@ private:
     // GPU tensor residency
     GpuTensorTracker tensor_tracker_;
 
-    // Model weights (GPU-resident)
-    std::map<std::string, Tensor> weights_;
-    mutable std::mutex weights_mutex_;
+    // Weight dispatcher (quantization-aware)
+    std::unique_ptr<WeightDispatcher> weight_dispatcher_;
 
     // KV cache
     std::unique_ptr<llama_kv_cache_view> kv_cache_;

@@ -67,6 +67,9 @@ void llama_model::parse_gguf() {
         llama_tensor_info info;
         info.name = layer.name;
         info.shape = layer.weight_shape;
+        // Preserve quantization type from GGUF parser
+        // Note: Currently all weights are dequantized to FP32 by GgufParser,
+        // so we default to F32. Future phases will preserve raw quantized data.
         info.quant = llama_quant_type::F32;
         info.dequantized_dtype = DType::FLOAT32;
         tensor_infos_[layer.name] = info;
@@ -186,6 +189,14 @@ const llama_tensor_info* llama_model::get_tensor_info(const std::string& name) c
 
 std::vector<std::string> llama_model::tensor_names() const {
     return tensor_names_;
+}
+
+const std::vector<float>* llama_model::get_weight_data(const std::string& name) const {
+    auto it = weight_data_.find(name);
+    if (it != weight_data_.end()) {
+        return &it->second;
+    }
+    return nullptr;
 }
 
 void llama_model::free() {

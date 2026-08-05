@@ -91,6 +91,12 @@
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/weight_dispatcher.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/weight_dispatcher.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
   "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/server.cpp",
   "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/server.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"

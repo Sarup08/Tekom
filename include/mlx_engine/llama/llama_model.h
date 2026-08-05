@@ -171,6 +171,13 @@ public:
     std::vector<std::string> tensor_names() const;
 
     /**
+     * @brief Get weight data for a named tensor.
+     * @param name Tensor name
+     * @return Pointer to weight data, or nullptr if not found
+     */
+    const std::vector<float>* get_weight_data(const std::string& name) const;
+
+    /**
      * @brief Get the number of layers in the model.
      */
     int32_t n_layer() const { return meta_.n_layer; }

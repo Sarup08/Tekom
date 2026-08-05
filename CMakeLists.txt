@@ -28,6 +28,7 @@ set(MLX_ENGINE_SOURCES
     src/llama/llama_model.cpp
     src/llama/llama_context.cpp
     src/llm/transformer_executor.cpp
+    src/llm/weight_dispatcher.cpp
     src/server/server.cpp
     src/server/web_ui.cpp
     # Tokenizer pipeline (Phase 3-8)

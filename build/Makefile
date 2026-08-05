@@ -800,6 +800,30 @@ src/llm/transformer_executor.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.s
 .PHONY : src/llm/transformer_executor.cpp.s
 
+src/llm/weight_dispatcher.o: src/llm/weight_dispatcher.cpp.o
+.PHONY : src/llm/weight_dispatcher.o
+
+# target to build an object file
+src/llm/weight_dispatcher.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o
+.PHONY : src/llm/weight_dispatcher.cpp.o
+
+src/llm/weight_dispatcher.i: src/llm/weight_dispatcher.cpp.i
+.PHONY : src/llm/weight_dispatcher.i
+
+# target to preprocess a source file
+src/llm/weight_dispatcher.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.i
+.PHONY : src/llm/weight_dispatcher.cpp.i
+
+src/llm/weight_dispatcher.s: src/llm/weight_dispatcher.cpp.s
+.PHONY : src/llm/weight_dispatcher.s
+
+# target to generate assembly for a file
+src/llm/weight_dispatcher.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.s
+.PHONY : src/llm/weight_dispatcher.cpp.s
+
 src/server/main_server.o: src/server/main_server.cpp.o
 .PHONY : src/server/main_server.o
 
@@ -1246,6 +1270,9 @@ help:
 	@echo "... src/llm/transformer_executor.o"
 	@echo "... src/llm/transformer_executor.i"
 	@echo "... src/llm/transformer_executor.s"
+	@echo "... src/llm/weight_dispatcher.o"
+	@echo "... src/llm/weight_dispatcher.i"
+	@echo "... src/llm/weight_dispatcher.s"
 	@echo "... src/server/main_server.o"
 	@echo "... src/server/main_server.i"
 	@echo "... src/server/main_server.s"
