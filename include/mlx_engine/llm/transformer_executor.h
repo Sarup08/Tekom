@@ -311,18 +311,14 @@ private:
     void execute_layer(int32_t layer_idx, const Tensor& input, Tensor& output);
 
     /**
-     * @brief Execute attention sub-layer.
+     * @brief Execute attention sub-layer with fused RMSNorm+QKV projection.
      * @param layer_idx Layer index
-     * @param q Query tensor
-     * @param k Key tensor (from KV cache)
-     * @param v Value tensor (from KV cache)
-     * @param output Attention output
+     * @param input Input tensor [n_tokens, n_embd]
+     * @param output Output tensor [n_tokens, n_embd]
      */
     void execute_attention(
         int32_t layer_idx,
-        const Tensor& q,
-        const Tensor& k,
-        const Tensor& v,
+        const Tensor& input,
         Tensor& output);
 
     /**
@@ -343,19 +339,23 @@ private:
 
     /**
      * @brief Compute attention scores and output.
-     * @param q Query [batch, n_heads, seq_len, head_dim]
-     * @param k Key [batch, n_kv_heads, kv_len, head_dim]
-     * @param v Value [batch, n_kv_heads, kv_len, head_dim]
-     * @param block_tables Block table for paged attention
-     * @param context_lens Context lengths per sequence
-     * @return Output [batch, n_heads, seq_len, head_dim]
+     * @param q Query [n_tokens, n_embd]
+     * @param k Key [n_tokens, n_embd]
+     * @param v Value [n_tokens, n_embd]
+     * @param n_tokens Number of tokens
+     * @param n_heads Number of attention heads
+     * @param n_kv_heads Number of KV heads
+     * @param head_dim Dimension per head
+     * @return Output [n_tokens, n_embd]
      */
     Tensor compute_attention(
         const Tensor& q,
         const Tensor& k,
         const Tensor& v,
-        const std::vector<int32_t>& block_tables,
-        const std::vector<int32_t>& context_lens);
+        int64_t n_tokens,
+        int64_t n_heads,
+        int64_t n_kv_heads,
+        int64_t head_dim);
 
     // ── Helper Methods ─────────────────────────────────────────────────
 
