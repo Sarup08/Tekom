@@ -27,6 +27,7 @@ set(MLX_ENGINE_SOURCES
     src/ir/hf_cache_resolver.cpp
     src/llama/llama_model.cpp
     src/llama/llama_context.cpp
+    src/llm/transformer_executor.cpp
     src/server/server.cpp
     src/server/web_ui.cpp
     # Tokenizer pipeline (Phase 3-8)
@@ -139,6 +140,9 @@ target_link_libraries(test_tokenizer PRIVATE mlx_engine)
 
 add_executable(test_unigram src/test_unigram.cpp)
 target_link_libraries(test_unigram PRIVATE mlx_engine)
+
+add_executable(test_transformer_executor src/test_transformer_executor.cpp)
+target_link_libraries(test_transformer_executor PRIVATE mlx_engine)
 
 add_executable(test_tokenizers src/test_tokenizers.cpp)
 target_link_libraries(test_tokenizers PRIVATE mlx_engine)

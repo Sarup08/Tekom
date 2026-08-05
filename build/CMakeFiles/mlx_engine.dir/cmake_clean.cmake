@@ -31,6 +31,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o.d"
   "CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o"
   "CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o.d"
+  "CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o"
+  "CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o.d"
   "CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"
   "CMakeFiles/mlx_engine.dir/src/server/server.cpp.o.d"
   "CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o"

@@ -8,6 +8,7 @@
 /Users/sarup/Projects/AIEF/build/CMakeFiles/aief_server.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test_tokenizer.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test_unigram.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/test_transformer_executor.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test_tokenizers.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/edit_cache.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/rebuild_cache.dir

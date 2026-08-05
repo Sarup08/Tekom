@@ -58,5 +58,6 @@ set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/aief_server.dir/DependInfo.cmake"
   "CMakeFiles/test_tokenizer.dir/DependInfo.cmake"
   "CMakeFiles/test_unigram.dir/DependInfo.cmake"
+  "CMakeFiles/test_transformer_executor.dir/DependInfo.cmake"
   "CMakeFiles/test_tokenizers.dir/DependInfo.cmake"
   )

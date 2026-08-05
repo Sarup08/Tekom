@@ -247,6 +247,19 @@ test_unigram/fast:
 .PHONY : test_unigram/fast
 
 #=============================================================================
+# Target rules for targets named test_transformer_executor
+
+# Build rule for target.
+test_transformer_executor: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_transformer_executor
+.PHONY : test_transformer_executor
+
+# fast build rule for target.
+test_transformer_executor/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/build
+.PHONY : test_transformer_executor/fast
+
+#=============================================================================
 # Target rules for targets named test_tokenizers
 
 # Build rule for target.
@@ -763,6 +776,30 @@ src/llama/llama_model.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.s
 .PHONY : src/llama/llama_model.cpp.s
 
+src/llm/transformer_executor.o: src/llm/transformer_executor.cpp.o
+.PHONY : src/llm/transformer_executor.o
+
+# target to build an object file
+src/llm/transformer_executor.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o
+.PHONY : src/llm/transformer_executor.cpp.o
+
+src/llm/transformer_executor.i: src/llm/transformer_executor.cpp.i
+.PHONY : src/llm/transformer_executor.i
+
+# target to preprocess a source file
+src/llm/transformer_executor.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.i
+.PHONY : src/llm/transformer_executor.cpp.i
+
+src/llm/transformer_executor.s: src/llm/transformer_executor.cpp.s
+.PHONY : src/llm/transformer_executor.s
+
+# target to generate assembly for a file
+src/llm/transformer_executor.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.s
+.PHONY : src/llm/transformer_executor.cpp.s
+
 src/server/main_server.o: src/server/main_server.cpp.o
 .PHONY : src/server/main_server.o
 
@@ -906,6 +943,30 @@ src/test_tokenizers.s: src/test_tokenizers.cpp.s
 src/test_tokenizers.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.s
 .PHONY : src/test_tokenizers.cpp.s
+
+src/test_transformer_executor.o: src/test_transformer_executor.cpp.o
+.PHONY : src/test_transformer_executor.o
+
+# target to build an object file
+src/test_transformer_executor.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o
+.PHONY : src/test_transformer_executor.cpp.o
+
+src/test_transformer_executor.i: src/test_transformer_executor.cpp.i
+.PHONY : src/test_transformer_executor.i
+
+# target to preprocess a source file
+src/test_transformer_executor.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.i
+.PHONY : src/test_transformer_executor.cpp.i
+
+src/test_transformer_executor.s: src/test_transformer_executor.cpp.s
+.PHONY : src/test_transformer_executor.s
+
+# target to generate assembly for a file
+src/test_transformer_executor.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.s
+.PHONY : src/test_transformer_executor.cpp.s
 
 src/test_unigram.o: src/test_unigram.cpp.o
 .PHONY : src/test_unigram.o
@@ -1117,6 +1178,7 @@ help:
 	@echo "... test_gguf_parser"
 	@echo "... test_tokenizer"
 	@echo "... test_tokenizers"
+	@echo "... test_transformer_executor"
 	@echo "... test_unigram"
 	@echo "... main.o"
 	@echo "... main.i"
@@ -1181,6 +1243,9 @@ help:
 	@echo "... src/llama/llama_model.o"
 	@echo "... src/llama/llama_model.i"
 	@echo "... src/llama/llama_model.s"
+	@echo "... src/llm/transformer_executor.o"
+	@echo "... src/llm/transformer_executor.i"
+	@echo "... src/llm/transformer_executor.s"
 	@echo "... src/server/main_server.o"
 	@echo "... src/server/main_server.i"
 	@echo "... src/server/main_server.s"
@@ -1199,6 +1264,9 @@ help:
 	@echo "... src/test_tokenizers.o"
 	@echo "... src/test_tokenizers.i"
 	@echo "... src/test_tokenizers.s"
+	@echo "... src/test_transformer_executor.o"
+	@echo "... src/test_transformer_executor.i"
+	@echo "... src/test_transformer_executor.s"
 	@echo "... src/test_unigram.o"
 	@echo "... src/test_unigram.i"
 	@echo "... src/test_unigram.s"

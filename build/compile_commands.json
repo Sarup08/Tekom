@@ -85,6 +85,12 @@
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/llm/transformer_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/llm/transformer_executor.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
   "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/server.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/server/server.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"
@@ -202,6 +208,12 @@
   "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o -c /Users/sarup/Projects/AIEF/src/test_unigram.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/test_unigram.cpp",
   "output": "CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp",
+  "output": "CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",

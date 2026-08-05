@@ -1,0 +1,380 @@
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+#include <map>
+#include <mutex>
+#include <atomic>
+#include "mlx_engine/core/types.h"
+#include "mlx_engine/core/tensor.h"
+#include "mlx_engine/core/memory.h"
+#include "mlx_engine/backend/backend.h"
+#include "mlx_engine/llama/llama_context.h"
+#include "mlx_engine/llama/llama_model.h"
+
+namespace mlx_engine {
+
+/**
+ * @brief Configuration for the TransformerExecutor.
+ */
+struct TransformerExecutorConfig {
+    int32_t n_layer = 0;
+    int32_t n_embd = 0;
+    int32_t n_head = 0;
+    int32_t n_head_kv = 0;
+    int32_t n_ff = 0;
+    int32_t n_vocab = 0;
+    int32_t ctx_size = 4096;
+    int32_t head_dim = 128;
+    int32_t block_size = 16;
+    bool use_flash_attn = false;
+    bool use_paged_attention = false;
+    bool use_fused_kernels = true;
+    float rope_freq_base = 10000.0f;
+    float rope_freq_scale = 1.0f;
+    float rope_yarn_ext_factor = -1.0f;
+    float rope_yarn_attn_factor = 1.0f;
+    float rope_yarn_beta_fast = 32.0f;
+    float rope_yarn_beta_slow = 1.0f;
+    int32_t rope_orig_ctx = 0;
+    bool rope_scaling_yarn = false;
+};
+
+/**
+ * @brief GPU Tensor Residency Tracker.
+ *
+ * Tracks which tensors reside on the GPU and manages their lifecycle.
+ * Ensures tensors are on the correct device before execution and
+ * handles async transfers when needed.
+ */
+class GpuTensorTracker {
+public:
+    explicit GpuTensorTracker(std::shared_ptr<IMemoryAllocator> allocator);
+
+    /**
+     * @brief Ensure a tensor is on the GPU device.
+     * @param tensor The tensor to check/move
+     * @return true if the tensor was already on GPU, false if it was transferred
+     */
+    bool ensure_on_device(Tensor& tensor);
+
+    /**
+     * @brief Mark a tensor as resident on the GPU.
+     * @param name Unique identifier for the tensor
+     * @param tensor The GPU-resident tensor
+     */
+    void register_tensor(const std::string& name, Tensor tensor);
+
+    /**
+     * @brief Get a GPU-resident tensor by name.
+     * @param name Unique identifier
+     * @return The tensor, or an empty tensor if not found
+     */
+    Tensor get_tensor(const std::string& name) const;
+
+    /**
+     * @brief Check if a tensor is registered on the GPU.
+     */
+    bool has_tensor(const std::string& name) const;
+
+    /**
+     * @brief Unregister a tensor from the GPU.
+     */
+    void unregister_tensor(const std::string& name);
+
+    /**
+     * @brief Clear all registered tensors.
+     */
+    void clear();
+
+    /**
+     * @brief Get total GPU memory used by tracked tensors.
+     */
+    size_t total_memory_bytes() const;
+
+    /**
+     * @brief Get number of tracked tensors.
+     */
+    size_t tensor_count() const;
+
+private:
+    std::shared_ptr<IMemoryAllocator> allocator_;
+    std::map<std::string, Tensor> tensors_;
+    mutable std::mutex mutex_;
+};
+
+/**
+ * @brief Asynchronous execution handle.
+ */
+struct AsyncHandle {
+    bool completed = false;
+    std::function<void()> callback;
+    void* stream = nullptr; // CUDA stream or Metal command buffer
+};
+
+/**
+ * @brief TransformerExecutor — orchestrates transformer layer execution on GPU.
+ *
+ * Responsibilities:
+ *   - Iterate transformer layers in order
+ *   - Execute layer pipeline (attention, FFN, norm)
+ *   - Maintain GPU tensor residency (weights, KV cache)
+ *   - Support prefill (full sequence processing)
+ *   - Support decode (single token with KV cache)
+ *   - Support batching (multiple sequences)
+ *   - Support asynchronous execution (non-blocking)
+ *
+ * Design:
+ *   - Owns GPU-resident tensors (weights, KV cache blocks)
+ *   - Dispatches to IBackend for actual kernel execution
+ *   - Manages tensor residency (ensures tensors are on GPU before use)
+ *   - Supports both synchronous and asynchronous execution
+ *
+ * Usage:
+ *   1. Create executor with config and backend
+ *   2. Load model weights to GPU
+ *   3. Call prefill() for prompt processing
+ *   4. Call decode() for autoregressive generation
+ *   5. Optionally use async variants for overlapping compute/transfer
+ */
+class TransformerExecutor {
+public:
+    /**
+     * @brief Construct a TransformerExecutor.
+     * @param config Executor configuration
+     * @param backend GPU backend for kernel dispatch
+     * @param allocator Memory allocator for GPU tensors
+     */
+    TransformerExecutor(
+        const TransformerExecutorConfig& config,
+        IBackend* backend,
+        std::shared_ptr<IMemoryAllocator> allocator);
+
+    ~TransformerExecutor();
+
+    // ── Execution Modes ────────────────────────────────────────────────
+
+    /**
+     * @brief Prefill: process full prompt sequence.
+     *
+     * Processes all tokens in the batch through all transformer layers.
+     * Uses FlashAttention or PagedAttention depending on configuration.
+     *
+     * @param batch Input batch with prompt tokens
+     * @return Logits tensor [n_tokens, n_vocab]
+     */
+    Tensor prefill(const llama_batch& batch);
+
+    /**
+     * @brief Decode: process single token with KV cache.
+     *
+     * Processes one token at a time, reusing KV cache from previous steps.
+     * Uses PagedAttention for efficient KV cache management.
+     *
+     * @param batch Single-token batch
+     * @return Logits tensor [1, n_vocab]
+     */
+    Tensor decode(const llama_batch& batch);
+
+    /**
+     * @brief Complete: prefill + autoregressive decode.
+     *
+     * Runs a full sequence: encode prompt then autoregressively decode.
+     *
+     * @param prompt_tokens Input token IDs
+     * @param n_predict Maximum tokens to generate
+     * @param sampling_params Sampling configuration
+     * @return Vector of generated token IDs
+     */
+    std::vector<uint32_t> complete(
+        const std::vector<uint32_t>& prompt_tokens,
+        int32_t n_predict,
+        const llama_sampling_params& params = {});
+
+    // ── Async Execution ────────────────────────────────────────────────
+
+    /**
+     * @brief Async prefill: process prompt without blocking.
+     * @param batch Input batch
+     * @param stream CUDA stream or Metal command buffer (nullptr for default)
+     * @return AsyncHandle for completion tracking
+     */
+    AsyncHandle prefill_async(const llama_batch& batch, void* stream = nullptr);
+
+    /**
+     * @brief Async decode: process single token without blocking.
+     * @param batch Single-token batch
+     * @param stream CUDA stream or Metal command buffer
+     * @return AsyncHandle for completion tracking
+     */
+    AsyncHandle decode_async(const llama_batch& batch, void* stream = nullptr);
+
+    /**
+     * @brief Wait for async operation to complete.
+     * @param handle The async handle to wait on
+     */
+    void wait(const AsyncHandle& handle);
+
+    // ── Tensor Residency Management ────────────────────────────────────
+
+    /**
+     * @brief Load model weights to GPU.
+     * @param model The model to load weights from
+     */
+    void load_weights(const llama_model& model);
+
+    /**
+     * @brief Unload model weights from GPU.
+     */
+    void unload_weights();
+
+    /**
+     * @brief Ensure a tensor is on the GPU before use.
+     * @param tensor The tensor to check/move
+     */
+    void ensure_on_device(Tensor& tensor);
+
+    /**
+     * @brief Synchronize all GPU operations.
+     */
+    void sync();
+
+    // ── KV Cache Management ────────────────────────────────────────────
+
+    /**
+     * @brief Initialize KV cache on GPU.
+     * @param ctx_size Maximum context size in tokens
+     */
+    void init_kv_cache(int32_t ctx_size);
+
+    /**
+     * @brief Reset KV cache (free all blocks).
+     */
+    void reset_kv_cache();
+
+    /**
+     * @brief Get KV cache memory usage.
+     */
+    size_t kv_cache_memory_used() const;
+
+    // ── Statistics ─────────────────────────────────────────────────────
+
+    /**
+     * @brief Get total GPU memory used (weights + KV cache + activations).
+     */
+    size_t total_gpu_memory_used() const;
+
+    /**
+     * @brief Get number of active sequences.
+     */
+    int32_t n_sequences() const;
+
+    /**
+     * @brief Get executor configuration.
+     */
+    const TransformerExecutorConfig& config() const { return config_; }
+
+    /**
+     * @brief Get the backend.
+     */
+    IBackend* backend() const { return backend_; }
+
+private:
+    TransformerExecutorConfig config_;
+    IBackend* backend_;
+    std::shared_ptr<IMemoryAllocator> allocator_;
+
+    // GPU tensor residency
+    GpuTensorTracker tensor_tracker_;
+
+    // Model weights (GPU-resident)
+    std::map<std::string, Tensor> weights_;
+    mutable std::mutex weights_mutex_;
+
+    // KV cache
+    std::unique_ptr<llama_kv_cache_view> kv_cache_;
+    bool kv_cache_initialized_ = false;
+
+    // Active sequences
+    std::map<int32_t, std::vector<uint32_t>> active_sequences_;
+    std::map<int32_t, int32_t> seq_positions_;
+    mutable std::mutex sequences_mutex_;
+
+    // ── Layer Execution ────────────────────────────────────────────────
+
+    /**
+     * @brief Execute a single transformer layer.
+     * @param layer_idx Layer index
+     * @param input Input tensor [batch, seq_len, n_embd]
+     * @param output Output tensor [batch, seq_len, n_embd]
+     */
+    void execute_layer(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Execute attention sub-layer.
+     * @param layer_idx Layer index
+     * @param q Query tensor
+     * @param k Key tensor (from KV cache)
+     * @param v Value tensor (from KV cache)
+     * @param output Attention output
+     */
+    void execute_attention(
+        int32_t layer_idx,
+        const Tensor& q,
+        const Tensor& k,
+        const Tensor& v,
+        Tensor& output);
+
+    /**
+     * @brief Execute FFN sub-layer.
+     * @param layer_idx Layer index
+     * @param input Input tensor
+     * @param output Output tensor
+     */
+    void execute_ffn(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Apply RoPE to Q and K tensors.
+     * @param q Query tensor (modified in-place)
+     * @param k Key tensor (modified in-place)
+     * @param positions Token positions
+     */
+    void apply_rope(Tensor& q, Tensor& k, const std::vector<int32_t>& positions);
+
+    /**
+     * @brief Compute attention scores and output.
+     * @param q Query [batch, n_heads, seq_len, head_dim]
+     * @param k Key [batch, n_kv_heads, kv_len, head_dim]
+     * @param v Value [batch, n_kv_heads, kv_len, head_dim]
+     * @param block_tables Block table for paged attention
+     * @param context_lens Context lengths per sequence
+     * @return Output [batch, n_heads, seq_len, head_dim]
+     */
+    Tensor compute_attention(
+        const Tensor& q,
+        const Tensor& k,
+        const Tensor& v,
+        const std::vector<int32_t>& block_tables,
+        const std::vector<int32_t>& context_lens);
+
+    // ── Helper Methods ─────────────────────────────────────────────────
+
+    /**
+     * @brief Get the scale factor for attention (1/sqrt(head_dim)).
+     */
+    float attention_scale() const {
+        return 1.0f / std::sqrt(static_cast<float>(config_.head_dim));
+    }
+
+    /**
+     * @brief Allocate a scratch tensor for intermediate computations.
+     */
+    Tensor allocate_scratch(const Shape& shape, DType dtype = DType::FLOAT32);
+
+    /**
+     * @brief Get the device type for the backend.
+     */
+    DeviceType device_type() const;
+};
+
+} // namespace mlx_engine
