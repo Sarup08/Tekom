@@ -776,6 +776,102 @@ src/llama/llama_model.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.s
 .PHONY : src/llama/llama_model.cpp.s
 
+src/llm/cuda_layer_scheduler.o: src/llm/cuda_layer_scheduler.cpp.o
+.PHONY : src/llm/cuda_layer_scheduler.o
+
+# target to build an object file
+src/llm/cuda_layer_scheduler.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.o
+.PHONY : src/llm/cuda_layer_scheduler.cpp.o
+
+src/llm/cuda_layer_scheduler.i: src/llm/cuda_layer_scheduler.cpp.i
+.PHONY : src/llm/cuda_layer_scheduler.i
+
+# target to preprocess a source file
+src/llm/cuda_layer_scheduler.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.i
+.PHONY : src/llm/cuda_layer_scheduler.cpp.i
+
+src/llm/cuda_layer_scheduler.s: src/llm/cuda_layer_scheduler.cpp.s
+.PHONY : src/llm/cuda_layer_scheduler.s
+
+# target to generate assembly for a file
+src/llm/cuda_layer_scheduler.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.s
+.PHONY : src/llm/cuda_layer_scheduler.cpp.s
+
+src/llm/layer_scheduler.o: src/llm/layer_scheduler.cpp.o
+.PHONY : src/llm/layer_scheduler.o
+
+# target to build an object file
+src/llm/layer_scheduler.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.o
+.PHONY : src/llm/layer_scheduler.cpp.o
+
+src/llm/layer_scheduler.i: src/llm/layer_scheduler.cpp.i
+.PHONY : src/llm/layer_scheduler.i
+
+# target to preprocess a source file
+src/llm/layer_scheduler.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.i
+.PHONY : src/llm/layer_scheduler.cpp.i
+
+src/llm/layer_scheduler.s: src/llm/layer_scheduler.cpp.s
+.PHONY : src/llm/layer_scheduler.s
+
+# target to generate assembly for a file
+src/llm/layer_scheduler.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.s
+.PHONY : src/llm/layer_scheduler.cpp.s
+
+src/llm/metal_layer_scheduler.o: src/llm/metal_layer_scheduler.mm.o
+.PHONY : src/llm/metal_layer_scheduler.o
+
+# target to build an object file
+src/llm/metal_layer_scheduler.mm.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o
+.PHONY : src/llm/metal_layer_scheduler.mm.o
+
+src/llm/metal_layer_scheduler.i: src/llm/metal_layer_scheduler.mm.i
+.PHONY : src/llm/metal_layer_scheduler.i
+
+# target to preprocess a source file
+src/llm/metal_layer_scheduler.mm.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.i
+.PHONY : src/llm/metal_layer_scheduler.mm.i
+
+src/llm/metal_layer_scheduler.s: src/llm/metal_layer_scheduler.mm.s
+.PHONY : src/llm/metal_layer_scheduler.s
+
+# target to generate assembly for a file
+src/llm/metal_layer_scheduler.mm.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.s
+.PHONY : src/llm/metal_layer_scheduler.mm.s
+
+src/llm/metal_layer_scheduler_factory.o: src/llm/metal_layer_scheduler_factory.mm.o
+.PHONY : src/llm/metal_layer_scheduler_factory.o
+
+# target to build an object file
+src/llm/metal_layer_scheduler_factory.mm.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.o
+.PHONY : src/llm/metal_layer_scheduler_factory.mm.o
+
+src/llm/metal_layer_scheduler_factory.i: src/llm/metal_layer_scheduler_factory.mm.i
+.PHONY : src/llm/metal_layer_scheduler_factory.i
+
+# target to preprocess a source file
+src/llm/metal_layer_scheduler_factory.mm.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.i
+.PHONY : src/llm/metal_layer_scheduler_factory.mm.i
+
+src/llm/metal_layer_scheduler_factory.s: src/llm/metal_layer_scheduler_factory.mm.s
+.PHONY : src/llm/metal_layer_scheduler_factory.s
+
+# target to generate assembly for a file
+src/llm/metal_layer_scheduler_factory.mm.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.s
+.PHONY : src/llm/metal_layer_scheduler_factory.mm.s
+
 src/llm/transformer_executor.o: src/llm/transformer_executor.cpp.o
 .PHONY : src/llm/transformer_executor.o
 
@@ -1267,6 +1363,18 @@ help:
 	@echo "... src/llama/llama_model.o"
 	@echo "... src/llama/llama_model.i"
 	@echo "... src/llama/llama_model.s"
+	@echo "... src/llm/cuda_layer_scheduler.o"
+	@echo "... src/llm/cuda_layer_scheduler.i"
+	@echo "... src/llm/cuda_layer_scheduler.s"
+	@echo "... src/llm/layer_scheduler.o"
+	@echo "... src/llm/layer_scheduler.i"
+	@echo "... src/llm/layer_scheduler.s"
+	@echo "... src/llm/metal_layer_scheduler.o"
+	@echo "... src/llm/metal_layer_scheduler.i"
+	@echo "... src/llm/metal_layer_scheduler.s"
+	@echo "... src/llm/metal_layer_scheduler_factory.o"
+	@echo "... src/llm/metal_layer_scheduler_factory.i"
+	@echo "... src/llm/metal_layer_scheduler_factory.s"
 	@echo "... src/llm/transformer_executor.o"
 	@echo "... src/llm/transformer_executor.i"
 	@echo "... src/llm/transformer_executor.s"

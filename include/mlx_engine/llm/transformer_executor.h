@@ -9,6 +9,7 @@
 #include "mlx_engine/core/tensor.h"
 #include "mlx_engine/core/memory.h"
 #include "mlx_engine/backend/backend.h"
+#include "mlx_engine/llm/layer_scheduler.h"
 #include "mlx_engine/llm/weight_dispatcher.h"
 #include "mlx_engine/llama/llama_context.h"
 #include "mlx_engine/llama/llama_model.h"
@@ -280,6 +281,26 @@ public:
      */
     IBackend* backend() const { return backend_; }
 
+    // ── Scheduler Configuration ────────────────────────────────────────
+
+    /**
+     * @brief Get the layer execution scheduler.
+     */
+    LayerExecutionScheduler* scheduler() const { return scheduler_.get(); }
+
+    /**
+     * @brief Get the scheduler configuration.
+     */
+    const LayerSchedulerConfig& scheduler_config() const { return scheduler_config_; }
+
+    /**
+     * @brief Set the scheduler configuration and rebuild the scheduler.
+     *
+     * Calling this replaces the existing scheduler with a new one
+     * using the updated configuration.
+     */
+    void set_scheduler_config(const LayerSchedulerConfig& config);
+
 private:
     TransformerExecutorConfig config_;
     IBackend* backend_;
@@ -290,6 +311,10 @@ private:
 
     // Weight dispatcher (quantization-aware)
     std::unique_ptr<WeightDispatcher> weight_dispatcher_;
+
+    // Layer execution scheduler (overlaps compute and memory movement)
+    std::unique_ptr<LayerExecutionScheduler> scheduler_;
+    LayerSchedulerConfig scheduler_config_;
 
     // KV cache
     std::unique_ptr<llama_kv_cache_view> kv_cache_;

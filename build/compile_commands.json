@@ -91,6 +91,24 @@
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/layer_scheduler.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/layer_scheduler.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/cuda_layer_scheduler.cpp",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/cuda_layer_scheduler.cpp",
+  "output": "CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/metal_layer_scheduler_factory.mm",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/metal_layer_scheduler_factory.mm",
+  "output": "CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
   "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/weight_dispatcher.cpp",
   "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/weight_dispatcher.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o"
@@ -154,6 +172,12 @@
   "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/metal_backend.mm",
   "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/backend/metal_backend.mm",
   "output": "CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/metal_layer_scheduler.mm",
+  "file": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/metal_layer_scheduler.mm",
+  "output": "CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build",

@@ -28,6 +28,9 @@ set(MLX_ENGINE_SOURCES
     src/llama/llama_model.cpp
     src/llama/llama_context.cpp
     src/llm/transformer_executor.cpp
+    src/llm/layer_scheduler.cpp
+    src/llm/cuda_layer_scheduler.cpp
+    src/llm/metal_layer_scheduler_factory.mm
     src/llm/weight_dispatcher.cpp
     src/server/server.cpp
     src/server/web_ui.cpp
@@ -55,6 +58,8 @@ if(ENABLE_METAL)
         if(METAL_FRAMEWORK AND MPS_FRAMEWORK)
             find_library(FOUNDATION_FRAMEWORK Foundation)
             list(APPEND MLX_ENGINE_SOURCES src/backend/metal_backend.mm)
+            list(APPEND MLX_ENGINE_SOURCES src/llm/metal_layer_scheduler.mm)
+            list(APPEND MLX_ENGINE_SOURCES src/llm/metal_layer_scheduler_factory.mm)
             list(APPEND MLX_ENGINE_LIBS ${METAL_FRAMEWORK} ${MPS_FRAMEWORK} ${FOUNDATION_FRAMEWORK} objc)
             list(APPEND MLX_ENGINE_DEFS HAVE_METAL=1)
 

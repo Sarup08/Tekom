@@ -97,6 +97,22 @@ TransformerExecutor::TransformerExecutor(
         throw std::runtime_error("TransformerExecutor requires a valid backend");
     }
 
+    // Initialize the layer execution scheduler.
+    // The scheduler is created based on the backend type:
+    //   - CUDA: multi-stream scheduler with event synchronization
+    //   - Metal: command queue scheduler with pipeline overlap
+    //   - CPU: synchronous fallback scheduler
+    scheduler_config_.num_streams = 2;  // Default: double buffering
+    scheduler_config_.double_buffer_inputs = true;
+    scheduler_config_.double_buffer_scratch = true;
+    scheduler_config_.max_in_flight = 4;
+    scheduler_config_.overlap_attention_ffn = false;
+    scheduler_config_.overlap_layer_transfer = true;
+    scheduler_config_.n_embd = config_.n_embd;
+
+    scheduler_ = create_layer_scheduler(
+        scheduler_config_, backend_, allocator_);
+
     std::cout << "[TransformerExecutor] Initialized for device: "
               << backend_->backend_id() << std::endl;
     std::cout << "[TransformerExecutor] Config: "
@@ -107,6 +123,11 @@ TransformerExecutor::TransformerExecutor(
               << ", n_ff=" << config_.n_ff
               << ", n_vocab=" << config_.n_vocab
               << ", ctx_size=" << config_.ctx_size
+              << std::endl;
+    std::cout << "[TransformerExecutor] Scheduler: "
+              << "streams=" << scheduler_config_.num_streams
+              << ", double_buffer="
+              << (scheduler_config_.double_buffer_scratch ? "yes" : "no")
               << std::endl;
 }
 
@@ -361,24 +382,33 @@ void TransformerExecutor::execute_layer(
     const Tensor& input,
     Tensor& output)
 {
-    // Layer pipeline (with fused operations):
-    // Attention sub-layer:
-    //   1. RMSNorm + QKV projection (fused)
-    //   2. RoPE on Q and K
-    //   3. FlashAttention/PagedAttention
-    //   4. Output projection
-    //   5. Residual add
-    // FFN sub-layer:
-    //   6. RMSNorm + gate/up projection (fused)
-    //   7. SwiGLU
-    //   8. Down projection
-    //   9. Residual add
+    // For CPU backend, use the original direct execution path for efficiency.
+    // The scheduler is only used for GPU backends (CUDA/Metal) where overlap
+    // provides performance benefits.
+    DeviceType dev = device_type();
+    if (dev == DeviceType::CPU) {
+        // Original CPU execution path (unchanged behavior)
+        execute_attention(layer_idx, input, output);
+        execute_ffn(layer_idx, output, output);
+    } else if (scheduler_) {
+        // For GPU backends, use the scheduler to build and execute an optimized plan.
+        // The scheduler handles:
+        //   - Assigning operations to GPU streams/queues
+        //   - Overlapping compute with memory transfers
+        //   - Synchronizing at dependency boundaries
+        //   - Managing double-buffered scratch memory
 
-    // Attention sub-layer (includes internal RMSNorm + QKV projection)
-    execute_attention(layer_idx, input, output);
+        // Build an execution plan for this layer
+        ExecutionPlan plan = scheduler_->build_plan(layer_idx, input, output);
 
-    // FFN sub-layer (includes internal RMSNorm + gate/up projection)
-    execute_ffn(layer_idx, output, output);
+        // Execute the plan (synchronous: waits for all ops to complete)
+        // For async execution, use: scheduler_->submit(plan);
+        scheduler_->execute(plan);
+    } else {
+        // Fallback: direct execution without scheduling optimization
+        execute_attention(layer_idx, input, output);
+        execute_ffn(layer_idx, output, output);
+    }
 
     std::cout << "[TransformerExecutor] Layer " << layer_idx << " complete" << std::endl;
 }
@@ -742,6 +772,23 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
               << n_tokens << " tokens, vocab=" << n_vocab << ", embd=" << n_embd << std::endl;
 
     return logits;
+}
+
+// ── Scheduler Configuration ────────────────────────────────────────────
+
+void TransformerExecutor::set_scheduler_config(const LayerSchedulerConfig& config) {
+    scheduler_config_ = config;
+
+    // Rebuild the scheduler with the new configuration.
+    // This destroys the old scheduler and creates a new one.
+    scheduler_ = create_layer_scheduler(
+        scheduler_config_, backend_, allocator_);
+
+    std::cout << "[TransformerExecutor] Scheduler config updated: "
+              << "streams=" << config.num_streams
+              << ", double_buffer="
+              << (config.double_buffer_scratch ? "yes" : "no")
+              << std::endl;
 }
 
 } // namespace mlx_engine
