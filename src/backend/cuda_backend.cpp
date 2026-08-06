@@ -1,5 +1,6 @@
 #include "mlx_engine/backend/cuda_backend.h"
 #include "mlx_engine/backend/cuda_kernels.h"
+#include "mlx_engine/backend/backend.h"
 
 #include <iostream>
 
@@ -143,6 +144,97 @@ bool CudaBackend::is_available() {
 
 CudaMemoryAllocator& CudaBackend::allocator() {
     return *allocator_;
+}
+
+// ============================================================================
+// Kernel capabilities — CUDA supports all operations with kernel
+// implementations. The CPU fallback covers the rest.
+// ============================================================================
+KernelCapability CudaBackend::capabilities() const {
+    KernelCapability caps;
+    caps.add = true;
+    caps.mul = true;
+    caps.fill = true;
+    caps.matmul = true;
+    caps.rms_norm = true;
+    caps.swiglu = true;
+    caps.yarn_rope = true;
+    caps.gemv_q4_0 = true;
+    caps.gemv_q8_0 = true;
+    caps.gemv_fp8_e5m2 = true;
+    caps.flash_attention = true;
+    caps.paged_attention = true;
+    caps.paged_attention_fp8 = true;
+    caps.paged_attention_int8 = true;
+    caps.fused_rms_norm_gemv = true;
+    caps.fused_add_swiglu = true;
+    return caps;
+}
+
+// ============================================================================
+// Device transfer methods
+//
+// These move data between host and device memory. They are called by the
+// BackendFactory when tensors on different devices need to interact.
+// ============================================================================
+
+/**
+ * @brief Copy host data to CUDA device memory.
+ *
+ * Allocates device memory via cudaMalloc, copies via cudaMemcpy,
+ * and synchronizes the stream to ensure the data is ready for use.
+ *
+ * The allocated device pointer is stored in *device_ptr so the caller
+ * can free it later with CudaMemoryAllocator::free().
+ */
+bool CudaBackend::copy_to_device(void** device_ptr, const void* host_ptr, size_t nbytes) {
+    if (!device_ptr || !host_ptr || nbytes == 0) return false;
+
+    // Allocate device memory
+    void* d_ptr = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_ptr, nbytes));
+
+    // Copy host → device asynchronously on our stream
+    CUDA_CHECK(cudaMemcpyAsync(d_ptr, host_ptr, nbytes, cudaMemcpyHostToDevice, stream_->get()));
+
+    // Synchronize the stream so the data is guaranteed to be on device
+    // before we return. This is necessary because the caller may immediately
+    // dispatch a kernel that reads from this buffer.
+    CUDA_CHECK(cudaStreamSynchronize(stream_->get()));
+
+    *device_ptr = d_ptr;
+    return true;
+}
+
+/**
+ * @brief Copy CUDA device data to host memory.
+ *
+ * Copies via cudaMemcpyAsync (device-to-host), then synchronizes the
+ * stream so the host buffer is valid when we return.
+ */
+bool CudaBackend::copy_from_device(void* host_ptr, const void* device_ptr, size_t nbytes) {
+    if (!host_ptr || !device_ptr || nbytes == 0) return false;
+
+    // Copy device → host asynchronously
+    CUDA_CHECK(cudaMemcpyAsync(host_ptr, device_ptr, nbytes, cudaMemcpyDeviceToHost, stream_->get()));
+
+    // Synchronize so the host buffer is valid on return
+    CUDA_CHECK(cudaStreamSynchronize(stream_->get()));
+
+    return true;
+}
+
+/**
+ * @brief Synchronize the CUDA stream.
+ *
+ * Waits for all pending async work on this backend's stream to complete.
+ * Called after dispatch methods that launch async kernels to ensure
+ * results are ready before the caller reads them.
+ */
+void CudaBackend::synchronize() {
+    if (stream_) {
+        CUDA_CHECK(cudaStreamSynchronize(stream_->get()));
+    }
 }
 
 void CudaBackend::dispatch_flash_attention(
@@ -342,6 +434,18 @@ CudaBackend::~CudaBackend() = default;
 std::string CudaBackend::backend_id() const { return "cuda:0"; }
 
 bool CudaBackend::is_available() { return false; }
+
+DeviceType CudaBackend::device_type() const { return DeviceType::CUDA; }
+
+KernelCapability CudaBackend::capabilities() const {
+    // Return empty capabilities when CUDA is not available — the
+    // BackendFactory will skip this backend and fall back to CPU.
+    return KernelCapability{};
+}
+
+bool CudaBackend::copy_to_device(void**, const void*, size_t) { return false; }
+bool CudaBackend::copy_from_device(void*, const void*, size_t) { return false; }
+void CudaBackend::synchronize() {}
 
 #endif // HAVE_CUDA
 

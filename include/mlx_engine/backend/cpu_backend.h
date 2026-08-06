@@ -15,6 +15,46 @@ class CpuBackend : public IBackend {
 public:
     std::string backend_id() const override { return "cpu:simd"; }
 
+    // ── Device Capability Queries ────────────────────────────────────────
+
+    DeviceType device_type() const override { return DeviceType::CPU; }
+
+    /**
+     * @brief CPU backend supports all operations — it is the universal fallback.
+     */
+    KernelCapability capabilities() const override {
+        KernelCapability caps;
+        // CPU supports everything natively (see dispatch_* implementations below)
+        caps.add = true;
+        caps.mul = true;
+        caps.fill = true;
+        caps.matmul = true;
+        caps.rms_norm = true;
+        caps.swiglu = true;
+        caps.yarn_rope = true;
+        caps.gemv_q4_0 = true;
+        caps.gemv_q8_0 = true;
+        caps.gemv_fp8_e5m2 = true;
+        caps.flash_attention = true;   // naive O(N^2) CPU fallback
+        caps.paged_attention = false;  // not implemented on CPU
+        caps.paged_attention_fp8 = false;
+        caps.paged_attention_int8 = false;
+        caps.fused_rms_norm_gemv = true;
+        caps.fused_add_swiglu = true;
+        return caps;
+    }
+
+    /**
+     * @brief CPU device transfers are no-ops — data is already on "device" (host).
+     */
+    bool copy_to_device(void** /*device_ptr*/, const void* /*host_ptr*/, size_t /*nbytes*/) override {
+        return true;  // data is already on host
+    }
+
+    bool copy_from_device(void* /*host_ptr*/, const void* /*device_ptr*/, size_t /*nbytes*/) override {
+        return true;  // data is already on host
+    }
+
     // ── Elementwise Operations ─────────────────────────────────────────
     void dispatch_add(const float* a, const float* b, float* c, int64_t n) override {
         Backend::dispatch_add(a, b, c, n);

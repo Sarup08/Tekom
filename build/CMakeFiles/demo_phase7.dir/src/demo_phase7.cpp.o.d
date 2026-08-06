@@ -1,5 +1,5 @@
 CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o: \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/demo_phase7.cpp \
+  /Users/sarup/Projects/AIEF/src/demo_phase7.cpp \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/iostream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__config \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__config_site \
@@ -816,10 +816,10 @@ CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o: \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/chrono \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__chrono/file_clock.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/forward_list \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/types.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/memory.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/tensor.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/program.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/program.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/numeric \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__numeric/accumulate.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__numeric/adjacent_difference.h \
@@ -841,11 +841,12 @@ CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o: \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__fwd/map.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__tree \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__fwd/set.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/operation.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/gradient_tape.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/ops.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/backend.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/cpu_backend.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/cpu_allocator.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/metal_backend.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/cuda_backend.h
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/operation.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/gradient_tape.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/ops.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend_factory.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cuda_backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/metal_backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_allocator.h
