@@ -1,14 +1,15 @@
 #pragma once
 
-#ifdef HAVE_CUDA
-#include <cuda_runtime.h>
-#endif
-
 #include <memory>
 #include <string>
 #include <stdexcept>
 
 #include "mlx_engine/core/memory.h"
+#include "mlx_engine/backend/backend.h"
+
+#ifdef HAVE_CUDA
+#include <cuda_runtime.h>
+#endif
 
 namespace mlx_engine {
 
@@ -108,7 +109,7 @@ private:
 // CudaStream + CudaMemoryAllocator; otherwise it is a no-op stub so that
 // demo code can call is_available() on every platform.
 // ---------------------------------------------------------------------------
-class CudaBackend {
+class CudaBackend : public IBackend {
 public:
     explicit CudaBackend(int device_id = 0);
     ~CudaBackend();

@@ -424,6 +424,27 @@ void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float
     gemv_fp8_e5m2_cuda(A, x, y, n_rows, n_cols, stream_->get());
 }
 
+void CudaBackend::dispatch_paged_attention_fp8(
+    const float* q, const uint8_t* k_cache, const uint8_t* v_cache, float* out,
+    const int32_t* block_tables, const int32_t* context_lens,
+    int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
+    int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
+    float scale) {
+    // TODO: Implement FP8 paged attention kernel
+    std::cerr << "[CudaBackend] PagedAttention FP8 not yet implemented." << std::endl;
+}
+
+void CudaBackend::dispatch_paged_attention_int8(
+    const float* q, const int8_t* k_cache, const int8_t* v_cache,
+    const float* k_scales, const float* v_scales, float* out,
+    const int32_t* block_tables, const int32_t* context_lens,
+    int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
+    int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
+    float scale) {
+    // TODO: Implement INT8 paged attention kernel
+    std::cerr << "[CudaBackend] PagedAttention INT8 not yet implemented." << std::endl;
+}
+
 #else // !HAVE_CUDA
 
 // ── Stub implementations when CUDA is not compiled in ──────────────────────
@@ -446,6 +467,23 @@ KernelCapability CudaBackend::capabilities() const {
 bool CudaBackend::copy_to_device(void**, const void*, size_t) { return false; }
 bool CudaBackend::copy_from_device(void*, const void*, size_t) { return false; }
 void CudaBackend::synchronize() {}
+
+void CudaBackend::dispatch_add(const float*, const float*, float*, int64_t) {}
+void CudaBackend::dispatch_mul(const float*, const float*, float*, int64_t) {}
+void CudaBackend::dispatch_fill(float, float*, int64_t) {}
+void CudaBackend::dispatch_matmul(const float*, const float*, float*, int64_t, int64_t, int64_t) {}
+void CudaBackend::dispatch_rms_norm(const float*, float*, int64_t, float) {}
+void CudaBackend::dispatch_swiglu(const float*, const float*, float*, int64_t) {}
+void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*, int64_t, int64_t, float, float, float, float) {}
+void CudaBackend::dispatch_gemv_q4_0(const uint8_t*, const float*, const float*, float*, int64_t, int64_t) {}
+void CudaBackend::dispatch_gemv_q8_0(const int8_t*, const float*, const float*, float*, int64_t, int64_t) {}
+void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t*, const float*, float*, int64_t, int64_t) {}
+void CudaBackend::dispatch_flash_attention(const float*, const float*, const float*, float*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float, bool) {}
+void CudaBackend::dispatch_paged_attention(const float*, const float*, const float*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
+void CudaBackend::dispatch_paged_attention_fp8(const float*, const uint8_t*, const uint8_t*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
+void CudaBackend::dispatch_paged_attention_int8(const float*, const int8_t*, const int8_t*, const float*, const float*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
+void CudaBackend::dispatch_fused_rms_norm_gemv(const float*, const float*, float*, int64_t, int64_t, float) {}
+void CudaBackend::dispatch_fused_add_swiglu(const float*, const float*, const float*, float*, int64_t) {}
 
 #endif // HAVE_CUDA
 
