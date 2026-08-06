@@ -116,6 +116,44 @@ public:
     std::string backend_id() const;
     static bool is_available();
 
+    // ── Device Capability Queries ────────────────────────────────────────
+
+    DeviceType device_type() const { return DeviceType::CUDA; }
+
+    /**
+     * @brief CUDA backend capabilities.
+     *
+     * When HAVE_CUDA is defined, CUDA supports all operations that have
+     * kernel implementations. The CPU fallback covers the rest.
+     */
+    KernelCapability capabilities() const;
+
+    // ── Device Transfer Methods ──────────────────────────────────────────
+
+    /**
+     * @brief Copy host data to CUDA device memory.
+     *
+     * Allocates device memory via cudaMalloc, copies via cudaMemcpy,
+     * and synchronizes the stream to ensure the data is ready.
+     */
+    bool copy_to_device(void** device_ptr, const void* host_ptr, size_t nbytes) override;
+
+    /**
+     * @brief Copy CUDA device data to host memory.
+     *
+     * Copies via cudaMemcpy (host-to-device direction), then synchronizes
+     * the stream so the host can safely read the data.
+     */
+    bool copy_from_device(void* host_ptr, const void* device_ptr, size_t nbytes) override;
+
+    /**
+     * @brief Synchronize the CUDA stream.
+     *
+     * Waits for all pending async work on this backend's stream to complete.
+     * Called after dispatch methods that launch async kernels.
+     */
+    void synchronize() override;
+
 #ifdef HAVE_CUDA
     CudaMemoryAllocator& allocator();
     void dispatch_flash_attention(

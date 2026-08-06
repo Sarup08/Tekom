@@ -6,6 +6,7 @@
 #include <mutex>
 
 #include "mlx_engine/core/memory.h"
+#include "mlx_engine/backend/backend.h"
 
 namespace mlx_engine {
 
@@ -21,13 +22,55 @@ class MetalMemoryAllocator;
  * MetalMemoryAllocator that hands out MTLBuffer-backed allocations, and
  * a thread-safe cache of compiled pipeline states for runtime shader compilation.
  */
-class MetalBackend {
+class MetalBackend : public IBackend {
 public:
     MetalBackend();
     ~MetalBackend();
 
     std::string backend_id() const { return "metal:gpu"; }
     static bool is_available();
+
+    // ── Device Capability Queries ────────────────────────────────────────
+
+    DeviceType device_type() const { return DeviceType::METAL; }
+
+    /**
+     * @brief Metal backend capabilities.
+     *
+     * Metal supports all operations that have MSL kernel implementations.
+     * The CPU fallback covers the rest.
+     */
+    KernelCapability capabilities() const;
+
+    // ── Device Transfer Methods ──────────────────────────────────────────
+
+    /**
+     * @brief Metal uses shared memory — data is already accessible from host.
+     *
+     * copy_to_device is a no-op: MTLBuffer with StorageModeShared is
+     * directly readable/writable from CPU. We just return true to signal
+     * success without any actual copy.
+     */
+    bool copy_to_device(void** /*device_ptr*/, const void* /*host_ptr*/, size_t /*nbytes*/) override {
+        return true;  // shared memory, no copy needed
+    }
+
+    /**
+     * @brief Metal uses shared memory — data is already accessible from host.
+     *
+     * copy_from_device is a no-op for the same reason.
+     */
+    bool copy_from_device(void* /*host_ptr*/, const void* /*device_ptr*/, size_t /*nbytes*/) override {
+        return true;  // shared memory, no copy needed
+    }
+
+    /**
+     * @brief Synchronize the Metal command queue.
+     *
+     * Wait for all pending compute commands to complete. This is
+     * equivalent to [commandBuffer waitUntilCompleted] in Metal.
+     */
+    void synchronize() override;
 
     /** @brief Thread-safe accessor to the device allocator. */
     MetalMemoryAllocator& allocator();
@@ -72,6 +115,48 @@ public:
     void dispatch_fused_add_swiglu(
         const float* x, const float* bias, const float* gate, float* out,
         int64_t hidden_dim);
+
+    // ── Elementwise Operations (CPU fallback) ──────────────────────────
+    void dispatch_add(const float* a, const float* b, float* c, int64_t n) override;
+    void dispatch_mul(const float* a, const float* b, float* c, int64_t n) override;
+    void dispatch_fill(float value, float* data, int64_t n) override;
+
+    // ── Matrix Operations (CPU fallback) ───────────────────────────────
+    void dispatch_matmul(const float* A, const float* B, float* C,
+                         int64_t M, int64_t K, int64_t N) override;
+
+    // ── Phase 2: Fused Elementwise (CPU fallback) ──────────────────────
+    void dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps = 1e-6f) override;
+    void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) override;
+    void dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
+                            int64_t seq_len, int64_t head_dim,
+                            float base, float scale,
+                            float low_freq_factor, float high_freq_factor) override;
+
+    // ── Phase 2: Quantized GEMV (CPU fallback) ─────────────────────────
+    void dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
+                            const float* x, float* y,
+                            int64_t n_rows, int64_t n_cols) override;
+    void dispatch_gemv_q8_0(const int8_t* A, const float* scales,
+                            const float* x, float* y,
+                            int64_t n_rows, int64_t n_cols) override;
+    void dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols) override;
+
+    // ── Phase 4/5: PagedAttention (stub) ───────────────────────────────
+    void dispatch_paged_attention_fp8(
+        const float* q, const uint8_t* k_cache, const uint8_t* v_cache, float* out,
+        const int32_t* block_tables, const int32_t* context_lens,
+        int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
+        int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
+        float scale) override;
+    void dispatch_paged_attention_int8(
+        const float* q, const int8_t* k_cache, const int8_t* v_cache,
+        const float* k_scales, const float* v_scales, float* out,
+        const int32_t* block_tables, const int32_t* context_lens,
+        int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
+        int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
+        float scale) override;
 
 private:
     std::unique_ptr<MetalCommandQueue> command_queue_;
