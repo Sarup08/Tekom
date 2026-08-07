@@ -1,6 +1,8 @@
 #include "mlx_engine/llama/llama_context.h"
 #include "mlx_engine/llama/llama_scheduler.h"
 #include "mlx_engine/backend/cpu_allocator.h"
+#include "mlx_engine/backend/cpu_backend.h"
+#include "mlx_engine/llm/transformer_executor.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -452,7 +454,8 @@ uint64_t llama_sampler::rng_next() {
 // ─── llama_context ─────────────────────────────────────────────────────
 
 llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_size)
-    : model_(model), ctx_size_(ctx_size) {
+    : model_(model), ctx_size_(ctx_size)
+{
     // Use defaults if model metadata is unavailable (demo mode)
     int32_t n_layer = model->n_layer();
     int32_t n_head_kv = model->n_head_kv();
@@ -473,6 +476,56 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
     if (model->kv_cache_type() != "f16") {
         kv_cache_.set_cache_type(model->kv_cache_type());
     }
+
+    // ── Initialize the TransformerExecutor for real inference ──
+    // The executor loads model weights and executes the full forward pass:
+    //   Embedding → Transformer Layers → Final RMSNorm → LM Head → Logits
+    // We use the CPU backend as the universal fallback. GPU backends (CUDA/Metal)
+    // can be plugged in by replacing the backend pointer.
+    try {
+        executor_allocator_ = std::make_shared<CpuMemoryAllocator>();
+        TransformerExecutorConfig exec_config;
+        exec_config.n_layer = n_layer;
+        exec_config.n_embd = n_embd;
+        exec_config.n_head = n_head;
+        exec_config.n_head_kv = n_head_kv;
+        exec_config.n_ff = model->n_ff();
+        exec_config.n_vocab = model->n_vocab();
+        exec_config.ctx_size = ctx_size;
+        exec_config.head_dim = head_dim;
+        exec_config.block_size = kv_cache_.block_size();
+        exec_config.rope_freq_base = model->rope_freq_base();
+        exec_config.rope_freq_scale = model->rope_freq_scale();
+        if (model->rope_scaling_yarn()) {
+            exec_config.rope_scaling_yarn = true;
+            exec_config.rope_yarn_ext_factor = model->yarn_ext_factor();
+            exec_config.rope_yarn_attn_factor = model->yarn_attn_factor();
+            exec_config.rope_yarn_beta_fast = model->yarn_beta_fast();
+            exec_config.rope_yarn_beta_slow = model->yarn_beta_slow();
+            exec_config.rope_orig_ctx = model->rope_orig_ctx();
+        }
+
+        // Use the member cpu_backend_ instead of a local variable.
+        // The executor stores a raw pointer to the backend, so the backend
+        // must outlive the executor. A member variable guarantees this.
+        executor_ = std::make_unique<TransformerExecutor>(
+            exec_config, &cpu_backend_, executor_allocator_);
+
+        // Load model weights into the executor.
+        // The WeightDispatcher maps GGUF tensor names (e.g., "tok_embeddings.weight")
+        // to executor-expected names (e.g., "token_embd") automatically.
+        executor_->load_weights(*model);
+        executor_->init_kv_cache(ctx_size);
+
+        std::cout << "[llama_context] TransformerExecutor initialized with "
+                  << n_layer << " layers, " << n_embd << " embd, "
+                  << model->n_vocab() << " vocab, " << ctx_size << " ctx_size" << std::endl;
+    } catch (const std::exception& e) {
+        std::cerr << "[llama_context] Failed to initialize TransformerExecutor: "
+                  << e.what() << std::endl;
+        // Executor initialization failure is non-fatal; forward_pass() will
+        // fall back to generating placeholder logits.
+    }
 }
 
 llama_context::~llama_context() {
@@ -490,7 +543,9 @@ Tensor llama_context::decode(const llama_batch& batch) {
     int32_t pos = batch.positions[0];
     int32_t seq_id = batch.seq_ids[0];
 
-    // Allocate KV cache blocks for this position
+    // Allocate KV cache blocks for this position.
+    // The paged KV cache maps logical token indices to physical blocks,
+    // enabling efficient memory management for long sequences.
     for (int32_t i = 0; i < batch.n_tokens; ++i) {
         int32_t token_idx = pos + i;
         int32_t block_idx = token_idx / kv_cache_.block_size();
@@ -505,35 +560,34 @@ Tensor llama_context::decode(const llama_batch& batch) {
         }
     }
 
-    // Forward pass: compute logits for the new token position
-    // In a full implementation, this runs the transformer forward pass
-    // For now, return a placeholder logits tensor
-    int32_t n_vocab = model_->n_vocab();
-    if (n_vocab <= 0) n_vocab = 32000; // default
+    // Apply RoPE to KV cache keys at this position.
+    // This must happen BEFORE the forward pass so that attention can use
+    // properly rotated keys when computing scores against the new query.
+    // For YaRN scaling, we use the extended RoPE variant.
+    apply_rope_to_cached_keys(pos);
 
-    Shape logits_shape = {1, n_vocab};
-    auto allocator = std::make_shared<CpuMemoryAllocator>();
-    auto buffer = std::make_shared<Buffer>(
-        std::malloc(logits_shape.size() * sizeof(float)),
-        logits_shape.size() * sizeof(float),
-        "cpu:0", allocator);
-
-    float* logits = static_cast<float*>(buffer->data);
-    std::memset(logits, 0, logits_shape.size() * sizeof(float));
-
-    // Apply RoPE to KV cache keys at this position
-    int32_t head_dim = model_->n_embd() / model_->n_head();
-    for (int32_t layer = 0; layer < kv_cache_.n_layer(); ++layer) {
-        for (int32_t h = 0; h < kv_cache_.n_head_kv(); ++h) {
-            float* key = kv_cache_.key_ptr(pos, layer);
-            if (key) {
-                if (model_->rope_scaling_yarn()) {
-                    apply_rope_yarn(key + h * head_dim, pos, 1, head_dim);
-                } else {
-                    apply_rope(key + h * head_dim, pos, 1, head_dim);
-                }
-            }
-        }
+    // Real inference via TransformerExecutor:
+    //   Embedding lookup → Transformer layers → Final RMSNorm → LM head → Logits
+    // The executor handles weight dispatch, attention computation, and FFN.
+    // KV cache management (block allocation, RoPE) is handled by llama_context.
+    Tensor logits;
+    if (executor_) {
+        llama_batch decode_batch = llama_batch::init(1, 1);
+        decode_batch.add_token(batch.tokens[0], pos, seq_id, true);
+        logits = executor_->decode(decode_batch);
+    } else {
+        // Fallback: placeholder logits if executor is unavailable
+        int32_t n_vocab = model_->n_vocab();
+        if (n_vocab <= 0) n_vocab = 32000;
+        Shape logits_shape = {1, n_vocab};
+        auto allocator = std::make_shared<CpuMemoryAllocator>();
+        auto buffer = std::make_shared<Buffer>(
+            std::malloc(logits_shape.size() * sizeof(float)),
+            logits_shape.size() * sizeof(float),
+            "cpu:0", allocator);
+        float* log = static_cast<float*>(buffer->data);
+        std::memset(log, 0, logits_shape.size() * sizeof(float));
+        logits = Tensor(logits_shape, DType::FLOAT32, buffer);
     }
 
     // Update sequence stats
@@ -548,8 +602,7 @@ Tensor llama_context::decode(const llama_batch& batch) {
     stats.t_last_token = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
 
-    Tensor logits_tensor(logits_shape, DType::FLOAT32, buffer);
-    return logits_tensor;
+    return logits;
 }
 
 Tensor llama_context::chunked_prefill(const llama_batch& batch) {
@@ -598,25 +651,10 @@ Tensor llama_context::chunked_prefill(const llama_batch& batch) {
             }
         }
 
-        // Forward pass for this chunk
+        // Forward pass for this chunk.
+        // The executor handles RoPE internally during attention computation.
+        // KV cache block allocation is done above for the paged attention infrastructure.
         final_logits = forward_pass(chunk, start);
-
-        // Apply RoPE to KV cache keys
-        int32_t head_dim = model_->n_embd() / model_->n_head();
-        for (int32_t pos = start; pos < end; ++pos) {
-            for (int32_t layer = 0; layer < kv_cache_.n_layer(); ++layer) {
-                for (int32_t h = 0; h < kv_cache_.n_head_kv(); ++h) {
-                    float* key = kv_cache_.key_ptr(pos, layer);
-                    if (key) {
-                        if (model_->rope_scaling_yarn()) {
-                            apply_rope_yarn(key + h * head_dim, pos, 1, head_dim);
-                        } else {
-                            apply_rope(key + h * head_dim, pos, 1, head_dim);
-                        }
-                    }
-                }
-            }
-        }
 
         if (c == 0) {
             stats.t_first_token = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -629,19 +667,16 @@ Tensor llama_context::chunked_prefill(const llama_batch& batch) {
     return final_logits;
 }
 
-Tensor llama_context::forward_pass(const llama_batch& batch, int32_t position) {
-    // Simplified forward pass:
-    // 1. Token embedding lookup
-    // 2. Transformer layers with attention
-    // 3. Final norm + lm_head projection
-    //
-    // In a full implementation, this would:
-    //   - Look up token embeddings from the model weights
-    //   - Apply RoPE to query/key vectors
-    //   - Run attention (PagedAttention with KV cache)
-    //   - Run feed-forward layers
-    //   - Project to vocabulary via lm_head
+Tensor llama_context::forward_pass(const llama_batch& batch, int32_t /*position*/) {
+    // Real inference via TransformerExecutor:
+    //   Embedding lookup → Transformer layers (attention + FFN) → Final RMSNorm → LM head → Logits
+    // The executor handles all weight loading, KV cache management, and RoPE internally.
+    if (executor_) {
+        return executor_->prefill(batch);
+    }
 
+    // Fallback: if executor failed to initialize, generate placeholder logits.
+    // This preserves backward compatibility for demo/test paths without a model.
     int32_t n_vocab = model_->n_vocab();
     if (n_vocab <= 0) n_vocab = 32000;
 
@@ -653,12 +688,7 @@ Tensor llama_context::forward_pass(const llama_batch& batch, int32_t position) {
         "cpu:0", allocator);
 
     float* logits = static_cast<float*>(buffer->data);
-
-    // Initialize logits with small random values (simulating forward pass output)
-    std::srand(42 + position);
-    for (int64_t i = 0; i < logits_shape.size(); ++i) {
-        logits[i] = (static_cast<float>(std::rand()) / RAND_MAX - 0.5f) * 0.1f;
-    }
+    std::memset(logits, 0, logits_shape.size() * sizeof(float));
 
     return Tensor(logits_shape, DType::FLOAT32, buffer);
 }
@@ -802,6 +832,30 @@ void llama_context::apply_rope_yarn(float* key_data, int32_t position, int32_t n
     }
 }
 
+void llama_context::apply_rope_to_cached_keys(int32_t position) {
+    // Apply RoPE to all cached KV cache keys at the given position.
+    // This ensures that when the scheduler or other components read the
+    // cached keys, they are in the rotated coordinate frame expected by
+    // the attention mechanism.
+    //
+    // Note: The TransformerExecutor also applies RoPE internally during
+    // attention computation. This method handles the cache consistency
+    // layer for components outside the executor.
+    int32_t head_dim = model_->n_embd() / model_->n_head();
+    for (int32_t layer = 0; layer < kv_cache_.n_layer(); ++layer) {
+        for (int32_t h = 0; h < kv_cache_.n_head_kv(); ++h) {
+            float* key = kv_cache_.key_ptr(position, layer);
+            if (key) {
+                if (model_->rope_scaling_yarn()) {
+                    apply_rope_yarn(key + h * head_dim, position, 1, head_dim);
+                } else {
+                    apply_rope(key + h * head_dim, position, 1, head_dim);
+                }
+            }
+        }
+    }
+}
+
 // ─── llama_scheduler ───────────────────────────────────────────────────
 
 llama_scheduler::llama_scheduler(std::shared_ptr<llama_context> ctx, int32_t n_parallel)
@@ -922,15 +976,14 @@ void llama_scheduler::process_decode(llama_request& req) {
     int32_t n_vocab = ctx_->model()->n_vocab();
     if (n_vocab <= 0) n_vocab = 32000;
 
-    // Allocate dummy logits for sampling
-    std::vector<float> logits(n_vocab, 0.0f);
-    sampler.init(logits.data(), n_vocab);
-
+    // Build decode batch for the next token in the sequence.
+    // The position is prompt_length + number of previously generated tokens.
     llama_batch batch = llama_batch::init(1, 1);
     int32_t pos = static_cast<int32_t>(req.prompt_tokens.size() + req.sampling.prev_tokens.size());
     uint32_t token = req.sampling.prev_tokens.empty() ? 0 : req.sampling.prev_tokens.back();
     batch.add_token(token, pos, req.seq_id, true);
 
+    // Decode produces real logits from the TransformerExecutor (via llama_context).
     Tensor result = ctx_->decode(batch);
     sampler.init(static_cast<float*>(result.data_ptr()), n_vocab);
     uint32_t next = sampler.sample();

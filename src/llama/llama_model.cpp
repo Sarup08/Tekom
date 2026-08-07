@@ -187,6 +187,14 @@ const llama_tensor_info* llama_model::get_tensor_info(const std::string& name) c
     return nullptr;
 }
 
+const std::vector<float>* llama_model::get_weight(const std::string& name) const {
+    auto it = weight_data_.find(name);
+    if (it != weight_data_.end()) {
+        return &it->second;
+    }
+    return nullptr;
+}
+
 std::vector<std::string> llama_model::tensor_names() const {
     return tensor_names_;
 }

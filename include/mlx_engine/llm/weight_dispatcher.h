@@ -79,6 +79,18 @@ public:
     void load_weights(const llama_model& model);
 
     /**
+     * @brief Map a GGUF tensor name to the executor's expected weight name.
+     *
+     * GGUF files store weights with names like "tok_embeddings.weight" and
+     * "blk.0.attn_q.weight". The TransformerExecutor expects names like
+     * "token_embd" and "blk.0.attn_q". This method performs the conversion.
+     *
+     * @param gguf_name Original GGUF tensor name
+     * @return Executor-compatible weight name
+     */
+    static std::string gguf_to_executor_name(const std::string& gguf_name);
+
+    /**
      * @brief Dispatch a GEMV operation with automatic quantization handling.
      *
      * Selects the appropriate GEMV kernel based on the weight's quantization type:

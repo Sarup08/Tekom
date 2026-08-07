@@ -13192,13 +13192,18 @@ CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o: /Users/sarup/Projects/A
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
+  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/cpu_allocator.h \
+  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/cpu_backend.h \
   /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/tensor.h \
   /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/types.h \
   /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llama/llama_context.h \
   /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llama/llama_model.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llama/llama_scheduler.h
+  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llama/llama_scheduler.h \
+  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llm/layer_scheduler.h \
+  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llm/transformer_executor.h \
+  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llm/weight_dispatcher.h
 
 CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llama/llama_model.cpp \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/Availability.h \
@@ -21422,6 +21427,8 @@ CMakeFiles/mlx_engine.dir/src/server/server.cpp.o: /Users/sarup/Projects/AIEF/.c
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
+  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/backend.h \
+  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/cpu_backend.h \
   /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/log.h \
   /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/tensor.h \
@@ -27618,8 +27625,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/
 
 /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/server.cpp:
 
-/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llm/weight_dispatcher.h:
-
 /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/transformer_executor.cpp:
 
 /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llm/metal_layer_scheduler.h:
@@ -27643,6 +27648,8 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/
 /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/tokenizer/bpe_tokenizer.h:
 
 /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llama/llama_model.cpp:
+
+/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llm/weight_dispatcher.h:
 
 /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llama/llama_model.h:
 

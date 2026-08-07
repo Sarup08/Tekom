@@ -8,9 +8,13 @@
 #include "mlx_engine/core/types.h"
 #include "mlx_engine/core/tensor.h"
 #include "mlx_engine/core/memory.h"
+#include "mlx_engine/backend/cpu_backend.h"
 #include "mlx_engine/llama/llama_model.h"
 
 namespace mlx_engine {
+
+// Forward declaration — full definition included in llama_context.cpp
+class TransformerExecutor;
 
 /**
  * @brief A single token in a batch.
@@ -457,12 +461,30 @@ private:
     static constexpr int32_t PREFILL_CHUNK_SIZE = 512;
     int32_t prefill_chunk_pos_ = 0;
 
+    // Inference executor (real model forward pass via TransformerExecutor)
+    std::unique_ptr<TransformerExecutor> executor_;
+    std::shared_ptr<IMemoryAllocator> executor_allocator_;
+
+    // CPU backend — must outlive the executor (executor stores a raw pointer to it).
+    // Using a member ensures the backend's lifetime matches the context's lifetime.
+    CpuBackend cpu_backend_;
+
     // Compute logits from a forward pass through the model
     Tensor forward_pass(const llama_batch& batch, int32_t position);
 
     // RoPE application
     void apply_rope(float* key_data, int32_t position, int32_t n_head, int32_t head_dim) const;
     void apply_rope_yarn(float* key_data, int32_t position, int32_t n_head, int32_t head_dim) const;
+
+    /**
+     * @brief Apply RoPE to all cached KV cache keys at a given position.
+     *
+     * Called before decode() so that attention can use properly rotated keys.
+     * The executor applies RoPE internally during attention, but the cached
+     * keys must also be rotated for consistency when they're read by other
+     * components (e.g., the scheduler).
+     */
+    void apply_rope_to_cached_keys(int32_t position);
 
     // Chunked prefill loop
     Tensor chunked_prefill(const llama_batch& batch);

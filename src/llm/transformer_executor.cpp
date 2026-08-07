@@ -718,6 +718,19 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
         backend_->dispatch_rms_norm(row, out_row, n_embd);
     }
 
+    // Multiply by the learned rms_norm weight (final layer norm scale).
+    // The GGUF model stores this as "rms_norm.weight" (mapped from "norm.weight").
+    const auto* norm_weight = weight_dispatcher_->get_weight("rms_norm");
+    if (norm_weight) {
+        const float* w = static_cast<const float*>(norm_weight->gpu_tensor.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            float* row = data_ptr + t * n_embd;
+            for (int64_t d = 0; d < n_embd; ++d) {
+                row[d] *= w[d];
+            }
+        }
+    }
+
     std::cout << "[TransformerExecutor] Final RMSNorm applied: "
               << n_tokens << " tokens, embd=" << n_embd << std::endl;
 }

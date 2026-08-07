@@ -39,10 +39,32 @@ void WeightDispatcher::load_weights(const llama_model& model) {
             continue;
         }
 
-        load_single_weight(name, *tensor_info, *weight_data);
+        // Map GGUF tensor name to executor-expected name.
+        // GGUF stores: "tok_embeddings.weight", "blk.0.attn_q.weight"
+        // Executor expects: "token_embd", "blk.0.attn_q"
+        std::string exec_name = gguf_to_executor_name(name);
+        load_single_weight(exec_name, *tensor_info, *weight_data);
     }
 
     std::cout << "[WeightDispatcher] Loaded " << weights_.size() << " weight tensors." << std::endl;
+}
+
+std::string WeightDispatcher::gguf_to_executor_name(const std::string& gguf_name) {
+    // Strip trailing ".weight" suffix if present (e.g., "tok_embeddings.weight" → "tok_embeddings")
+    std::string name = gguf_name;
+    constexpr const char* kWeightSuffix = ".weight";
+    if (name.size() > strlen(kWeightSuffix) &&
+        name.compare(name.size() - strlen(kWeightSuffix), strlen(kWeightSuffix), kWeightSuffix) == 0)
+    {
+        name = name.substr(0, name.size() - strlen(kWeightSuffix));
+    }
+
+    // Map "tok_embeddings" → "token_embd" (executor convention)
+    if (name == "tok_embeddings") {
+        name = "token_embd";
+    }
+
+    return name;
 }
 
 void WeightDispatcher::load_single_weight(

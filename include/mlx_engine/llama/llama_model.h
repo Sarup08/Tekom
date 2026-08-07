@@ -166,6 +166,16 @@ public:
     const llama_tensor_info* get_tensor_info(const std::string& name) const;
 
     /**
+     * @brief Get a pointer to the dequantized weight data for a named tensor.
+     * @param name Tensor name (e.g., "tok_embeddings.weight", "output.weight")
+     * @return Pointer to float array, or nullptr if tensor not found.
+     *
+     * The returned data is dequantized to float32 and owned by the model.
+     * Do not free or modify the returned pointer.
+     */
+    const std::vector<float>* get_weight(const std::string& name) const;
+
+    /**
      * @brief List all tensor names.
      */
     std::vector<std::string> tensor_names() const;
