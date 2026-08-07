@@ -96,6 +96,8 @@ void CudaMemoryAllocator::free_async(void* ptr) {
 
 CudaBackend::CudaBackend(int device_id)
     : device_id_(device_id)
+    , stream_(nullptr)
+    , allocator_(nullptr)
 {
     // Verify the device exists before doing any work.
     int device_count = 0;
@@ -456,7 +458,6 @@ std::string CudaBackend::backend_id() const { return "cuda:0"; }
 
 bool CudaBackend::is_available() { return false; }
 
-DeviceType CudaBackend::device_type() const { return DeviceType::CUDA; }
 
 KernelCapability CudaBackend::capabilities() const {
     // Return empty capabilities when CUDA is not available — the

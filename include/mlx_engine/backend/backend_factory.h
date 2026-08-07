@@ -4,15 +4,11 @@
 #include <vector>
 #include <map>
 #include <mutex>
-#include <functional>
 #include <iostream>
 #include "mlx_engine/backend/backend.h"
 #include "mlx_engine/backend/cpu_backend.h"
 #include "mlx_engine/backend/cuda_backend.h"
 #include "mlx_engine/backend/metal_backend.h"
-#include "mlx_engine/core/types.h"
-#include "mlx_engine/core/tensor.h"
-#include "mlx_engine/core/memory.h"
 
 namespace mlx_engine {
 
@@ -69,12 +65,9 @@ public:
                              const std::vector<DeviceType>& input_devices = {}) {
         std::lock_guard<std::mutex> lock(mutex_);
 
-        // Priority order: CUDA > Metal > CPU
-        // We iterate in this order and pick the first backend that
-        // supports the operation. If no GPU backend supports it,
-        // CPU is always available as the universal fallback.
-
-        // Count tensor devices to determine preference
+        // Count tensor devices to determine preference.
+        // We prefer the backend where the majority of input tensors already
+        // reside, to minimize unnecessary data transfers.
         int cuda_count = 0, metal_count = 0, cpu_count = 0;
         for (DeviceType dt : input_devices) {
             switch (dt) {
@@ -85,112 +78,33 @@ public:
             }
         }
 
-        // Try CUDA first if any tensors are on CUDA or if it's the most common
-        if (cuda_count > 0 || (backends_.count(DeviceType::CUDA) &&
-            !backends_[DeviceType::CUDA] && false)) {
-            auto& cuda = backends_[DeviceType::CUDA];
-            if (cuda && cuda->capabilities().supports(op_name)) {
-                return cuda.get();
+        // Determine preferred device based on tensor residency.
+        // Priority: the device with the most tensors wins.
+        // Ties are broken by: CUDA > Metal > CPU.
+        DeviceType preferred = DeviceType::CPU;
+        if (cuda_count > metal_count && cuda_count > cpu_count) {
+            preferred = DeviceType::CUDA;
+        } else if (metal_count > cuda_count && metal_count > cpu_count) {
+            preferred = DeviceType::METAL;
+        }
+
+        // Try preferred backend first, then fall back through the priority
+        // chain: preferred → CUDA → Metal → CPU.
+        // CPU is always registered, so this loop always returns a valid backend.
+        static const DeviceType fallback_order[] = {
+            preferred, DeviceType::CUDA, DeviceType::METAL, DeviceType::CPU
+        };
+
+        for (DeviceType dt : fallback_order) {
+            auto it = backends_.find(dt);
+            if (it == backends_.end() || !it->second) continue;
+            if (it->second->capabilities().supports(op_name)) {
+                return it->second.get();
             }
         }
 
-        // Try Metal if any tensors are on Metal
-        if (metal_count > 0 ||
-            (backends_.count(DeviceType::METAL) &&
-             backends_[DeviceType::METAL] &&
-             backends_[DeviceType::METAL]->capabilities().supports(op_name))) {
-            auto& metal = backends_[DeviceType::METAL];
-            if (metal && metal->capabilities().supports(op_name)) {
-                return metal.get();
-            }
-        }
-
-        // Try CUDA as fallback (even if no tensors are on it)
-        {
-            auto& cuda = backends_[DeviceType::CUDA];
-            if (cuda && cuda->capabilities().supports(op_name)) {
-                return cuda.get();
-            }
-        }
-
-        // Try Metal as fallback
-        {
-            auto& metal = backends_[DeviceType::METAL];
-            if (metal && metal->capabilities().supports(op_name)) {
-                return metal.get();
-            }
-        }
-
-        // CPU is always the universal fallback
-        auto& cpu = backends_[DeviceType::CPU];
-        if (cpu) {
-            return cpu.get();
-        }
-
+        // Should never reach here — CPU is always registered with full capabilities.
         return nullptr;
-    }
-
-    /**
-     * @brief Transfer a tensor to the target device if needed.
-     *
-     * If the tensor is already on the target device, this is a no-op.
-     * Otherwise, it copies the tensor data to the target device using
-     * the appropriate transfer method (cudaMemcpy, Metal shared memory, etc.).
-     *
-     * @param tensor The tensor to transfer (modified in-place if transfer is needed)
-     * @param target_device The target device type
-     * @param target_backend The backend to use for the transfer
-     * @return true if the tensor is now on the target device
-     */
-    bool transfer_tensor_to_device(Tensor& tensor, DeviceType target_device,
-                                   IBackend* target_backend) {
-        if (!target_backend) return false;
-
-        DeviceType current_device = tensor.device_type();
-        if (current_device == target_device) {
-            return true;  // Already on target device
-        }
-
-        // Need to transfer
-        size_t nbytes = tensor.nbytes();
-        void* src_ptr = tensor.data_ptr();
-        void* dst_ptr = nullptr;
-
-        bool success = false;
-        if (current_device == DeviceType::CPU && target_device != DeviceType::CPU) {
-            // Host → Device
-            success = target_backend->copy_to_device(&dst_ptr, src_ptr, nbytes);
-        } else if (current_device != DeviceType::CPU && target_device == DeviceType::CPU) {
-            // Device → Host
-            dst_ptr = src_ptr;  // Data goes back to host (same pointer for CPU)
-            success = target_backend->copy_from_device(dst_ptr, src_ptr, nbytes);
-        } else {
-            // Device → Device (cross-GPU)
-            // Fall back to host staging
-            std::vector<char> staging(nbytes);
-            success = target_backend->copy_from_device(staging.data(), src_ptr, nbytes);
-            if (success) {
-                // Now copy from host staging to target device
-                // This requires a CPU backend to do the H2D copy
-                IBackend* cpu = cpu_backend();
-                if (cpu) {
-                    success = cpu->copy_to_device(&dst_ptr, staging.data(), nbytes);
-                }
-            }
-        }
-
-        if (success && dst_ptr && dst_ptr != src_ptr) {
-            // Update the tensor's buffer to point to the new device memory
-            // Note: This is a simplified approach — in production, we'd need
-            // to properly manage the buffer lifecycle and allocator.
-            // For now, we just note that the data has been transferred.
-            std::cout << "[BackendFactory] Transferred tensor from "
-                      << device_type_to_string(current_device) << " to "
-                      << device_type_to_string(target_device) << " ("
-                      << nbytes << " bytes)" << std::endl;
-        }
-
-        return success;
     }
 
     /**

@@ -52,14 +52,11 @@ public:
         auto* c = static_cast<float*>(outputs_[0].data_ptr());
         int64_t n = inputs_[0].num_elements();
 
-        // Dispatch through BackendFactory for device-aware execution
+        // Dispatch through BackendFactory for device-aware execution.
+        // CPU is always registered as a fallback, so select_backend_for_op
+        // never returns nullptr.
         IBackend* backend = select_backend_for_op("add", inputs_);
-        if (backend) {
-            backend->dispatch_add(a, b, c, n);
-        } else {
-            // Fallback to static Backend (should never happen — CPU is always available)
-            Backend::dispatch_add(a, b, c, n);
-        }
+        backend->dispatch_add(a, b, c, n);
     }
 
     std::string name() const override { return "Add"; }
@@ -87,11 +84,7 @@ public:
         int64_t n = inputs_[0].num_elements();
 
         IBackend* backend = select_backend_for_op("mul", inputs_);
-        if (backend) {
-            backend->dispatch_mul(a, b, c, n);
-        } else {
-            Backend::dispatch_mul(a, b, c, n);
-        }
+        backend->dispatch_mul(a, b, c, n);
     }
 
     std::string name() const override { return "Mul"; }
@@ -118,11 +111,7 @@ public:
         int64_t n = outputs_[0].num_elements();
 
         IBackend* backend = select_backend_for_op("fill", outputs_);
-        if (backend) {
-            backend->dispatch_fill(value_, data, n);
-        } else {
-            Backend::dispatch_fill(value_, data, n);
-        }
+        backend->dispatch_fill(value_, data, n);
     }
 
     std::string name() const override { return "Fill"; }
@@ -265,11 +254,7 @@ public:
         int64_t N = b_shape[b_shape.size() - 1];
 
         IBackend* backend = select_backend_for_op("matmul", inputs_);
-        if (backend) {
-            backend->dispatch_matmul(a, b, c, M, K, N);
-        } else {
-            Backend::dispatch_matmul(a, b, c, M, K, N);
-        }
+        backend->dispatch_matmul(a, b, c, M, K, N);
     }
 
     std::string name() const override { return "Matmul"; }
@@ -298,11 +283,7 @@ inline Tensor make_filled_tensor(float value, Shape shape, DType dtype,
     auto t = make_tensor(std::move(shape), dtype, allocator);
     auto* data = static_cast<float*>(t.data_ptr());
     IBackend* backend = select_backend_for_op("fill", {});
-    if (backend) {
-        backend->dispatch_fill(value, data, t.num_elements());
-    } else {
-        Backend::dispatch_fill(value, data, t.num_elements());
-    }
+    backend->dispatch_fill(value, data, t.num_elements());
     return t;
 }
 
@@ -391,11 +372,7 @@ public:
         int64_t hidden_dim = inputs_[0].num_elements();
 
         IBackend* backend = select_backend_for_op("rms_norm", inputs_);
-        if (backend) {
-            backend->dispatch_rms_norm(x, y, hidden_dim, eps_);
-        } else {
-            Backend::dispatch_rms_norm(x, y, hidden_dim, eps_);
-        }
+        backend->dispatch_rms_norm(x, y, hidden_dim, eps_);
     }
 
     std::string name() const override { return "RMSNorm"; }
@@ -430,11 +407,7 @@ public:
         int64_t hidden_dim = inputs_[0].num_elements();
 
         IBackend* backend = select_backend_for_op("swiglu", inputs_);
-        if (backend) {
-            backend->dispatch_swiglu(x, gate, y, hidden_dim);
-        } else {
-            Backend::dispatch_swiglu(x, gate, y, hidden_dim);
-        }
+        backend->dispatch_swiglu(x, gate, y, hidden_dim);
     }
 
     std::string name() const override { return "SwiGLU"; }
