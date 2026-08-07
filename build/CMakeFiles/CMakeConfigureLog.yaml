@@ -44,6 +44,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     searched_directories:
       - "/Users/sarup/.opencode/bin/uname"
       - "/opt/anaconda3/condabin/uname"
@@ -81,6 +83,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "message-v1"
     backtrace:
@@ -133,6 +137,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     searched_directories:
       - "/Users/sarup/.opencode/bin/gmake"
       - "/opt/anaconda3/condabin/gmake"
@@ -158,6 +164,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/gmake"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/gmake"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/gmake"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/gmake"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/gmake"
       - "/Users/sarup/.opencode/bin/make"
       - "/opt/anaconda3/condabin/make"
       - "/opt/homebrew/bin/make"
@@ -194,6 +202,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -244,6 +254,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     searched_directories:
       - "/Users/sarup/.opencode/bin/c++"
       - "/opt/anaconda3/condabin/c++"
@@ -281,6 +293,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -334,6 +348,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "message-v1"
     backtrace:
@@ -441,6 +457,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     found: "/usr/bin/ar"
     search_context:
       ENV{PATH}:
@@ -470,6 +488,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -514,6 +534,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     found: "/usr/bin/ranlib"
     search_context:
       ENV{PATH}:
@@ -543,6 +565,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -587,6 +611,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     found: "/usr/bin/strip"
     search_context:
       ENV{PATH}:
@@ -616,6 +642,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -660,6 +688,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     found: "/usr/bin/ld"
     search_context:
       ENV{PATH}:
@@ -689,6 +719,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -733,6 +765,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     found: "/usr/bin/nm"
     search_context:
       ENV{PATH}:
@@ -762,6 +796,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -806,6 +842,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     found: "/usr/bin/objdump"
     search_context:
       ENV{PATH}:
@@ -835,6 +873,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -879,6 +919,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     searched_directories:
       - "/usr/bin/objcopy"
       - "/Users/sarup/.opencode/bin/objcopy"
@@ -904,6 +946,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/objcopy"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/objcopy"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/objcopy"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/objcopy"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/objcopy"
     found: false
     search_context:
       ENV{PATH}:
@@ -933,6 +977,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -977,6 +1023,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     searched_directories:
       - "/usr/bin/readelf"
       - "/Users/sarup/.opencode/bin/readelf"
@@ -1002,6 +1050,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/readelf"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/readelf"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/readelf"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/readelf"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/readelf"
     found: false
     search_context:
       ENV{PATH}:
@@ -1031,6 +1081,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -1075,6 +1127,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     searched_directories:
       - "/usr/bin/dlltool"
       - "/Users/sarup/.opencode/bin/dlltool"
@@ -1100,6 +1154,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/dlltool"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/dlltool"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/dlltool"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/dlltool"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/dlltool"
     found: false
     search_context:
       ENV{PATH}:
@@ -1129,6 +1185,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -1173,6 +1231,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     searched_directories:
       - "/usr/bin/addr2line"
       - "/Users/sarup/.opencode/bin/addr2line"
@@ -1198,6 +1258,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/addr2line"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/addr2line"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/addr2line"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/addr2line"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/addr2line"
     found: false
     search_context:
       ENV{PATH}:
@@ -1227,6 +1289,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -1271,6 +1335,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     searched_directories:
       - "/usr/bin/tapi"
       - "/Users/sarup/.opencode/bin/tapi"
@@ -1296,6 +1362,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/tapi"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/tapi"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/tapi"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/tapi"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/tapi"
     found: false
     search_context:
       ENV{PATH}:
@@ -1325,6 +1393,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
   -
     kind: "find-v1"
     backtrace:
@@ -1369,6 +1439,8 @@ events:
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin/"
       - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin/"
       - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin/"
+      - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin/"
+      - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin/"
     searched_directories:
       - "/Users/sarup/.opencode/bin/install_name_tool"
       - "/opt/anaconda3/condabin/install_name_tool"
@@ -1406,6 +1478,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
       CMAKE_INSTALL_PREFIX: "/usr/local"
   -
     kind: "try_compile-v1"
@@ -1416,8 +1490,8 @@ events:
     checks:
       - "Detecting CXX compiler ABI info"
     directories:
-      source: "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-mrAsks"
-      binary: "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-mrAsks"
+      source: "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-2HsubD"
+      binary: "/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-2HsubD"
     cmakeVariables:
       CMAKE_CXX_FLAGS: ""
       CMAKE_CXX_FLAGS_DEBUG: "-g"
@@ -1431,19 +1505,19 @@ events:
       variable: "CMAKE_CXX_ABI_COMPILED"
       cached: false
       stdout: |
-        Change Dir: '/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-mrAsks'
+        Change Dir: '/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-2HsubD'
         
-        Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_ddd3f/fast
-        /Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_ddd3f.dir/build.make CMakeFiles/cmTC_ddd3f.dir/build
-        Building CXX object CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o
-        /usr/bin/c++   -arch arm64   -v -Wl,-v -MD -MT CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -MF CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o.d -o CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -c /opt/homebrew/share/cmake/Modules/CMakeCXXCompilerABI.cpp
+        Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_85130/fast
+        /Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_85130.dir/build.make CMakeFiles/cmTC_85130.dir/build
+        Building CXX object CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o
+        /usr/bin/c++   -arch arm64   -v -Wl,-v -MD -MT CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -MF CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o.d -o CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -c /opt/homebrew/share/cmake/Modules/CMakeCXXCompilerABI.cpp
         Apple clang version 21.0.0 (clang-2100.1.1.101)
         Target: arm64-apple-darwin25.6.0
         Thread model: posix
         InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
         clang++: warning: -Wl,-v: 'linker' input unused [-Wunused-command-line-argument]
         ignoring nonexistent directory "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/../include/c++/v1"
-         "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang" -cc1 -triple arm64-apple-macosx26.0.0 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=deprecated-objc-isa-usage -Werror=implicit-function-declaration -emit-obj -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name CMakeCXXCompilerABI.cpp -mrelocation-model pic -pic-level 2 -mframe-pointer=non-leaf -fno-strict-return -ffp-contract=on -fno-rounding-math -funwind-tables=1 -fobjc-msgsend-selector-stubs -fno-sized-deallocation -target-sdk-version=26.5 -fvisibility-inlines-hidden-static-local-var -fno-modulemap-allow-subdirectory-search -fdefine-target-os-macros -fno-assume-unique-vtables -fno-modulemap-allow-subdirectory-search -enable-tlsdesc -target-cpu apple-m1 -target-feature +v8.5a -target-feature +aes -target-feature +altnzcv -target-feature +ccdp -target-feature +ccpp -target-feature +complxnum -target-feature +crc -target-feature +dotprod -target-feature +flagm -target-feature +fp-armv8 -target-feature +fp16fml -target-feature +fptoint -target-feature +fullfp16 -target-feature +jsconv -target-feature +lse -target-feature +neon -target-feature +pauth -target-feature +perfmon -target-feature +predres -target-feature +ras -target-feature +rcpc -target-feature +rdm -target-feature +sb -target-feature +sha2 -target-feature +sha3 -target-feature +specrestrict -target-feature +ssbs -target-abi darwinpcs -debugger-tuning=lldb -fdebug-compilation-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-mrAsks -target-linker-version 1267 -v -fcoverage-compilation-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-mrAsks -resource-dir /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21 -dependency-file CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o.d -skip-unused-modulemap-deps -MT CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -sys-header-deps -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -I/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1 -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/SubFrameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/Library/Frameworks -Wno-elaborated-enum-base -fdeprecated-macro -ferror-limit 19 -stack-protector 1 -fstack-check -mdarwin-stkchk-strong-link -fblocks -fencode-extended-block-signature -fregister-global-dtors-with-atexit -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -fcxx-exceptions -fexceptions -fmax-type-align=16 -fcommon -clang-vendor-feature=+disableNonDependentMemberExprInCurrentInstantiation -fno-odr-hash-protocols -clang-vendor-feature=+enableAggressiveVLAFolding -clang-vendor-feature=+revert09abecef7bbf -clang-vendor-feature=+thisNoAlignAttr -clang-vendor-feature=+thisNoNullAttr -clang-vendor-feature=+disableAtImportPrivateFrameworkInImplementationError -Wno-error=allocator-wrappers -fdwarf2-cfi-asm -o CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -x c++ /opt/homebrew/share/cmake/Modules/CMakeCXXCompilerABI.cpp
+         "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang" -cc1 -triple arm64-apple-macosx26.0.0 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=deprecated-objc-isa-usage -Werror=implicit-function-declaration -emit-obj -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name CMakeCXXCompilerABI.cpp -mrelocation-model pic -pic-level 2 -mframe-pointer=non-leaf -fno-strict-return -ffp-contract=on -fno-rounding-math -funwind-tables=1 -fobjc-msgsend-selector-stubs -fno-sized-deallocation -target-sdk-version=26.5 -fvisibility-inlines-hidden-static-local-var -fno-modulemap-allow-subdirectory-search -fdefine-target-os-macros -fno-assume-unique-vtables -fno-modulemap-allow-subdirectory-search -enable-tlsdesc -target-cpu apple-m1 -target-feature +v8.5a -target-feature +aes -target-feature +altnzcv -target-feature +ccdp -target-feature +ccpp -target-feature +complxnum -target-feature +crc -target-feature +dotprod -target-feature +flagm -target-feature +fp-armv8 -target-feature +fp16fml -target-feature +fptoint -target-feature +fullfp16 -target-feature +jsconv -target-feature +lse -target-feature +neon -target-feature +pauth -target-feature +perfmon -target-feature +predres -target-feature +ras -target-feature +rcpc -target-feature +rdm -target-feature +sb -target-feature +sha2 -target-feature +sha3 -target-feature +specrestrict -target-feature +ssbs -target-abi darwinpcs -debugger-tuning=lldb -fdebug-compilation-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-2HsubD -target-linker-version 1267 -v -fcoverage-compilation-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-2HsubD -resource-dir /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21 -dependency-file CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o.d -skip-unused-modulemap-deps -MT CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -sys-header-deps -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -I/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1 -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/SubFrameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/Library/Frameworks -Wno-elaborated-enum-base -fdeprecated-macro -ferror-limit 19 -stack-protector 1 -fstack-check -mdarwin-stkchk-strong-link -fblocks -fencode-extended-block-signature -fregister-global-dtors-with-atexit -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -fcxx-exceptions -fexceptions -fmax-type-align=16 -fcommon -clang-vendor-feature=+disableNonDependentMemberExprInCurrentInstantiation -fno-odr-hash-protocols -clang-vendor-feature=+enableAggressiveVLAFolding -clang-vendor-feature=+revert09abecef7bbf -clang-vendor-feature=+thisNoAlignAttr -clang-vendor-feature=+thisNoNullAttr -clang-vendor-feature=+disableAtImportPrivateFrameworkInImplementationError -Wno-error=allocator-wrappers -fdwarf2-cfi-asm -o CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -x c++ /opt/homebrew/share/cmake/Modules/CMakeCXXCompilerABI.cpp
         clang -cc1 version 21.0.0 (clang-2100.1.1.101) default target arm64-apple-darwin25.6.0
         ignoring nonexistent directory "/usr/local/include"
         ignoring nonexistent directory "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/local/include"
@@ -1457,13 +1531,13 @@ events:
          /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks (framework directory)
          /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/SubFrameworks (framework directory)
         End of search list.
-        Linking CXX executable cmTC_ddd3f
-        /opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_ddd3f.dir/link.txt --verbose=1
+        Linking CXX executable cmTC_85130
+        /opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_85130.dir/link.txt --verbose=1
         Apple clang version 21.0.0 (clang-2100.1.1.101)
         Target: arm64-apple-darwin25.6.0
         Thread model: posix
         InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
-         "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld" -demangle -lto_library /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libLTO.dylib -dynamic -arch arm64 -platform_version macos 26.0.0 26.5 -syslibroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -mllvm -enable-linkonceodr-outlining -o cmTC_ddd3f -L/usr/local/lib -v CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -lc++ -lSystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a
+         "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld" -demangle -lto_library /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libLTO.dylib -dynamic -arch arm64 -platform_version macos 26.0.0 26.5 -syslibroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -mllvm -enable-linkonceodr-outlining -o cmTC_85130 -L/usr/local/lib -v CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -lc++ -lSystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a
         @(#)PROGRAM:ld PROJECT:ld-1267
         BUILD 16:38:58 Jun  8 2026
         configured to support archs: armv6 armv7 armv7s arm64 arm64e arm64_32 i386 x86_64 x86_64h armv6m armv7k armv7m armv7em armv8m.main armv8.1m.main
@@ -1475,7 +1549,7 @@ events:
         	/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/swift
         Framework search paths:
         	/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks
-        /usr/bin/c++  -arch arm64  -v -Wl,-v CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_ddd3f
+        /usr/bin/c++  -arch arm64  -v -Wl,-v CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_85130
         
       exitCode: 0
   -
@@ -1519,19 +1593,19 @@ events:
       Parsed CXX implicit link information:
         link line regex: [^( *|.*[/\\])(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
         linker tool regex: [^[ 	]*(->|"|[0-9]+>[ 	-]*Build:[ 	0-9]+ ms[ 	]*)?[ 	]*(([^"]*[/\\])?(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)))("|,| |$)]
-        ignore line: [Change Dir: '/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-mrAsks']
+        ignore line: [Change Dir: '/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-2HsubD']
         ignore line: []
-        ignore line: [Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_ddd3f/fast]
-        ignore line: [/Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_ddd3f.dir/build.make CMakeFiles/cmTC_ddd3f.dir/build]
-        ignore line: [Building CXX object CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o]
-        ignore line: [/usr/bin/c++   -arch arm64   -v -Wl -v -MD -MT CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -MF CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o.d -o CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -c /opt/homebrew/share/cmake/Modules/CMakeCXXCompilerABI.cpp]
+        ignore line: [Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_85130/fast]
+        ignore line: [/Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_85130.dir/build.make CMakeFiles/cmTC_85130.dir/build]
+        ignore line: [Building CXX object CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o]
+        ignore line: [/usr/bin/c++   -arch arm64   -v -Wl -v -MD -MT CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -MF CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o.d -o CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -c /opt/homebrew/share/cmake/Modules/CMakeCXXCompilerABI.cpp]
         ignore line: [Apple clang version 21.0.0 (clang-2100.1.1.101)]
         ignore line: [Target: arm64-apple-darwin25.6.0]
         ignore line: [Thread model: posix]
         ignore line: [InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin]
         ignore line: [clang++: warning: -Wl -v: 'linker' input unused [-Wunused-command-line-argument]]
         ignore line: [ignoring nonexistent directory "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/../include/c++/v1"]
-        ignore line: [ "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang" -cc1 -triple arm64-apple-macosx26.0.0 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=deprecated-objc-isa-usage -Werror=implicit-function-declaration -emit-obj -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name CMakeCXXCompilerABI.cpp -mrelocation-model pic -pic-level 2 -mframe-pointer=non-leaf -fno-strict-return -ffp-contract=on -fno-rounding-math -funwind-tables=1 -fobjc-msgsend-selector-stubs -fno-sized-deallocation -target-sdk-version=26.5 -fvisibility-inlines-hidden-static-local-var -fno-modulemap-allow-subdirectory-search -fdefine-target-os-macros -fno-assume-unique-vtables -fno-modulemap-allow-subdirectory-search -enable-tlsdesc -target-cpu apple-m1 -target-feature +v8.5a -target-feature +aes -target-feature +altnzcv -target-feature +ccdp -target-feature +ccpp -target-feature +complxnum -target-feature +crc -target-feature +dotprod -target-feature +flagm -target-feature +fp-armv8 -target-feature +fp16fml -target-feature +fptoint -target-feature +fullfp16 -target-feature +jsconv -target-feature +lse -target-feature +neon -target-feature +pauth -target-feature +perfmon -target-feature +predres -target-feature +ras -target-feature +rcpc -target-feature +rdm -target-feature +sb -target-feature +sha2 -target-feature +sha3 -target-feature +specrestrict -target-feature +ssbs -target-abi darwinpcs -debugger-tuning=lldb -fdebug-compilation-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-mrAsks -target-linker-version 1267 -v -fcoverage-compilation-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-mrAsks -resource-dir /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21 -dependency-file CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o.d -skip-unused-modulemap-deps -MT CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -sys-header-deps -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -I/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1 -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/SubFrameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/Library/Frameworks -Wno-elaborated-enum-base -fdeprecated-macro -ferror-limit 19 -stack-protector 1 -fstack-check -mdarwin-stkchk-strong-link -fblocks -fencode-extended-block-signature -fregister-global-dtors-with-atexit -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -fcxx-exceptions -fexceptions -fmax-type-align=16 -fcommon -clang-vendor-feature=+disableNonDependentMemberExprInCurrentInstantiation -fno-odr-hash-protocols -clang-vendor-feature=+enableAggressiveVLAFolding -clang-vendor-feature=+revert09abecef7bbf -clang-vendor-feature=+thisNoAlignAttr -clang-vendor-feature=+thisNoNullAttr -clang-vendor-feature=+disableAtImportPrivateFrameworkInImplementationError -Wno-error=allocator-wrappers -fdwarf2-cfi-asm -o CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -x c++ /opt/homebrew/share/cmake/Modules/CMakeCXXCompilerABI.cpp]
+        ignore line: [ "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang" -cc1 -triple arm64-apple-macosx26.0.0 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=deprecated-objc-isa-usage -Werror=implicit-function-declaration -emit-obj -disable-free -clear-ast-before-backend -disable-llvm-verifier -discard-value-names -main-file-name CMakeCXXCompilerABI.cpp -mrelocation-model pic -pic-level 2 -mframe-pointer=non-leaf -fno-strict-return -ffp-contract=on -fno-rounding-math -funwind-tables=1 -fobjc-msgsend-selector-stubs -fno-sized-deallocation -target-sdk-version=26.5 -fvisibility-inlines-hidden-static-local-var -fno-modulemap-allow-subdirectory-search -fdefine-target-os-macros -fno-assume-unique-vtables -fno-modulemap-allow-subdirectory-search -enable-tlsdesc -target-cpu apple-m1 -target-feature +v8.5a -target-feature +aes -target-feature +altnzcv -target-feature +ccdp -target-feature +ccpp -target-feature +complxnum -target-feature +crc -target-feature +dotprod -target-feature +flagm -target-feature +fp-armv8 -target-feature +fp16fml -target-feature +fptoint -target-feature +fullfp16 -target-feature +jsconv -target-feature +lse -target-feature +neon -target-feature +pauth -target-feature +perfmon -target-feature +predres -target-feature +ras -target-feature +rcpc -target-feature +rdm -target-feature +sb -target-feature +sha2 -target-feature +sha3 -target-feature +specrestrict -target-feature +ssbs -target-abi darwinpcs -debugger-tuning=lldb -fdebug-compilation-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-2HsubD -target-linker-version 1267 -v -fcoverage-compilation-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/CMakeScratch/TryCompile-2HsubD -resource-dir /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21 -dependency-file CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o.d -skip-unused-modulemap-deps -MT CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -sys-header-deps -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -I/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1 -internal-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/local/include -internal-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include -internal-externc-isystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/SubFrameworks -internal-iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/Library/Frameworks -Wno-elaborated-enum-base -fdeprecated-macro -ferror-limit 19 -stack-protector 1 -fstack-check -mdarwin-stkchk-strong-link -fblocks -fencode-extended-block-signature -fregister-global-dtors-with-atexit -fgnuc-version=4.2.1 -fskip-odr-check-in-gmf -fcxx-exceptions -fexceptions -fmax-type-align=16 -fcommon -clang-vendor-feature=+disableNonDependentMemberExprInCurrentInstantiation -fno-odr-hash-protocols -clang-vendor-feature=+enableAggressiveVLAFolding -clang-vendor-feature=+revert09abecef7bbf -clang-vendor-feature=+thisNoAlignAttr -clang-vendor-feature=+thisNoNullAttr -clang-vendor-feature=+disableAtImportPrivateFrameworkInImplementationError -Wno-error=allocator-wrappers -fdwarf2-cfi-asm -o CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -x c++ /opt/homebrew/share/cmake/Modules/CMakeCXXCompilerABI.cpp]
         ignore line: [clang -cc1 version 21.0.0 (clang-2100.1.1.101) default target arm64-apple-darwin25.6.0]
         ignore line: [ignoring nonexistent directory "/usr/local/include"]
         ignore line: [ignoring nonexistent directory "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/local/include"]
@@ -1545,14 +1619,14 @@ events:
         ignore line: [ /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks (framework directory)]
         ignore line: [ /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/SubFrameworks (framework directory)]
         ignore line: [End of search list.]
-        ignore line: [Linking CXX executable cmTC_ddd3f]
-        ignore line: [/opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_ddd3f.dir/link.txt --verbose=1]
+        ignore line: [Linking CXX executable cmTC_85130]
+        ignore line: [/opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_85130.dir/link.txt --verbose=1]
         ignore line: [Apple clang version 21.0.0 (clang-2100.1.1.101)]
         ignore line: [Target: arm64-apple-darwin25.6.0]
         ignore line: [Thread model: posix]
         ignore line: [InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin]
-        link line: [ "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld" -demangle -lto_library /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libLTO.dylib -dynamic -arch arm64 -platform_version macos 26.0.0 26.5 -syslibroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -mllvm -enable-linkonceodr-outlining -o cmTC_ddd3f -L/usr/local/lib -v CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -lc++ -lSystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a] ==> linker [/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld]
-        link line: [ "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld" -demangle -lto_library /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libLTO.dylib -dynamic -arch arm64 -platform_version macos 26.0.0 26.5 -syslibroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -mllvm -enable-linkonceodr-outlining -o cmTC_ddd3f -L/usr/local/lib -v CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o -lc++ -lSystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a]
+        link line: [ "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld" -demangle -lto_library /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libLTO.dylib -dynamic -arch arm64 -platform_version macos 26.0.0 26.5 -syslibroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -mllvm -enable-linkonceodr-outlining -o cmTC_85130 -L/usr/local/lib -v CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -lc++ -lSystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a] ==> linker [/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld]
+        link line: [ "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld" -demangle -lto_library /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libLTO.dylib -dynamic -arch arm64 -platform_version macos 26.0.0 26.5 -syslibroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -mllvm -enable-linkonceodr-outlining -o cmTC_85130 -L/usr/local/lib -v CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o -lc++ -lSystem /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a]
           arg [/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld] ==> ignore
           arg [-demangle] ==> ignore
           arg [-lto_library] ==> ignore, skip following value
@@ -1569,10 +1643,10 @@ events:
           arg [-mllvm] ==> ignore
           arg [-enable-linkonceodr-outlining] ==> ignore
           arg [-o] ==> ignore
-          arg [cmTC_ddd3f] ==> ignore
+          arg [cmTC_85130] ==> ignore
           arg [-L/usr/local/lib] ==> dir [/usr/local/lib]
           arg [-v] ==> ignore
-          arg [CMakeFiles/cmTC_ddd3f.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
+          arg [CMakeFiles/cmTC_85130.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
           arg [-lc++] ==> lib [c++]
           arg [-lSystem] ==> lib [System]
           arg [/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a] ==> lib [/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a]
@@ -1609,7 +1683,7 @@ events:
   -
     kind: "find-v1"
     backtrace:
-      - "CMakeLists.txt:51 (find_library)"
+      - "CMakeLists.txt:55 (find_library)"
     mode: "library"
     variable: "METAL_FRAMEWORK"
     description: "Path to a library."
@@ -1680,6 +1754,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
       CMAKE_INSTALL_PREFIX: "/usr/local"
       CMAKE_SYSTEM_PREFIX_PATH:
         - "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr"
@@ -1709,7 +1785,7 @@ events:
   -
     kind: "find-v1"
     backtrace:
-      - "CMakeLists.txt:52 (find_library)"
+      - "CMakeLists.txt:56 (find_library)"
     mode: "library"
     variable: "MPS_FRAMEWORK"
     description: "Path to a library."
@@ -1780,6 +1856,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
       CMAKE_INSTALL_PREFIX: "/usr/local"
       CMAKE_SYSTEM_PREFIX_PATH:
         - "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr"
@@ -1809,7 +1887,7 @@ events:
   -
     kind: "find-v1"
     backtrace:
-      - "CMakeLists.txt:55 (find_library)"
+      - "CMakeLists.txt:59 (find_library)"
     mode: "library"
     variable: "FOUNDATION_FRAMEWORK"
     description: "Path to a library."
@@ -1880,6 +1958,8 @@ events:
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/bin"
         - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/code-simplifier/1.0.0/bin"
         - "/Users/sarup/.claude/plugins/cache/ponytail/ponytail/4.8.4/bin"
+        - "/Users/sarup/.claude/plugins/cache/thedotmack/claude-mem/13.13.1/bin"
+        - "/Users/sarup/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin"
       CMAKE_INSTALL_PREFIX: "/usr/local"
       CMAKE_SYSTEM_PREFIX_PATH:
         - "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr"
