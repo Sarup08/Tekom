@@ -1,5 +1,4 @@
-CMakeFiles/mlx_demo.dir/main.cpp.o: \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/main.cpp \
+CMakeFiles/mlx_demo.dir/main.cpp.o: /Users/sarup/Projects/AIEF/main.cpp \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/iostream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__config \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__config_site \
@@ -820,10 +819,10 @@ CMakeFiles/mlx_demo.dir/main.cpp.o: \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__thread/this_thread.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__thread/thread.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/sstream \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/types.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/memory.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/tensor.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/program.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/program.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/numeric \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__numeric/accumulate.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__numeric/adjacent_difference.h \
@@ -845,16 +844,16 @@ CMakeFiles/mlx_demo.dir/main.cpp.o: \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__fwd/map.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__tree \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__fwd/set.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/operation.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/gradient_tape.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/ops.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/backend.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/backend_factory.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/cpu_backend.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/cuda_backend.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/metal_backend.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/quantization.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/cpu_allocator.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/ir/ir.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/ir/ir_executor.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/ir/gguf_parser.h
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/operation.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/gradient_tape.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/ops.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend_factory.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cuda_backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/metal_backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/quantization.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_allocator.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/ir/ir.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/ir/ir_executor.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/ir/gguf_parser.h

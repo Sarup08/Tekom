@@ -1,6 +1,6 @@
 CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o: \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llama/llama_model.cpp \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llama/llama_model.h \
+  /Users/sarup/Projects/AIEF/src/llama/llama_model.cpp \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/llama/llama_model.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/vector \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__config \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__config_site \
@@ -801,8 +801,8 @@ CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o: \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__functional/default_searcher.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__functional/not_fn.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__functional/perfect_forward.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/types.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/tensor.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/iostream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/istream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__ostream/basic_ostream.h \
@@ -819,19 +819,19 @@ CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o: \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__fwd/stack.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/print \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/unistd.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/memory.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/ir/gguf_parser.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/ir/ir.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/ir/safetensors_parser.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/ir/model_loader.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/tokenizer/tokenizer.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/tokenizer/tokenizer_base.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/tokenizer/normalizer.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/tokenizer/pretokenizer.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/tokenizer/bpe_tokenizer.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/tokenizer/wordpiece_tokenizer.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/tokenizer/unigram_tokenizer.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/tokenizer/json_parser.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/ir/gguf_parser.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/ir/ir.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/ir/safetensors_parser.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/ir/model_loader.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/tokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/tokenizer_base.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/normalizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/pretokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/bpe_tokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/wordpiece_tokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/unigram_tokenizer.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/json_parser.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/sstream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/fstream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__filesystem/path.h \

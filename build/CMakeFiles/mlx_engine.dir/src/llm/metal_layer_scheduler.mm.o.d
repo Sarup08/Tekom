@@ -1,5 +1,5 @@
 CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o: \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/llm/metal_layer_scheduler.mm \
+  /Users/sarup/Projects/AIEF/src/llm/metal_layer_scheduler.mm \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Metal.framework/Headers/Metal.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLDefines.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/os/availability.h \
@@ -992,8 +992,8 @@ CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o: \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Metal.framework/Headers/MTL4Archive.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Metal.framework/Headers/MTL4BinaryFunctionDescriptor.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Metal.framework/Headers/MTL4LinkingDescriptor.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llm/metal_layer_scheduler.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/llm/layer_scheduler.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/llm/metal_layer_scheduler.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/llm/layer_scheduler.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/memory \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__memory/addressof.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__memory/align.h \
@@ -1506,8 +1506,8 @@ CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o: \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__stop_token/atomic_unique_lock.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__stop_token/intrusive_list_view.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__stop_token/stop_token.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/types.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/tensor.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/iostream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/istream \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__ostream/basic_ostream.h \
@@ -1523,5 +1523,5 @@ CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o: \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/stack \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__fwd/stack.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/print \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/core/memory.h \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/backend/backend.h
+  /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h

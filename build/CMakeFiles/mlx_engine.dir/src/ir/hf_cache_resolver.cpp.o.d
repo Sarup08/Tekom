@@ -1,6 +1,6 @@
 CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o: \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/ir/hf_cache_resolver.cpp \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/ir/hf_cache_resolver.h \
+  /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/ir/hf_cache_resolver.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/string \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/max.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/comp.h \

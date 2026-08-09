@@ -1,7 +1,7 @@
 {
 	"InstallScripts" : 
 	[
-		"/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/cmake_install.cmake"
+		"/Users/sarup/Projects/AIEF/build/cmake_install.cmake"
 	],
 	"Parallel" : false
 }

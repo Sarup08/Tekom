@@ -1,6 +1,6 @@
 CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o: \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/server/web_ui.cpp \
-  /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/include/mlx_engine/server/web_ui.h \
+  /Users/sarup/Projects/AIEF/src/server/web_ui.cpp \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/server/web_ui.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/string \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/max.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/comp.h \

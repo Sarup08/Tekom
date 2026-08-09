@@ -57,10 +57,10 @@ RM = /opt/homebrew/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase
+CMAKE_SOURCE_DIR = /Users/sarup/Projects/AIEF
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build
+CMAKE_BINARY_DIR = /Users/sarup/Projects/AIEF/build
 
 #=============================================================================
 # Targets provided globally by CMake.
@@ -87,9 +87,9 @@ rebuild_cache/fast: rebuild_cache
 
 # The main all target
 all: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build//CMakeFiles/progress.marks
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles /Users/sarup/Projects/AIEF/build//CMakeFiles/progress.marks
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 all
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles 0
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : all
 
 # The main clean target
@@ -463,6 +463,30 @@ src/core/memory_planner.s: src/core/memory_planner.cpp.s
 src/core/memory_planner.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.s
 .PHONY : src/core/memory_planner.cpp.s
+
+src/core/observability.o: src/core/observability.mm.o
+.PHONY : src/core/observability.o
+
+# target to build an object file
+src/core/observability.mm.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.mm.o
+.PHONY : src/core/observability.mm.o
+
+src/core/observability.i: src/core/observability.mm.i
+.PHONY : src/core/observability.i
+
+# target to preprocess a source file
+src/core/observability.mm.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.mm.i
+.PHONY : src/core/observability.mm.i
+
+src/core/observability.s: src/core/observability.mm.s
+.PHONY : src/core/observability.s
+
+# target to generate assembly for a file
+src/core/observability.mm.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.mm.s
+.PHONY : src/core/observability.mm.s
 
 src/core/quantization.o: src/core/quantization.cpp.o
 .PHONY : src/core/quantization.o
@@ -1324,6 +1348,9 @@ help:
 	@echo "... src/core/memory_planner.o"
 	@echo "... src/core/memory_planner.i"
 	@echo "... src/core/memory_planner.s"
+	@echo "... src/core/observability.o"
+	@echo "... src/core/observability.i"
+	@echo "... src/core/observability.s"
 	@echo "... src/core/quantization.o"
 	@echo "... src/core/quantization.i"
 	@echo "... src/core/quantization.s"

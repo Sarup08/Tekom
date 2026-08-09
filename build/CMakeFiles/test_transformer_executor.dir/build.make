@@ -53,10 +53,10 @@ RM = /opt/homebrew/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase
+CMAKE_SOURCE_DIR = /Users/sarup/Projects/AIEF
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build
+CMAKE_BINARY_DIR = /Users/sarup/Projects/AIEF/build
 
 # Include any dependencies generated for this target.
 include CMakeFiles/test_transformer_executor.dir/depend.make
@@ -73,18 +73,18 @@ CMakeFiles/test_transformer_executor.dir/codegen:
 .PHONY : CMakeFiles/test_transformer_executor.dir/codegen
 
 CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o: CMakeFiles/test_transformer_executor.dir/flags.make
-CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o: /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_transformer_executor.cpp
+CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o: /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp
 CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o: CMakeFiles/test_transformer_executor.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -MF CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o.d -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_transformer_executor.cpp
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -MF CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o.d -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp
 
 CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.i"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_transformer_executor.cpp > CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.i
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp > CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.i
 
 CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.s"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/src/test_transformer_executor.cpp -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.s
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.s
 
 # Object files for target test_transformer_executor
 test_transformer_executor_OBJECTS = \
@@ -97,7 +97,7 @@ test_transformer_executor: CMakeFiles/test_transformer_executor.dir/src/test_tra
 test_transformer_executor: CMakeFiles/test_transformer_executor.dir/build.make
 test_transformer_executor: libmlx_engine.a
 test_transformer_executor: CMakeFiles/test_transformer_executor.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable test_transformer_executor"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable test_transformer_executor"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/test_transformer_executor.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.
@@ -109,6 +109,6 @@ CMakeFiles/test_transformer_executor.dir/clean:
 .PHONY : CMakeFiles/test_transformer_executor.dir/clean
 
 CMakeFiles/test_transformer_executor.dir/depend:
-	cd /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build /Users/sarup/Projects/AIEF/.claude/worktrees/gpu-execution-phase/build/CMakeFiles/test_transformer_executor.dir/DependInfo.cmake "--color=$(COLOR)" test_transformer_executor
+	cd /Users/sarup/Projects/AIEF/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /Users/sarup/Projects/AIEF /Users/sarup/Projects/AIEF /Users/sarup/Projects/AIEF/build /Users/sarup/Projects/AIEF/build /Users/sarup/Projects/AIEF/build/CMakeFiles/test_transformer_executor.dir/DependInfo.cmake "--color=$(COLOR)" test_transformer_executor
 .PHONY : CMakeFiles/test_transformer_executor.dir/depend
 
