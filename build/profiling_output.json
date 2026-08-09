@@ -1,0 +1,26 @@
+{
+  "layer_profiles": [
+    {
+      "layer_name": "add",
+      "backend": "metal:gpu",
+      "latency_ms": 0.0010,
+      "gpu_kernel_ms": 0.0010,
+      "bytes_transferred": 12288,
+      "memory_bandwidth_GBps": 11.4441,
+      "throughput_GFLOPS": 0.0000,
+      "vram_before": 0,
+      "vram_after": -1
+    }
+  ],
+  "kernel_profiles": [
+    {
+      "kernel_name": "test_kernel",
+      "backend": "metal:gpu",
+      "latency_ms": 1.5000,
+      "throughput_GFLOPS": 10.2000,
+      "occupancy": 0.7500,
+      "bytes_processed": 12288,
+      "memory_bandwidth_GBps": 5.3000
+    }
+  ]
+}

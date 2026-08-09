@@ -860,8 +860,11 @@ CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o: /Users/sarup/Projects/AIEF/src
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend_factory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_allocator.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cuda_backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/metal_backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/gradient_tape.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/operation.h \
@@ -893,6 +896,8 @@ CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o: /Users/sarup/Projects/AIEF/src
 /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h:
 
 /Users/sarup/Projects/AIEF/include/mlx_engine/core/gradient_tape.h:
+
+/Users/sarup/Projects/AIEF/include/mlx_engine/backend/cuda_backend.h:
 
 /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h:
 
@@ -2388,6 +2393,8 @@ CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o: /Users/sarup/Projects/AIEF/src
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__math/modulo.h:
 
+/Users/sarup/Projects/AIEF/include/mlx_engine/backend/metal_backend.h:
+
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/for_each.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/copy.h:
@@ -2411,6 +2418,8 @@ CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o: /Users/sarup/Projects/AIEF/src
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__compare/synth_three_way.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/find.h:
+
+/Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend_factory.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/fill.h:
 

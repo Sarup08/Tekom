@@ -37,6 +37,12 @@
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/observability.mm.o -c /Users/sarup/Projects/AIEF/src/core/observability.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/core/observability.mm",
+  "output": "CMakeFiles/mlx_engine.dir/src/core/observability.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
   "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
   "output": "CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o"

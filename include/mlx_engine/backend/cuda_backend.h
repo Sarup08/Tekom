@@ -69,6 +69,40 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// CUDA_PROFILE — profiling wrapper for CUDA kernel dispatch.
+//
+// Records CUDA events before and after a kernel launch, then reports
+// timing to the GPUProfiler. Usage:
+//
+//   CUDA_PROFILE(stream_, "flash_attn_v2", bytes) {
+//       flash_attn_v2_cuda(..., stream_->get());
+//   }
+//
+// When profiling is disabled this is a no-op.
+// ---------------------------------------------------------------------------
+#define CUDA_PROFILE(stream, kernel_name, bytes) \
+    do { \
+        if (mlx_engine::GPUProfiler::instance().is_enabled()) { \
+            cudaEvent_t _prof_start, _prof_end; \
+            cudaEventCreate(&_prof_start); \
+            cudaEventCreate(&_prof_end); \
+            cudaEventRecord(_prof_start, stream); \
+            do {
+
+#define CUDA_PROFILE_END(stream, kernel_name, bytes) \
+        } while(0); \
+            cudaEventRecord(_prof_end, stream); \
+            cudaEventSynchronize(_prof_end); \
+            float _prof_ms = 0.0f; \
+            cudaEventElapsedTime(&_prof_ms, _prof_start, _prof_end); \
+            cudaEventDestroy(_prof_start); \
+            cudaEventDestroy(_prof_end); \
+            mlx_engine::GPUProfiler::instance().record_kernel( \
+                kernel_name, "cuda:0", static_cast<double>(_prof_ms), 0.0, 0.0, bytes); \
+        } \
+    } while(0)
+
+// ---------------------------------------------------------------------------
 // CudaMemoryAllocator — device-memory allocator implementing IMemoryAllocator.
 //
 // Uses cudaMalloc / cudaFree by default.  When the runtime reports CUDA >= 11.2

@@ -845,7 +845,8 @@ CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o: \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/gradient_tape.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/ops.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend_factory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
-  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_allocator.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cuda_backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/metal_backend.h \
-  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cuda_backend.h
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_allocator.h

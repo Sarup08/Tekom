@@ -1,152 +1,98 @@
 #pragma once
-
-#include <cstddef>
-#include <cstring>
-#include <memory>
 #include <string>
 #include <vector>
+#include <memory>
+#include <cstring>
+#include <iostream>
+#include <algorithm>
+#include "mlx_engine/core/types.h"
+#include "mlx_engine/core/tensor.h"
+#include "mlx_engine/core/memory.h"
 
 namespace mlx_engine {
 
-// Forward declarations
-class Tensor;
-struct Shape;
-enum class DType : uint8_t;
-
 // ============================================================================
-// Backend — Static CPU implementations (backward compatibility)
+// KernelCapability — describes which operations a backend can execute natively.
+//
+// Each backend advertises its capabilities at construction time. The
+// BackendFactory uses this information to select the best backend for an
+// operation and to fall back to CPU when no GPU backend supports it.
 // ============================================================================
-/**
- * @brief CPU backend with static dispatch methods.
- *
- * This struct provides inline CPU implementations for all operations.
- * It is used as the default backend when no GPU backend is available.
- */
-struct Backend {
-    static void dispatch_add(const float* a, const float* b, float* c, int64_t n) {
-        for (int64_t i = 0; i < n; ++i) c[i] = a[i] + b[i];
-    }
+struct KernelCapability {
+    // Elementwise
+    bool add = true;
+    bool mul = true;
+    bool fill = true;
 
-    static void dispatch_mul(const float* a, const float* b, float* c, int64_t n) {
-        for (int64_t i = 0; i < n; ++i) c[i] = a[i] * b[i];
-    }
+    // Matrix
+    bool matmul = true;
 
-    static void dispatch_fill(float value, float* data, int64_t n) {
-        for (int64_t i = 0; i < n; ++i) data[i] = value;
-    }
+    // Phase 2: Fused elementwise
+    bool rms_norm = true;
+    bool swiglu = true;
+    bool yarn_rope = true;
 
-    static void dispatch_matmul(const float* A, const float* B, float* C,
-                                 int64_t M, int64_t K, int64_t N) {
-        std::memset(C, 0, M * N * sizeof(float));
-        for (int64_t i = 0; i < M; ++i)
-            for (int64_t k = 0; k < K; ++k)
-                for (int64_t j = 0; j < N; ++j)
-                    C[i * N + j] += A[i * K + k] * B[k * N + j];
-    }
+    // Phase 2: Quantized GEMV
+    bool gemv_q4_0 = false;
+    bool gemv_q8_0 = false;
+    bool gemv_fp8_e5m2 = false;
 
-    static void dispatch_sum(const float* data, float* out, int64_t n) {
-        float sum = 0.0f;
-        for (int64_t i = 0; i < n; ++i) sum += data[i];
-        *out = sum;
-    }
+    // Phase 3: FlashAttention
+    bool flash_attention = false;
 
-    static void dispatch_relu(const float* data, float* out, int64_t n) {
-        for (int64_t i = 0; i < n; ++i) out[i] = data[i] > 0.0f ? data[i] : 0.0f;
-    }
+    // Phase 4: PagedAttention
+    bool paged_attention = false;
+    bool paged_attention_fp8 = false;
+    bool paged_attention_int8 = false;
 
-    static void dispatch_transpose(const float* A, float* out, int64_t M, int64_t N) {
-        for (int64_t i = 0; i < M; ++i)
-            for (int64_t j = 0; j < N; ++j)
-                out[j * M + i] = A[i * N + j];
-    }
-
-    static void dispatch_negate(const float* data, float* out, int64_t n) {
-        for (int64_t i = 0; i < n; ++i) out[i] = -data[i];
-    }
-
-    static void dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps = 1e-6f) {
-        // Compute mean of squares
-        float sum_sq = 0.0f;
-        for (int64_t i = 0; i < hidden_dim; ++i) {
-            sum_sq += x[i] * x[i];
-        }
-        float rms = 1.0f / std::sqrt(sum_sq / hidden_dim + eps);
-
-        // Normalize
-        for (int64_t i = 0; i < hidden_dim; ++i) {
-            y[i] = x[i] * rms;
-        }
-    }
-
-    static void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) {
-        for (int64_t i = 0; i < hidden_dim; ++i) {
-            float x_val = x[i];
-            float gate_val = gate[i];
-            // sigmoid(x) = 1 / (1 + exp(-x))
-            float sigmoid = 1.0f / (1.0f + std::exp(-x_val));
-            y[i] = x_val * sigmoid * gate_val;
-        }
-    }
-
-    // ── Phase 6: Fused CPU Kernels ─────────────────────────────────────
+    // Phase 6: Fused kernels
+    bool fused_rms_norm_gemv = false;
+    bool fused_add_swiglu = false;
 
     /**
-     * @brief Fused RMSNorm + GEMV on CPU.
-     *
-     * Computes: y[j] = (x / RMS(x)) · W[j]
-     * in a single pass without staging the normalized intermediate.
-     *
-     * @param x Input [hidden_dim]
-     * @param W Weight matrix [out_dim, hidden_dim] (row-major)
-     * @param out Output [out_dim]
-     * @param hidden_dim Input dimension
-     * @param out_dim Output dimension
-     * @param eps Epsilon for RMSNorm
+     * @brief Check if this capability set supports the named operation.
      */
-    static void dispatch_fused_rms_norm_gemv(const float* x, const float* W, float* out,
-                                              int64_t hidden_dim, int64_t out_dim,
-                                              float eps = 1e-6f) {
-        // Compute RMSNorm scaling factor
-        float sum_sq = 0.0f;
-        for (int64_t i = 0; i < hidden_dim; ++i) {
-            sum_sq += x[i] * x[i];
-        }
-        float rms = 1.0f / std::sqrt(sum_sq / hidden_dim + eps);
-
-        // Compute dot product of scaled input with each weight row
-        for (int64_t j = 0; j < out_dim; ++j) {
-            const float* w_row = W + j * hidden_dim;
-            float dot = 0.0f;
-            for (int64_t i = 0; i < hidden_dim; ++i) {
-                dot += (x[i] * rms) * w_row[i];
-            }
-            out[j] = dot;
-        }
+    bool supports(const std::string& op_name) const {
+        if (op_name == "add") return add;
+        if (op_name == "mul") return mul;
+        if (op_name == "fill") return fill;
+        if (op_name == "matmul") return matmul;
+        if (op_name == "rms_norm") return rms_norm;
+        if (op_name == "swiglu") return swiglu;
+        if (op_name == "yarn_rope") return yarn_rope;
+        if (op_name == "gemv_q4_0") return gemv_q4_0;
+        if (op_name == "gemv_q8_0") return gemv_q8_0;
+        if (op_name == "gemv_fp8_e5m2") return gemv_fp8_e5m2;
+        if (op_name == "flash_attention") return flash_attention;
+        if (op_name == "paged_attention") return paged_attention;
+        if (op_name == "paged_attention_fp8") return paged_attention_fp8;
+        if (op_name == "paged_attention_int8") return paged_attention_int8;
+        if (op_name == "fused_rms_norm_gemv") return fused_rms_norm_gemv;
+        if (op_name == "fused_add_swiglu") return fused_add_swiglu;
+        return false;
     }
 
     /**
-     * @brief Fused Add + SwiGLU on CPU.
-     *
-     * Computes: y[i] = (x[i] + bias[i]) * sigmoid(x[i] + bias[i]) * gate[i]
-     * in a single pass.
-     *
-     * @param x Input [hidden_dim]
-     * @param bias Bias [hidden_dim] (may be nullptr)
-     * @param gate Gate [hidden_dim]
-     * @param out Output [hidden_dim]
-     * @param hidden_dim Dimension
+     * @brief Merge another capability set into this one (logical OR).
      */
-    static void dispatch_fused_add_swiglu(const float* x, const float* bias,
-                                           const float* gate, float* out,
-                                           int64_t hidden_dim) {
-        for (int64_t i = 0; i < hidden_dim; ++i) {
-            float x_val = x[i];
-            if (bias) {
-                x_val += bias[i];
-            }
-            float sigmoid = 1.0f / (1.0f + std::exp(-x_val));
-            out[i] = x_val * sigmoid * gate[i];
-        }
+    KernelCapability& operator|=(const KernelCapability& other) {
+        add = add || other.add;
+        mul = mul || other.mul;
+        fill = fill || other.fill;
+        matmul = matmul || other.matmul;
+        rms_norm = rms_norm || other.rms_norm;
+        swiglu = swiglu || other.swiglu;
+        yarn_rope = yarn_rope || other.yarn_rope;
+        gemv_q4_0 = gemv_q4_0 || other.gemv_q4_0;
+        gemv_q8_0 = gemv_q8_0 || other.gemv_q8_0;
+        gemv_fp8_e5m2 = gemv_fp8_e5m2 || other.gemv_fp8_e5m2;
+        flash_attention = flash_attention || other.flash_attention;
+        paged_attention = paged_attention || other.paged_attention;
+        paged_attention_fp8 = paged_attention_fp8 || other.paged_attention_fp8;
+        paged_attention_int8 = paged_attention_int8 || other.paged_attention_int8;
+        fused_rms_norm_gemv = fused_rms_norm_gemv || other.fused_rms_norm_gemv;
+        fused_add_swiglu = fused_add_swiglu || other.fused_add_swiglu;
+        return *this;
     }
 };
 
@@ -162,6 +108,11 @@ struct Backend {
  * GPU backends (CUDA, Metal) override these methods to launch hardware
  * kernels. The CPU backend falls back to the inline implementations in
  * the Backend struct.
+ *
+ * New in this phase:
+ *   - Device transfer methods (copy between CPU and GPU, between GPUs)
+ *   - Kernel capability queries (what operations each backend supports)
+ *   - Transparent CPU fallback for unsupported operations
  */
 class IBackend {
 public:
@@ -169,6 +120,127 @@ public:
 
     /** @brief Unique backend identifier (e.g., "cpu:simd", "cuda:0", "metal:gpu"). */
     virtual std::string backend_id() const = 0;
+
+    // ── Device Capability Queries ────────────────────────────────────────
+
+    /**
+     * @brief Physical device type this backend runs on.
+     */
+    virtual DeviceType device_type() const = 0;
+
+    /**
+     * @brief Whether this backend is available on the current system.
+     */
+    static bool is_available() { return false; }
+
+    /**
+     * @brief Kernel capabilities of this backend.
+     *
+     * Returns a KernelCapability struct describing which operations
+     * this backend can execute natively. The CPU backend supports
+     * everything (it is the universal fallback). GPU backends may
+     * report fewer capabilities if certain kernels are not yet
+     * implemented for that hardware.
+     */
+    virtual KernelCapability capabilities() const = 0;
+
+    // ── Device Transfer Methods ──────────────────────────────────────────
+    //
+    // These methods move data between devices. They are called by the
+    // BackendFactory when tensors on different devices need to interact.
+    //
+    // IMPORTANT: The caller is responsible for ensuring the destination
+    // buffer has enough space. The backend does NOT allocate memory —
+    // it only copies data.
+    //
+    // CPU → CPU: memcpy (fast, no synchronization needed)
+    // CPU → GPU: device allocation + host-to-device copy + async sync
+    // GPU → CPU: device-to-host copy + async sync
+    // GPU → GPU: via host staging (H2D then D2H) or peer-to-peer if supported
+
+    /**
+     * @brief Copy data between two host pointers.
+     *
+     * Used for CPU↔CPU transfers. This is a simple memcpy.
+     *
+     * @param dst Destination pointer (host memory)
+     * @param src Source pointer (host memory)
+     * @param nbytes Number of bytes to copy
+     */
+    virtual void copy_cpu_to_cpu(void* dst, const void* src, size_t nbytes) {
+        std::memcpy(dst, src, nbytes);
+    }
+
+    /**
+     * @brief Copy host data to device memory.
+     *
+     * For CPU backends, this is a no-op (data is already on "device" = host).
+     * For GPU backends, this performs a device memory allocation followed
+     * by a host-to-device memcpy.
+     *
+     * @param device_ptr Output: pointer to device memory (allocated by backend)
+     * @param host_ptr Source: host memory pointer
+     * @param nbytes Number of bytes to copy
+     * @return true if the copy succeeded
+     */
+    virtual bool copy_to_device(void** device_ptr, const void* host_ptr, size_t nbytes) {
+        // Default: no-op for backends that don't support device memory
+        (void)device_ptr;
+        (void)host_ptr;
+        (void)nbytes;
+        return false;
+    }
+
+    /**
+     * @brief Copy device data to host memory.
+     *
+     * For CPU backends, this is a no-op (data is already on host).
+     * For GPU backends, this performs a device-to-host memcpy.
+     *
+     * @param host_ptr Destination: host memory pointer
+     * @param device_ptr Source: device memory pointer
+     * @param nbytes Number of bytes to copy
+     * @return true if the copy succeeded
+     */
+    virtual bool copy_from_device(void* host_ptr, const void* device_ptr, size_t nbytes) {
+        (void)host_ptr;
+        (void)device_ptr;
+        (void)nbytes;
+        return false;
+    }
+
+    /**
+     * @brief Copy data between two device pointers.
+     *
+     * For same-device transfers, this uses device-to-device copy.
+     * For cross-device transfers, this falls back to host staging.
+     *
+     * @param dst Destination device pointer
+     * @param src Source device pointer
+     * @param nbytes Number of bytes to copy
+     * @return true if the copy succeeded
+     */
+    virtual bool copy_device_to_device(void* dst, const void* src, size_t nbytes) {
+        // Default: fall back to host staging
+        std::vector<char> staging(nbytes);
+        if (!copy_from_device(staging.data(), src, nbytes)) return false;
+        return copy_to_device(&dst, staging.data(), nbytes);
+    }
+
+    /**
+     * @brief Synchronize the device — wait for all pending operations to complete.
+     *
+     * For CUDA: cudaStreamSynchronize or cudaDeviceSynchronize.
+     * For Metal: [commandBuffer waitUntilCompleted].
+     * For CPU: no-op (all operations are synchronous).
+     */
+    virtual void synchronize() {}
+
+    // ── Operation Dispatch ───────────────────────────────────────────────
+    //
+    // Each dispatch method executes a specific operation. GPU backends
+    // override these to launch hardware kernels. The CPU backend delegates
+    // to the static Backend struct.
 
     // ── Elementwise Operations ─────────────────────────────────────────
 
@@ -238,10 +310,6 @@ public:
 
     /**
      * @brief Quantized GEMV with Q4_0 format (4-bit nibbles)
-     * @param A Quantized matrix (n_rows * n_cols / 2 bytes, packed nibbles)
-     * @param scales Scale factors (n_rows floats)
-     * @param x Input vector (n_cols elements)
-     * @param y Output vector (n_rows elements)
      */
     virtual void dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
                                     const float* x, float* y,
@@ -249,10 +317,6 @@ public:
 
     /**
      * @brief Quantized GEMV with Q8_0 format (8-bit integers)
-     * @param A Quantized matrix (n_rows * n_cols bytes)
-     * @param scales Scale factors (n_rows floats)
-     * @param x Input vector (n_cols elements)
-     * @param y Output vector (n_rows elements)
      */
     virtual void dispatch_gemv_q8_0(const int8_t* A, const float* scales,
                                     const float* x, float* y,
@@ -260,9 +324,6 @@ public:
 
     /**
      * @brief GEMV with FP8 E5M2 format
-     * @param A FP8 matrix (n_rows * n_cols bytes, E5M2 layout)
-     * @param x Input vector (n_cols elements)
-     * @param y Output vector (n_rows elements)
      */
     virtual void dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
                                         int64_t n_rows, int64_t n_cols) = 0;
@@ -271,21 +332,6 @@ public:
 
     /**
      * @brief FlashAttention-2 with online softmax reduction.
-     *
-     * Computes: out = softmax(QK^T / scale) V
-     *
-     * @param q Query tensor [batch, n_heads, seq_q, head_dim]
-     * @param k Key tensor [batch, n_kv_heads, seq_k, head_dim]
-     * @param v Value tensor [batch, n_kv_heads, seq_k, head_dim]
-     * @param out Output tensor [batch, n_heads, seq_q, head_dim]
-     * @param batch_size Batch dimension
-     * @param n_heads Number of query heads
-     * @param n_kv_heads Number of KV heads (for GQA/MQA)
-     * @param seq_q Query sequence length
-     * @param seq_k Key/value sequence length
-     * @param head_dim Dimension per head
-     * @param scale Scaling factor (typically 1/sqrt(head_dim))
-     * @param is_causal If true, apply causal masking (lower triangular)
      */
     virtual void dispatch_flash_attention(
         const float* q,
@@ -305,23 +351,6 @@ public:
 
     /**
      * @brief PagedAttention with non-contiguous KV cache (vLLM-style).
-     *
-     * Uses block_tables to index into fixed-size blocks of KV cache memory.
-     * Supports GQA/MQA via head broadcasting.
-     *
-     * @param q Query tensor [batch_size, seq_q, n_heads, head_dim]
-     * @param k_cache KV cache [max_num_blocks, n_kv_heads, head_dim/x, block_size, x]
-     * @param v_cache Value cache [max_num_blocks, n_kv_heads, block_size, head_dim]
-     * @param out Output tensor [batch_size, seq_q, n_heads, head_dim]
-     * @param block_tables [batch_size, max_blocks_per_seq]
-     * @param context_lens [batch_size]
-     * @param batch_size Batch dimension
-     * @param n_heads Number of query heads
-     * @param n_kv_heads Number of KV heads (for GQA/MQA)
-     * @param head_dim Dimension per head
-     * @param block_size Size of each KV cache block
-     * @param max_blocks_per_seq Maximum blocks per sequence
-     * @param scale Scaling factor (1/sqrt(head_dim))
      */
     virtual void dispatch_paged_attention(
         const float* q,
@@ -341,33 +370,7 @@ public:
     // ── Phase 5: Quantized KV Cache Kernels ──────────────────────────
 
     /**
-     * @brief KV cache data type enumeration.
-     */
-    enum class KVCacheType {
-        FP32,    // Full precision float32
-        FP16,    // Half precision float16
-        FP8_E5M2, // FP8 with E5M2 layout (1 sign, 5 exponent, 2 mantissa)
-        INT8     // Symmetric int8 with per-block scale
-    };
-
-    /**
      * @brief PagedAttention with FP8 E5M2 quantized KV cache.
-     *
-     * Unpacks FP8 E5M2 elements directly in registers before dot product.
-     *
-     * @param q Query tensor [batch_size, seq_q, n_heads, head_dim] (FP32)
-     * @param k_cache FP8 KV cache [max_num_blocks, n_kv_heads, head_dim, block_size]
-     * @param v_cache FP8 Value cache [max_num_blocks, n_kv_heads, block_size, head_dim]
-     * @param out Output tensor [batch_size, seq_q, n_heads, head_dim] (FP32)
-     * @param block_tables [batch_size, max_blocks_per_seq]
-     * @param context_lens [batch_size]
-     * @param batch_size Batch dimension
-     * @param n_heads Number of query heads
-     * @param n_kv_heads Number of KV heads
-     * @param head_dim Dimension per head
-     * @param block_size Size of each KV cache block
-     * @param max_blocks_per_seq Maximum blocks per sequence
-     * @param scale Scaling factor (1/sqrt(head_dim))
      */
     virtual void dispatch_paged_attention_fp8(
         const float* q,
@@ -386,24 +389,6 @@ public:
 
     /**
      * @brief PagedAttention with INT8 quantized KV cache.
-     *
-     * Unpacks INT8 elements with per-block scale factors before dot product.
-     *
-     * @param q Query tensor [batch_size, seq_q, n_heads, head_dim] (FP32)
-     * @param k_cache INT8 KV cache [max_num_blocks, n_kv_heads, head_dim, block_size]
-     * @param v_cache INT8 Value cache [max_num_blocks, n_kv_heads, block_size, head_dim]
-     * @param k_scales INT8 scales [max_num_blocks, n_kv_heads]
-     * @param v_scales INT8 scales [max_num_blocks, n_kv_heads]
-     * @param out Output tensor [batch_size, seq_q, n_heads, head_dim] (FP32)
-     * @param block_tables [batch_size, max_blocks_per_seq]
-     * @param context_lens [batch_size]
-     * @param batch_size Batch dimension
-     * @param n_heads Number of query heads
-     * @param n_kv_heads Number of KV heads
-     * @param head_dim Dimension per head
-     * @param block_size Size of each KV cache block
-     * @param max_blocks_per_seq Maximum blocks per sequence
-     * @param scale Scaling factor (1/sqrt(head_dim))
      */
     virtual void dispatch_paged_attention_int8(
         const float* q,
@@ -426,13 +411,6 @@ public:
 
     /**
      * @brief Fused RMSNorm + GEMV (Matrix-Vector Multiply).
-     *
-     * Performs RMSNorm scaling and matrix-vector multiplication in a single
-     * kernel pass without staging intermediate normalized outputs to memory.
-     *
-     * @param x Input tensor [hidden_dim] (will be RMSNorm normalized)
-     * @param W Weight matrix [out_dim, hidden_dim]
-     * @param out Output tensor [out_dim]
      */
     virtual void dispatch_fused_rms_norm_gemv(
         const float* x,
@@ -444,14 +422,6 @@ public:
 
     /**
      * @brief Fused Add + SwiGLU.
-     *
-     * Computes: out = (x + bias) * sigmoid(x + bias) * gate
-     * in a single kernel pass.
-     *
-     * @param x Input tensor [hidden_dim]
-     * @param bias Bias tensor [hidden_dim] (can be nullptr for no bias)
-     * @param gate Gate tensor [hidden_dim]
-     * @param out Output tensor [hidden_dim]
      */
     virtual void dispatch_fused_add_swiglu(
         const float* x,
@@ -459,6 +429,107 @@ public:
         const float* gate,
         float* out,
         int64_t hidden_dim) = 0;
+};
+
+// ============================================================================
+// Backend — Static CPU implementations (backward compatibility)
+//
+// This struct provides inline CPU implementations for all operations.
+// It is preserved for backward compatibility. New code should use
+// BackendFactory for device-aware dispatch.
+// ============================================================================
+struct Backend {
+    static void dispatch_add(const float* a, const float* b, float* c, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) c[i] = a[i] + b[i];
+    }
+
+    static void dispatch_mul(const float* a, const float* b, float* c, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) c[i] = a[i] * b[i];
+    }
+
+    static void dispatch_fill(float value, float* data, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) data[i] = value;
+    }
+
+    static void dispatch_matmul(const float* A, const float* B, float* C,
+                                 int64_t M, int64_t K, int64_t N) {
+        std::memset(C, 0, M * N * sizeof(float));
+        for (int64_t i = 0; i < M; ++i)
+            for (int64_t k = 0; k < K; ++k)
+                for (int64_t j = 0; j < N; ++j)
+                    C[i * N + j] += A[i * K + k] * B[k * N + j];
+    }
+
+    static void dispatch_sum(const float* data, float* out, int64_t n) {
+        float sum = 0.0f;
+        for (int64_t i = 0; i < n; ++i) sum += data[i];
+        *out = sum;
+    }
+
+    static void dispatch_relu(const float* data, float* out, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) out[i] = data[i] > 0.0f ? data[i] : 0.0f;
+    }
+
+    static void dispatch_transpose(const float* A, float* out, int64_t M, int64_t N) {
+        for (int64_t i = 0; i < M; ++i)
+            for (int64_t j = 0; j < N; ++j)
+                out[j * M + i] = A[i * N + j];
+    }
+
+    static void dispatch_negate(const float* data, float* out, int64_t n) {
+        for (int64_t i = 0; i < n; ++i) out[i] = -data[i];
+    }
+
+    static void dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps = 1e-6f) {
+        float sum_sq = 0.0f;
+        for (int64_t i = 0; i < hidden_dim; ++i) {
+            sum_sq += x[i] * x[i];
+        }
+        float rms = 1.0f / std::sqrt(sum_sq / hidden_dim + eps);
+        for (int64_t i = 0; i < hidden_dim; ++i) {
+            y[i] = x[i] * rms;
+        }
+    }
+
+    static void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) {
+        for (int64_t i = 0; i < hidden_dim; ++i) {
+            float x_val = x[i];
+            float gate_val = gate[i];
+            float sigmoid = 1.0f / (1.0f + std::exp(-x_val));
+            y[i] = x_val * sigmoid * gate_val;
+        }
+    }
+
+    static void dispatch_fused_rms_norm_gemv(const float* x, const float* W, float* out,
+                                              int64_t hidden_dim, int64_t out_dim,
+                                              float eps = 1e-6f) {
+        float sum_sq = 0.0f;
+        for (int64_t i = 0; i < hidden_dim; ++i) {
+            sum_sq += x[i] * x[i];
+        }
+        float rms = 1.0f / std::sqrt(sum_sq / hidden_dim + eps);
+        for (int64_t j = 0; j < out_dim; ++j) {
+            const float* w_row = W + j * hidden_dim;
+            float dot = 0.0f;
+            for (int64_t i = 0; i < hidden_dim; ++i) {
+                dot += (x[i] * rms) * w_row[i];
+            }
+            out[j] = dot;
+        }
+    }
+
+    static void dispatch_fused_add_swiglu(const float* x, const float* bias,
+                                           const float* gate, float* out,
+                                           int64_t hidden_dim) {
+        for (int64_t i = 0; i < hidden_dim; ++i) {
+            float x_val = x[i];
+            if (bias) {
+                x_val += bias[i];
+            }
+            float sigmoid = 1.0f / (1.0f + std::exp(-x_val));
+            out[i] = x_val * sigmoid * gate[i];
+        }
+    }
 };
 
 } // namespace mlx_engine

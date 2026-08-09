@@ -1,10 +1,14 @@
 {
   "hooks": {
-    "postToolUse": [
+    "PostToolUse": [
       {
-        "tool": "Edit",
-        "run": "cd /Users/sarup/Projects/AIEF && cmake -B build . 2>&1 | tail -5 && make -j4 2>&1 | tail -10",
-        "match": "any"
+        "matcher": "Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd /Users/sarup/Projects/AIEF && cmake -B build . 2>&1 | tail -5 && make -j4 2>&1 | tail -10"
+          }
+        ]
       }
     ]
   }

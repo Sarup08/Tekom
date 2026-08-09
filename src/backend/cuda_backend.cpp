@@ -154,6 +154,7 @@ void CudaBackend::dispatch_flash_attention(
     // Flatten batch and head dimensions for kernel launch
     int64_t M = batch_size * n_heads * seq_q;
     int64_t N = batch_size * n_kv_heads * seq_k;
+    size_t bytes = (M + N + M) * sizeof(float);  // Q + K + V input bytes
 
     // For simplicity, process one head at a time (production would batch)
     for (int64_t b = 0; b < batch_size; ++b) {
@@ -171,16 +172,20 @@ void CudaBackend::dispatch_flash_attention(
                 float* workspace = nullptr;
                 CUDA_CHECK(cudaMalloc(&workspace, workspace_size));
 
+                CUDA_PROFILE(stream_->get(), "flash_attn_split_k", workspace_size + bytes);
                 flash_attn_split_k_cuda(q_ptr, k_ptr, v_ptr, out_ptr,
                                        workspace, seq_q, seq_k, head_dim,
                                        scale, is_causal, num_splits, stream_->get());
+                CUDA_PROFILE_END(stream_->get(), "flash_attn_split_k", workspace_size + bytes);
 
                 CUDA_CHECK(cudaFree(workspace));
             } else {
                 // FlashAttention-2 for shorter sequences
+                CUDA_PROFILE(stream_->get(), "flash_attn_v2", bytes);
                 flash_attn_v2_cuda(q_ptr, k_ptr, v_ptr, out_ptr,
                                   seq_q, seq_k, head_dim, scale, is_causal,
                                   stream_->get());
+                CUDA_PROFILE_END(stream_->get(), "flash_attn_v2", bytes);
             }
         }
     }
@@ -197,24 +202,40 @@ void CudaBackend::dispatch_paged_attention(
     // q: [batch_size * seq_q, n_heads, head_dim]
     // out: [batch_size * seq_q, n_heads, head_dim]
     int64_t total_tokens = batch_size;  // seq_q is per-batch
+    size_t bytes = (total_tokens * n_heads * head_dim +
+                   max_blocks_per_seq * n_kv_heads * head_dim * block_size +
+                   max_blocks_per_seq * n_kv_heads * block_size * head_dim) * sizeof(float);
 
+    CUDA_PROFILE(stream_->get(), "paged_attention_v1", bytes);
     paged_attention_v1_cuda(q, k_cache, v_cache, out, block_tables, context_lens,
                            total_tokens, n_heads, n_kv_heads, head_dim,
                            block_size, max_blocks_per_seq, scale, stream_->get());
+    CUDA_PROFILE_END(stream_->get(), "paged_attention_v1", bytes);
 }
 
 void CudaBackend::dispatch_fused_rms_norm_gemv(
     const float* x, const float* W, float* out,
     int64_t hidden_dim, int64_t out_dim, float eps)
 {
+    size_t bytes = (hidden_dim + out_dim * hidden_dim + out_dim) * sizeof(float);
+
+    CUDA_PROFILE(stream_->get(), "fused_rms_norm_gemv", bytes);
     fused_rms_norm_gemv_cuda(x, W, out, hidden_dim, out_dim, eps, stream_->get());
+    CUDA_PROFILE_END(stream_->get(), "fused_rms_norm_gemv", bytes);
 }
 
 void CudaBackend::dispatch_fused_add_swiglu(
     const float* x, const float* bias, const float* gate, float* out,
     int64_t hidden_dim)
 {
+    size_t bytes = (x ? hidden_dim * sizeof(float) : 0) +
+                   (bias ? hidden_dim * sizeof(float) : 0) +
+                   (gate ? hidden_dim * sizeof(float) : 0) +
+                   hidden_dim * sizeof(float);
+
+    CUDA_PROFILE(stream_->get(), "fused_add_swiglu", bytes);
     fused_add_swiglu_cuda(x, bias, gate, out, hidden_dim, stream_->get());
+    CUDA_PROFILE_END(stream_->get(), "fused_add_swiglu", bytes);
 }
 
 #else // !HAVE_CUDA

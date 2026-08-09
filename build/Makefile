@@ -464,6 +464,30 @@ src/core/memory_planner.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.s
 .PHONY : src/core/memory_planner.cpp.s
 
+src/core/observability.o: src/core/observability.mm.o
+.PHONY : src/core/observability.o
+
+# target to build an object file
+src/core/observability.mm.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.mm.o
+.PHONY : src/core/observability.mm.o
+
+src/core/observability.i: src/core/observability.mm.i
+.PHONY : src/core/observability.i
+
+# target to preprocess a source file
+src/core/observability.mm.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.mm.i
+.PHONY : src/core/observability.mm.i
+
+src/core/observability.s: src/core/observability.mm.s
+.PHONY : src/core/observability.s
+
+# target to generate assembly for a file
+src/core/observability.mm.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.mm.s
+.PHONY : src/core/observability.mm.s
+
 src/core/quantization.o: src/core/quantization.cpp.o
 .PHONY : src/core/quantization.o
 
@@ -1204,6 +1228,9 @@ help:
 	@echo "... src/core/memory_planner.o"
 	@echo "... src/core/memory_planner.i"
 	@echo "... src/core/memory_planner.s"
+	@echo "... src/core/observability.o"
+	@echo "... src/core/observability.i"
+	@echo "... src/core/observability.s"
 	@echo "... src/core/quantization.o"
 	@echo "... src/core/quantization.i"
 	@echo "... src/core/quantization.s"

@@ -19,6 +19,7 @@ set(MLX_ENGINE_SOURCES
     src/core/quantization.cpp
     src/core/log.cpp
     src/core/memory_planner.cpp
+    src/core/observability.mm
     src/ir/onnx_parser.cpp
     src/ir/ir_executor.cpp
     src/ir/gguf_parser.cpp
@@ -146,3 +147,7 @@ target_link_libraries(test_transformer_executor PRIVATE mlx_engine)
 
 add_executable(test_tokenizers src/test_tokenizers.cpp)
 target_link_libraries(test_tokenizers PRIVATE mlx_engine)
+
+# Profiling test (optional, uncomment to build)
+# add_executable(test_profiling src/test_profiling.cpp)
+# target_link_libraries(test_profiling PRIVATE mlx_engine)

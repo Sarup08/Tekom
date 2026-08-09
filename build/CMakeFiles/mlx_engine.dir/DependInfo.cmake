@@ -15,6 +15,7 @@ set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp" "CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o" "gcc" "CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o.d"
   "/Users/sarup/Projects/AIEF/src/core/log.cpp" "CMakeFiles/mlx_engine.dir/src/core/log.cpp.o" "gcc" "CMakeFiles/mlx_engine.dir/src/core/log.cpp.o.d"
   "/Users/sarup/Projects/AIEF/src/core/memory_planner.cpp" "CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o" "gcc" "CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o.d"
+  "/Users/sarup/Projects/AIEF/src/core/observability.mm" "CMakeFiles/mlx_engine.dir/src/core/observability.mm.o" "gcc" "CMakeFiles/mlx_engine.dir/src/core/observability.mm.o.d"
   "/Users/sarup/Projects/AIEF/src/core/quantization.cpp" "CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o" "gcc" "CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o.d"
   "/Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp" "CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o" "gcc" "CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o.d"
   "/Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp" "CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o" "gcc" "CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o.d"

@@ -844,4 +844,7 @@ CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o: \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/ops.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend_factory.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cuda_backend.h \
+  /Users/sarup/Projects/AIEF/include/mlx_engine/backend/metal_backend.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/unordered_set
