@@ -135,6 +135,9 @@ target_link_libraries(demo_phase9 PRIVATE mlx_engine)
 add_executable(demo_phase10 src/demo_phase10.cpp)
 target_link_libraries(demo_phase10 PRIVATE mlx_engine)
 
+add_executable(demo_gpu_transformer src/demo_gpu_transformer.cpp)
+target_link_libraries(demo_gpu_transformer PRIVATE mlx_engine)
+
 add_executable(test_gguf_parser src/test_gguf_parser.cpp)
 target_link_libraries(test_gguf_parser PRIVATE mlx_engine)
 

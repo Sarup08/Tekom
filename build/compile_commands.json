@@ -223,6 +223,12 @@
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_gpu_transformer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/demo_gpu_transformer.cpp",
+  "output": "CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
   "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp",
   "output": "CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o"

@@ -195,6 +195,19 @@ demo_phase10/fast:
 .PHONY : demo_phase10/fast
 
 #=============================================================================
+# Target rules for targets named demo_gpu_transformer
+
+# Build rule for target.
+demo_gpu_transformer: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 demo_gpu_transformer
+.PHONY : demo_gpu_transformer
+
+# fast build rule for target.
+demo_gpu_transformer/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_gpu_transformer.dir/build.make CMakeFiles/demo_gpu_transformer.dir/build
+.PHONY : demo_gpu_transformer/fast
+
+#=============================================================================
 # Target rules for targets named test_gguf_parser
 
 # Build rule for target.
@@ -511,6 +524,30 @@ src/core/quantization.s: src/core/quantization.cpp.s
 src/core/quantization.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.s
 .PHONY : src/core/quantization.cpp.s
+
+src/demo_gpu_transformer.o: src/demo_gpu_transformer.cpp.o
+.PHONY : src/demo_gpu_transformer.o
+
+# target to build an object file
+src/demo_gpu_transformer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_gpu_transformer.dir/build.make CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.o
+.PHONY : src/demo_gpu_transformer.cpp.o
+
+src/demo_gpu_transformer.i: src/demo_gpu_transformer.cpp.i
+.PHONY : src/demo_gpu_transformer.i
+
+# target to preprocess a source file
+src/demo_gpu_transformer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_gpu_transformer.dir/build.make CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.i
+.PHONY : src/demo_gpu_transformer.cpp.i
+
+src/demo_gpu_transformer.s: src/demo_gpu_transformer.cpp.s
+.PHONY : src/demo_gpu_transformer.s
+
+# target to generate assembly for a file
+src/demo_gpu_transformer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_gpu_transformer.dir/build.make CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.s
+.PHONY : src/demo_gpu_transformer.cpp.s
 
 src/demo_phase10.o: src/demo_phase10.cpp.o
 .PHONY : src/demo_phase10.o
@@ -1313,6 +1350,7 @@ help:
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
 	@echo "... aief_server"
+	@echo "... demo_gpu_transformer"
 	@echo "... demo_phase10"
 	@echo "... demo_phase7"
 	@echo "... demo_phase8"
@@ -1354,6 +1392,9 @@ help:
 	@echo "... src/core/quantization.o"
 	@echo "... src/core/quantization.i"
 	@echo "... src/core/quantization.s"
+	@echo "... src/demo_gpu_transformer.o"
+	@echo "... src/demo_gpu_transformer.i"
+	@echo "... src/demo_gpu_transformer.s"
 	@echo "... src/demo_phase10.o"
 	@echo "... src/demo_phase10.i"
 	@echo "... src/demo_phase10.s"
