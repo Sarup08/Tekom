@@ -213,6 +213,23 @@ void llama_model::free() {
     tensor_names_.clear();
 }
 
+void llama_model::inject_weights(
+    const std::map<std::string, std::pair<std::vector<int64_t>, std::vector<float>>>& weights)
+{
+    for (auto& [name, val] : weights) {
+        auto& [shape, data] = val;
+
+        llama_tensor_info info;
+        info.name = name;
+        info.shape = shape;
+        info.quant = llama_quant_type::F32;
+        info.dequantized_dtype = DType::FLOAT32;
+        tensor_infos_[name] = info;
+        tensor_names_.push_back(name);
+        weight_data_[name] = std::move(data);
+    }
+}
+
 bool llama_model::load_tokenizer(const std::string& model_path) {
     // Find tokenizer file in the same directory as the model
     std::string tokenizer_path = ModelLoader::find_tokenizer_file(model_path);

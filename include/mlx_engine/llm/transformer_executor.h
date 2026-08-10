@@ -259,6 +259,11 @@ public:
      */
     size_t kv_cache_memory_used() const;
 
+    /**
+     * @brief Check if KV cache is initialized.
+     */
+    bool kv_cache_initialized() const { return kv_cache_initialized_; }
+
     // ── Statistics ─────────────────────────────────────────────────────
 
     /**
@@ -381,6 +386,32 @@ private:
         int64_t n_heads,
         int64_t n_kv_heads,
         int64_t head_dim);
+
+    /**
+     * @brief Reshape [n_tokens, n_embd] → [n_tokens, n_heads, head_dim].
+     */
+    void embd_to_attention(
+        const float* in, float* out,
+        int64_t n_tokens, int64_t n_heads, int64_t head_dim);
+
+    /**
+     * @brief Reshape [n_tokens, n_heads, head_dim] → [n_tokens, n_embd].
+     */
+    void attention_to_embd(
+        const float* in, float* out,
+        int64_t n_tokens, int64_t n_heads, int64_t head_dim);
+
+    /**
+     * @brief Build a GPU execution plan for one transformer layer.
+     * @param layer_idx Layer index
+     * @param input Input tensor
+     * @param output Output tensor
+     * @return ExecutionPlan ready to be submitted
+     */
+    ExecutionPlan build_gpu_layer_plan(
+        int32_t layer_idx,
+        const Tensor& input,
+        Tensor& output);
 
     // ── Helper Methods ─────────────────────────────────────────────────
 

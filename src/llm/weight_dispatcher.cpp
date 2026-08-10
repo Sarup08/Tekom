@@ -96,7 +96,7 @@ void WeightDispatcher::load_single_weight(
 
     // Allocate GPU memory for FP32 weights
     int64_t n_rows = qw.shape.dims[0];
-    int64_t n_cols = qw.shape.dims[1];
+    int64_t n_cols = (qw.shape.dims.size() > 1) ? qw.shape.dims[1] : 1;
     size_t weight_size = n_rows * n_cols * sizeof(float);
 
     void* gpu_ptr = allocator_->allocate(weight_size);

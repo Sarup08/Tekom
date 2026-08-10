@@ -278,6 +278,24 @@ public:
     void free();
 
     /**
+     * @brief Inject weights directly (for testing).
+     *
+     * Populates the model's internal weight storage without file I/O.
+     * Each entry maps a tensor name to its flat float data and shape.
+     *
+     * @param weights Map from tensor name to (shape, data) pairs
+     */
+    void inject_weights(
+        const std::map<std::string, std::pair<std::vector<int64_t>, std::vector<float>>>& weights);
+
+    /**
+     * @brief Set model metadata (for testing).
+     *
+     * @param meta The metadata to set
+     */
+    void set_meta(const llama_model_meta& meta) { meta_ = meta; }
+
+    /**
      * @brief Load tokenizer from the same directory as the model.
      * @param model_path Path to the model file
      * @return true if tokenizer loaded successfully, false otherwise
