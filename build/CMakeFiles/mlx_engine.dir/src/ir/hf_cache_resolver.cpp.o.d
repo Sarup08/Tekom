@@ -1,4 +1,5 @@
 CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o: \
+  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp \
   /Users/sarup/Projects/AIEF/include/mlx_engine/ir/hf_cache_resolver.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/string \

@@ -1,4 +1,5 @@
 CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o: \
+  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/src/backend/cpu_allocator.cpp \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_allocator.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \

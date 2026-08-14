@@ -6,7 +6,7 @@ CXX_DEFINES =
 
 CXX_INCLUDES = -I/Users/sarup/Projects/AIEF/include
 
-CXX_FLAGSarm64 = -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic
+CXX_FLAGSarm64 = -fsanitize=address -fno-omit-frame-pointer -g -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic
 
-CXX_FLAGS = -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic
+CXX_FLAGS = -fsanitize=address -fno-omit-frame-pointer -g -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic
 

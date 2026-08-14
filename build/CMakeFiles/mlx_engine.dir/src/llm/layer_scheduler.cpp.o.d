@@ -1,4 +1,5 @@
 CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.o: \
+  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/src/llm/layer_scheduler.cpp \
   /Users/sarup/Projects/AIEF/include/mlx_engine/llm/layer_scheduler.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/memory \

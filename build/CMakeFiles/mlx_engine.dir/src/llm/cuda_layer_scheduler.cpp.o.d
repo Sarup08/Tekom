@@ -1,4 +1,5 @@
 CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.o: \
+  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/src/llm/cuda_layer_scheduler.cpp \
   /Users/sarup/Projects/AIEF/include/mlx_engine/llm/cuda_layer_scheduler.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/llm/layer_scheduler.h \
