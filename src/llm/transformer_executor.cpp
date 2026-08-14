@@ -115,10 +115,12 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     lookup_token_embeddings(batch.tokens, embeddings);
     add_positional_embeddings(embeddings, batch.positions);
 
+    current_positions_ = batch.positions;
     Tensor hidden_states = embeddings;
     for (int32_t layer_idx = 0; layer_idx < config_.n_layer; ++layer_idx) {
         execute_layer(layer_idx, hidden_states, hidden_states);
     }
+    current_positions_.clear();
 
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
@@ -140,6 +142,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
 
     std::cout << "[TransformerExecutor] Decode: about to execute layers" << std::endl;
 
+    current_positions_ = batch.positions;
     Tensor hidden_states = embeddings;
     for (int32_t layer_idx = 0; layer_idx < config_.n_layer; ++layer_idx) {
         std::cout << "[TransformerExecutor] Decode: executing layer " << layer_idx << std::endl;
@@ -150,6 +153,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
             throw;
         }
     }
+    current_positions_.clear();
 
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
@@ -427,9 +431,8 @@ void TransformerExecutor::execute_attention(
     embd_to_attention(v_ptr, static_cast<float*>(v_attn.data_ptr()), n_tokens, n_kv_heads, head_dim);
 
     // Step 3: Apply RoPE to Q and K in attention layout
-    std::vector<int32_t> positions(n_tokens);
-    for (int64_t i = 0; i < n_tokens; ++i) positions[i] = static_cast<int32_t>(i);
-    apply_rope(q_attn, k_attn, positions);
+    const std::vector<int32_t>& positions = current_positions_;
+    apply_rope(q_attn, k_attn, positions, n_tokens);
 
     // Step 4: Store K/V in KV cache
     if (kv_cache_) {
@@ -598,19 +601,50 @@ void TransformerExecutor::execute_ffn(
 void TransformerExecutor::apply_rope(
     Tensor& q,
     Tensor& k,
-    const std::vector<int32_t>& positions)
+    const std::vector<int32_t>& positions,
+    int64_t n_tokens)
 {
-    int64_t seq_len = q.shape().dims[0];
     int64_t head_dim = config_.head_dim;
     int64_t n_heads_q = config_.n_head;
     int64_t n_heads_k = config_.n_head_kv;
+
+    // Validate dimensions
+    if (n_tokens <= 0) {
+        throw std::runtime_error("apply_rope: n_tokens must be > 0");
+    }
+    if (n_heads_q <= 0) {
+        throw std::runtime_error("apply_rope: n_heads must be > 0");
+    }
+    if (n_heads_k <= 0) {
+        throw std::runtime_error("apply_rope: n_kv_heads must be > 0");
+    }
+    if (head_dim <= 0 || head_dim % 2 != 0) {
+        throw std::runtime_error("apply_rope: head_dim must be positive and even");
+    }
+    if (positions.size() != static_cast<size_t>(n_tokens)) {
+        throw std::runtime_error("apply_rope: positions.size() must equal n_tokens");
+    }
+
+    // Validate tensor sizes
+    int64_t q_expected = n_tokens * n_heads_q * head_dim;
+    int64_t k_expected = n_tokens * n_heads_k * head_dim;
+    int64_t q_actual = q.shape().size();
+    int64_t k_actual = k.shape().size();
+    if (q_actual != q_expected) {
+        throw std::runtime_error("apply_rope: Q tensor size mismatch: expected " +
+            std::to_string(q_expected) + " got " + std::to_string(q_actual));
+    }
+    if (k_actual != k_expected) {
+        throw std::runtime_error("apply_rope: K tensor size mismatch: expected " +
+            std::to_string(k_expected) + " got " + std::to_string(k_actual));
+    }
 
     // Q and K are in attention layout: [n_tokens, n_heads, head_dim]
     // RoPE rotates consecutive dimension pairs per head.
     float* q_data = static_cast<float*>(q.data_ptr());
     float* k_data = static_cast<float*>(k.data_ptr());
 
-    for (int64_t t = 0; t < seq_len; ++t) {
+    for (int64_t t = 0; t < n_tokens; ++t) {
         int32_t pos = positions[t];
 
         // Apply to Q heads

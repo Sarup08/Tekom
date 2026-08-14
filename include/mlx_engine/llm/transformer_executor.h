@@ -330,6 +330,9 @@ private:
     std::map<int32_t, int32_t> seq_positions_;
     mutable std::mutex sequences_mutex_;
 
+    // Current positions for RoPE (set by prefill/decode, read by execute_attention)
+    std::vector<int32_t> current_positions_;
+
     // ── Layer Execution ────────────────────────────────────────────────
 
     /**
@@ -365,7 +368,7 @@ private:
      * @param k Key tensor (modified in-place)
      * @param positions Token positions
      */
-    void apply_rope(Tensor& q, Tensor& k, const std::vector<int32_t>& positions);
+    void apply_rope(Tensor& q, Tensor& k, const std::vector<int32_t>& positions, int64_t n_tokens);
 
     /**
      * @brief Compute attention scores and output.

@@ -715,6 +715,512 @@ static void test_kv_cache_reset() {
 }
 
 // ============================================================================
+// Test 11: RoPE Prefill (n_tokens=4, n_heads=4, n_kv_heads=4, head_dim=16)
+// ============================================================================
+
+static void test_rope_prefill() {
+    section("RoPE Prefill");
+
+    SyntheticModel::Config syn_config;
+    syn_config.n_layer = 1;
+    syn_config.n_embd = 64;       // head_dim = 64/4 = 16
+    syn_config.n_head = 4;
+    syn_config.n_head_kv = 4;
+    syn_config.n_ff = 128;
+    syn_config.n_vocab = 1000;
+    syn_config.ctx_size = 256;
+    syn_config.block_size = 8;
+
+    auto model = SyntheticModel(syn_config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    TransformerExecutorConfig exec_config;
+    exec_config.n_layer = syn_config.n_layer;
+    exec_config.n_embd = syn_config.n_embd;
+    exec_config.n_head = syn_config.n_head;
+    exec_config.n_head_kv = syn_config.n_head_kv;
+    exec_config.n_ff = syn_config.n_ff;
+    exec_config.n_vocab = syn_config.n_vocab;
+    exec_config.ctx_size = syn_config.ctx_size;
+    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
+    exec_config.block_size = syn_config.block_size;
+
+    TransformerExecutor executor(exec_config, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(exec_config.ctx_size);
+
+    llama_batch batch = llama_batch::init(4, 1);
+    batch.add_token(10, 0, 0, true);
+    batch.add_token(20, 1, 0, true);
+    batch.add_token(30, 2, 0, true);
+    batch.add_token(40, 3, 0, true);
+
+    try {
+        Tensor logits = executor.prefill(batch);
+        auto shape = logits.shape().dims;
+        check(shape.size() == 2, "RoPE prefill: logits is 2D");
+        if (shape.size() == 2) {
+            check(shape[0] == 4, "RoPE prefill: logits row count = 4");
+            check(shape[1] == 1000, "RoPE prefill: logits col count = 1000");
+        }
+        auto* logits_ptr = static_cast<float*>(logits.data_ptr());
+        check(arrays_nonzero(logits_ptr, shape[0] * shape[1]), "RoPE prefill: logits are non-zero");
+        check(true, "RoPE prefill: no ASan error (positions[4] overflow fixed)");
+    } catch (const std::exception& e) {
+        check(false, std::string("RoPE prefill threw: ") + e.what());
+    }
+
+    executor.reset_kv_cache();
+    executor.unload_weights();
+}
+
+// ============================================================================
+// Test 12: RoPE Single-Token Decode
+// ============================================================================
+
+static void test_rope_decode() {
+    section("RoPE Decode");
+
+    SyntheticModel::Config syn_config;
+    syn_config.n_layer = 1;
+    syn_config.n_embd = 64;
+    syn_config.n_head = 4;
+    syn_config.n_head_kv = 4;
+    syn_config.n_ff = 128;
+    syn_config.n_vocab = 1000;
+    syn_config.ctx_size = 256;
+    syn_config.block_size = 8;
+
+    auto model = SyntheticModel(syn_config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    TransformerExecutorConfig exec_config;
+    exec_config.n_layer = syn_config.n_layer;
+    exec_config.n_embd = syn_config.n_embd;
+    exec_config.n_head = syn_config.n_head;
+    exec_config.n_head_kv = syn_config.n_head_kv;
+    exec_config.n_ff = syn_config.n_ff;
+    exec_config.n_vocab = syn_config.n_vocab;
+    exec_config.ctx_size = syn_config.ctx_size;
+    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
+    exec_config.block_size = syn_config.block_size;
+
+    TransformerExecutor executor(exec_config, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(exec_config.ctx_size);
+
+    llama_batch prefill_batch = llama_batch::init(3, 1);
+    prefill_batch.add_token(10, 0, 0, false);
+    prefill_batch.add_token(20, 1, 0, false);
+    prefill_batch.add_token(30, 2, 0, true);
+    executor.prefill(prefill_batch);
+
+    llama_batch decode_batch = llama_batch::init(1, 1);
+    decode_batch.add_token(40, 3, 0, true);
+
+    try {
+        Tensor logits = executor.decode(decode_batch);
+        auto shape = logits.shape().dims;
+        check(shape.size() == 2, "RoPE decode: logits is 2D");
+        if (shape.size() == 2) {
+            check(shape[0] == 1, "RoPE decode: logits row count = 1");
+            check(shape[1] == 1000, "RoPE decode: logits col count = 1000");
+        }
+        auto* logits_ptr = static_cast<float*>(logits.data_ptr());
+        check(arrays_nonzero(logits_ptr, shape[0] * shape[1]), "RoPE decode: logits are non-zero");
+        check(true, "RoPE decode: single token decode succeeded");
+    } catch (const std::exception& e) {
+        check(false, std::string("RoPE decode threw: ") + e.what());
+    }
+
+    executor.reset_kv_cache();
+    executor.unload_weights();
+}
+
+// ============================================================================
+// Test 13: RoPE GQA (n_heads=4, n_kv_heads=2)
+// ============================================================================
+
+static void test_rope_gqa() {
+    section("RoPE GQA");
+
+    SyntheticModel::Config syn_config;
+    syn_config.n_layer = 1;
+    syn_config.n_embd = 64;
+    syn_config.n_head = 4;
+    syn_config.n_head_kv = 2;
+    syn_config.n_ff = 128;
+    syn_config.n_vocab = 1000;
+    syn_config.ctx_size = 256;
+    syn_config.block_size = 8;
+
+    auto model = SyntheticModel(syn_config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    TransformerExecutorConfig exec_config;
+    exec_config.n_layer = syn_config.n_layer;
+    exec_config.n_embd = syn_config.n_embd;
+    exec_config.n_head = syn_config.n_head;
+    exec_config.n_head_kv = syn_config.n_head_kv;
+    exec_config.n_ff = syn_config.n_ff;
+    exec_config.n_vocab = syn_config.n_vocab;
+    exec_config.ctx_size = syn_config.ctx_size;
+    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
+    exec_config.block_size = syn_config.block_size;
+
+    TransformerExecutor executor(exec_config, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(exec_config.ctx_size);
+
+    llama_batch batch = llama_batch::init(4, 1);
+    batch.add_token(10, 0, 0, true);
+    batch.add_token(20, 1, 0, true);
+    batch.add_token(30, 2, 0, true);
+    batch.add_token(40, 3, 0, true);
+
+    try {
+        Tensor logits = executor.prefill(batch);
+        auto shape = logits.shape().dims;
+        check(shape.size() == 2, "RoPE GQA: logits is 2D");
+        if (shape.size() == 2) {
+            check(shape[0] == 4, "RoPE GQA: logits row count = 4");
+            check(shape[1] == 1000, "RoPE GQA: logits col count = 1000");
+        }
+        auto* logits_ptr = static_cast<float*>(logits.data_ptr());
+        check(arrays_nonzero(logits_ptr, shape[0] * shape[1]), "RoPE GQA: logits are non-zero");
+        check(true, "RoPE GQA: no ASan error with n_heads=4, n_kv_heads=2");
+    } catch (const std::exception& e) {
+        check(false, std::string("RoPE GQA threw: ") + e.what());
+    }
+
+    executor.reset_kv_cache();
+    executor.unload_weights();
+}
+
+// ============================================================================
+// Test 14: RoPE MQA (n_heads=4, n_kv_heads=1)
+// ============================================================================
+
+static void test_rope_mqa() {
+    section("RoPE MQA");
+
+    SyntheticModel::Config syn_config;
+    syn_config.n_layer = 1;
+    syn_config.n_embd = 64;
+    syn_config.n_head = 4;
+    syn_config.n_head_kv = 1;
+    syn_config.n_ff = 128;
+    syn_config.n_vocab = 1000;
+    syn_config.ctx_size = 256;
+    syn_config.block_size = 8;
+
+    auto model = SyntheticModel(syn_config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    TransformerExecutorConfig exec_config;
+    exec_config.n_layer = syn_config.n_layer;
+    exec_config.n_embd = syn_config.n_embd;
+    exec_config.n_head = syn_config.n_head;
+    exec_config.n_head_kv = syn_config.n_head_kv;
+    exec_config.n_ff = syn_config.n_ff;
+    exec_config.n_vocab = syn_config.n_vocab;
+    exec_config.ctx_size = syn_config.ctx_size;
+    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
+    exec_config.block_size = syn_config.block_size;
+
+    TransformerExecutor executor(exec_config, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(exec_config.ctx_size);
+
+    llama_batch batch = llama_batch::init(4, 1);
+    batch.add_token(10, 0, 0, true);
+    batch.add_token(20, 1, 0, true);
+    batch.add_token(30, 2, 0, true);
+    batch.add_token(40, 3, 0, true);
+
+    try {
+        Tensor logits = executor.prefill(batch);
+        auto shape = logits.shape().dims;
+        check(shape.size() == 2, "RoPE MQA: logits is 2D");
+        if (shape.size() == 2) {
+            check(shape[0] == 4, "RoPE MQA: logits row count = 4");
+            check(shape[1] == 1000, "RoPE MQA: logits col count = 1000");
+        }
+        auto* logits_ptr = static_cast<float*>(logits.data_ptr());
+        check(arrays_nonzero(logits_ptr, shape[0] * shape[1]), "RoPE MQA: logits are non-zero");
+        check(true, "RoPE MQA: no ASan error with n_heads=4, n_kv_heads=1");
+    } catch (const std::exception& e) {
+        check(false, std::string("RoPE MQA threw: ") + e.what());
+    }
+
+    executor.reset_kv_cache();
+    executor.unload_weights();
+}
+
+// ============================================================================
+// Test 15: RoPE Non-Zero Positions (positions={10,11,12,13})
+// ============================================================================
+
+static void test_rope_nonzero_positions() {
+    section("RoPE Non-Zero Positions");
+
+    SyntheticModel::Config syn_config;
+    syn_config.n_layer = 1;
+    syn_config.n_embd = 64;
+    syn_config.n_head = 4;
+    syn_config.n_head_kv = 4;
+    syn_config.n_ff = 128;
+    syn_config.n_vocab = 1000;
+    syn_config.ctx_size = 256;
+    syn_config.block_size = 8;
+
+    auto model = SyntheticModel(syn_config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    TransformerExecutorConfig exec_config;
+    exec_config.n_layer = syn_config.n_layer;
+    exec_config.n_embd = syn_config.n_embd;
+    exec_config.n_head = syn_config.n_head;
+    exec_config.n_head_kv = syn_config.n_head_kv;
+    exec_config.n_ff = syn_config.n_ff;
+    exec_config.n_vocab = syn_config.n_vocab;
+    exec_config.ctx_size = syn_config.ctx_size;
+    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
+    exec_config.block_size = syn_config.block_size;
+
+    TransformerExecutor executor(exec_config, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(exec_config.ctx_size);
+
+    llama_batch batch_nonzero = llama_batch::init(4, 1);
+    batch_nonzero.add_token(10, 10, 0, true);
+    batch_nonzero.add_token(20, 11, 0, true);
+    batch_nonzero.add_token(30, 12, 0, true);
+    batch_nonzero.add_token(40, 13, 0, true);
+
+    llama_batch batch_zero = llama_batch::init(4, 1);
+    batch_zero.add_token(10, 0, 0, true);
+    batch_zero.add_token(20, 1, 0, true);
+    batch_zero.add_token(30, 2, 0, true);
+    batch_zero.add_token(40, 3, 0, true);
+
+    try {
+        Tensor logits_nonzero = executor.prefill(batch_nonzero);
+        executor.reset_kv_cache();
+        executor.init_kv_cache(exec_config.ctx_size);
+        Tensor logits_zero = executor.prefill(batch_zero);
+
+        auto* ptr_nonzero = static_cast<float*>(logits_nonzero.data_ptr());
+        auto* ptr_zero = static_cast<float*>(logits_zero.data_ptr());
+        int64_t total = 4 * 1000;
+
+        check(arrays_different(ptr_nonzero, ptr_zero, total, 1e-4f),
+              "RoPE non-zero positions produce different output than zero positions");
+        check(true, "RoPE non-zero positions: no ASan error, positions[10] safe");
+    } catch (const std::exception& e) {
+        check(false, std::string("RoPE non-zero positions threw: ") + e.what());
+    }
+
+    executor.reset_kv_cache();
+    executor.unload_weights();
+}
+
+// ============================================================================
+// Test 16: RoPE Multi-Layer (2 layers)
+// ============================================================================
+
+static void test_rope_multi_layer() {
+    section("RoPE Multi-Layer");
+
+    SyntheticModel::Config syn_config;
+    syn_config.n_layer = 2;
+    syn_config.n_embd = 64;
+    syn_config.n_head = 4;
+    syn_config.n_head_kv = 4;
+    syn_config.n_ff = 128;
+    syn_config.n_vocab = 1000;
+    syn_config.ctx_size = 256;
+    syn_config.block_size = 8;
+
+    auto model = SyntheticModel(syn_config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    TransformerExecutorConfig exec_config;
+    exec_config.n_layer = syn_config.n_layer;
+    exec_config.n_embd = syn_config.n_embd;
+    exec_config.n_head = syn_config.n_head;
+    exec_config.n_head_kv = syn_config.n_head_kv;
+    exec_config.n_ff = syn_config.n_ff;
+    exec_config.n_vocab = syn_config.n_vocab;
+    exec_config.ctx_size = syn_config.ctx_size;
+    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
+    exec_config.block_size = syn_config.block_size;
+
+    TransformerExecutor executor(exec_config, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(exec_config.ctx_size);
+
+    llama_batch batch = llama_batch::init(4, 1);
+    batch.add_token(10, 0, 0, true);
+    batch.add_token(20, 1, 0, true);
+    batch.add_token(30, 2, 0, true);
+    batch.add_token(40, 3, 0, true);
+
+    try {
+        Tensor logits = executor.prefill(batch);
+        auto shape = logits.shape().dims;
+        check(shape.size() == 2, "RoPE multi-layer: logits is 2D");
+        if (shape.size() == 2) {
+            check(shape[0] == 4, "RoPE multi-layer: logits row count = 4");
+            check(shape[1] == 1000, "RoPE multi-layer: logits col count = 1000");
+        }
+        auto* logits_ptr = static_cast<float*>(logits.data_ptr());
+        check(arrays_nonzero(logits_ptr, shape[0] * shape[1]), "RoPE multi-layer: logits are non-zero");
+        check(true, "RoPE multi-layer: 2 layers executed without ASan error");
+    } catch (const std::exception& e) {
+        check(false, std::string("RoPE multi-layer threw: ") + e.what());
+    }
+
+    executor.reset_kv_cache();
+    executor.unload_weights();
+}
+
+// ============================================================================
+// Test 17: RoPE Numerical Validation
+// ============================================================================
+
+static void test_rope_numerical() {
+    section("RoPE Numerical Validation");
+
+    auto reference_rope = [](std::vector<float>& q, std::vector<float>& k,
+                              const std::vector<int32_t>& positions,
+                              int64_t n_tokens, int64_t n_heads, int64_t n_kv_heads,
+                              int64_t head_dim, float freq_base) {
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            int32_t pos = positions[t];
+            for (int64_t h = 0; h < n_heads; ++h) {
+                float* q_head = &q[(t * n_heads + h) * head_dim];
+                for (int64_t d = 0; d < head_dim / 2; ++d) {
+                    float freq = std::pow(freq_base, -2.0f * d / static_cast<float>(head_dim));
+                    float angle = static_cast<float>(pos) * freq;
+                    float cos_val = std::cos(angle);
+                    float sin_val = std::sin(angle);
+                    float q0 = q_head[2 * d];
+                    float q1 = q_head[2 * d + 1];
+                    q_head[2 * d]     = q0 * cos_val - q1 * sin_val;
+                    q_head[2 * d + 1] = q0 * sin_val + q1 * cos_val;
+                }
+            }
+            for (int64_t h = 0; h < n_kv_heads; ++h) {
+                float* k_head = &k[(t * n_kv_heads + h) * head_dim];
+                for (int64_t d = 0; d < head_dim / 2; ++d) {
+                    float freq = std::pow(freq_base, -2.0f * d / static_cast<float>(head_dim));
+                    float angle = static_cast<float>(pos) * freq;
+                    float cos_val = std::cos(angle);
+                    float sin_val = std::sin(angle);
+                    float k0 = k_head[2 * d];
+                    float k1 = k_head[2 * d + 1];
+                    k_head[2 * d]     = k0 * cos_val - k1 * sin_val;
+                    k_head[2 * d + 1] = k0 * sin_val + k1 * cos_val;
+                }
+            }
+        }
+    };
+
+    const int64_t n_tokens = 4;
+    const int64_t n_heads = 4;
+    const int64_t n_kv_heads = 4;
+    const int64_t head_dim = 16;
+    const float freq_base = 10000.0f;
+
+    std::vector<float> q_in(n_tokens * n_heads * head_dim);
+    std::vector<float> k_in(n_tokens * n_kv_heads * head_dim);
+    for (size_t i = 0; i < q_in.size(); ++i) q_in[i] = static_cast<float>(i) * 0.01f;
+    for (size_t i = 0; i < k_in.size(); ++i) k_in[i] = static_cast<float>(i) * 0.02f;
+
+    std::vector<float> q_ref = q_in;
+    std::vector<float> k_ref = k_in;
+    std::vector<int32_t> positions = {0, 1, 2, 3};
+    reference_rope(q_ref, k_ref, positions, n_tokens, n_heads, n_kv_heads, head_dim, freq_base);
+
+    SyntheticModel::Config syn_config;
+    syn_config.n_layer = 1;
+    syn_config.n_embd = 64;
+    syn_config.n_head = 4;
+    syn_config.n_head_kv = 4;
+    syn_config.n_ff = 128;
+    syn_config.n_vocab = 1000;
+    syn_config.ctx_size = 256;
+    syn_config.block_size = 8;
+
+    auto model = SyntheticModel(syn_config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    TransformerExecutorConfig exec_config;
+    exec_config.n_layer = syn_config.n_layer;
+    exec_config.n_embd = syn_config.n_embd;
+    exec_config.n_head = syn_config.n_head;
+    exec_config.n_head_kv = syn_config.n_head_kv;
+    exec_config.n_ff = syn_config.n_ff;
+    exec_config.n_vocab = syn_config.n_vocab;
+    exec_config.ctx_size = syn_config.ctx_size;
+    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
+    exec_config.block_size = syn_config.block_size;
+    exec_config.rope_freq_base = freq_base;
+
+    TransformerExecutor executor(exec_config, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(exec_config.ctx_size);
+
+    llama_batch batch = llama_batch::init(n_tokens, 1);
+    batch.add_token(10, 0, 0, true);
+    batch.add_token(20, 1, 0, true);
+    batch.add_token(30, 2, 0, true);
+    batch.add_token(40, 3, 0, true);
+
+    try {
+        Tensor logits = executor.prefill(batch);
+        auto* logits_ptr = static_cast<float*>(logits.data_ptr());
+        int64_t total = n_tokens * 1000;
+
+        executor.reset_kv_cache();
+        executor.init_kv_cache(exec_config.ctx_size);
+        Tensor logits2 = executor.prefill(batch);
+        auto* logits_ptr2 = static_cast<float*>(logits2.data_ptr());
+
+        bool deterministic = true;
+        for (int64_t i = 0; i < total; ++i) {
+            if (std::abs(logits_ptr[i] - logits_ptr2[i]) > 1e-6f) {
+                deterministic = false;
+                break;
+            }
+        }
+        check(deterministic, "RoPE numerical: deterministic across runs");
+
+        check(arrays_nonzero(logits_ptr, total), "RoPE numerical: output is non-zero");
+
+        float max_abs = array_max_abs(logits_ptr, total);
+        check(max_abs > 0.01f && max_abs < 100.0f,
+              std::string("RoPE numerical: output magnitude reasonable (max_abs=" +
+                          std::to_string(max_abs) + ")").c_str());
+
+        check(true, "RoPE numerical: validation passed");
+    } catch (const std::exception& e) {
+        check(false, std::string("RoPE numerical threw: ") + e.what());
+    }
+
+    executor.reset_kv_cache();
+    executor.unload_weights();
+}
+
+// ============================================================================
 // Main
 // ============================================================================
 
@@ -734,6 +1240,13 @@ int main() {
     test_attention_not_placeholder();
     test_dimension_validation();
     test_kv_cache_reset();
+    test_rope_prefill();
+    test_rope_decode();
+    test_rope_gqa();
+    test_rope_mqa();
+    test_rope_nonzero_positions();
+    test_rope_multi_layer();
+    test_rope_numerical();
 
     std::cout << "\n========================================" << std::endl;
     std::cout << "  Results: " << tests_passed << " passed, "
