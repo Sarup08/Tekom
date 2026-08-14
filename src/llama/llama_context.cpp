@@ -49,6 +49,10 @@ int32_t llama_kv_cache_view::kv_elem_per_token_per_layer() const {
     return n_head_kv_ * head_dim_;
 }
 
+int32_t llama_kv_cache_view::kv_elem_per_token() const {
+    return n_layer_ * n_head_kv_ * head_dim_;
+}
+
 int32_t llama_kv_cache_view::alloc_block() {
     if (free_list_.empty()) {
         return -1;
@@ -96,8 +100,9 @@ float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer) {
     if (block_idx < 0) return nullptr;
 
     int32_t offset = block_offsets_[token_idx];
-    int32_t kv_per_token = kv_elem_per_token_per_layer();
-    int32_t base = (block_idx * block_size_ + offset) * kv_per_token + layer * kv_per_token;
+    int32_t kv_per_token = kv_elem_per_token();
+    int32_t kv_per_layer = kv_elem_per_token_per_layer();
+    int32_t base = offset * kv_per_token + layer * kv_per_layer;
     return blocks_[block_idx]->key.data() + base;
 }
 
@@ -106,8 +111,9 @@ const float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer) cons
     if (block_idx < 0) return nullptr;
 
     int32_t offset = block_offsets_[token_idx];
-    int32_t kv_per_token = kv_elem_per_token_per_layer();
-    int32_t base = (block_idx * block_size_ + offset) * kv_per_token + layer * kv_per_token;
+    int32_t kv_per_token = kv_elem_per_token();
+    int32_t kv_per_layer = kv_elem_per_token_per_layer();
+    int32_t base = offset * kv_per_token + layer * kv_per_layer;
     return blocks_[block_idx]->key.data() + base;
 }
 
@@ -116,8 +122,9 @@ float* llama_kv_cache_view::value_ptr(int32_t token_idx, int32_t layer) {
     if (block_idx < 0) return nullptr;
 
     int32_t offset = block_offsets_[token_idx];
-    int32_t kv_per_token = kv_elem_per_token_per_layer();
-    int32_t base = (block_idx * block_size_ + offset) * kv_per_token + layer * kv_per_token;
+    int32_t kv_per_token = kv_elem_per_token();
+    int32_t kv_per_layer = kv_elem_per_token_per_layer();
+    int32_t base = offset * kv_per_token + layer * kv_per_layer;
     return blocks_[block_idx]->value.data() + base;
 }
 
@@ -126,8 +133,9 @@ const float* llama_kv_cache_view::value_ptr(int32_t token_idx, int32_t layer) co
     if (block_idx < 0) return nullptr;
 
     int32_t offset = block_offsets_[token_idx];
-    int32_t kv_per_token = kv_elem_per_token_per_layer();
-    int32_t base = (block_idx * block_size_ + offset) * kv_per_token + layer * kv_per_token;
+    int32_t kv_per_token = kv_elem_per_token();
+    int32_t kv_per_layer = kv_elem_per_token_per_layer();
+    int32_t base = offset * kv_per_token + layer * kv_per_layer;
     return blocks_[block_idx]->value.data() + base;
 }
 

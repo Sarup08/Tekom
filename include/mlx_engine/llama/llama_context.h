@@ -331,6 +331,8 @@ private:
 
     // Size of key/value data per token per layer
     int32_t kv_elem_per_token_per_layer() const;
+    // Size of key/value data per token (all layers)
+    int32_t kv_elem_per_token() const;
 };
 
 /**
