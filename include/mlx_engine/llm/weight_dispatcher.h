@@ -91,27 +91,34 @@ public:
     static std::string gguf_to_executor_name(const std::string& gguf_name);
 
     /**
-     * @brief Dispatch a GEMV operation with automatic quantization handling.
+     * @brief Dispatch a GEMM operation with automatic quantization handling.
      *
-     * Selects the appropriate GEMV kernel based on the weight's quantization type:
-     *   - FP32: dispatch_fused_rms_norm_gemv or dispatch_matmul
+     * Computes y = x @ W^T where:
+     *   - x = [M, K]
+     *   - W = [N, K] (weight stored as [out_features, in_features])
+     *   - y = [M, N]
+     *
+     * Selects the appropriate kernel based on the weight's quantization type:
+     *   - FP32: dispatch_matmul
      *   - Q4_0: dispatch_gemv_q4_0
      *   - Q8_0: dispatch_gemv_q8_0
      *   - FP8 E5M2: dispatch_gemv_fp8_e5m2
      *   - Others: Dequantize to FP32 and use FP32 kernel
      *
      * @param weight_name Name of the weight tensor
-     * @param x Input vector
-     * @param y Output vector
-     * @param n_rows Number of rows (output elements)
-     * @param n_cols Number of columns (input elements)
+     * @param x Input vector [M, K]
+     * @param y Output vector [M, N]
+     * @param M Number of rows (output rows)
+     * @param K Number of columns in x / rows in W^T
+     * @param N Number of columns in output / rows in W
      */
     void dispatch_gemm(
         const std::string& weight_name,
         const float* x,
         float* y,
-        int64_t n_rows,
-        int64_t n_cols);
+        int64_t M,
+        int64_t K,
+        int64_t N);
 
     /**
      * @brief Get a weight tensor by name.

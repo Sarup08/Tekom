@@ -837,7 +837,7 @@ static void demo_weight_dispatcher() {
     // dispatch_gemm path with a try/catch to demonstrate graceful error handling.
     bool gemm_tested = false;
     try {
-        dispatcher.dispatch_gemm("test.weight", x.data(), y.data(), out_dim, hidden_dim);
+        dispatcher.dispatch_gemm("test.weight", x.data(), y.data(), 1, hidden_dim, out_dim);
         print_result("dispatch_gemm (weight loaded)", true);
         gemm_tested = true;
     } catch (const std::runtime_error& e) {

@@ -511,7 +511,7 @@ void TransformerExecutor::execute_attention(
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());
     float* proj_ptr = static_cast<float*>(attn_proj.data_ptr());
     const float* o_w = static_cast<const float*>(o_proj->gpu_tensor.data_ptr());
-    weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_embd, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, n_embd, n_embd);
 
     // Step 8: Residual add
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
@@ -573,8 +573,8 @@ void TransformerExecutor::execute_ffn(
     const float* gate_w = static_cast<const float*>(gate_proj->gpu_tensor.data_ptr());
     const float* up_w = static_cast<const float*>(up_proj->gpu_tensor.data_ptr());
 
-    weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate", normed_ptr, gate_ptr, n_ff, n_embd);
-    weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr, n_ff, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate", normed_ptr, gate_ptr, n_tokens, n_embd, n_ff);
+    weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr, n_tokens, n_embd, n_ff);
 
     std::cout << "[TransformerExecutor] FFN: SwiGLU" << std::endl;
     // Step 4: SwiGLU(gate, up) → hidden
@@ -587,7 +587,7 @@ void TransformerExecutor::execute_ffn(
     Tensor ffn_output = allocate_scratch({n_tokens, n_embd});
     float* down_ptr = static_cast<float*>(ffn_output.data_ptr());
     const float* down_w = static_cast<const float*>(down_proj->gpu_tensor.data_ptr());
-    weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr, n_embd, n_ff);
+    weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr, n_tokens, n_ff, n_embd);
 
     std::cout << "[TransformerExecutor] FFN: residual add" << std::endl;
     // Step 6: Residual add
