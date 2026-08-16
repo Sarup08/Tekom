@@ -243,7 +243,8 @@ void CudaBackend::dispatch_flash_attention(
     const float* q, const float* k, const float* v, float* out,
     int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
     int64_t seq_q, int64_t seq_k, int64_t head_dim,
-    float scale, bool is_causal)
+    float scale, bool is_causal,
+    const int32_t* positions)
 {
     // Flatten batch and head dimensions for kernel launch
     int64_t M = batch_size * n_heads * seq_q;
@@ -500,7 +501,7 @@ void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*, int64_t, in
 void CudaBackend::dispatch_gemv_q4_0(const uint8_t*, const float*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv_q8_0(const int8_t*, const float*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t*, const float*, float*, int64_t, int64_t) {}
-void CudaBackend::dispatch_flash_attention(const float*, const float*, const float*, float*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float, bool) {}
+void CudaBackend::dispatch_flash_attention(const float*, const float*, const float*, float*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float, bool, const int32_t*) {}
 void CudaBackend::dispatch_paged_attention(const float*, const float*, const float*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
 void CudaBackend::dispatch_paged_attention_fp8(const float*, const uint8_t*, const uint8_t*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
 void CudaBackend::dispatch_paged_attention_int8(const float*, const int8_t*, const int8_t*, const float*, const float*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}

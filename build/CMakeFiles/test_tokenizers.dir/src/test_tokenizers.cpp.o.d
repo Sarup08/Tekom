@@ -1,5 +1,4 @@
 CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o: \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/src/test_tokenizers.cpp \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/bpe_tokenizer.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/tokenizer_base.h \

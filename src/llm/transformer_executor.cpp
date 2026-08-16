@@ -410,13 +410,35 @@ void TransformerExecutor::execute_attention(
     float* k_ptr = static_cast<float*>(k_out.data_ptr());
     float* v_ptr = static_cast<float*>(v_out.data_ptr());
 
+    // Debug: check input
+    std::cout << "[TransformerExecutor] Attention input for " << n_tokens << " tokens:" << std::endl;
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        std::cout << "  token[" << t << "][0]=" << input_ptr[t * n_embd]
+                  << " [1]=" << input_ptr[t * n_embd + 1] << std::endl;
+    }
+
     const float* q_w = static_cast<const float*>(q_proj->gpu_tensor.data_ptr());
     const float* k_w = static_cast<const float*>(k_proj->gpu_tensor.data_ptr());
     const float* v_w = static_cast<const float*>(v_proj->gpu_tensor.data_ptr());
 
-    backend_->dispatch_fused_rms_norm_gemv(input_ptr, q_w, q_ptr, n_embd, n_embd);
-    backend_->dispatch_fused_rms_norm_gemv(input_ptr, k_w, k_ptr, n_embd, n_embd);
-    backend_->dispatch_fused_rms_norm_gemv(input_ptr, v_w, v_ptr, n_embd, n_embd);
+    // Process each token separately (GEMM processes one vector at a time)
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* token_ptr = input_ptr + t * n_embd;
+        float* q_token_ptr = q_ptr + t * n_embd;
+        float* k_token_ptr = k_ptr + t * n_embd;
+        float* v_token_ptr = v_ptr + t * n_embd;
+
+        backend_->dispatch_fused_rms_norm_gemv(token_ptr, q_w, q_token_ptr, n_embd, n_embd);
+        backend_->dispatch_fused_rms_norm_gemv(token_ptr, k_w, k_token_ptr, n_embd, n_embd);
+        backend_->dispatch_fused_rms_norm_gemv(token_ptr, v_w, v_token_ptr, n_embd, n_embd);
+    }
+
+    // Debug: check K/V after GEMM
+    std::cout << "[TransformerExecutor] After GEMM: k[" << n_tokens << " tokens]:" << std::endl;
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        std::cout << "  token[" << t << "] k[0]=" << k_ptr[t * n_embd]
+                  << " v[0]=" << v_ptr[t * n_embd] << std::endl;
+    }
 
     // Step 2: Reshape Q/K/V to attention layout [n_tokens, n_heads, head_dim]
     int64_t q_attn_elems = n_tokens * n_heads * head_dim;
@@ -433,6 +455,15 @@ void TransformerExecutor::execute_attention(
     // Step 3: Apply RoPE to Q and K in attention layout
     const std::vector<int32_t>& positions = current_positions_;
     apply_rope(q_attn, k_attn, positions, n_tokens);
+
+    // Debug: check K/V after RoPE
+    std::cout << "[TransformerExecutor] After RoPE: k_attn[" << n_tokens << " tokens]:" << std::endl;
+    const float* k_attn_ptr = static_cast<const float*>(k_attn.data_ptr());
+    const float* v_attn_ptr = static_cast<const float*>(v_attn.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        std::cout << "  token[" << t << "] k[0]=" << k_attn_ptr[t * n_kv_heads * head_dim]
+                  << " v[0]=" << v_attn_ptr[t * n_kv_heads * head_dim] << std::endl;
+    }
 
     // Step 4: Store K/V in KV cache
     if (kv_cache_) {
@@ -457,6 +488,8 @@ void TransformerExecutor::execute_attention(
                     throw std::runtime_error("KV cache pointer is null for position " + std::to_string(pos) + " layer " + std::to_string(layer));
                 }
 
+                std::cout << "[TransformerExecutor] Write KV: pos=" << pos << " layer=" << layer
+                          << " k_cache=" << (void*)k_cache << " v_cache=" << (void*)v_cache;
                 for (int64_t h = 0; h < n_kv_heads; ++h) {
                     const float* k_src = static_cast<float*>(k_attn.data_ptr())
                         + (t * n_kv_heads + h) * head_dim;
@@ -464,15 +497,23 @@ void TransformerExecutor::execute_attention(
                         + (t * n_kv_heads + h) * head_dim;
                     std::memcpy(k_cache + h * head_dim, k_src, head_dim * sizeof(float));
                     std::memcpy(v_cache + h * head_dim, v_src, head_dim * sizeof(float));
+                    if (h == 0) {
+                        std::cout << " k[0]=" << k_cache[0] << " k[1]=" << k_cache[1]
+                                  << " v[0]=" << v_cache[0] << " v[1]=" << v_cache[1];
+                    }
                 }
+                std::cout << std::endl;
             }
         }
     }
 
     // Step 5: FlashAttention
-    // Use the actual context length (number of tokens processed so far),
-    // not the full cache capacity. This ensures we only attend to valid K/V.
+    // Build full KV cache tensor by concatenating cached K/V with current K/V.
+    // This is needed because flash attention expects all K/V in a single contiguous tensor.
     int64_t seq_k = n_tokens;
+    std::vector<int32_t> all_positions;
+    Tensor attn_output_reshaped = allocate_scratch({n_tokens, n_heads * head_dim});
+
     if (kv_cache_) {
         // Count how many tokens have KV cache entries
         for (int64_t t = 0; t < config_.ctx_size; ++t) {
@@ -480,24 +521,104 @@ void TransformerExecutor::execute_attention(
                 seq_k = t + 1;
             }
         }
+        if (seq_k > config_.ctx_size) seq_k = config_.ctx_size;
+
+        std::cout << "[TransformerExecutor] Decode: seq_k=" << seq_k << ", n_tokens=" << n_tokens << std::endl;
+
+        // Debug: print block table entries
+        std::cout << "[TransformerExecutor] Decode: block_table=[";
+        for (int64_t t = 0; t < seq_k; ++t) {
+            if (t > 0) std::cout << ",";
+            std::cout << kv_cache_->block_table_entry(static_cast<int32_t>(t));
+        }
+        std::cout << "]" << std::endl;
+
+        // Build positions array for all cached tokens plus current tokens
+        all_positions.reserve(seq_k);
+        for (int64_t t = 0; t < seq_k - n_tokens; ++t) {
+            all_positions.push_back(static_cast<int32_t>(t));
+        }
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            all_positions.push_back(positions[t]);
+        }
+
+        std::cout << "[TransformerExecutor] Decode: positions=[";
+        for (size_t i = 0; i < all_positions.size(); ++i) {
+            if (i > 0) std::cout << ",";
+            std::cout << all_positions[i];
+        }
+        std::cout << "]" << std::endl;
+
+        // Build full K and V tensors by reading from KV cache
+        int64_t full_kv_elems = seq_k * n_kv_heads * head_dim;
+        Tensor k_full = allocate_scratch({full_kv_elems});
+        Tensor v_full = allocate_scratch({full_kv_elems});
+
+        float* k_full_ptr = static_cast<float*>(k_full.data_ptr());
+        float* v_full_ptr = static_cast<float*>(v_full.data_ptr());
+
+        // Copy cached K/V for all positions
+        for (int64_t t = 0; t < seq_k - n_tokens; ++t) {
+            int32_t pos = static_cast<int32_t>(t);
+            for (int64_t h = 0; h < n_kv_heads; ++h) {
+                const float* k_cache = kv_cache_->key_ptr(pos, layer_idx);
+                const float* v_cache = kv_cache_->value_ptr(pos, layer_idx);
+                std::cout << "[TransformerExecutor] Decode: pos=" << pos
+                          << " h=" << h << " k_cache=" << (void*)k_cache
+                          << " v_cache=" << (void*)v_cache;
+                if (k_cache) {
+                    std::cout << " k[0]=" << k_cache[h * head_dim];
+                }
+                if (v_cache) {
+                    std::cout << " v[0]=" << v_cache[h * head_dim];
+                }
+                std::cout << std::endl;
+                if (k_cache) {
+                    std::memcpy(k_full_ptr + (t * n_kv_heads + h) * head_dim,
+                               k_cache + h * head_dim, head_dim * sizeof(float));
+                }
+                if (v_cache) {
+                    std::memcpy(v_full_ptr + (t * n_kv_heads + h) * head_dim,
+                               v_cache + h * head_dim, head_dim * sizeof(float));
+                }
+            }
+        }
+
+        // Append current K/V
+        std::memcpy(k_full_ptr + (seq_k - n_tokens) * n_kv_heads * head_dim,
+                   k_attn.data_ptr(), n_tokens * n_kv_heads * head_dim * sizeof(float));
+        std::memcpy(v_full_ptr + (seq_k - n_tokens) * n_kv_heads * head_dim,
+                   v_attn.data_ptr(), n_tokens * n_kv_heads * head_dim * sizeof(float));
+
+        std::cout << "[TransformerExecutor] Decode: k_full[0]=" << k_full_ptr[0]
+                  << ", v_full[0]=" << v_full_ptr[0] << std::endl;
+
+        // Dispatch flash attention with full KV cache and positions
+        std::cout << "[TransformerExecutor] Before flash_attn: k_full[0]=" << k_full_ptr[0]
+                  << ", v_full[0]=" << v_full_ptr[0] << std::endl;
+        backend_->dispatch_flash_attention(
+            static_cast<const float*>(q_attn.data_ptr()),
+            static_cast<const float*>(k_full.data_ptr()),
+            static_cast<const float*>(v_full.data_ptr()),
+            static_cast<float*>(attn_output_reshaped.data_ptr()),
+            1, n_heads, n_kv_heads,
+            n_tokens, seq_k, head_dim,
+            attention_scale(), true,
+            all_positions.data());
+        std::cout << "[TransformerExecutor] After flash_attn: attn_output_reshaped[0]="
+                  << static_cast<const float*>(attn_output_reshaped.data_ptr())[0]
+                  << std::endl;
+    } else {
+        // No KV cache: use current K/V directly
+        backend_->dispatch_flash_attention(
+            static_cast<const float*>(q_attn.data_ptr()),
+            static_cast<const float*>(k_attn.data_ptr()),
+            static_cast<const float*>(v_attn.data_ptr()),
+            static_cast<float*>(attn_output_reshaped.data_ptr()),
+            1, n_heads, n_kv_heads,
+            n_tokens, seq_k, head_dim,
+            attention_scale(), true);
     }
-    if (seq_k > config_.ctx_size) seq_k = config_.ctx_size;
-
-    Tensor attn_output_reshaped = allocate_scratch({n_tokens, n_heads * head_dim});
-
-    if (!backend_->capabilities().flash_attention) {
-        throw std::runtime_error(
-            "No attention kernel available. Backend must support flash_attention.");
-    }
-
-    backend_->dispatch_flash_attention(
-        static_cast<const float*>(q_attn.data_ptr()),
-        static_cast<const float*>(k_attn.data_ptr()),
-        static_cast<const float*>(v_attn.data_ptr()),
-        static_cast<float*>(attn_output_reshaped.data_ptr()),
-        1, n_heads, n_kv_heads,
-        n_tokens, seq_k, head_dim,
-        attention_scale(), true);
 
     // Step 6: Reshape output back to [n_tokens, n_embd]
     Tensor attn_output = allocate_scratch({n_tokens, n_embd});
@@ -505,6 +626,14 @@ void TransformerExecutor::execute_attention(
         static_cast<const float*>(attn_output_reshaped.data_ptr()),
         static_cast<float*>(attn_output.data_ptr()),
         n_tokens, n_heads, head_dim);
+
+    // Debug: check attention output
+    std::cout << "[TransformerExecutor] Attention output for " << n_tokens << " tokens:" << std::endl;
+    const float* attn_out_ptr = static_cast<const float*>(attn_output.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        std::cout << "  attn_out[" << t << "][0]=" << attn_out_ptr[t * n_embd]
+                  << " [1]=" << attn_out_ptr[t * n_embd + 1] << std::endl;
+    }
 
     // Step 7: Output projection
     Tensor attn_proj = allocate_scratch({n_tokens, n_embd});
@@ -556,12 +685,22 @@ void TransformerExecutor::execute_ffn(
     }
 
     std::cout << "[TransformerExecutor] FFN: RMSNorm" << std::endl;
-    // Step 1: RMSNorm of input
+    // Step 1: RMSNorm of input (use proper RMSNorm, not fused GEMV)
     Tensor normed = allocate_scratch(input.shape());
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
     float* normed_ptr = static_cast<float*>(normed.data_ptr());
     const float* norm_w = static_cast<const float*>(ffn_norm->gpu_tensor.data_ptr());
-    backend_->dispatch_fused_rms_norm_gemv(input_ptr, norm_w, normed_ptr, n_embd, n_embd);
+    // Apply RMSNorm with learned weights: y = x * (rms_norm_weight / sqrt(mean(x^2) + eps))
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        float sum_sq = 0.0f;
+        for (int64_t i = 0; i < n_embd; ++i) {
+            sum_sq += input_ptr[t * n_embd + i] * input_ptr[t * n_embd + i];
+        }
+        float rms = 1.0f / std::sqrt(sum_sq / n_embd + 1e-6f);
+        for (int64_t i = 0; i < n_embd; ++i) {
+            normed_ptr[t * n_embd + i] = input_ptr[t * n_embd + i] * rms * norm_w[i];
+        }
+    }
 
     std::cout << "[TransformerExecutor] FFN: gate/up proj" << std::endl;
     // Step 2-3: gate_proj and up_proj

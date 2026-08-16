@@ -882,7 +882,6 @@ CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o: /U
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_allocator.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
@@ -910,8 +909,6 @@ CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o: /U
 /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h:
 
 /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h:
-
-/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt:
 
 /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h:
 

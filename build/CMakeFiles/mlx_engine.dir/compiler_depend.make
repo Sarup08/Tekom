@@ -774,7 +774,6 @@ CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o: /Users/sarup/Projects
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_allocator.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h
@@ -1592,7 +1591,6 @@ CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.o: /Users/sarup/Projects/A
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
@@ -2412,7 +2410,6 @@ CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o: /Users/sarup/Projects/
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cuda_backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cuda_kernels.h \
@@ -3933,7 +3930,6 @@ CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o: /Users/sarup/Projects/
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdbool.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/metal_backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
@@ -4757,7 +4753,6 @@ CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o: /Users/sarup/Projects/AI
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/gradient_tape.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
@@ -5576,7 +5571,6 @@ CMakeFiles/mlx_engine.dir/src/core/log.cpp.o: /Users/sarup/Projects/AIEF/src/cor
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/log.h
 
 CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o: /Users/sarup/Projects/AIEF/src/core/memory_planner.cpp \
@@ -6393,7 +6387,6 @@ CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o: /Users/sarup/Projects/A
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory_planner.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h
@@ -7932,7 +7925,6 @@ CMakeFiles/mlx_engine.dir/src/core/observability.mm.o: /Users/sarup/Projects/AIE
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdbool.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/observability.h
 
 CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o: /Users/sarup/Projects/AIEF/src/core/quantization.cpp \
@@ -8765,7 +8757,6 @@ CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o: /Users/sarup/Projects/AIE
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/quantization.h \
@@ -9623,7 +9614,6 @@ CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o: /Users/sarup/Projects/AIEF/s
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
@@ -10473,7 +10463,6 @@ CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o: /Users/sarup/Projects/
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/ir/hf_cache_resolver.h
 
 CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o: /Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp \
@@ -11311,7 +11300,6 @@ CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o: /Users/sarup/Projects/AIEF/s
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend_factory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
@@ -12164,7 +12152,6 @@ CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o: /Users/sarup/Projects/AIEF/
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
@@ -13012,7 +12999,6 @@ CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o: /Users/sarup/Projects/AIEF/s
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/ir/ir.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/ir/onnx_parser.h
@@ -13855,7 +13841,6 @@ CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o: /Users/sarup/Projects
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/ir/ir.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/ir/safetensors_parser.h
@@ -14743,7 +14728,6 @@ CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o: /Users/sarup/Projects/A
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_allocator.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
@@ -15595,7 +15579,6 @@ CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o: /Users/sarup/Projects/AIE
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/types.h \
@@ -16454,7 +16437,6 @@ CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.o: /Users/sarup/Proje
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
@@ -17303,7 +17285,6 @@ CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.o: /Users/sarup/Projects/A
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend_factory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
@@ -18839,7 +18820,6 @@ CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o: /Users/sarup/Proje
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdbool.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
@@ -20367,7 +20347,6 @@ CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.o: /Users/sar
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdbool.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
@@ -21216,7 +21195,6 @@ CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o: /Users/sarup/Proje
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend_factory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
@@ -22052,7 +22030,6 @@ CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o: /Users/sarup/Projects
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/memory.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/tensor.h \
@@ -22986,7 +22963,6 @@ CMakeFiles/mlx_engine.dir/src/server/server.cpp.o: /Users/sarup/Projects/AIEF/sr
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/backend/cpu_backend.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/core/log.h \
@@ -23667,7 +23643,6 @@ CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o: /Users/sarup/Projects/AIEF/sr
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/server/web_ui.h
 
 CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o: /Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp \
@@ -24487,7 +24462,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o: /Users/sarup/Projec
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/bpe_tokenizer.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/tokenizer_base.h
 
@@ -25264,7 +25238,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o: /Users/sarup/Projects/
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/normalizer.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/utf8.h
 
@@ -26041,7 +26014,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o: /Users/sarup/Project
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/pretokenizer.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/utf8.h
 
@@ -26882,7 +26854,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o: /Users/sarup/Projects/A
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/bpe_tokenizer.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/json_parser.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/normalizer.h \
@@ -27673,7 +27644,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o: /Users/sarup/Pr
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/tokenizer_base.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/unigram_tokenizer.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/utf8.h
@@ -28346,7 +28316,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o: /Users/sarup/Projects/AIEF/s
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/utf8.h
 
 CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp \
@@ -29162,7 +29131,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdarg.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h \
   /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stdint.h \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/tokenizer_base.h \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/wordpiece_tokenizer.h
 
@@ -29258,8 +29226,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__random/default_random_engine.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__random/chi_squared_distribution.h:
-
-/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__random/binomial_distribution.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__type_traits/is_trivially_assignable.h:
 
@@ -31409,6 +31375,12 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__type_traits/extent.h:
 
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/CoreServices.framework/Frameworks/SearchKit.framework/Headers/SKSearch.h:
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__iterator/concepts.h:
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__iterator/erase_if_container.h:
+
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__iterator/access.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__type_traits/is_unqualified.h:
@@ -31777,10 +31749,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__tuple/make_tuple_types.h:
 
-/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/_types/_uintmax_t.h:
-
-/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt:
-
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Security.framework/Headers/AuthorizationDB.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__iterator/incrementable_traits.h:
@@ -31788,12 +31756,6 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__iterator/distance.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__iterator/move_sentinel.h:
-
-/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/CoreServices.framework/Frameworks/SearchKit.framework/Headers/SKSearch.h:
-
-/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__iterator/erase_if_container.h:
-
-/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__iterator/concepts.h:
 
 /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/__stdarg___gnuc_va_list.h:
 
@@ -32010,6 +31972,8 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSDistributedNotificationCenter.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__variant/monostate.h:
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__random/binomial_distribution.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/CoreServices.framework/Frameworks/CarbonCore.framework/Headers/Components.h:
 
@@ -32428,6 +32392,8 @@ CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o: /Users/sarup/
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFStream.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/alloca.h:
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/_types/_uintmax_t.h:
 
 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/move.h:
 

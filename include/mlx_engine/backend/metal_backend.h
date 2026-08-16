@@ -90,7 +90,8 @@ public:
         const float* q, const float* k, const float* v, float* out,
         int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
         int64_t seq_q, int64_t seq_k, int64_t head_dim,
-        float scale, bool is_causal);
+        float scale, bool is_causal,
+        const int32_t* positions = nullptr);
 
     /**
      * @brief Dispatch PagedAttention to Metal GPU.

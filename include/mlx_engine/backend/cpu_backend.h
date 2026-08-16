@@ -165,7 +165,8 @@ public:
         const float* q, const float* k, const float* v, float* out,
         int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
         int64_t seq_q, int64_t seq_k, int64_t head_dim,
-        float scale, bool is_causal) override
+        float scale, bool is_causal,
+        const int32_t* positions = nullptr) override
     {
         // Naive O(N^2) attention as CPU fallback
         for (int64_t b = 0; b < batch_size; ++b) {
@@ -183,7 +184,10 @@ public:
                             score += q_ptr[i * head_dim + d] * k_ptr[j * head_dim + d];
                         }
                         score *= scale;
-                        if (is_causal && j > i) continue;
+                        // Use logical positions for causal masking if provided
+                        int32_t q_pos = positions ? positions[i] : i;
+                        int32_t k_pos = positions ? positions[j] : j;
+                        if (is_causal && k_pos > q_pos) continue;
                         max_val = std::max(max_val, score);
                     }
                     float sum = 0.0f;
@@ -193,7 +197,9 @@ public:
                             score += q_ptr[i * head_dim + d] * k_ptr[j * head_dim + d];
                         }
                         score *= scale;
-                        if (is_causal && j > i) continue;
+                        int32_t q_pos = positions ? positions[i] : i;
+                        int32_t k_pos = positions ? positions[j] : j;
+                        if (is_causal && k_pos > q_pos) continue;
                         float exp_score = std::exp(score - max_val);
                         sum += exp_score;
                     }
@@ -203,7 +209,9 @@ public:
                             score += q_ptr[i * head_dim + d] * k_ptr[j * head_dim + d];
                         }
                         score *= scale;
-                        if (is_causal && j > i) continue;
+                        int32_t q_pos = positions ? positions[i] : i;
+                        int32_t k_pos = positions ? positions[j] : j;
+                        if (is_causal && k_pos > q_pos) continue;
                         float exp_score = std::exp(score - max_val) / sum;
                         for (int64_t d = 0; d < head_dim; ++d) {
                             out_ptr[i * head_dim + d] += exp_score * v_ptr[j * head_dim + d];

@@ -1,5 +1,4 @@
 CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o: \
-  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/share/asan_ignorelist.txt \
   /Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp \
   /Users/sarup/Projects/AIEF/include/mlx_engine/tokenizer/normalizer.h \
   /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/string \

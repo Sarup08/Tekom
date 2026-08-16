@@ -332,6 +332,7 @@ public:
 
     /**
      * @brief FlashAttention-2 with online softmax reduction.
+     * @param positions Logical token positions for causal masking (optional, nullptr for array-index masking).
      */
     virtual void dispatch_flash_attention(
         const float* q,
@@ -345,7 +346,8 @@ public:
         int64_t seq_k,
         int64_t head_dim,
         float scale,
-        bool is_causal) = 0;
+        bool is_causal,
+        const int32_t* positions = nullptr) = 0;
 
     // ── Phase 4: PagedAttention Kernels ────────────────────────────────
 

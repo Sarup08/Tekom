@@ -318,6 +318,10 @@ static void test_decode() {
         check(arrays_nonzero(logits_ptr, total), "Decode logits are non-zero");
 
         std::cout << "  Decode logits shape: [" << shape[0] << ", " << shape[1] << "]" << std::endl;
+        std::cout << "  Decode logits[0]=" << logits_ptr[0]
+                  << " logits[100]=" << logits_ptr[100]
+                  << " logits[500]=" << logits_ptr[500]
+                  << " logits[999]=" << logits_ptr[999] << std::endl;
 
     } catch (const std::exception& e) {
         check(false, std::string("Decode threw exception: ") + e.what());

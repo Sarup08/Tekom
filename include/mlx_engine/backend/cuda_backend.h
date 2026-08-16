@@ -213,7 +213,8 @@ public:
         const float* q, const float* k, const float* v, float* out,
         int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
         int64_t seq_q, int64_t seq_k, int64_t head_dim,
-        float scale, bool is_causal) override;
+        float scale, bool is_causal,
+        const int32_t* positions = nullptr) override;
     void dispatch_paged_attention(
         const float* q, const float* k_cache, const float* v_cache, float* out,
         const int32_t* block_tables, const int32_t* context_lens,
