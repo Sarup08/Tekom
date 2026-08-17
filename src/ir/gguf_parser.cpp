@@ -1,4 +1,4 @@
-#include "mlx_engine/ir/gguf_parser.h"
+#include "tekom/ir/gguf_parser.h"
 #include <fstream>
 #include <iostream>
 #include <cstring>
@@ -9,7 +9,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-namespace mlx_engine {
+namespace tekom {
 
 namespace {
 
@@ -272,42 +272,103 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
                 uint32_t array_type = state.read_u32();
                 uint64_t array_len = state.read_u64();
                 fprintf(stderr, "DEBUG:   ARRAY type=%u len=%lu\n", array_type, (unsigned long)array_len);
+
+                // Serialize array to JSON-like string for metadata storage
+                std::string arr_str = "[";
+                bool first = true;
                 switch (array_type) {
                     case gguf_internal::UINT8:
                     case gguf_internal::INT8:
-                    case gguf_internal::BOOL:
+                    case gguf_internal::BOOL: {
                         state.ensure_available(array_len);
+                        for (uint64_t j = 0; j < array_len; ++j) {
+                            if (!first) arr_str += ",";
+                            arr_str += std::to_string((int)state.pos[j]);
+                            first = false;
+                        }
                         state.pos += array_len;
                         break;
+                    }
                     case gguf_internal::UINT16:
-                    case gguf_internal::INT16:
+                    case gguf_internal::INT16: {
                         state.ensure_available(array_len * 2);
+                        for (uint64_t j = 0; j < array_len; ++j) {
+                            if (!first) arr_str += ",";
+                            uint16_t v;
+                            std::memcpy(&v, state.pos + j * 2, 2);
+                            arr_str += std::to_string(v);
+                            first = false;
+                        }
                         state.pos += array_len * 2;
                         break;
+                    }
                     case gguf_internal::UINT32:
                     case gguf_internal::INT32:
-                    case gguf_internal::FLOAT32:
+                    case gguf_internal::FLOAT32: {
                         state.ensure_available(array_len * 4);
+                        for (uint64_t j = 0; j < array_len; ++j) {
+                            if (!first) arr_str += ",";
+                            if (array_type == gguf_internal::FLOAT32) {
+                                float fv;
+                                std::memcpy(&fv, state.pos + j * 4, 4);
+                                char buf[64];
+                                std::snprintf(buf, sizeof(buf), "%g", fv);
+                                arr_str += buf;
+                            } else {
+                                uint32_t v;
+                                std::memcpy(&v, state.pos + j * 4, 4);
+                                arr_str += std::to_string(v);
+                            }
+                            first = false;
+                        }
                         state.pos += array_len * 4;
                         break;
+                    }
                     case gguf_internal::UINT64:
                     case gguf_internal::INT64:
-                    case gguf_internal::FLOAT64:
+                    case gguf_internal::FLOAT64: {
                         state.ensure_available(array_len * 8);
+                        for (uint64_t j = 0; j < array_len; ++j) {
+                            if (!first) arr_str += ",";
+                            if (array_type == gguf_internal::FLOAT64) {
+                                double dv;
+                                std::memcpy(&dv, state.pos + j * 8, 8);
+                                char buf[64];
+                                std::snprintf(buf, sizeof(buf), "%g", dv);
+                                arr_str += buf;
+                            } else {
+                                uint64_t v;
+                                std::memcpy(&v, state.pos + j * 8, 8);
+                                arr_str += std::to_string(v);
+                            }
+                            first = false;
+                        }
                         state.pos += array_len * 8;
                         break;
+                    }
                     case gguf_internal::STRING: {
-                        // ponytail: each STRING array element is u64 length + string_data
-                        for (uint64_t i = 0; i < array_len; ++i) {
+                        for (uint64_t j = 0; j < array_len; ++j) {
                             uint64_t str_len = state.read_u64();
                             state.ensure_available(str_len);
+                            if (!first) arr_str += ",";
+                            arr_str += "\"";
+                            // Escape quotes in string
+                            for (uint64_t k = 0; k < str_len; ++k) {
+                                if (state.pos[k] == '"') arr_str += "\\\"";
+                                else if (state.pos[k] == '\\') arr_str += "\\\\";
+                                else arr_str += state.pos[k];
+                            }
+                            arr_str += "\"";
                             state.pos += str_len;
+                            first = false;
                         }
                         break;
                     }
                     default:
                         throw std::runtime_error("Unknown array element type: " + std::to_string(array_type));
                 }
+                arr_str += "]";
+                value = arr_str;
                 break;
             }
             case gguf_internal::UINT64:
@@ -447,4 +508,4 @@ std::vector<float> GgufParser::dequantize(const uint8_t* data, size_t /*size*/,
     return result;
 }
 
-} // namespace mlx_engine
+} // namespace tekom
