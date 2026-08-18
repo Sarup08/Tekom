@@ -1,1 +1,0 @@
-/usr/bin/c++  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/aief_server.dir/src/server/main_server.cpp.o -o aief_server  libmlx_engine.a -framework Metal -framework MetalPerformanceShaders -framework Foundation -lobjc

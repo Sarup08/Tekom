@@ -1,4 +1,4 @@
-#include "mlx_engine/core/observability.h"
+#include "tekom/core/observability.h"
 #include <iomanip>
 #include <sstream>
 #include <algorithm>
@@ -13,7 +13,7 @@
 #include <Metal/Metal.h>
 #endif
 
-namespace mlx_engine {
+namespace tekom {
 
 // ── Metrics ───────────────────────────────────────────────────────
 
@@ -596,4 +596,4 @@ void GPUProfiler::export_json(std::ostream& os) const {
     os << "}\n";
 }
 
-} // namespace mlx_engine
+} // namespace tekom

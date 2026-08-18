@@ -1,7 +1,7 @@
-#include "mlx_engine/tokenizer/utf8.h"
+#include "tekom/tokenizer/utf8.h"
 #include <cstring>
 
-namespace mlx_engine {
+namespace tekom {
 
 namespace {
 
@@ -152,4 +152,4 @@ bool utf8_validate(const std::string& s) {
     return valid;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

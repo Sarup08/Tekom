@@ -1,1 +1,0 @@
-/usr/bin/c++  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.o -o demo_gpu_transformer  libmlx_engine.a -framework Metal -framework MetalPerformanceShaders -framework Foundation -lobjc

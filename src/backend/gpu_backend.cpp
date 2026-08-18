@@ -1,8 +1,8 @@
-#include "mlx_engine/backend/gpu_backend.h"
+#include "tekom/backend/gpu_backend.h"
 #include <cstring>
 #include <iostream>
 
-namespace mlx_engine {
+namespace tekom {
 
 // Stub implementation — placeholder for CUDA/Metal kernels
 // Same interface, different dispatch target
@@ -29,4 +29,4 @@ void GpuBackend::dispatch_matmul(const float* A, const float* B, float* C,
                 C[i * N + j] += A[i * K + k] * B[k * N + j];
 }
 
-} // namespace mlx_engine
+} // namespace tekom

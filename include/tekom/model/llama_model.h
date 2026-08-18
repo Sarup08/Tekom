@@ -1,0 +1,332 @@
+#pragma once
+#include <vector>
+#include <cstdint>
+#include <string>
+#include <map>
+#include <memory>
+#include <stdexcept>
+#include "tekom/core/types.h"
+#include "tekom/core/tensor.h"
+#include "tekom/core/memory.h"
+
+namespace tekom {
+
+class ITokenizer;
+
+/**
+ * @brief Quantization types for GGUF models (llama.cpp compatible).
+ */
+enum class llama_quant_type : uint8_t {
+    F32     = 0,
+    F16     = 1,
+    Q4_0    = 2,
+    Q4_1    = 3,
+    Q5_0    = 6,
+    Q5_1    = 7,
+    Q8_0    = 8,
+    Q8_1    = 9,
+    Q2_K    = 10,
+    Q3_K    = 11,
+    Q4_K    = 12,
+    Q5_K    = 13,
+    Q6_K    = 14,
+    Q8_K    = 15,
+    IQ2_XXS = 16,
+    IQ2_XS  = 17,
+    IQ3_XXS = 18,
+    IQ1_S   = 19,
+    IQ4_NL  = 20,
+    IQ3_S   = 21,
+    IQ2_S   = 22,
+    IQ4_XS  = 23,
+    IQ1_M   = 24,
+    IQ8_S   = 25,
+    FP8_E4M3 = 26,
+    FP8_E5M2 = 27,
+};
+
+/**
+ * @brief Model architecture type.
+ */
+enum class llama_arch : uint8_t {
+    OTHER,
+    LLAMA,
+    FALCON,
+    BAICHUAN,
+    GROK,
+    GPT2,
+    GPTJ,
+    GPT_BIGCODE,
+    MPT,
+    BLOOM,
+    STABLELM,
+    PHI2,
+    PHI3,
+    QWEN2,
+    QWEN2MOS,
+    ERNIE4_5,
+    PLATERO,
+    MISTRAL,
+    COSMO,
+    COHERE,
+    DEEPSEEK2,
+};
+
+/**
+ * @brief Configuration for a llama model.
+ */
+struct llama_model_config {
+    std::string model_path;
+    std::string model_alias;
+    std::string lora_path;
+    std::map<std::string, float> lora_scales;
+    int32_t n_gpu_layers = 0;
+    std::string tensor_split;
+    bool flash_attn = false;
+    std::string kv_cache_type = "f16";
+    int32_t ctx_size = 4096;
+    int32_t batch_size = 512;
+    uint64_t seed = 1234;
+    bool memory_f16 = true;
+    bool no_mmap = false;
+    bool mlock = false;
+    float rope_freq_base = 10000.0f;
+    float rope_freq_scale = 1.0f;
+    float yarn_ext_factor = -1.0f;
+    float yarn_attn_factor = 1.0f;
+    float yarn_beta_fast = 32.0f;
+    float yarn_beta_slow = 1.0f;
+    int32_t yarn_orig_ctx = 0;
+    float defrag_threshold = -1.0f;
+};
+
+/**
+ * @brief Metadata for a single model tensor.
+ */
+struct llama_tensor_info {
+    std::string name;
+    std::vector<int64_t> shape;
+    llama_quant_type quant;
+    DType dequantized_dtype = DType::FLOAT32;
+    size_t offset = 0;
+    size_t size = 0;
+};
+
+/**
+ * @brief Metadata for the entire model.
+ */
+struct llama_model_meta {
+    std::string name;
+    std::string architecture;
+    llama_arch arch_id = llama_arch::OTHER;
+    int32_t n_vocab = 0;
+    int32_t n_ctx_train = 0;
+    int32_t n_embd = 0;
+    int32_t n_layer = 0;
+    int32_t n_head = 0;
+    int32_t n_head_kv = 0;
+    int32_t n_ff = 0;
+    float freq_base = 10000.0f;
+    float freq_scale = 1.0f;
+    float rope_scaling_yarn_ext_factor = -1.0f;
+    float rope_scaling_yarn_attn_factor = 1.0f;
+    float rope_scaling_yarn_beta_fast = 32.0f;
+    float rope_scaling_yarn_beta_slow = 1.0f;
+    int32_t rope_scaling_orig_ctx = 0;
+    bool rope_scaling_type = false; // false=linear, true=yarn
+    std::string tokenizer_model;
+    std::vector<std::string> tokenizer_pre;
+};
+
+/**
+ * @brief Holds model weights, quantization metadata, and layer configurations.
+ *
+ * Corresponds to llama_model in llama.cpp. Manages the full set of model
+ * parameters loaded from a GGUF or safetensors file.
+ */
+class llama_model {
+public:
+    explicit llama_model(const llama_model_config& config);
+
+    ~llama_model();
+
+    /**
+     * @brief Load model from file (GGUF or safetensors).
+     */
+    void load();
+
+    /**
+     * @brief Get model metadata.
+     */
+    const llama_model_meta& meta() const { return meta_; }
+
+    /**
+     * @brief Get tensor info for a named tensor.
+     */
+    const llama_tensor_info* get_tensor_info(const std::string& name) const;
+
+    /**
+     * @brief Get a pointer to the dequantized weight data for a named tensor.
+     * @param name Tensor name (e.g., "tok_embeddings.weight", "output.weight")
+     * @return Pointer to float array, or nullptr if tensor not found.
+     *
+     * The returned data is dequantized to float32 and owned by the model.
+     * Do not free or modify the returned pointer.
+     */
+    const std::vector<float>* get_weight(const std::string& name) const;
+
+    /**
+     * @brief List all tensor names.
+     */
+    std::vector<std::string> tensor_names() const;
+
+    /**
+     * @brief Get weight data for a named tensor.
+     * @param name Tensor name
+     * @return Pointer to weight data, or nullptr if not found
+     */
+    const std::vector<float>* get_weight_data(const std::string& name) const;
+
+    /**
+     * @brief Get the number of layers in the model.
+     */
+    int32_t n_layer() const { return meta_.n_layer; }
+
+    /**
+     * @brief Get the embedding dimension.
+     */
+    int32_t n_embd() const { return meta_.n_embd; }
+
+    /**
+     * @brief Get the number of attention heads.
+     */
+    int32_t n_head() const { return meta_.n_head; }
+
+    /**
+     * @brief Get the number of KV heads.
+     */
+    int32_t n_head_kv() const { return meta_.n_head_kv; }
+
+    /**
+     * @brief Get the feed-forward dimension.
+     */
+    int32_t n_ff() const { return meta_.n_ff; }
+
+    /**
+     * @brief Get the vocabulary size.
+     */
+    int32_t n_vocab() const { return meta_.n_vocab; }
+
+    /**
+     * @brief Get the RoPE frequency base.
+     */
+    float rope_freq_base() const { return meta_.freq_base; }
+
+    /**
+     * @brief Get the RoPE frequency scale.
+     */
+    float rope_freq_scale() const { return meta_.freq_scale; }
+
+    /**
+     * @brief Check if YaRN rope scaling is enabled.
+     */
+    bool rope_scaling_yarn() const { return meta_.rope_scaling_type; }
+
+    /**
+     * @brief Get the original context length for YaRN.
+     */
+    int32_t rope_orig_ctx() const { return meta_.rope_scaling_orig_ctx; }
+
+    /**
+     * @brief Get the YaRN extension factor.
+     */
+    float yarn_ext_factor() const { return meta_.rope_scaling_yarn_ext_factor; }
+
+    /**
+     * @brief Get the YaRN attention factor.
+     */
+    float yarn_attn_factor() const { return meta_.rope_scaling_yarn_attn_factor; }
+
+    /**
+     * @brief Get the YaRN beta fast.
+     */
+    float yarn_beta_fast() const { return meta_.rope_scaling_yarn_beta_fast; }
+
+    /**
+     * @brief Get the YaRN beta slow.
+     */
+    float yarn_beta_slow() const { return meta_.rope_scaling_yarn_beta_slow; }
+
+    /**
+     * @brief Check if flash attention is enabled.
+     */
+    bool flash_attn() const { return config_.flash_attn; }
+
+    /**
+     * @brief Get the configured KV cache type.
+     */
+    const std::string& kv_cache_type() const { return config_.kv_cache_type; }
+
+    /**
+     * @brief Get the model config.
+     */
+    const llama_model_config& config() const { return config_; }
+
+    /**
+     * @brief Free all model memory.
+     */
+    void free();
+
+    /**
+     * @brief Inject weights directly (for testing).
+     *
+     * Populates the model's internal weight storage without file I/O.
+     * Each entry maps a tensor name to its flat float data and shape.
+     *
+     * @param weights Map from tensor name to (shape, data) pairs
+     */
+    void inject_weights(
+        const std::map<std::string, std::pair<std::vector<int64_t>, std::vector<float>>>& weights);
+
+    /**
+     * @brief Set model metadata (for testing).
+     *
+     * @param meta The metadata to set
+     */
+    void set_meta(const llama_model_meta& meta) { meta_ = meta; }
+
+    /**
+     * @brief Load tokenizer from the same directory as the model.
+     * @param model_path Path to the model file
+     * @return true if tokenizer loaded successfully, false otherwise
+     */
+    bool load_tokenizer(const std::string& model_path);
+
+    /**
+     * @brief Get the loaded tokenizer.
+     * @return Pointer to the tokenizer, or nullptr if not loaded
+     */
+    const ITokenizer* tokenizer() const { return tokenizer_.get(); }
+
+    /**
+     * @brief Get the tokenizer vocabulary size.
+     * @return Vocabulary size from tokenizer, or 0 if no tokenizer loaded
+     */
+    int32_t tokenizer_vocab_size() const { return tokenizer_vocab_size_; }
+
+private:
+    llama_model_config config_;
+    llama_model_meta meta_;
+    std::map<std::string, llama_tensor_info> tensor_infos_;
+    std::map<std::string, std::vector<float>> weight_data_;
+    std::vector<std::string> tensor_names_;
+    std::unique_ptr<ITokenizer> tokenizer_;
+    int32_t tokenizer_vocab_size_ = 0;
+
+    void parse_gguf();
+    void parse_safetensors();
+    void extract_metadata(const std::map<std::string, int64_t>& meta);
+    llama_arch detect_architecture(const std::string& arch) const;
+};
+
+} // namespace tekom

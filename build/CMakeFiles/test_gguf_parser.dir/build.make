@@ -72,36 +72,36 @@ include CMakeFiles/test_gguf_parser.dir/flags.make
 CMakeFiles/test_gguf_parser.dir/codegen:
 .PHONY : CMakeFiles/test_gguf_parser.dir/codegen
 
-CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o: CMakeFiles/test_gguf_parser.dir/flags.make
-CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o: /Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp
-CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o: CMakeFiles/test_gguf_parser.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o -MF CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o.d -o CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp
+CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o: CMakeFiles/test_gguf_parser.dir/flags.make
+CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o: /Users/sarup/Projects/AIEF/tests/parser/test_gguf_parser.cpp
+CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o: CMakeFiles/test_gguf_parser.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o -MF CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o.d -o CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_parser.cpp
 
-CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.i: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.i"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp > CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.i
+CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/tests/parser/test_gguf_parser.cpp > CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.i
 
-CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.s: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.s"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp -o CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.s
+CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/tests/parser/test_gguf_parser.cpp -o CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.s
 
 # Object files for target test_gguf_parser
 test_gguf_parser_OBJECTS = \
-"CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o"
+"CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o"
 
 # External object files for target test_gguf_parser
 test_gguf_parser_EXTERNAL_OBJECTS =
 
-test_gguf_parser: CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o
-test_gguf_parser: CMakeFiles/test_gguf_parser.dir/build.make
-test_gguf_parser: libmlx_engine.a
-test_gguf_parser: CMakeFiles/test_gguf_parser.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable test_gguf_parser"
+tests/test_gguf_parser: CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o
+tests/test_gguf_parser: CMakeFiles/test_gguf_parser.dir/build.make
+tests/test_gguf_parser: lib/libtekom.a
+tests/test_gguf_parser: CMakeFiles/test_gguf_parser.dir/link.txt
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable tests/test_gguf_parser"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/test_gguf_parser.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.
-CMakeFiles/test_gguf_parser.dir/build: test_gguf_parser
+CMakeFiles/test_gguf_parser.dir/build: tests/test_gguf_parser
 .PHONY : CMakeFiles/test_gguf_parser.dir/build
 
 CMakeFiles/test_gguf_parser.dir/clean:

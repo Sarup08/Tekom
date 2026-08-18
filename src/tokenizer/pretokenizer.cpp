@@ -1,7 +1,7 @@
-#include "mlx_engine/tokenizer/pretokenizer.h"
-#include "mlx_engine/tokenizer/utf8.h"
+#include "tekom/tokenizer/pretokenizer.h"
+#include "tekom/tokenizer/utf8.h"
 
-namespace mlx_engine {
+namespace tekom {
 
 namespace {
 
@@ -147,4 +147,4 @@ std::vector<Split> SequencePreTokenizer::pre_tokenize(const std::string& text) c
     return current_splits;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

@@ -1,11 +1,11 @@
-#include "mlx_engine/ir/ir_executor.h"
-#include "mlx_engine/core/ops.h"
+#include "tekom/ir/ir_executor.h"
+#include "tekom/core/ops.h"
 #include <stdexcept>
 #include <iostream>
 #include <unordered_set>
 #include <algorithm>
 
-namespace mlx_engine {
+namespace tekom {
 
 // ============================================================================
 // GraphOptimizer — Pattern Detection & Graph Rewriting
@@ -409,4 +409,4 @@ void IRExecutor::clear() {
     tensors_.clear();
 }
 
-} // namespace mlx_engine
+} // namespace tekom

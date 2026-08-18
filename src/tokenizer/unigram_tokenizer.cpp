@@ -1,9 +1,9 @@
-#include "mlx_engine/tokenizer/unigram_tokenizer.h"
-#include "mlx_engine/tokenizer/utf8.h"
+#include "tekom/tokenizer/unigram_tokenizer.h"
+#include "tekom/tokenizer/utf8.h"
 #include <stdexcept>
 #include <algorithm>
 
-namespace mlx_engine {
+namespace tekom {
 
 UnigramTokenizer::UnigramTokenizer(std::vector<SentencePiece> pieces, uint32_t unk_token_id)
     : unk_token_id_(unk_token_id) {
@@ -123,4 +123,4 @@ std::string UnigramTokenizer::decode(const std::vector<uint32_t>& tokens) const 
     return result;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

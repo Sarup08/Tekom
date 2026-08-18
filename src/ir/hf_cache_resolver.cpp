@@ -1,4 +1,4 @@
-#include "mlx_engine/ir/hf_cache_resolver.h"
+#include "tekom/ir/hf_cache_resolver.h"
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -10,7 +10,7 @@
 #include <unistd.h>
 #endif
 
-namespace mlx_engine {
+namespace tekom {
 
 std::string HfCacheResolver::get_cache_dir() {
     // Check environment variables first
@@ -244,4 +244,4 @@ std::string HfCacheResolver::resolve(const std::string& spec) {
         ". Ensure the model is downloaded or check the repository ID format (org/repo).");
 }
 
-} // namespace mlx_engine
+} // namespace tekom

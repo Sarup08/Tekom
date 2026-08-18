@@ -72,36 +72,36 @@ include CMakeFiles/test_transformer_executor.dir/flags.make
 CMakeFiles/test_transformer_executor.dir/codegen:
 .PHONY : CMakeFiles/test_transformer_executor.dir/codegen
 
-CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o: CMakeFiles/test_transformer_executor.dir/flags.make
-CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o: /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp
-CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o: CMakeFiles/test_transformer_executor.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -MF CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o.d -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp
+CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o: CMakeFiles/test_transformer_executor.dir/flags.make
+CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o: /Users/sarup/Projects/AIEF/tests/runtime/test_transformer_executor.cpp
+CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o: CMakeFiles/test_transformer_executor.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o -MF CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o.d -o CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_transformer_executor.cpp
 
-CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.i: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.i"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp > CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.i
+CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/tests/runtime/test_transformer_executor.cpp > CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.i
 
-CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.s: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.s"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.s
+CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/tests/runtime/test_transformer_executor.cpp -o CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.s
 
 # Object files for target test_transformer_executor
 test_transformer_executor_OBJECTS = \
-"CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o"
+"CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o"
 
 # External object files for target test_transformer_executor
 test_transformer_executor_EXTERNAL_OBJECTS =
 
-test_transformer_executor: CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o
-test_transformer_executor: CMakeFiles/test_transformer_executor.dir/build.make
-test_transformer_executor: libmlx_engine.a
-test_transformer_executor: CMakeFiles/test_transformer_executor.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable test_transformer_executor"
+tests/test_transformer_executor: CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o
+tests/test_transformer_executor: CMakeFiles/test_transformer_executor.dir/build.make
+tests/test_transformer_executor: lib/libtekom.a
+tests/test_transformer_executor: CMakeFiles/test_transformer_executor.dir/link.txt
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable tests/test_transformer_executor"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/test_transformer_executor.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.
-CMakeFiles/test_transformer_executor.dir/build: test_transformer_executor
+CMakeFiles/test_transformer_executor.dir/build: tests/test_transformer_executor
 .PHONY : CMakeFiles/test_transformer_executor.dir/build
 
 CMakeFiles/test_transformer_executor.dir/clean:

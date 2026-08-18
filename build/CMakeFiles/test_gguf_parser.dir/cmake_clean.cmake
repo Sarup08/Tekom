@@ -1,8 +1,8 @@
 file(REMOVE_RECURSE
-  "CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o"
-  "CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o.d"
-  "test_gguf_parser"
-  "test_gguf_parser.pdb"
+  "CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o"
+  "CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o.d"
+  "tests/test_gguf_parser"
+  "tests/test_gguf_parser.pdb"
 )
 
 # Per-language clean rules from dependency scanning.

@@ -1,1 +1,1 @@
-/usr/bin/c++  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o -o test_unigram  libmlx_engine.a -framework Metal -framework MetalPerformanceShaders -framework Foundation -lobjc
+/usr/bin/c++  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/test_unigram.dir/tests/tokenizer/test_unigram.cpp.o -o tests/test_unigram  lib/libtekom.a -framework Metal -framework MetalPerformanceShaders -framework Foundation -lobjc

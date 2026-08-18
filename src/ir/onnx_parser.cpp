@@ -1,10 +1,10 @@
-#include "mlx_engine/ir/onnx_parser.h"
+#include "tekom/ir/onnx_parser.h"
 #include <fstream>
 #include <iostream>
 #include <cstring>
 #include <algorithm>
 
-namespace mlx_engine {
+namespace tekom {
 
 // Simplified ONNX parser - handles basic models without full protobuf dependency
 // Parses the ONNX protobuf wire format directly for common operations
@@ -339,4 +339,4 @@ IRGraph OnnxParser::parse_model_proto(const void* data, size_t size) {
     return graph;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

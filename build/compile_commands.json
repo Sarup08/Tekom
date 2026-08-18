@@ -1,266 +1,566 @@
 [
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu_allocator.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu_allocator.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_core.dir/src/core/batching.cpp.o -c /Users/sarup/Projects/AIEF/src/core/batching.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/batching.cpp",
+  "output": "CMakeFiles/tekom_core.dir/src/core/batching.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu_backend.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu_backend.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o -c /Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_core.dir/src/core/gradient_tape.cpp.o -c /Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o"
+  "output": "CMakeFiles/tekom_core.dir/src/core/gradient_tape.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o -c /Users/sarup/Projects/AIEF/src/core/quantization.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/core/quantization.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/log.cpp.o -c /Users/sarup/Projects/AIEF/src/core/log.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_core.dir/src/core/log.cpp.o -c /Users/sarup/Projects/AIEF/src/core/log.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/core/log.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/core/log.cpp.o"
+  "output": "CMakeFiles/tekom_core.dir/src/core/log.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o -c /Users/sarup/Projects/AIEF/src/core/memory_planner.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_core.dir/src/core/memory_planner.cpp.o -c /Users/sarup/Projects/AIEF/src/core/memory_planner.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/core/memory_planner.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o"
+  "output": "CMakeFiles/tekom_core.dir/src/core/memory_planner.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/core/observability.mm.o -c /Users/sarup/Projects/AIEF/src/core/observability.mm",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_core.dir/src/core/observability.mm.o -c /Users/sarup/Projects/AIEF/src/core/observability.mm",
   "file": "/Users/sarup/Projects/AIEF/src/core/observability.mm",
-  "output": "CMakeFiles/mlx_engine.dir/src/core/observability.mm.o"
+  "output": "CMakeFiles/tekom_core.dir/src/core/observability.mm.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_core.dir/src/core/quantization.cpp.o -c /Users/sarup/Projects/AIEF/src/core/quantization.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/quantization.cpp",
+  "output": "CMakeFiles/tekom_core.dir/src/core/quantization.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_allocator.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu/cpu_allocator.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu/cpu_allocator.cpp",
+  "output": "CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_allocator.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu/cpu_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu/cpu_backend.cpp",
+  "output": "CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_backend.dir/src/backend/cuda/cuda_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cuda/cuda_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cuda/cuda_backend.cpp",
+  "output": "CMakeFiles/tekom_backend.dir/src/backend/cuda/cuda_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_backend.dir/src/backend/gpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/gpu_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/gpu_backend.cpp",
+  "output": "CMakeFiles/tekom_backend.dir/src/backend/gpu_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_backend.dir/src/backend/metal/metal_backend.mm.o -c /Users/sarup/Projects/AIEF/src/backend/metal/metal_backend.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/metal/metal_backend.mm",
+  "output": "CMakeFiles/tekom_backend.dir/src/backend/metal/metal_backend.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_ir.dir/src/ir/onnx_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o"
+  "output": "CMakeFiles/tekom_ir.dir/src/ir/onnx_parser.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_ir.dir/src/ir/ir_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o"
+  "output": "CMakeFiles/tekom_ir.dir/src/ir/ir_executor.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_ir.dir/src/ir/gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o"
+  "output": "CMakeFiles/tekom_ir.dir/src/ir/gguf_parser.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_ir.dir/src/ir/safetensors_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o"
+  "output": "CMakeFiles/tekom_ir.dir/src/ir/safetensors_parser.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_ir.dir/src/ir/model_loader.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o"
+  "output": "CMakeFiles/tekom_ir.dir/src/ir/model_loader.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_ir.dir/src/ir/hf_cache_resolver.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o"
+  "output": "CMakeFiles/tekom_ir.dir/src/ir/hf_cache_resolver.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o -c /Users/sarup/Projects/AIEF/src/llama/llama_model.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/llama/llama_model.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_model.dir/src/model/llama_model.cpp.o -c /Users/sarup/Projects/AIEF/src/model/llama_model.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/model/llama_model.cpp",
+  "output": "CMakeFiles/tekom_model.dir/src/model/llama_model.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o -c /Users/sarup/Projects/AIEF/src/llama/llama_context.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/llama/llama_context.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_model.dir/src/model/llama_context.cpp.o -c /Users/sarup/Projects/AIEF/src/model/llama_context.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/model/llama_context.cpp",
+  "output": "CMakeFiles/tekom_model.dir/src/model/llama_context.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/llm/transformer_executor.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/llm/transformer_executor.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.o -c /Users/sarup/Projects/AIEF/src/llm/layer_scheduler.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/llm/layer_scheduler.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.o -c /Users/sarup/Projects/AIEF/src/llm/cuda_layer_scheduler.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/llm/cuda_layer_scheduler.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.o -c /Users/sarup/Projects/AIEF/src/llm/metal_layer_scheduler_factory.mm",
-  "file": "/Users/sarup/Projects/AIEF/src/llm/metal_layer_scheduler_factory.mm",
-  "output": "CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o -c /Users/sarup/Projects/AIEF/src/llm/weight_dispatcher.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/llm/weight_dispatcher.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/server.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/server/server.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/server/server.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o -c /Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/utf8.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_tokenizer.dir/src/tokenizer/utf8.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/utf8.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/tokenizer/utf8.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o"
+  "output": "CMakeFiles/tekom_tokenizer.dir/src/tokenizer/utf8.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_tokenizer.dir/src/tokenizer/normalizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o"
+  "output": "CMakeFiles/tekom_tokenizer.dir/src/tokenizer/normalizer.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/pretokenizer.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_tokenizer.dir/src/tokenizer/pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/pretokenizer.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/tokenizer/pretokenizer.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o"
+  "output": "CMakeFiles/tekom_tokenizer.dir/src/tokenizer/pretokenizer.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_tokenizer.dir/src/tokenizer/bpe_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o"
+  "output": "CMakeFiles/tekom_tokenizer.dir/src/tokenizer/bpe_tokenizer.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_tokenizer.dir/src/tokenizer/wordpiece_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o"
+  "output": "CMakeFiles/tekom_tokenizer.dir/src/tokenizer/wordpiece_tokenizer.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/unigram_tokenizer.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_tokenizer.dir/src/tokenizer/unigram_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/unigram_tokenizer.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/tokenizer/unigram_tokenizer.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o"
+  "output": "CMakeFiles/tekom_tokenizer.dir/src/tokenizer/unigram_tokenizer.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/tokenizer.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_tokenizer.dir/src/tokenizer/tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/tokenizer.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/tokenizer/tokenizer.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o"
+  "output": "CMakeFiles/tekom_tokenizer.dir/src/tokenizer/tokenizer.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o -c /Users/sarup/Projects/AIEF/src/backend/metal_backend.mm",
-  "file": "/Users/sarup/Projects/AIEF/src/backend/metal_backend.mm",
-  "output": "CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_runtime.dir/src/runtime/transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/transformer_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/transformer_executor.cpp",
+  "output": "CMakeFiles/tekom_runtime.dir/src/runtime/transformer_executor.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o -c /Users/sarup/Projects/AIEF/src/llm/metal_layer_scheduler.mm",
-  "file": "/Users/sarup/Projects/AIEF/src/llm/metal_layer_scheduler.mm",
-  "output": "CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_runtime.dir/src/runtime/layer_scheduler.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/layer_scheduler.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/layer_scheduler.cpp",
+  "output": "CMakeFiles/tekom_runtime.dir/src/runtime/layer_scheduler.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cuda_backend.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/backend/cuda_backend.cpp",
-  "output": "CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_runtime.dir/src/runtime/weight_dispatcher.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/weight_dispatcher.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/weight_dispatcher.cpp",
+  "output": "CMakeFiles/tekom_runtime.dir/src/runtime/weight_dispatcher.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/mlx_demo.dir/main.cpp.o -c /Users/sarup/Projects/AIEF/main.cpp",
-  "file": "/Users/sarup/Projects/AIEF/main.cpp",
-  "output": "CMakeFiles/mlx_demo.dir/main.cpp.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler.mm.o -c /Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler.mm",
+  "output": "CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler.mm.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase7.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/demo_phase7.cpp",
-  "output": "CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler_factory.mm.o -c /Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler_factory.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler_factory.mm",
+  "output": "CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler_factory.mm.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase8.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/demo_phase8.cpp",
-  "output": "CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_server.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/server.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/server.cpp",
+  "output": "CMakeFiles/tekom_server.dir/src/server/server.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase9.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/demo_phase9.cpp",
-  "output": "CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_server.dir/src/server/web_ui.cpp.o -c /Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
+  "output": "CMakeFiles/tekom_server.dir/src/server/web_ui.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_phase10.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/demo_phase10.cpp",
-  "output": "CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.o -c /Users/sarup/Projects/AIEF/src/demo_gpu_transformer.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/demo_gpu_transformer.cpp",
-  "output": "CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_gguf_parser.cpp",
-  "output": "CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o"
-},
-{
-  "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/aief_server.dir/src/server/main_server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/main_server.cpp",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_server.dir/src/server/main_server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/main_server.cpp",
   "file": "/Users/sarup/Projects/AIEF/src/server/main_server.cpp",
-  "output": "CMakeFiles/aief_server.dir/src/server/main_server.cpp.o"
+  "output": "CMakeFiles/tekom_server.dir/src/server/main_server.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/test_tokenizer.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_tokenizer.cpp",
-  "output": "CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.o"
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom_util.dir/src/util/util.cpp.o -c /Users/sarup/Projects/AIEF/src/util/util.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/util/util.cpp",
+  "output": "CMakeFiles/tekom_util.dir/src/util/util.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o -c /Users/sarup/Projects/AIEF/src/test_unigram.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_unigram.cpp",
-  "output": "CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o"
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/core/batching.cpp.o -c /Users/sarup/Projects/AIEF/src/core/batching.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/batching.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/batching.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_transformer_executor.cpp",
-  "output": "CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o"
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/core/gradient_tape.cpp.o -c /Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/gradient_tape.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o -c /Users/sarup/Projects/AIEF/src/test_tokenizers.cpp",
-  "file": "/Users/sarup/Projects/AIEF/src/test_tokenizers.cpp",
-  "output": "CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o"
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/core/log.cpp.o -c /Users/sarup/Projects/AIEF/src/core/log.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/log.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/log.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/core/memory_planner.cpp.o -c /Users/sarup/Projects/AIEF/src/core/memory_planner.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/memory_planner.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/memory_planner.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/core/observability.mm.o -c /Users/sarup/Projects/AIEF/src/core/observability.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/core/observability.mm",
+  "output": "CMakeFiles/tekom.dir/src/core/observability.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/core/quantization.cpp.o -c /Users/sarup/Projects/AIEF/src/core/quantization.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/quantization.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/quantization.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/backend/cpu/cpu_allocator.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu/cpu_allocator.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu/cpu_allocator.cpp",
+  "output": "CMakeFiles/tekom.dir/src/backend/cpu/cpu_allocator.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/backend/cpu/cpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu/cpu_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu/cpu_backend.cpp",
+  "output": "CMakeFiles/tekom.dir/src/backend/cpu/cpu_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/backend/cuda/cuda_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cuda/cuda_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cuda/cuda_backend.cpp",
+  "output": "CMakeFiles/tekom.dir/src/backend/cuda/cuda_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/backend/gpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/gpu_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/gpu_backend.cpp",
+  "output": "CMakeFiles/tekom.dir/src/backend/gpu_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/backend/metal/metal_backend.mm.o -c /Users/sarup/Projects/AIEF/src/backend/metal/metal_backend.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/metal/metal_backend.mm",
+  "output": "CMakeFiles/tekom.dir/src/backend/metal/metal_backend.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/ir/onnx_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/onnx_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/ir/ir_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/ir_executor.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/ir/gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/gguf_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/ir/safetensors_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/safetensors_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/ir/model_loader.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/model_loader.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/ir/hf_cache_resolver.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/hf_cache_resolver.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/model/llama_model.cpp.o -c /Users/sarup/Projects/AIEF/src/model/llama_model.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/model/llama_model.cpp",
+  "output": "CMakeFiles/tekom.dir/src/model/llama_model.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/model/llama_context.cpp.o -c /Users/sarup/Projects/AIEF/src/model/llama_context.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/model/llama_context.cpp",
+  "output": "CMakeFiles/tekom.dir/src/model/llama_context.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/runtime/transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/transformer_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/transformer_executor.cpp",
+  "output": "CMakeFiles/tekom.dir/src/runtime/transformer_executor.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/runtime/layer_scheduler.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/layer_scheduler.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/layer_scheduler.cpp",
+  "output": "CMakeFiles/tekom.dir/src/runtime/layer_scheduler.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler.mm.o -c /Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler.mm",
+  "output": "CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler_factory.mm.o -c /Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler_factory.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler_factory.mm",
+  "output": "CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler_factory.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/runtime/weight_dispatcher.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/weight_dispatcher.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/weight_dispatcher.cpp",
+  "output": "CMakeFiles/tekom.dir/src/runtime/weight_dispatcher.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/server.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/server.cpp",
+  "output": "CMakeFiles/tekom.dir/src/server/server.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/server/web_ui.cpp.o -c /Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
+  "output": "CMakeFiles/tekom.dir/src/server/web_ui.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/server/main_server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/main_server.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/main_server.cpp",
+  "output": "CMakeFiles/tekom.dir/src/server/main_server.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/tokenizer/utf8.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/utf8.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/utf8.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/utf8.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/tokenizer/normalizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/normalizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/tokenizer/pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/pretokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/pretokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/pretokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/tokenizer/bpe_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/bpe_tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/tokenizer/wordpiece_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/wordpiece_tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/tokenizer/unigram_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/unigram_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/unigram_tokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/unigram_tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/tokenizer/tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/tokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tekom.dir/src/util/util.cpp.o -c /Users/sarup/Projects/AIEF/src/util/util.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/util/util.cpp",
+  "output": "CMakeFiles/tekom.dir/src/util/util.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/hello_tensor/main.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/hello_tensor/main.cpp",
+  "output": "CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tokenize.dir/examples/tokenize/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/tokenize/main.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/tokenize/main.cpp",
+  "output": "CMakeFiles/tokenize.dir/examples/tokenize/main.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/load_model.dir/examples/load_model/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/load_model/main.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/load_model/main.cpp",
+  "output": "CMakeFiles/load_model.dir/examples/load_model/main.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/chat_completion.dir/examples/chat_completion/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/chat_completion/main.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/chat_completion/main.cpp",
+  "output": "CMakeFiles/chat_completion.dir/examples/chat_completion/main.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/streaming.dir/examples/streaming/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/streaming/main.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/streaming/main.cpp",
+  "output": "CMakeFiles/streaming.dir/examples/streaming/main.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/custom_backend.dir/examples/custom_backend/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/custom_backend/main.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/custom_backend/main.cpp",
+  "output": "CMakeFiles/custom_backend.dir/examples/custom_backend/main.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_simple.dir/tests/core/test_simple.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_simple.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/core/test_simple.cpp",
+  "output": "CMakeFiles/test_simple.dir/tests/core/test_simple.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_bool.dir/tests/core/test_bool.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_bool.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/core/test_bool.cpp",
+  "output": "CMakeFiles/test_bool.dir/tests/core/test_bool.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_str.dir/tests/core/test_str.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_str.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/core/test_str.cpp",
+  "output": "CMakeFiles/test_str.dir/tests/core/test_str.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_trunc.dir/tests/core/test_trunc.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_trunc.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/core/test_trunc.cpp",
+  "output": "CMakeFiles/test_trunc.dir/tests/core/test_trunc.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_utf8.dir/tests/core/test_utf8.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_utf8.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/core/test_utf8.cpp",
+  "output": "CMakeFiles/test_utf8.dir/tests/core/test_utf8.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_json_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/parser/test_json_parser.cpp",
+  "output": "CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_parser.cpp",
+  "output": "CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_debug.dir/tests/parser/test_gguf_debug.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_debug.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_debug.cpp",
+  "output": "CMakeFiles/test_gguf_debug.dir/tests/parser/test_gguf_debug.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_min.dir/tests/parser/test_gguf_min.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_min.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_min.cpp",
+  "output": "CMakeFiles/test_gguf_min.dir/tests/parser/test_gguf_min.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_simple.dir/tests/parser/test_gguf_simple.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_simple.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_simple.cpp",
+  "output": "CMakeFiles/test_gguf_simple.dir/tests/parser/test_gguf_simple.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_stderr.dir/tests/parser/test_gguf_stderr.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_stderr.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_stderr.cpp",
+  "output": "CMakeFiles/test_gguf_stderr.dir/tests/parser/test_gguf_stderr.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizer.cpp",
+  "output": "CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_unigram.dir/tests/tokenizer/test_unigram.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_unigram.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/tokenizer/test_unigram.cpp",
+  "output": "CMakeFiles/test_unigram.dir/tests/tokenizer/test_unigram.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizers.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizers.cpp",
+  "output": "CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_normalizer_pretokenizer.dir/tests/tokenizer/test_normalizer_pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_normalizer_pretokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/tokenizer/test_normalizer_pretokenizer.cpp",
+  "output": "CMakeFiles/test_normalizer_pretokenizer.dir/tests/tokenizer/test_normalizer_pretokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_transformer_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/runtime/test_transformer_executor.cpp",
+  "output": "CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_rope_asan.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/runtime/test_rope_asan.cpp",
+  "output": "CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_real_model.dir/tests/integration/test_real_model.cpp.o -c /Users/sarup/Projects/AIEF/tests/integration/test_real_model.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/integration/test_real_model.cpp",
+  "output": "CMakeFiles/test_real_model.dir/tests/integration/test_real_model.cpp.o"
 }
 ]

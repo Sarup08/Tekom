@@ -1,0 +1,19 @@
+// Auto-generated version header
+// Do not edit manually
+
+#pragma once
+
+#include <string>
+
+namespace tekom {
+
+constexpr int VERSION_MAJOR = @TEKOM_VERSION_MAJOR@;
+constexpr int VERSION_MINOR = @TEKOM_VERSION_MINOR@;
+constexpr int VERSION_PATCH = @TEKOM_VERSION_PATCH@;
+constexpr const char* VERSION_STRING = "@TEKOM_VERSION@";
+
+inline std::string get_version() {
+    return VERSION_STRING;
+}
+
+} // namespace tekom

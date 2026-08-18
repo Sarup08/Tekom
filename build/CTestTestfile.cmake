@@ -1,0 +1,38 @@
+# CMake generated Testfile for 
+# Source directory: /Users/sarup/Projects/AIEF
+# Build directory: /Users/sarup/Projects/AIEF/build
+# 
+# This file includes the relevant testing commands required for 
+# testing this directory and lists subdirectories to be tested as well.
+add_test(test_simple "/Users/sarup/Projects/AIEF/build/tests/test_simple")
+set_tests_properties(test_simple PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;245;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_bool "/Users/sarup/Projects/AIEF/build/tests/test_bool")
+set_tests_properties(test_bool PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;250;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_str "/Users/sarup/Projects/AIEF/build/tests/test_str")
+set_tests_properties(test_str PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;255;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_trunc "/Users/sarup/Projects/AIEF/build/tests/test_trunc")
+set_tests_properties(test_trunc PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;260;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_utf8 "/Users/sarup/Projects/AIEF/build/tests/test_utf8")
+set_tests_properties(test_utf8 PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;265;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_json_parser "/Users/sarup/Projects/AIEF/build/tests/test_json_parser")
+set_tests_properties(test_json_parser PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;271;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_gguf_parser "/Users/sarup/Projects/AIEF/build/tests/test_gguf_parser")
+set_tests_properties(test_gguf_parser PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;276;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_gguf_min "/Users/sarup/Projects/AIEF/build/tests/test_gguf_min")
+set_tests_properties(test_gguf_min PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;286;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_gguf_simple "/Users/sarup/Projects/AIEF/build/tests/test_gguf_simple")
+set_tests_properties(test_gguf_simple PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;291;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_gguf_stderr "/Users/sarup/Projects/AIEF/build/tests/test_gguf_stderr")
+set_tests_properties(test_gguf_stderr PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;296;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_tokenizer "/Users/sarup/Projects/AIEF/build/tests/test_tokenizer")
+set_tests_properties(test_tokenizer PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;302;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_unigram "/Users/sarup/Projects/AIEF/build/tests/test_unigram")
+set_tests_properties(test_unigram PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;307;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_tokenizers "/Users/sarup/Projects/AIEF/build/tests/test_tokenizers")
+set_tests_properties(test_tokenizers PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;312;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_normalizer_pretokenizer "/Users/sarup/Projects/AIEF/build/tests/test_normalizer_pretokenizer")
+set_tests_properties(test_normalizer_pretokenizer PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;317;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_transformer_executor "/Users/sarup/Projects/AIEF/build/tests/test_transformer_executor")
+set_tests_properties(test_transformer_executor PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;323;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_rope_asan "/Users/sarup/Projects/AIEF/build/tests/test_rope_asan")
+set_tests_properties(test_rope_asan PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;328;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")

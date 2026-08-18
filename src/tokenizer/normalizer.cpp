@@ -1,8 +1,8 @@
-#include "mlx_engine/tokenizer/normalizer.h"
-#include "mlx_engine/tokenizer/utf8.h"
+#include "tekom/tokenizer/normalizer.h"
+#include "tekom/tokenizer/utf8.h"
 #include <cctype>
 
-namespace mlx_engine {
+namespace tekom {
 
 NormalizationResult LowercaseNormalizer::normalize(const std::string& text) const {
     std::string result;
@@ -151,4 +151,4 @@ NormalizationResult SequenceNormalizer::normalize(const std::string& text) const
     return current;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

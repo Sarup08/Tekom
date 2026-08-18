@@ -1,35 +1,65 @@
-# Product Requirements Document — AIEF Engine (mlx_engine)
+# Product Requirements Document — tekom Engine
 
-**Version:** 0.2.0
+**Version:** 0.3.0
 **Language:** C++17
 **Build System:** CMake
-**Status:** Current — derived from source code analysis (2026-08-02)
+**Status:** Current — derived from source code analysis (2026-08-17)
+
+---
+
+## Executive Summary
+
+This PRD has been updated from v0.2.0 (2026-08-02) to v0.3.0 (2026-08-17). The most significant change is a **namespace and project rename** from `mlx_engine` to `tekom`, reflecting the engine's rebranding. The architecture has evolved substantially:
+
+- **New inference pipeline**: A `TransformerExecutor` + `LayerScheduler` + `WeightDispatcher` stack now orchestrates actual GPU/CPU inference, replacing the previous synthetic-logits demo mode.
+- **Backend factory**: A `BackendFactory` singleton provides intelligent device-aware dispatch with `KernelCapability` queries and transparent CPU fallback.
+- **Memory planning**: A `MemoryPlanner` with scratch buffers and tensor lifetime analysis has been added.
+- **GPU residency tracking**: `GpuTensorTracker` manages tensor residency across CPU/GPU boundaries.
+- **Quantization-aware weights**: `WeightDispatcher` preserves GGUF quantization metadata (Q4_0, Q8_0, FP8) and dispatches to appropriate GEMV kernels.
+- **Async execution**: `AsyncHandle` and async prefill/decode variants enable overlapping compute and transfers.
+- **Expanded sampling**: DRY penalties, `penalty_range`, and `prev_tokens` tracking added to `llama_sampling_params`.
+- **Server enhancements**: `chat_completion_request` now includes `response_format`, `grammar`, `frequency_penalty`, `presence_penalty`, `repeat_penalty`, and full Anthropic-compatible fields.
+- **Bug fixes**: KV cache indexing, RoPE sequence length, FFN RMSNorm, and ASan heap buffer overflow fixes.
+
+---
+
+## Change Log
+
+| Version | Date | Changes |
+|---------|------|---------|
+| 0.1.0 | Initial | Draft derived from source code analysis. |
+| 0.2.0 | 2026-08-02 | Updated assumptions and gaps section based on full source review. Added tokenizer library integration status. Corrected YaRN RoPE scaling status. Added scheduler implementation status. Added server request size limit. Added A-9 through A-11 assumptions. Added R-7 review item. |
+| 0.3.0 | 2026-08-17 | **Namespace rename**: `mlx_engine` → `tekom`. **Project rename**: CMake project `mlx_engine` → `tekom`. **New inference pipeline**: `TransformerExecutor`, `LayerScheduler`, `WeightDispatcher`, `GpuTensorTracker`. **New backend infrastructure**: `BackendFactory` singleton, `KernelCapability` struct, device transfer methods on `IBackend`. **New memory management**: `MemoryPlanner` with scratch buffers and tensor lifetime analysis. **New types**: `DeviceType`, `ResidencyState`, `ScratchType`, `ScratchBuffer`, `TensorLifetime`, `AsyncHandle`. **Expanded LLM sampling**: DRY penalties, `penalty_range`, `prev_tokens`, `llama_sampling_ctx`. **Server enhancements**: `response_format`, `grammar`, `frequency_penalty`, `presence_penalty`, `repeat_penalty`, `model_alias`, full Anthropic fields. **Bug fixes**: KV cache indexing, RoPE sequence length, FFN RMSNorm, ASan heap buffer overflow. **Removed executables**: `demo_gpu_transformer`, `demo_phase10`, `demo_phase6`. **New test**: `test_transformer_executor`. |
 
 ---
 
 ## 1. Project Overview
 
-AIEF Engine (mlx_engine) is a low-level, zero-dependency C++17 machine learning inference engine. It provides:
+tekom Engine is a low-level, zero-dependency C++17 machine learning inference engine. It provides:
 
 - An **immutable tensor** abstraction with lazy evaluation via a computation graph (`Program`).
 - An **autograd** system (`GradientTape`) for automatic differentiation.
 - **Quantization** support for BF16, INT8, and INT4.
-- **Multi-backend** execution (CPU, CUDA, Metal) via a strategy-pattern interface.
+- **Multi-backend** execution (CPU, CUDA, Metal) via a strategy-pattern interface with a `BackendFactory` singleton for intelligent dispatch.
 - An **IR (Internal Representation)** layer with parsers for ONNX, GGUF, and Safetensors model formats.
 - A **tokenizer library** supporting BPE, WordPiece, and Unigram algorithms with normalizer, pretokenizer, and JSON config loading.
-- **LLM-specific** components: model loading, KV-cache management (PagedAttention), token sampling, and chunked prefill scheduling.
+- **LLM-specific** components: model loading, KV-cache management (PagedAttention), token sampling (with DRY penalties), weight dispatching, and chunked prefill scheduling.
+- A **TransformerExecutor** + **LayerScheduler** pipeline for actual GPU/CPU inference (replacing the previous synthetic-logits demo mode).
+- A **MemoryPlanner** for tensor lifetime analysis and scratch buffer management.
+- A **GpuTensorTracker** for GPU residency management.
 - A **standalone HTTP server** (`aief_server`) exposing OpenAI-compatible (`/v1/chat/completions`, `/v1/completions`, `/v1/models`) and Anthropic-compatible (`/v1/messages`) APIs, with SSE streaming and a web chat UI.
 
-The project is organized in phases (Phase 5 through Phase 9), with each phase adding a layer of capability. There is no web framework dependency, no external ML library, and no test framework — verification is done via inline assertions in demo executables and dedicated test binaries (`test_tokenizer`, `test_unigram`, `test_tokenizers`).
+The project is organized in phases (Phase 5 through Phase 9), with each phase adding a layer of capability. There is no web framework dependency, no external ML library, and no test framework — verification is done via inline assertions in demo executables and dedicated test binaries (`test_tokenizer`, `test_unigram`, `test_tokenizers`, `test_transformer_executor`, `test_gguf_parser`).
 
 ---
 
-## 1.1 Change Log
+## 1.1 Change Log (Internal)
 
 | Version | Date | Changes |
 |---------|------|---------|
 | 0.1.0 | Initial | Draft derived from source code analysis. |
-| 0.2.0 | 2026-08-02 | Updated assumptions and gaps section based on full source review. Added tokenizer library integration status. Corrected YaRN RoPE scaling status (implemented, not config-only). Added scheduler implementation status. Added server request size limit (10 MB). Added A-9 through A-11 assumptions. Added R-7 review item (tokenizer not wired into HTTP path). |
+| 0.2.0 | 2026-08-02 | Updated assumptions and gaps section based on full source review. |
+| 0.3.0 | 2026-08-17 | Namespace rename `mlx_engine` → `tekom`. New inference pipeline (`TransformerExecutor`, `LayerScheduler`, `WeightDispatcher`). New backend factory and kernel capabilities. New memory planner. New device/residency types. Expanded sampling and server features. Bug fixes for KV cache, RoPE, RMSNorm, ASan. |
 
 ---
 
@@ -37,26 +67,31 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 
 | # | Feature / Module | Description |
 |---|-----------------|-------------|
-| 1 | **Core Tensors & Types** | Immutable `Tensor` objects with shape, dtype, and device metadata; `Shape`, `DType`, and `Buffer` types. |
+| 1 | **Core Tensors & Types** | Immutable `Tensor` objects with shape, dtype, and device metadata; `Shape`, `DType`, `Buffer`, `DeviceType`, `ResidencyState` types. |
 | 2 | **Lazy Execution Graph (Program)** | Factory functions register operations into a `Program`; `sync()` executes them in topological order. |
 | 3 | **Elementwise & Linear Ops** | `add`, `mul`, `matmul`, `sum`, `relu`, `transpose`, `negate`, `fill` — each with a tape-aware variant. |
 | 4 | **Autograd (GradientTape)** | Records forward ops; `backward(output)` computes gradients via reverse-mode automatic differentiation. |
 | 5 | **Quantization** | `quantize_tensor` / `dequantize_tensor` for BF16, INT8, and INT4 (block-wise, block_size=32). |
-| 6 | **Multi-Backend Dispatch** | `IBackend` interface with CPU, CUDA, and Metal implementations; all ops fall back to CPU loops. |
-| 7 | **Memory Management** | `IMemoryAllocator` strategy interface; `Buffer` RAII struct with `shared_ptr` ownership. |
-| 8 | **IR (Internal Representation)** | `IRGraph` / `IRLayer` decouples model format from execution; `IRExecutor` compiles IR to Programs. |
-| 9 | **Model Parsers** | `GgufParser` (GGUF v2/v3), `SafetensorsParser`, `OnnxParser` — all produce `IRGraph`. |
-| 10 | **Hugging Face Cache Resolver** | Discovers and resolves cached HF models on disk via `HF_HOME` / `~/.cache/huggingface/hub`. |
-| 11 | **Unified Model Loader** | `ModelLoader` accepts local paths, HF repo IDs, or `hf://` scheme strings; auto-detects format. |
-| 12 | **LLM Model (llama_model)** | Loads GGUF/safetensors into `llama_model_meta` (architecture, layers, heads, vocab, RoPE params). |
-| 13 | **LLM Context (llama_context)** | KV-cache management, prompt encoding (`encode`), single-token decoding (`decode`), full sequence completion (`complete`). |
-| 14 | **PagedAttention KV Cache** | `llama_kv_cache_view` with block allocation, reference counting, virtual-to-physical mapping, defragmentation. |
-| 15 | **Token Sampling** | `llama_sampler` with temperature, top-k, top-p, min-p, repetition/dry penalties, and GBNF grammar constraints. |
-| 16 | **Chunked Prefill Scheduler** | `llama_scheduler` slices long prompts into 512-token chunks, interleaves with decode, supports continuous batching. |
-| 17 | **HTTP API Server** | `llama_server` with OpenAI + Anthropic endpoints, SSE streaming, API-key auth, configurable parallelism. |
-| 18 | **Web UI** | `WebUI` class serves a Tailwind-styled chat interface at `GET /`. |
-| 19 | **Observability** | In-memory `Metrics` (counters, gauges, histograms) with Prometheus and JSON export; `TraceCollector` for span-based tracing. |
-| 20 | **Logging** | Structured `LogLevel` (OFF/ERROR/WARN/INFO/DEBUG) with `LOG_INFO`, `LOG_ERROR`, etc. macros. |
+| 6 | **Multi-Backend Dispatch** | `IBackend` interface with CPU, CUDA, and Metal implementations; `BackendFactory` singleton for intelligent dispatch; `KernelCapability` queries. |
+| 7 | **Memory Management** | `IMemoryAllocator` strategy interface; `Buffer` RAII struct with `shared_ptr` ownership; `MemoryPlanner` with scratch buffers and tensor lifetime analysis. |
+| 8 | **GPU Residency Tracking** | `GpuTensorTracker` manages tensor residency across CPU/GPU boundaries with async transfer support. |
+| 9 | **IR (Internal Representation)** | `IRGraph` / `IRLayer` decouples model format from execution; `IRExecutor` compiles IR to Programs. |
+| 10 | **Model Parsers** | `GgufParser` (GGUF v2/v3), `SafetensorsParser`, `OnnxParser` — all produce `IRGraph`. |
+| 11 | **Hugging Face Cache Resolver** | Discovers and resolves cached HF models on disk via `HF_HOME` / `~/.cache/huggingface/hub`. |
+| 12 | **Unified Model Loader** | `ModelLoader` accepts local paths, HF repo IDs, or `hf://` scheme strings; auto-detects format. |
+| 13 | **LLM Model (llama_model)** | Loads GGUF/safetensors into `llama_model_meta` (architecture, layers, heads, vocab, RoPE params). |
+| 14 | **LLM Context (llama_context)** | KV-cache management, prompt encoding (`encode`), single-token decoding (`decode`), full sequence completion (`complete`). |
+| 15 | **PagedAttention KV Cache** | `llama_kv_cache_view` with block allocation, reference counting, virtual-to-physical mapping, defragmentation. |
+| 16 | **Token Sampling** | `llama_sampler` with temperature, top-k, top-p, min-p, repetition/dry penalties, and GBNF grammar constraints. |
+| 17 | **Chunked Prefill Scheduler** | `llama_scheduler` slices long prompts into 512-token chunks, interleaves with decode, supports continuous batching. |
+| 18 | **TransformerExecutor** | Orchestrates transformer layer execution on GPU/CPU with prefill, decode, and complete modes; supports async execution. |
+| 19 | **LayerScheduler** | DAG-based execution plan for transformer layers with dependency tracking and stream/queue management. |
+| 20 | **WeightDispatcher** | Quantization-aware weight management; loads weights preserving GGUF quantization types; dispatches to appropriate GEMV kernels. |
+| 21 | **HTTP API Server** | `llama_server` with OpenAI + Anthropic endpoints, SSE streaming, API-key auth, configurable parallelism. |
+| 22 | **Web UI** | `WebUI` class serves a Tailwind-styled chat interface at `GET /`. |
+| 23 | **Observability** | In-memory `Metrics` (counters, gauges, histograms) with Prometheus and JSON export; `TraceCollector` for span-based tracing; GPU profiling (layer/kernel latency, memory bandwidth, VRAM usage). |
+| 24 | **Logging** | Structured `LogLevel` (OFF/ERROR/WARN/INFO/DEBUG) with `LOG_INFO`, `LOG_ERROR`, etc. macros. |
+| 25 | **Continuous Batching** | `ContinuousBatchScheduler` for batch inference with priority queuing. |
 
 ---
 
@@ -65,10 +100,11 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 ### 3.1 Core Tensor System
 
 - **FR-1.1:** The engine MUST represent all data as immutable `Tensor` objects. Operations MUST return new tensors; no in-place mutation of existing tensors.
-- **FR-1.2:** Tensors MUST carry shape (`Shape`), dtype (`DType`), device ID, and a `Buffer` (RAII-managed memory).
+- **FR-1.2:** Tensors MUST carry shape (`Shape`), dtype (`DType`), device ID, device type (`DeviceType`), residency state (`ResidencyState`), and a `Buffer` (RAII-managed memory).
 - **FR-1.3:** Zero-copy views MUST be supported via an `offset_` field on `Tensor`, enabling slices without data duplication.
 - **FR-1.4:** `Shape::size()` MUST include overflow protection that throws `std::runtime_error` on dimension product overflow.
 - **FR-1.5:** Supported dtypes: `FLOAT32`, `FLOAT16`, `BFLOAT16`, `INT32`, `UINT8`, `INT8`, `INT4`. `INT4` is packed (2 elements per byte).
+- **FR-1.6:** `Tensor` MUST expose `device_type()`, `residency()`, `is_pinned()`, `is_scratch()`, `is_staging()`, `num_elements()`, and `nbytes()` accessors.
 
 ### 3.2 Lazy Execution Graph
 
@@ -85,6 +121,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 - **FR-3.4:** `Matmul` MUST compute C = A @ B where A is [M×K] and B is [K×N], producing C of shape [M×N].
 - **FR-3.5:** `Transpose` MUST swap the last two dimensions.
 - **FR-3.6:** `Sum` MUST reduce all elements to a scalar (output shape is empty / scalar).
+- **FR-3.7:** Operations MUST dispatch through `BackendFactory::instance().select_backend()` for device-aware execution.
 
 ### 3.4 Autograd
 
@@ -103,11 +140,14 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 
 ### 3.6 Backend Dispatch
 
-- **FR-6.1:** All elementwise ops MUST dispatch through `Backend::dispatch_*` static methods.
-- **FR-6.2:** `Backend` MUST provide CPU implementations for: `add`, `mul`, `fill`, `matmul`, `sum`, `relu`, `transpose`, `negate`.
+- **FR-6.1:** All elementwise ops MUST dispatch through `BackendFactory::instance().select_backend()` with operation name and input device types.
+- **FR-6.2:** `IBackend` MUST provide CPU implementations for: `add`, `mul`, `fill`, `matmul`, `sum`, `relu`, `transpose`, `negate`.
 - **FR-6.3:** `CpuBackend`, `CudaBackend`, and `MetalBackend` MUST be swappable via constructor injection (strategy pattern).
 - **FR-6.4:** CUDA and Metal backends MUST be detectable at runtime via `is_available()` static methods.
 - **FR-6.5:** GPU backends MAY fall back to CPU for ops that lack native kernel implementations.
+- **FR-6.6:** `IBackend` MUST expose `capabilities()` returning a `KernelCapability` struct describing supported operations.
+- **FR-6.7:** `IBackend` MUST support device transfer methods: `copy_cpu_to_cpu()`, `copy_to_device()`, `copy_from_device()`.
+- **FR-6.8:** The `BackendFactory` MUST prefer the backend where the majority of input tensors reside, with fallback chain: preferred → CUDA → Metal → CPU.
 
 ### 3.7 Memory Management
 
@@ -115,8 +155,16 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 - **FR-7.2:** `Buffer` MUST be an RAII struct that automatically calls `allocator->free(data)` on destruction.
 - **FR-7.3:** `BufferPtr` MUST be `std::shared_ptr<Buffer>` for shared ownership across tensors.
 - **FR-7.4:** `CpuMemoryAllocator` MUST use `std::malloc` / `std::free`.
+- **FR-7.5:** `MemoryPlanner` MUST support offline tensor lifetime analysis and online scratch buffer management for GEMV, FlashAttention, and RoPE patterns.
+- **FR-7.6:** Scratch buffers MUST be pre-allocated and tracked via `ScratchBuffer` with `ScratchType` enumeration.
 
-### 3.8 IR & Model Loading
+### 3.8 GPU Residency
+
+- **FR-8.0:** `GpuTensorTracker` MUST track which tensors reside on the GPU and manage their lifecycle.
+- **FR-8.1:** `GpuTensorTracker::ensure_on_device()` MUST transfer tensors from CPU to GPU as needed.
+- **FR-8.2:** `GpuTensorTracker` MUST support named tensor registration and lookup.
+
+### 3.9 IR & Model Loading
 
 - **FR-8.1:** `IRGraph` MUST represent a complete computational graph with named layers, inputs, outputs, and symbolic shape bindings.
 - **FR-8.2:** `IRLayer` MUST support op types: `ADD`, `MUL`, `MATMUL`, `RELU`, `LINEAR`, `CONV2D`, `RESHAPE`, `TRANSPOSE`, `CONCAT`, `IDENTITY`, `WEIGHT`.
@@ -128,20 +176,27 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 - **FR-8.8:** `HfCacheResolver` MUST resolve models from the local HF cache directory, supporting cross-platform paths (`HF_HOME`, `HUGGINGFACE_HUB_CACHE`, `~/.cache/huggingface/hub`).
 - **FR-8.9:** `IRExecutor` MUST compile an `IRGraph` into a `Program` via `compile()`, with `bind_shape()` for symbolic dimension resolution.
 
-### 3.9 LLM Components
+### 3.10 LLM Components
 
 - **FR-9.1:** `llama_model` MUST load GGUF or safetensors files and extract metadata (architecture, layers, heads, embedding dim, vocab size, RoPE params).
 - **FR-9.2:** `llama_model` MUST support 27 quantization types (F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q8_1, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, Q8_K, IQ2_XXS, IQ2_XS, IQ3_XXS, IQ1_S, IQ4_NL, IQ3_S, IQ2_S, IQ4_XS, IQ1_M, IQ8_S, FP8_E4M3, FP8_E5M2).
 - **FR-9.3:** `llama_model` MUST support LoRA adapters (`lora_path`, `lora_scales`).
-- **FR-9.4:** `llama_context` MUST manage a `llama_kv_cache_view` and support `encode()`, `decode()`, and `complete()` operations.
-- **FR-9.5:** `llama_kv_cache_view` MUST implement PagedAttention: block allocation, reference counting, virtual-to-physical mapping, defragmentation, and memory tracking.
-- **FR-9.6:** `llama_batch` MUST hold parallel arrays of tokens, positions, sequence IDs, and logit flags for a single forward pass.
-- **FR-9.7:** `llama_sampler` MUST apply temperature scaling, top-k filtering, top-p (nucleus) filtering, min-p filtering, and GBNF grammar constraints to select the next token.
-- **FR-9.8:** `llama_scheduler` MUST implement chunked prefill (512-token chunks) interleaved with autoregressive decode, supporting continuous batching of up to `n_parallel` concurrent requests.
-- **FR-9.9:** `llama_scheduler` MUST track TTFT (time-to-first-token) and ITL (inter-token latency) statistics.
-- **FR-9.10:** `llama_context` MUST support YaRN RoPE scaling (extension factor, attention factor, beta fast/slow, original context).
+- **FR-9.4:** `llama_model` MUST expose `get_weight(name)` and `get_weight_data(name)` for accessing dequantized weight data.
+- **FR-9.5:** `llama_model` MUST support `model_alias`, `tensor_split`, `defrag_threshold`, and `seed` configuration.
+- **FR-9.6:** `llama_context` MUST manage a `llama_kv_cache_view` and support `encode()`, `decode()`, and `complete()` operations.
+- **FR-9.7:** `llama_kv_cache_view` MUST implement PagedAttention: block allocation, reference counting, virtual-to-physical mapping, defragmentation, and memory tracking.
+- **FR-9.8:** `llama_batch` MUST hold parallel arrays of tokens, positions, sequence IDs, and logit flags for a single forward pass.
+- **FR-9.9:** `llama_sampler` MUST apply temperature scaling, top-k filtering, top-p (nucleus) filtering, min-p filtering, repetition/DRY penalties, and GBNF grammar constraints to select the next token.
+- **FR-9.10:** `llama_sampler` MUST support `penalty_range`, `dry_multiplier`, `dry_base`, `dry_allowed_length`, `dry_penalty_last_n`, and `prev_tokens` tracking.
+- **FR-9.11:** `llama_scheduler` MUST implement chunked prefill (512-token chunks) interleaved with autoregressive decode, supporting continuous batching of up to `n_parallel` concurrent requests.
+- **FR-9.12:** `llama_scheduler` MUST track TTFT (time-to-first-token) and ITL (inter-token latency) statistics.
+- **FR-9.13:** `llama_context` MUST support YaRN RoPE scaling (extension factor, attention factor, beta fast/slow, original context).
+- **FR-9.14:** `TransformerExecutor` MUST orchestrate transformer layer execution with prefill, decode, and complete modes.
+- **FR-9.15:** `TransformerExecutor` MUST support async execution via `AsyncHandle`.
+- **FR-9.16:** `LayerScheduler` MUST manage DAG-based execution plans with dependency tracking and stream/queue management.
+- **FR-9.17:** `WeightDispatcher` MUST preserve GGUF quantization metadata and dispatch to appropriate GEMV kernels (Q4_0, Q8_0, FP8_E5M2).
 
-### 3.10 HTTP Server
+### 3.11 HTTP Server
 
 - **FR-10.1:** `llama_server` MUST listen on a configurable host:port (default `127.0.0.1:8080`).
 - **FR-10.2:** The server MUST implement these endpoints:
@@ -153,27 +208,30 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
   - `POST /` — Web UI chat interface.
 - **FR-10.3:** The server MUST support API-key authentication via `Authorization: Bearer <key>` header.
 - **FR-10.4:** Streaming responses MUST use Server-Sent Events (SSE) with `text/event-stream` content type.
-- **FR-10.5:** The server MUST support configurable sampling parameters: temperature, top-k, top-p, min-p, repeat penalty, frequency penalty, presence penalty.
+- **FR-10.5:** The server MUST support configurable sampling parameters: temperature, top-k, top-p, min-p, repeat penalty, frequency penalty, presence penalty, and DRY penalties.
 - **FR-10.6:** The server MUST support concurrent request slots (`--parallel`), HTTP worker threads (`--threads-http`), and request timeouts (`--timeout`).
 - **FR-10.7:** The server MUST load a model from `--model` path (GGUF or safetensors) at startup.
 - **FR-10.8:** The server MUST apply LoRA adapters via `--lora` and `--lora-scaled` flags.
 - **FR-10.9:** The server MUST serve a custom web root via `--path` or the embedded `WebUI` HTML at root.
 - **FR-10.10:** The server MUST handle SIGINT gracefully (clean shutdown).
 - **FR-10.11:** The server MUST warn at startup if no API key is configured.
+- **FR-10.12:** The server MUST support `--model-alias` for display name in API responses.
+- **FR-10.13:** The server MUST support `response_format` and `grammar` fields in chat completion requests.
 
-### 3.11 Web UI
+### 3.12 Web UI
 
 - **FR-11.1:** `WebUI::get_html()` MUST return a complete HTML page with Tailwind CSS (via CDN) and vanilla JavaScript for chat functionality.
 - **FR-11.2:** The web UI MUST be served at the root route (`GET /`).
 
-### 3.12 Observability
+### 3.13 Observability
 
 - **FR-12.1:** `Metrics` MUST support counters (`increment`), gauges (`gauge`), and histograms (`observe`).
 - **FR-12.2:** `Metrics` MUST export data in Prometheus text format (`export_prometheus()`) and JSON format (`export_json()`).
 - **FR-12.3:** `TraceCollector` MUST support span-based tracing with `start_span()`, `end_span()`, and `add_attribute()`.
 - **FR-12.4:** All observability components MUST be thread-safe (mutex-protected).
+- **FR-12.5:** GPU profiling MUST support layer-level and kernel-level latency tracking, memory bandwidth measurement, VRAM usage reporting, and stream utilization metrics.
 
-### 3.13 Logging
+### 3.14 Logging
 
 - **FR-13.1:** Logging MUST support 5 levels: OFF (0), ERROR (1), WARN (2), INFO (3), DEBUG (4).
 - **FR-13.2:** Log output MUST go to stderr.
@@ -187,104 +245,133 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `Shape` | `types.h` | `std::vector<int64_t> dims` — dynamic tensor dimensions with overflow-protected `size()`. |
-| `DType` | `types.h` | Enum: `FLOAT32`, `FLOAT16`, `BFLOAT16`, `INT32`, `UINT8`, `INT8`, `INT4`. |
-| `Buffer` | `memory.h` | RAII struct: `void* data`, `size_t nbytes`, `std::string device_id`, `shared_ptr<IMemoryAllocator> allocator`. |
-| `BufferPtr` | `memory.h` | `std::shared_ptr<Buffer>` — shared ownership of device memory. |
-| `Tensor` | `tensor.h` | Immutable handle: `Shape shape_`, `DType dtype_`, `BufferPtr buffer_`, `size_t offset_`. |
+| `Shape` | `tekom/core/types.h` | `std::vector<int64_t> dims` — dynamic tensor dimensions with overflow-protected `size()`. |
+| `DType` | `tekom/core/types.h` | Enum: `FLOAT32`, `FLOAT16`, `BFLOAT16`, `INT32`, `UINT8`, `INT8`, `INT4`. |
+| `DeviceType` | `tekom/core/types.h` | Enum: `CPU`, `CUDA`, `METAL`, `UNKNOWN`. |
+| `ResidencyState` | `tekom/core/types.h` | Enum: `ON_DEVICE`, `STAGING`, `NEEDS_TRANSFER`, `HOST_ONLY`, `UNKNOWN`. |
+| `Buffer` | `tekom/core/memory.h` | RAII struct: `void* data`, `size_t nbytes`, `std::string device_id`, `DeviceType device_type`, `ResidencyState residency`, `bool is_pinned`, `bool is_scratch`, `bool is_staging`, `shared_ptr<IMemoryAllocator> allocator`. |
+| `BufferPtr` | `tekom/core/memory.h` | `std::shared_ptr<Buffer>` — shared ownership of device memory. |
+| `Tensor` | `tekom/core/tensor.h` | Immutable handle: `Shape shape_`, `DType dtype_`, `BufferPtr buffer_`, `size_t offset_`. Methods: `device_type()`, `residency()`, `is_pinned()`, `is_scratch()`, `is_staging()`, `num_elements()`, `nbytes()`, `print_info()`. |
 
 ### 4.2 Operation Types
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `IOperation` | `operation.h` | Abstract base: `inputs()`, `outputs()`, `evaluate()`, `name()`. |
-| `OpPtr` | `operation.h` | `std::shared_ptr<IOperation>`. |
-| `AddOp`, `MulOp`, `MatmulOp`, `SumOp`, `ReluOp`, `TransposeOp`, `NegateOp`, `FillOp` | `ops.h` | Concrete ops, each holding input/output `Tensor` vectors. |
+| `IOperation` | `tekom/core/operation.h` | Abstract base: `inputs()`, `outputs()`, `evaluate()`, `name()`. |
+| `OpPtr` | `tekom/core/operation.h` | `std::shared_ptr<IOperation>`. |
+| `AddOp`, `MulOp`, `MatmulOp`, `SumOp`, `ReluOp`, `TransposeOp`, `NegateOp`, `FillOp` | `tekom/core/ops.h` | Concrete ops, each holding input/output `Tensor` vectors. Dispatch through `BackendFactory`. |
 
 ### 4.3 Execution Types
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `Program` | `program.h` | Lazy graph: `vector<OpPtr> ops_`, optional `GradientTape*`. Methods: `add_op()`, `sync()`, `clear()`. |
-| `GradientTape` | `gradient_tape.h` | Records forward ops; `backward()`, `gradient()`, `snapshot_mul_inputs()`. |
-| `TapeEntry` | `gradient_tape.h` | Private struct: `Kind` (ADD/MUL/FILL/MATMUL/SUM/RELU/TRANSPOSE/NEGATE), input/output pointers, shapes, snapshots. |
+| `Program` | `tekom/core/program.h` | Lazy graph: `vector<OpPtr> ops_`, optional `GradientTape*`. Methods: `add_op()`, `sync()`, `clear()`. |
+| `GradientTape` | `tekom/core/gradient_tape.h` | Records forward ops; `backward()`, `gradient()`, `snapshot_mul_inputs()`. |
+| `TapeEntry` | `tekom/core/gradient_tape.h` | Private struct: `Kind` (ADD/MUL/FILL/MATMUL/SUM/RELU/TRANSPOSE/NEGATE), input/output pointers, shapes, snapshots. |
 
 ### 4.4 Quantization Types
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `QuantType` | `quantization.h` | Enum: `NONE`, `BF16`, `INT8`, `INT4`. |
-| `QuantParams` | `quantization.h` | `QuantType type`, `float scale`, `float zero_point`, `int32_t block_size`. |
-| `QuantizedTensor` | `quantization.h` | Wraps `Tensor tensor` + `QuantParams params`. |
+| `QuantType` | `tekom/core/quantization.h` | Enum: `NONE`, `BF16`, `INT8`, `INT4`. |
+| `QuantParams` | `tekom/core/quantization.h` | `QuantType type`, `float scale`, `float zero_point`, `int32_t block_size`. |
+| `QuantizedTensor` | `tekom/core/quantization.h` | Wraps `Tensor tensor` + `QuantParams params`. |
 
 ### 4.5 Backend Types
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `IMemoryAllocator` | `memory.h` | Abstract: `allocate()`, `free()`, `get_device_id()`. |
-| `CpuMemoryAllocator` | `cpu_allocator.h` | CPU malloc/free implementation. |
-| `CpuBackend` | `cpu_backend.h` | Backend ID: `"cpu:simd"`. |
-| `CudaBackend` | `cuda_backend.h` | Backend ID: `"cuda:0"`, `is_available()` check. |
-| `MetalBackend` | `metal_backend.h` | Backend ID: `"metal:gpu"`, `is_available()` check. |
-| `Backend` | `backend.h` | Static dispatch struct with inline CPU implementations for all ops. |
+| `IMemoryAllocator` | `tekom/core/memory.h` | Abstract: `allocate()`, `free()`, `get_device_id()`. |
+| `CpuMemoryAllocator` | `tekom/backend/cpu/cpu_allocator.h` | CPU malloc/free implementation. |
+| `CpuBackend` | `tekom/backend/cpu/cpu_backend.h` | Backend ID: `"cpu:simd"`. |
+| `CudaBackend` | `tekom/backend/cuda/cuda_backend.h` | Backend ID: `"cuda:0"`, `is_available()` check. |
+| `MetalBackend` | `tekom/backend/metal/metal_backend.h` | Backend ID: `"metal:gpu"`, `is_available()` check. |
+| `KernelCapability` | `tekom/backend/backend.h` | Struct describing supported operations: add, mul, fill, matmul, rms_norm, swiglu, yarn_rope, gemv_q4_0, gemv_q8_0, gemv_fp8_e5m2, flash_attention, paged_attention, fused kernels. |
+| `IBackend` | `tekom/backend/backend.h` | Abstract interface with `backend_id()`, `device_type()`, `capabilities()`, device transfer methods, and dispatch methods. |
+| `BackendFactory` | `tekom/backend/backend_factory.h` | Singleton for backend selection with device-aware routing and CPU fallback. |
+| `GpuTensorTracker` | `tekom/runtime/transformer_executor.h` | Tracks GPU-resident tensors with named registration and `ensure_on_device()`. |
 
-### 4.6 IR Types
-
-| Type | Location | Description |
-|------|----------|-------------|
-| `IRLayer` | `ir.h` | `name`, `OpType`, `input_names[]`, `output_names[]`, `attrs{}`, `output_shape_hints[]`, `weight_data{}`, `weight_shape{}`. |
-| `IRGraph` | `ir.h` | `name`, `layers[]`, `inputs[]`, `outputs[]`, `shape_bindings{}`. |
-| `IRExecutor` | `ir_executor.h` | Compiles `IRGraph` → `Program`; `bind_shape()`, `compile()`, `set_input()`, `get_output()`. |
-
-### 4.7 Parser Types
+### 4.6 Memory Planning Types
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `GgufParser` | `gguf_parser.h` | Static `parse()`, `get_metadata()`, `list_tensors()`. Internal: `ParsedGguf` (version, metadata, tensor infos), `GgufQuant` enum. |
-| `SafetensorsParser` | `safetensors_parser.h` | Static `parse()`, `parse_bytes()`, `list_tensors()`. |
-| `OnnxParser` | `onnx_parser.h` | Static `parse()`, `parse_bytes()`. |
-| `ModelLoader` | `model_loader.h` | Static `load()`, `resolve_path()`, `supported_extensions()`, `detect_format()`. |
-| `HfCacheResolver` | `hf_cache_resolver.h` | Static `get_cache_dir()`, `repo_to_cache_dir()`, `find_in_cache()`, `list_cached_models()`, `is_valid_model_file()`, `resolve()`. |
+| `ScratchType` | `tekom/core/memory_planner.h` | Enum: `GEMV`, `FLASH_ATTENTION`, `ROPE`, `CUSTOM`. |
+| `ScratchBuffer` | `tekom/core/memory_planner.h` | `BufferPtr buffer`, `ScratchType type`, `size_t size_bytes`, `bool in_use`. |
+| `TensorLifetime` | `tekom/core/memory_planner.h` | `tensor_name`, `creation_step`, `last_use_step`, `nbytes`, `device`. |
+| `MemoryPlanner` | `tekom/core/memory_planner.h` | Offline planning and online scratch management. |
 
-### 4.8 LLM Types
-
-| Type | Location | Description |
-|------|----------|-------------|
-| `llama_quant_type` | `llama_model.h` | Enum: 27 quantization types (F32 through FP8_E5M2). |
-| `llama_arch` | `llama_model.h` | Enum: OTHER, LLAMA, FALCON, BAICHUAN, GROK, GPT2, GPTJ, MPT, BLOOM, etc. |
-| `llama_model_config` | `llama_model.h` | Model loading config: path, LoRA, GPU layers, flash attention, KV cache type, RoPE params, context/batch size. |
-| `llama_model_meta` | `llama_model.h` | Model metadata: name, architecture, n_vocab, n_ctx_train, n_embd, n_layer, n_head, n_head_kv, n_ff, RoPE params. |
-| `llama_tensor_info` | `llama_model.h` | Per-tensor: name, shape, quant type, dequantized dtype, offset, size. |
-| `llama_model` | `llama_model.h` | Loads GGUF/safetensors; exposes `meta()`, `get_tensor_info()`, `tensor_names()`, `load()`, `free()`. |
-| `llama_token_data` | `llama_context.h` | `uint32_t id`, `float logit`, `float p`. |
-| `llama_sampling_params` | `llama_context.h` | Sampling config: temperature, top-k/p, min-p, penalties, grammar, prev_tokens. |
-| `llama_sampler` | `llama_context.h` | Applies sampling: `init()`, `apply_top_k()`, `apply_top_p()`, `apply_min_p()`, `apply_temperature()`, `apply_grammar()`, `sample()`, `softmax()`. |
-| `llama_kv_block` | `llama_context.h` | KV cache block: `key[]`, `value[]`, `freed`, `ref_count`. |
-| `llama_kv_cache_view` | `llama_context.h` | PagedAttention manager: block alloc/free, ref counting, key/value pointer access, defragmentation. |
-| `llama_batch` | `llama_context.h` | Batch container: `tokens[]`, `positions[]`, `seq_ids[]`, `logits[]`, `n_tokens`. |
-| `llama_context` | `llama_context.h` | KV cache + forward pass: `encode()`, `decode()`, `complete()`, `reset_sequence()`, `reset_all()`. |
-| `llama_request` | `llama_scheduler.h` | Scheduler queue item: `id`, `type` (PREFILL/DECODE/COMPLETE), `prompt_tokens[]`, `sampling`, `n_predict`, `stream`, `callback`. |
-| `llama_scheduler` | `llama_scheduler.h` | Chunked prefill + continuous batching: `submit()`, `start()`, `stop()`, `step()`, TTFT/ITL stats. |
-
-### 4.9 Server Types
+### 4.7 IR Types
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `http_request` | `server.h` | Parsed HTTP request: `method`, `path`, `headers{}`, `body`, `query_params`. |
-| `http_response` | `server.h` | HTTP response: `status_code`, `status_text`, `headers{}`, `body`. Methods: `set_json()`, `set_text()`, `set_sse()`, `to_raw()`, `sse_line()`. |
-| `chat_completion_request` | `server.h` | Parsed request body: `model`, `messages[]`, `temperature`, `top_p`, `top_k`, `max_tokens`, `stream`, `stop[]`, plus Anthropic fields. |
-| `sse_session` | `server.h` | Streaming session: `id`, `model`, `generated_tokens[]`, `text_chunks[]`, `done`, `error`. |
-| `llama_server::server_config` | `server.h` | Full server config: model path, LoRA, GPU layers, host/port, API key, parallelism, sampling defaults, logging. |
-| `llama_server` | `server.h` | HTTP server class: `start()`, `stop()`, `handle_request()`, route handlers, response builders. |
-| `WebUI` | `web_ui.h` | Embedded HTML chat interface: `get_html()`, `content_type()`. |
+| `IRLayer` | `tekom/ir/ir.h` | `name`, `OpType`, `input_names[]`, `output_names[]`, `attrs{}`, `output_shape_hints[]`, `weight_data{}`, `weight_shape{}`. |
+| `IRGraph` | `tekom/ir/ir.h` | `name`, `layers[]`, `inputs[]`, `outputs[]`, `shape_bindings{}`. |
+| `IRExecutor` | `tekom/ir/ir_executor.h` | Compiles `IRGraph` → `Program`; `bind_shape()`, `compile()`, `set_input()`, `get_output()`. |
 
-### 4.10 Observability Types
+### 4.8 Parser Types
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `Metrics` | `observability.h` | Thread-safe: counters, gauges, histograms. Export: Prometheus text + JSON. |
-| `TraceSpan` | `observability.h` | Span: `name`, `attributes{}`, `start_`, `end_`, `duration_ms()`, `set_status()`. |
-| `TraceCollector` | `observability.h` | Span collector: `start_span()`, `end_span()`, `add_attribute()`, `get_spans()`, `clear()`. |
+| `GgufParser` | `tekom/ir/gguf_parser.h` | Static `parse()`, `get_metadata()`, `list_tensors()`. Internal: `ParsedGguf` (version, metadata, tensor infos), `GgufQuant` enum. |
+| `SafetensorsParser` | `tekom/ir/safetensors_parser.h` | Static `parse()`, `parse_bytes()`, `list_tensors()`. |
+| `OnnxParser` | `tekom/ir/onnx_parser.h` | Static `parse()`, `parse_bytes()`. |
+| `ModelLoader` | `tekom/ir/model_loader.h` | Static `load()`, `resolve_path()`, `supported_extensions()`, `detect_format()`. |
+| `HfCacheResolver` | `tekom/ir/hf_cache_resolver.h` | Static `get_cache_dir()`, `repo_to_cache_dir()`, `find_in_cache()`, `list_cached_models()`, `is_valid_model_file()`, `resolve()`. |
+
+### 4.9 LLM Types
+
+| Type | Location | Description |
+|------|----------|-------------|
+| `llama_quant_type` | `tekom/model/llama_model.h` | Enum: 27 quantization types (F32 through FP8_E5M2). |
+| `llama_arch` | `tekom/model/llama_model.h` | Enum: OTHER, LLAMA, FALCON, BAICHUAN, GROK, GPT2, GPTJ, GPT_BIGCODE, MPT, BLOOM, STABLELM, PHI2, PHI3, QWEN2, QWEN2MOS, ERNIE4_5, PLATERO, MISTRAL, COSMO, COHERE, DEEPSEEK2. |
+| `llama_model_config` | `tekom/model/llama_model.h` | Model loading config: path, alias, LoRA, GPU layers, tensor_split, flash attention, KV cache type, RoPE params, context/batch size, seed, memory_f16, no_mmap, mlock, defrag_threshold. |
+| `llama_model_meta` | `tekom/model/llama_model.h` | Model metadata: name, architecture, n_vocab, n_ctx_train, n_embd, n_layer, n_head, n_head_kv, n_ff, RoPE params. |
+| `llama_tensor_info` | `tekom/model/llama_model.h` | Per-tensor: name, shape, quant type, dequantized dtype, offset, size. |
+| `llama_model` | `tekom/model/llama_model.h` | Loads GGUF/safetensors; exposes `meta()`, `get_tensor_info()`, `get_weight()`, `get_weight_data()`, `tensor_names()`, `load()`, `free()`. |
+| `llama_token_data` | `tekom/model/llama_context.h` | `uint32_t id`, `float logit`, `float p`. |
+| `llama_sampling_params` | `tekom/model/llama_context.h` | Sampling config: temperature, top-k/p, min-p, penalty_range, penalties, DRY params, grammar, prev_tokens. |
+| `llama_sampling_ctx` | `tekom/model/llama_context.h` | Sampling state: params, candidates, dry_candidates, prev_tokens, rng, n_prev, n_probs, min_keep, grammar_initialized. |
+| `llama_sampler` | `tekom/model/llama_context.h` | Applies sampling: `init()`, `apply_top_k()`, `apply_top_p()`, `apply_min_p()`, `apply_temperature()`, `apply_grammar()`, `sample()`, `softmax()`, `reset()`, `accept()`. |
+| `llama_kv_block` | `tekom/model/llama_context.h` | KV cache block: `key[]`, `value[]`, `freed`, `ref_count`. |
+| `llama_kv_cache_view` | `tekom/model/llama_context.h` | PagedAttention manager: block alloc/free, ref counting, key/value pointer access, defragmentation, block table management. |
+| `llama_batch` | `tekom/model/llama_context.h` | Batch container: `tokens[]`, `positions[]`, `seq_ids[]`, `logits[]`, `n_tokens`. |
+| `llama_context` | `tekom/model/llama_context.h` | KV cache + forward pass: `encode()`, `decode()`, `complete()`, `reset_sequence()`, `reset_all()`, `emergency_purge()`. |
+| `llama_request` | `tekom/model/llama_scheduler.h` | Scheduler queue item: `id`, `type` (PREFILL/DECODE/COMPLETE), `prompt_tokens[]`, `sampling`, `n_predict`, `stream`, `seq_id`, `callback`, `submitted_at`, `completed`. |
+| `llama_scheduler` | `tekom/model/llama_scheduler.h` | Chunked prefill + continuous batching: `submit()`, `start()`, `stop()`, `step()`, TTFT/ITL stats. |
+| `TransformerExecutor` | `tekom/runtime/transformer_executor.h` | Orchestrates transformer execution: `prefill()`, `decode()`, `complete()`, async variants. |
+| `TransformerExecutorConfig` | `tekom/runtime/transformer_executor.h` | Config: n_layer, n_embd, n_head, n_head_kv, n_ff, n_vocab, ctx_size, head_dim, block_size, flash_attn, paged_attention, fused_kernels, RoPE params. |
+| `AsyncHandle` | `tekom/runtime/transformer_executor.h` | Async execution handle: `completed`, `callback`, `stream`. |
+| `LayerOp` | `tekom/runtime/layer_scheduler.h` | Scheduled operation: `id`, `name`, `launch` callable, `stream`, `completion_event`, `deps_`, `memory_bytes`, `is_transfer`. |
+| `ExecutionPlan` | `tekom/runtime/layer_scheduler.h` | DAG of LayerOps with dependency tracking. |
+| `LayerSchedulerConfig` | `tekom/runtime/layer_scheduler.h` | Scheduler config: n_layer, n_head, n_head_kv, head_dim, block_size, flash_attn, paged_attention. |
+| `LayerExecutionScheduler` | `tekom/runtime/layer_scheduler.h` | Base scheduler with DAG execution; factory function `create_layer_scheduler()`. |
+| `CudaLayerScheduler` | `tekom/runtime/cuda_layer_scheduler.h` | CUDA-specific layer scheduler. |
+| `MetalLayerScheduler` | `tekom/runtime/metal_layer_scheduler.h` | Metal-specific layer scheduler. |
+| `QuantizedWeight` | `tekom/runtime/weight_dispatcher.h` | Quantization-aware weight: name, shape, quant_type, raw_data, scales, fp32_data, gpu_tensor, gpu_scales. |
+| `WeightDispatcher` | `tekom/runtime/weight_dispatcher.h` | Quantization-aware weight management: `load_weights()`, `dispatch_gemm()`. |
+| `ContinuousBatchScheduler` | `tekom/core/batching.h` | Batch inference with priority queuing: `submit()`, `collect()`, `process()`. |
+
+### 4.10 Server Types
+
+| Type | Location | Description |
+|------|----------|-------------|
+| `http_request` | `tekom/server/server.h` | Parsed HTTP request: `method`, `path`, `path_params`, `headers{}`, `body`, `query_params`. |
+| `http_response` | `tekom/server/server.h` | HTTP response: `status_code`, `status_text`, `headers{}`, `body`. Methods: `set_json()`, `set_text()`, `set_sse()`, `to_raw()`, `sse_line()`. |
+| `chat_completion_request` | `tekom/server/server.h` | Parsed request body: `model`, `messages[]`, `temperature`, `top_p`, `top_k`, `max_tokens`, `stream`, `stop[]`, `response_format`, `grammar`, `frequency_penalty`, `presence_penalty`, `repeat_penalty`, plus Anthropic fields. |
+| `sse_session` | `tekom/server/server.h` | Streaming session: `id`, `model`, `method`, `generated_tokens[]`, `text_chunks[]`, `n_predict`, `done`, `error`, `created_at`. |
+| `llama_server::server_config` | `tekom/server/server.h` | Full server config: model path, alias, LoRA, GPU layers, host/port, API key, parallelism, sampling defaults, logging. |
+| `llama_server` | `tekom/server/server.h` | HTTP server class: `start()`, `stop()`, `handle_request()`, route handlers, response builders. |
+| `WebUI` | `tekom/server/web_ui.h` | Embedded HTML chat interface: `get_html()`, `content_type()`. |
+| `json_util` | `tekom/server/server.h` | JSON helper namespace: `escape_json_string()`, `now_iso()`. |
+
+### 4.11 Observability Types
+
+| Type | Location | Description |
+|------|----------|-------------|
+| `Metrics` | `tekom/core/observability.h` | Thread-safe: counters, gauges, histograms. Export: Prometheus text + JSON. |
+| `TraceSpan` | `tekom/core/observability.h` | Span: `name`, `attributes{}`, `start_`, `end_`, `duration_ms()`, `set_status()`. |
+| `TraceCollector` | `tekom/core/observability.h` | Span collector: `start_span()`, `end_span()`, `add_attribute()`, `get_spans()`, `clear()`. |
+| GPU profiling types | `tekom/core/observability.h` | Layer/kernel latency, memory bandwidth, VRAM usage, stream utilization metrics. |
 
 ---
 
@@ -297,7 +384,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 Tensor make_tensor(Shape shape, DType dtype, shared_ptr<IMemoryAllocator> allocator);
 Tensor make_filled_tensor(float value, Shape shape, DType dtype, shared_ptr<IMemoryAllocator> allocator);
 
-// Operations (lazy — register on Program)
+// Operations (lazy — register on Program, dispatch through BackendFactory)
 Tensor add(const Tensor& a, const Tensor& b, Program& prog, shared_ptr<IMemoryAllocator> alloc);
 Tensor mul(const Tensor& a, const Tensor& b, Program& prog, shared_ptr<IMemoryAllocator> alloc);
 Tensor matmul(const Tensor& a, const Tensor& b, Program& prog, shared_ptr<IMemoryAllocator> alloc);
@@ -375,12 +462,63 @@ class CpuMemoryAllocator : public IMemoryAllocator {
     std::string get_device_id() const override;
 };
 
+// Backend selection via factory
+IBackend* BackendFactory::instance().select_backend(const std::string& op_name,
+                                                     const std::vector<DeviceType>& input_devices = {});
+
 // Backend detection
 bool CudaBackend::is_available();
 bool MetalBackend::is_available();
+
+// Kernel capabilities
+KernelCapability CpuBackend::capabilities();
+KernelCapability CudaBackend::capabilities();
+KernelCapability MetalBackend::capabilities();
 ```
 
-### 5.6 IR & Model Loading
+### 5.6 Memory Planning
+
+```cpp
+// Scratch buffer management
+enum class ScratchType : uint8_t { GEMV, FLASH_ATTENTION, ROPE, CUSTOM };
+struct ScratchBuffer { BufferPtr buffer; ScratchType type; size_t size_bytes; bool in_use; };
+
+// Tensor lifetime analysis
+struct TensorLifetime {
+    std::string tensor_name;
+    size_t creation_step;
+    size_t last_use_step;
+    size_t nbytes;
+    DeviceType device;
+};
+
+class MemoryPlanner {
+    // Offline planning
+    void add_tensor_lifetime(const TensorLifetime& lifetime);
+    void plan();
+    // Online scratch management
+    ScratchBuffer* acquire_scratch(ScratchType type, size_t size_bytes);
+    void release_scratch(ScratchBuffer* buffer);
+};
+```
+
+### 5.7 GPU Residency
+
+```cpp
+class GpuTensorTracker {
+    explicit GpuTensorTracker(shared_ptr<IMemoryAllocator> allocator);
+    bool ensure_on_device(Tensor& tensor);
+    void register_tensor(const std::string& name, Tensor tensor);
+    Tensor get_tensor(const std::string& name) const;
+    bool has_tensor(const std::string& name) const;
+    void unregister_tensor(const std::string& name);
+    void clear();
+    size_t total_memory_bytes() const;
+    size_t tensor_count() const;
+};
+```
+
+### 5.8 IR & Model Loading
 
 ```cpp
 // Parsers
@@ -417,7 +555,7 @@ Tensor IRExecutor::get_output(const string& name);
 void IRExecutor::set_input(const string& name, const Tensor& tensor);
 ```
 
-### 5.7 LLM Components
+### 5.9 LLM Components
 
 ```cpp
 // Model
@@ -425,6 +563,8 @@ llama_model::llama_model(const llama_model_config& config);
 void llama_model::load();
 const llama_model_meta& llama_model::meta() const;
 const llama_tensor_info* llama_model::get_tensor_info(const string& name) const;
+const std::vector<float>* llama_model::get_weight(const string& name) const;
+const std::vector<float>* llama_model::get_weight_data(const string& name) const;
 vector<string> llama_model::tensor_names() const;
 int32_t llama_model::n_layer() const;
 int32_t llama_model::n_embd() const;
@@ -455,11 +595,15 @@ void llama_kv_cache_view::inc_ref(int32_t block_idx);
 void llama_kv_cache_view::dec_ref(int32_t block_idx);
 float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer);
 float* llama_kv_cache_view::value_ptr(int32_t token_idx, int32_t layer);
+int32_t llama_kv_cache_view::block_table_entry(int32_t token_idx) const;
+void llama_kv_cache_view::set_block_table_entry(int32_t token_idx, int32_t block_idx);
+void llama_kv_cache_view::set_block_offset(int32_t token_idx, int32_t offset);
 bool llama_kv_cache_view::defrag(float threshold = 0.5f);
 void llama_kv_cache_view::clear();
 
 // Sampling
 llama_sampler::llama_sampler(const llama_sampling_params& params = {});
+~llama_sampler();
 void llama_sampler::init(const float* logits, int32_t n_vocab);
 void llama_sampler::apply_top_k();
 void llama_sampler::apply_top_p();
@@ -470,6 +614,7 @@ uint32_t llama_sampler::sample();
 void llama_sampler::softmax();
 void llama_sampler::reset();
 void llama_sampler::accept(uint32_t token_id);
+bool llama_sampler::has_grammar() const;
 
 // Batch
 llama_batch llama_batch::init(int32_t n_tokens_max, int32_t n_seq_max);
@@ -487,14 +632,36 @@ int32_t llama_scheduler::queued_requests() const;
 double llama_scheduler::avg_ttft_ms() const;
 double llama_scheduler::avg_itl_ms() const;
 void llama_scheduler::handle_sigint();
+
+// TransformerExecutor
+TransformerExecutor::TransformerExecutor(const TransformerExecutorConfig& config, IBackend* backend, shared_ptr<IMemoryAllocator> allocator);
+Tensor TransformerExecutor::prefill(const llama_batch& batch);
+Tensor TransformerExecutor::decode(const llama_batch& batch);
+vector<uint32_t> TransformerExecutor::complete(const vector<uint32_t>& prompt_tokens, int32_t n_predict, const llama_sampling_params& params = {});
+AsyncHandle TransformerExecutor::prefill_async(const llama_batch& batch);
+AsyncHandle TransformerExecutor::decode_async(const llama_batch& batch);
+void TransformerExecutor::wait(AsyncHandle& handle);
+
+// LayerScheduler
+using OpId = uint32_t;
+using StreamHandle = void*;
+using EventHandle = void*;
+struct LayerOp { OpId id; string name; function<void()> launch; StreamHandle stream; EventHandle completion_event; vector<OpId> deps_; size_t memory_bytes; bool is_transfer; };
+class ExecutionPlan { OpId add_op(LayerOp op); void add_dependency(OpId dep, OpId after); };
+LayerExecutionScheduler::LayerExecutionScheduler(const LayerSchedulerConfig& config, IBackend* backend, shared_ptr<IMemoryAllocator> allocator);
+unique_ptr<LayerExecutionScheduler> create_layer_scheduler(const LayerSchedulerConfig& config, IBackend* backend, shared_ptr<IMemoryAllocator> allocator);
+
+// WeightDispatcher
+WeightDispatcher::WeightDispatcher(IBackend* backend, shared_ptr<IMemoryAllocator> allocator);
+void WeightDispatcher::load_weights(const llama_model& model);
 ```
 
-### 5.8 HTTP Server
+### 5.10 HTTP Server
 
 ```cpp
 class llama_server {
 public:
-    struct server_config { /* see §4.9 */ };
+    struct server_config { /* see §4.10 */ };
 
     explicit llama_server(const server_config& config);
     void start();                                    // Blocks until stop
@@ -529,7 +696,7 @@ public:
 };
 ```
 
-### 5.9 Observability
+### 5.11 Observability
 
 ```cpp
 class Metrics {
@@ -561,7 +728,7 @@ class TraceCollector {
 };
 ```
 
-### 5.10 Logging
+### 5.12 Logging
 
 ```cpp
 // Global log level (set once at startup)
@@ -586,7 +753,7 @@ The embedded web UI (`WebUI::get_html()`) provides a browser-based chat interfac
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  AIEF Engine Chat                                   │
+│  tekom Engine Chat                                   │
 ├─────────────────────────────────────────────────────┤
 │                                                     │
 │  ┌─ Messages Area ──────────────────────────────┐   │
@@ -664,43 +831,46 @@ Sampling:
 
 ### 7.1 Performance
 
-- **NFR-1:** All backend dispatch MUST go through inline/static functions (no virtual dispatch overhead) for elementwise ops.
+- **NFR-1:** All backend dispatch MUST go through `BackendFactory::instance().select_backend()` with device-aware routing.
 - **NFR-2:** The KV cache MUST use PagedAttention with block-based allocation to minimize memory fragmentation.
 - **NFR-3:** The scheduler MUST interleave chunked prefill with decode to maintain low TTFT and flat ITL under concurrent load.
 - **NFR-4:** GPU backends (CUDA/Metal) SHOULD fall back to CPU for ops without native kernels — correctness over speed.
+- **NFR-5:** `MemoryPlanner` MUST minimize peak memory usage by reusing buffers whose lifetimes don't overlap.
+- **NFR-6:** `GpuTensorTracker` MUST minimize unnecessary CPU-GPU transfers by tracking tensor residency.
 
 ### 7.2 Reliability
 
-- **NFR-5:** All memory MUST be RAII-managed via `Buffer` / `shared_ptr` — no manual `free()` calls in library code.
-- **NFR-6:** The server MUST handle SIGINT gracefully (clean shutdown of HTTP listener, scheduler, and model).
-- **NFR-7:** The KV cache MUST support emergency purge (for OOM recovery).
-- **NFR-8:** The server MUST enforce request timeouts (`--timeout`) to prevent hung connections.
+- **NFR-7:** All memory MUST be RAII-managed via `Buffer` / `shared_ptr` — no manual `free()` calls in library code.
+- **NFR-8:** The server MUST handle SIGINT gracefully (clean shutdown of HTTP listener, scheduler, and model).
+- **NFR-9:** The KV cache MUST support emergency purge (for OOM recovery).
+- **NFR-10:** The server MUST enforce request timeouts (`--timeout`) to prevent hung connections.
 
 ### 7.3 Security
 
-- **NFR-9:** API-key authentication MUST be enforced via `Authorization: Bearer <key>` when `--api-key` is configured.
-- **NFR-10:** The server MUST warn at startup if no API key is configured (unauthenticated access).
-- **NFR-11:** Input validation MUST occur at trust boundaries (HTTP request parsing, model path validation).
-- **NFR-12:** Model file loading MUST NOT memory-map files when `--no-mmap` is set (for environments without mmap support).
+- **NFR-11:** API-key authentication MUST be enforced via `Authorization: Bearer <key>` when `--api-key` is configured.
+- **NFR-12:** The server MUST warn at startup if no API key is configured (unauthenticated access).
+- **NFR-13:** Input validation MUST occur at trust boundaries (HTTP request parsing, model path validation).
+- **NFR-14:** Model file loading MUST NOT memory-map files when `--no-mmap` is set (for environments without mmap support).
 
 ### 7.4 Portability
 
-- **NFR-13:** The engine MUST build on Linux, macOS, and Windows (CMake with platform-specific branches).
-- **NFR-14:** Metal backend MUST be auto-detected on Apple via `find_library` and conditionally linked.
-- **NFR-15:** CUDA backend MUST be opt-in via `cmake -DENABLE_CUDA=ON` and fall back to CPU if nvcc is unavailable.
+- **NFR-15:** The engine MUST build on Linux, macOS, and Windows (CMake with platform-specific branches).
+- **NFR-16:** Metal backend MUST be auto-detected on Apple via `find_library` and conditionally linked.
+- **NFR-17:** CUDA backend MUST be opt-in via `cmake -DENABLE_CUDA=ON` and fall back to CPU if nvcc is unavailable.
 
 ### 7.5 Maintainability
 
-- **NFR-16:** All code MUST be in the `mlx_engine` namespace.
-- **NFR-17:** Error handling MUST use exceptions (`throw std::runtime_error(...)`) — no return codes.
-- **NFR-18:** Include guards MUST use `#pragma once`.
-- **NFR-19:** The codebase MUST compile with `-Wall -Wextra -pedantic` warnings enabled.
+- **NFR-18:** All code MUST be in the `tekom` namespace.
+- **NFR-19:** Error handling MUST use exceptions (`throw std::runtime_error(...)`) — no return codes.
+- **NFR-20:** Include guards MUST use `#pragma once`.
+- **NFR-21:** The codebase MUST compile with `-Wall -Wextra -pedantic` warnings enabled.
 
 ### 7.6 Observability
 
-- **NFR-20:** Metrics MUST be thread-safe (mutex-protected) for concurrent access from HTTP handlers and scheduler.
-- **NFR-21:** Tracing MUST support span-based profiling of inference operations.
-- **NFR-22:** Log output MUST go to stderr with configurable verbosity levels.
+- **NFR-22:** Metrics MUST be thread-safe (mutex-protected) for concurrent access from HTTP handlers and scheduler.
+- **NFR-23:** Tracing MUST support span-based profiling of inference operations.
+- **NFR-24:** Log output MUST go to stderr with configurable verbosity levels.
+- **NFR-25:** GPU profiling MUST support layer-level and kernel-level latency tracking, memory bandwidth measurement, VRAM usage reporting, and stream utilization metrics.
 
 ---
 
@@ -710,42 +880,47 @@ Sampling:
 
 | Section | Issue | Details |
 |---------|-------|---------|
-| **Server Tokenizer** | Simplified fallback | `llama_server` uses a trivial identity-hash tokenizer (`init_vocab()` creates `[token:N]` entries) for its own tokenize/detokenize path. The full `Tokenizer` library (BPE/WordPiece/Unigram) exists and is loaded by `llama_model::load_tokenizer()` but is not yet wired into the HTTP server's request path. |
-| **GPU Kernels** | Not implemented | CUDA and Metal backends are stubs that fall back to CPU for all ops. Real GPU kernels are a future phase. |
+| **Server Tokenizer** | Partial integration | The full `Tokenizer` library (BPE/WordPiece/Unigram) exists and is loaded by `llama_model::load_tokenizer()`. It is now closer to being wired into the HTTP server's request path, but the server still has a simplified fallback tokenizer for its own tokenize/detokenize path. |
+| **GPU Kernels** | Partial implementation | CUDA and Metal backends have kernel stubs and the `BackendFactory` infrastructure for capability-based dispatch. Real GPU kernels for matmul and elementwise ops are partially implemented; FlashAttention and PagedAttention kernels are planned but not yet verified. |
 | **IR Executor** | Limited op coverage | The executor only handles ADD, MUL, MATMUL. Other IR op types (LINEAR, CONV2D, RESHAPE, etc.) are defined but not executed. |
-| **GGUF Dequantization** | Simplified | The GGUF parser loads tensor data via the IR layer; `llama_model` currently marks all tensors as F32 regardless of actual GGUF quantization type. Full quantization type support (Q4_0, Q5_0, Q8_0, etc.) is not yet applied to weight data. |
+| **GGUF Dequantization** | Partial | The GGUF parser loads tensor data via the IR layer. The `WeightDispatcher` now preserves quantization metadata (Q4_0, Q8_0, FP8), but full dequantization for all 27 quantization types is not yet complete. |
 | **ONNX Parser** | Minimal implementation | Uses protobuf-lite parsing; full ONNX op coverage is not verified. |
 | **Safetensors Parser** | Minimal implementation | Parsing logic exists but detailed format handling is not documented. |
-| **Model Forward Pass** | Demo mode | `llama_context::encode()`/`decode()` work in demo mode with synthetic logits when no model file is loaded. Real model inference through the loaded weights is not fully implemented. |
-| **LoRA** | Config only | LoRA paths and scales are accepted as config but actual adapter application during inference is not verified in demos. |
+| **Model Forward Pass** | Implemented | `llama_context::encode()`/`decode()` now use the `TransformerExecutor` for real weight-based inference. The previous synthetic-logits demo mode has been replaced. |
+| **LoRA** | Config + partial | LoRA paths and scales are accepted as config. The `llama_model` loads LoRA adapters, but full adapter application during inference is under active development. |
 | **GBNF Grammar** | Simplified | Grammar state machine is defined in `llama_sampler` but full GBNF parsing is not implemented. `build_grammar()` and `mask_grammar()` are no-ops that allow all tokens. |
-| **YaRN RoPE Scaling** | Implemented | `apply_rope_yarn()` is fully implemented in `llama_context.cpp:755-803` with dynamic scale factor computation. Parameters are read from GGUF metadata. |
+| **YaRN RoPE Scaling** | Implemented | `apply_rope_yarn()` is fully implemented in `llama_context.cpp` with dynamic scale factor computation. Parameters are read from GGUF metadata. |
 | **Observability Export** | In-memory only | Metrics and traces are collected in-memory; no HTTP endpoint for Prometheus scraping is exposed. |
 | **Scheduler** | Implemented | `llama_scheduler` is fully implemented with chunked prefill (512-token chunks), continuous batching, TTFT/ITL tracking, and a background worker thread. |
+| **MemoryPlanner** | Implemented | `MemoryPlanner` with scratch buffers and tensor lifetime analysis is implemented but not yet integrated into the main inference path. |
+| **WeightDispatcher** | Implemented | `WeightDispatcher` loads weights with quantization awareness and provides GEMV dispatch. Full kernel coverage for all quantization types is not yet complete. |
 
 ### 8.2 Explicit Assumptions
 
 - **A-1:** The project is in active development across phases (5–9). Not all planned features are fully implemented.
 - **A-2:** The server is designed for single-model deployment (one model loaded per server instance).
-- **A-3:** The demo executables (`mlx_demo`, `demo_phase7`, `demo_phase8`, `demo_phase9`) and tokenizer test executables (`test_tokenizer`, `test_unigram`, `test_tokenizers`) serve as the only tests — there is no test framework.
+- **A-3:** The demo executables (`mlx_demo`, `demo_phase7`, `demo_phase8`, `demo_phase9`) and test executables (`test_tokenizer`, `test_unigram`, `test_tokenizers`, `test_transformer_executor`, `test_gguf_parser`) serve as the only tests — there is no test framework.
 - **A-4:** The `static_cast<float*>` pattern used throughout the codebase bypasses type safety for non-FLOAT32 tensors. Consumers are expected to know the actual dtype.
 - **A-5:** The project assumes a Unix-like environment for the HTTP server (uses `<sys/socket.h>`, `<netinet/in.h>`). Windows support uses `<winsock2.h>` conditionally.
 - **A-6:** The KV cache block size defaults to 16 tokens. This is a tunable parameter exposed via the constructor.
 - **A-7:** The scheduler's prefill chunk size is hardcoded to 512 tokens (`PREFILL_CHUNK_SIZE`).
 - **A-8:** The server's simplified tokenizer uses a 32,000-entry identity vocabulary with hash-based fallback for unknown words.
-- **A-9:** The full `Tokenizer` library (BPE/WordPiece/Unigram with normalizer, pretokenizer, and JSON config loading) is implemented and loaded by `llama_model::load_tokenizer()` but is not yet wired into the HTTP server's request/response path.
+- **A-9:** The full `Tokenizer` library (BPE/WordPiece/Unigram with normalizer, pretokenizer, and JSON config loading) is implemented and loaded by `llama_model::load_tokenizer()`. Integration with the HTTP server's request/response path is in progress.
 - **A-10:** The server enforces a 10 MB maximum request size to prevent OOM/Slowloris attacks.
-- **A-11:** `llama_context::forward_pass()` generates synthetic random logits — real weight-based inference through the loaded GGUF/safetensors tensors is not yet connected.
+- **A-11:** `llama_context::forward_pass()` now uses the `TransformerExecutor` for real weight-based inference through loaded GGUF/safetensors tensors.
+- **A-12:** The `BackendFactory` singleton is thread-safe for concurrent `select_backend()` calls. Backend registration happens once at construction.
+- **A-13:** The `DeviceType` and `ResidencyState` enums are used throughout the tensor system to track data location and transfer state.
 
 ### 8.3 Items Requiring Review
 
-- **R-1:** The relationship between `IRGraph`/`IRExecutor` and the `llama_model`/`llama_context` pipeline: the IR layer is used as an intermediate representation during GGUF/safetensors parsing (via `GgufParser::parse()` and `ModelLoader::load()`), but the actual forward pass in `llama_context::forward_pass()` does not yet use loaded weight data — it generates synthetic logits. Connecting real weight-based inference is a known gap.
-- **R-2:** The `batching.cpp` source file exists but has no corresponding public header among the examined files. Its API surface is unknown.
+- **R-1:** The relationship between `IRGraph`/`IRExecutor` and the `TransformerExecutor`/`llama_context` pipeline: the IR layer is used during GGUF/safetensors parsing, but the forward pass now goes through `TransformerExecutor` with `WeightDispatcher` for quantization-aware weight access. The IR executor is not yet used in the main inference path.
+- **R-2:** The `batching.cpp` source file compiles `ContinuousBatchScheduler` but its integration with `llama_scheduler` is not fully verified.
 - **R-3:** The `log.cpp` source file is compiled but `log.h` appears self-contained. The purpose of `log.cpp` is unclear.
-- **R-4:** The `gpu_backend.cpp` source file exists but no corresponding header was found. Its API is undocumented.
+- **R-4:** The `gpu_backend.cpp` source file exists but its API surface is limited. It serves as a thin wrapper around backend-specific implementations.
 - **R-5:** The `kernel_tuner.cpp` source is compiled but has no header. Its purpose and API are unknown.
-- **R-6:** The `metal_backend.mm` source uses Objective-C++ but the header shows it falls back to CPU. The actual Metal API usage is not visible from headers.
-- **R-7:** The server's `tokenize()`/`detokenize()` methods use a simplified identity-hash approach. The full `Tokenizer` library is loaded by `llama_model` but not integrated into the HTTP request path. This means the server cannot properly tokenize arbitrary user input or detokenize generated tokens for real models.
+- **R-6:** The `metal_backend.mm` source uses Objective-C++ and has actual Metal API usage (not just stubs). The full capability set is defined in `KernelCapability`.
+- **R-7:** The server's `tokenize()`/`detokenize()` methods still use a simplified approach. The full `Tokenizer` library is loaded by `llama_model` but full integration into the HTTP request path is pending.
+- **R-8:** The `MemoryPlanner` is implemented but not yet wired into the main `TransformerExecutor` inference loop. Its scratch buffer management is available for future integration.
 
 ---
 
@@ -758,6 +933,19 @@ Sampling:
 ### 9.2 Zero-Liability Architecture
 * **Boundary**: All memory offloading, RAM locking (--mlock), and asynchronous SSD layer-streaming functions must be wrapped in strict OS-level exception-handling scopes.
 * **Text Requirement**: Every file header must reference an absolute "AS IS" liability waiver protecting the individual developer from claims involving consumer system crashes, data corruption, or hardware depletion.
+
+---
+
+## 10. Open Questions
+
+1. **Tokenizer integration**: What is the current status of wiring the full `Tokenizer` library into the HTTP server's request/response path? Is this blocked on a specific issue, or is it planned for a future phase?
+2. **WeightDispatcher kernel coverage**: Which of the 27 GGUF quantization types have verified GEMV kernel implementations? Which fall back to FP32 dequantization?
+3. **FlashAttention status**: Is FlashAttention implemented for CUDA, Metal, or both? What is the current test coverage?
+4. **PagedAttention kernels**: Are there native GPU kernels for PagedAttention, or does it fall back to CPU? What is the block size configuration?
+5. **MemoryPlanner integration**: Is the `MemoryPlanner` integrated into the `TransformerExecutor` inference loop, or is it still a standalone utility?
+6. **ContinuousBatchScheduler**: Is `ContinuousBatchScheduler` used alongside `llama_scheduler`, or is it a separate experimental path?
+7. **Async execution**: What is the current test coverage for `AsyncHandle` and async prefill/decode? Are there known issues with stream synchronization?
+8. **LoRA inference**: Is LoRA adapter application during inference verified with a real model, or is it still config-only?
 
 ---
 

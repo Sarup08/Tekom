@@ -1,9 +1,9 @@
-#include "mlx_engine/tokenizer/tokenizer.h"
+#include "tekom/tokenizer/tokenizer.h"
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
 
-namespace mlx_engine {
+namespace tekom {
 
 std::unique_ptr<Tokenizer> Tokenizer::from_file(const std::string& filepath) {
     std::ifstream file(filepath);
@@ -229,4 +229,4 @@ std::vector<uint32_t> Tokenizer::apply_post_processor(
     return result;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

@@ -1,9 +1,9 @@
-#include "mlx_engine/tokenizer/bpe_tokenizer.h"
+#include "tekom/tokenizer/bpe_tokenizer.h"
 #include <stdexcept>
 #include <algorithm>
 #include <sstream>
 
-namespace mlx_engine {
+namespace tekom {
 
 BPETokenizer::BPETokenizer(
     std::unordered_map<std::string, uint32_t> vocab,
@@ -209,4 +209,4 @@ std::string BPETokenizer::decode(const std::vector<uint32_t>& tokens) const {
     return result;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

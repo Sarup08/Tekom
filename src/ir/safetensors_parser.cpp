@@ -1,11 +1,11 @@
-#include "mlx_engine/ir/safetensors_parser.h"
+#include "tekom/ir/safetensors_parser.h"
 #include <fstream>
 #include <iostream>
 #include <cstring>
 #include <sstream>
 #include <algorithm>
 
-namespace mlx_engine {
+namespace tekom {
 
 namespace {
 
@@ -400,4 +400,4 @@ std::vector<std::string> SafetensorsParser::list_tensors(const std::string& file
     return names;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

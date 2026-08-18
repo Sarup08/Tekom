@@ -1,5 +1,5 @@
-#include "mlx_engine/server/server.h"
-#include "mlx_engine/core/log.h"
+#include "tekom/server/server.h"
+#include "tekom/core/log.h"
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <netinet/in.h>
@@ -17,7 +17,7 @@
 #pragma comment(lib, "ws2_32.lib")
 #endif
 
-namespace mlx_engine {
+namespace tekom {
 
 // ─── llama_server ──────────────────────────────────────────────────────
 
@@ -531,7 +531,7 @@ std::string llama_server::build_models_response(const std::string& model_name) {
     oss << "\"object\": \"model\",";
     oss << "\"created\": " << std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count() << ",";
-    oss << "\"owned_by\": \"mlx_engine\"";
+    oss << "\"owned_by\": \"tekom\"";
     oss << "}";
     oss << "]}";
 
@@ -1000,4 +1000,4 @@ void llama_server::accept_connection(int client_fd) {
     close(client_fd);
 }
 
-} // namespace mlx_engine
+} // namespace tekom

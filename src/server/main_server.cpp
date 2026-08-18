@@ -1,11 +1,11 @@
-#include "mlx_engine/server/server.h"
-#include "mlx_engine/core/log.h"
+#include "tekom/server/server.h"
+#include "tekom/core/log.h"
 #include <iostream>
 #include <cstring>
 #include <csignal>
 #include <getopt.h>
 
-using namespace mlx_engine;
+using namespace tekom;
 
 static llama_server* g_server = nullptr;
 

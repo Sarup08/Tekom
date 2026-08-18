@@ -72,36 +72,36 @@ include CMakeFiles/test_tokenizers.dir/flags.make
 CMakeFiles/test_tokenizers.dir/codegen:
 .PHONY : CMakeFiles/test_tokenizers.dir/codegen
 
-CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o: CMakeFiles/test_tokenizers.dir/flags.make
-CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o: /Users/sarup/Projects/AIEF/src/test_tokenizers.cpp
-CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o: CMakeFiles/test_tokenizers.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o -MF CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o.d -o CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o -c /Users/sarup/Projects/AIEF/src/test_tokenizers.cpp
+CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o: CMakeFiles/test_tokenizers.dir/flags.make
+CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o: /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizers.cpp
+CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o: CMakeFiles/test_tokenizers.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o -MF CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o.d -o CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizers.cpp
 
-CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.i: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.i"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/src/test_tokenizers.cpp > CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.i
+CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizers.cpp > CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.i
 
-CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.s: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.s"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/src/test_tokenizers.cpp -o CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.s
+CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizers.cpp -o CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.s
 
 # Object files for target test_tokenizers
 test_tokenizers_OBJECTS = \
-"CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o"
+"CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o"
 
 # External object files for target test_tokenizers
 test_tokenizers_EXTERNAL_OBJECTS =
 
-test_tokenizers: CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o
-test_tokenizers: CMakeFiles/test_tokenizers.dir/build.make
-test_tokenizers: libmlx_engine.a
-test_tokenizers: CMakeFiles/test_tokenizers.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable test_tokenizers"
+tests/test_tokenizers: CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o
+tests/test_tokenizers: CMakeFiles/test_tokenizers.dir/build.make
+tests/test_tokenizers: lib/libtekom.a
+tests/test_tokenizers: CMakeFiles/test_tokenizers.dir/link.txt
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable tests/test_tokenizers"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/test_tokenizers.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.
-CMakeFiles/test_tokenizers.dir/build: test_tokenizers
+CMakeFiles/test_tokenizers.dir/build: tests/test_tokenizers
 .PHONY : CMakeFiles/test_tokenizers.dir/build
 
 CMakeFiles/test_tokenizers.dir/clean:

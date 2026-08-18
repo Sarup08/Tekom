@@ -65,6 +65,16 @@ CMAKE_BINARY_DIR = /Users/sarup/Projects/AIEF/build
 #=============================================================================
 # Targets provided globally by CMake.
 
+# Special rule for the target test
+test:
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --cyan "Running tests..."
+	/opt/homebrew/bin/ctest $(ARGS)
+.PHONY : test
+
+# Special rule for the target test
+test/fast: test
+.PHONY : test/fast
+
 # Special rule for the target edit_cache
 edit_cache:
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --cyan "Running CMake cache editor..."
@@ -117,95 +127,277 @@ depend:
 .PHONY : depend
 
 #=============================================================================
-# Target rules for targets named mlx_engine
+# Target rules for targets named tekom_core
 
 # Build rule for target.
-mlx_engine: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 mlx_engine
-.PHONY : mlx_engine
+tekom_core: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tekom_core
+.PHONY : tekom_core
 
 # fast build rule for target.
-mlx_engine/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/build
-.PHONY : mlx_engine/fast
+tekom_core/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/build
+.PHONY : tekom_core/fast
 
 #=============================================================================
-# Target rules for targets named mlx_demo
+# Target rules for targets named tekom_backend
 
 # Build rule for target.
-mlx_demo: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 mlx_demo
-.PHONY : mlx_demo
+tekom_backend: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tekom_backend
+.PHONY : tekom_backend
 
 # fast build rule for target.
-mlx_demo/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_demo.dir/build.make CMakeFiles/mlx_demo.dir/build
-.PHONY : mlx_demo/fast
+tekom_backend/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/build
+.PHONY : tekom_backend/fast
 
 #=============================================================================
-# Target rules for targets named demo_phase7
+# Target rules for targets named tekom_ir
 
 # Build rule for target.
-demo_phase7: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 demo_phase7
-.PHONY : demo_phase7
+tekom_ir: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tekom_ir
+.PHONY : tekom_ir
 
 # fast build rule for target.
-demo_phase7/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase7.dir/build.make CMakeFiles/demo_phase7.dir/build
-.PHONY : demo_phase7/fast
+tekom_ir/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/build
+.PHONY : tekom_ir/fast
 
 #=============================================================================
-# Target rules for targets named demo_phase8
+# Target rules for targets named tekom_model
 
 # Build rule for target.
-demo_phase8: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 demo_phase8
-.PHONY : demo_phase8
+tekom_model: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tekom_model
+.PHONY : tekom_model
 
 # fast build rule for target.
-demo_phase8/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase8.dir/build.make CMakeFiles/demo_phase8.dir/build
-.PHONY : demo_phase8/fast
+tekom_model/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/build
+.PHONY : tekom_model/fast
 
 #=============================================================================
-# Target rules for targets named demo_phase9
+# Target rules for targets named tekom_tokenizer
 
 # Build rule for target.
-demo_phase9: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 demo_phase9
-.PHONY : demo_phase9
+tekom_tokenizer: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tekom_tokenizer
+.PHONY : tekom_tokenizer
 
 # fast build rule for target.
-demo_phase9/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase9.dir/build.make CMakeFiles/demo_phase9.dir/build
-.PHONY : demo_phase9/fast
+tekom_tokenizer/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/build
+.PHONY : tekom_tokenizer/fast
 
 #=============================================================================
-# Target rules for targets named demo_phase10
+# Target rules for targets named tekom_runtime
 
 # Build rule for target.
-demo_phase10: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 demo_phase10
-.PHONY : demo_phase10
+tekom_runtime: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tekom_runtime
+.PHONY : tekom_runtime
 
 # fast build rule for target.
-demo_phase10/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/build
-.PHONY : demo_phase10/fast
+tekom_runtime/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/build
+.PHONY : tekom_runtime/fast
 
 #=============================================================================
-# Target rules for targets named demo_gpu_transformer
+# Target rules for targets named tekom_server
 
 # Build rule for target.
-demo_gpu_transformer: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 demo_gpu_transformer
-.PHONY : demo_gpu_transformer
+tekom_server: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tekom_server
+.PHONY : tekom_server
 
 # fast build rule for target.
-demo_gpu_transformer/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_gpu_transformer.dir/build.make CMakeFiles/demo_gpu_transformer.dir/build
-.PHONY : demo_gpu_transformer/fast
+tekom_server/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/build
+.PHONY : tekom_server/fast
+
+#=============================================================================
+# Target rules for targets named tekom_util
+
+# Build rule for target.
+tekom_util: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tekom_util
+.PHONY : tekom_util
+
+# fast build rule for target.
+tekom_util/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_util.dir/build.make CMakeFiles/tekom_util.dir/build
+.PHONY : tekom_util/fast
+
+#=============================================================================
+# Target rules for targets named tekom
+
+# Build rule for target.
+tekom: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tekom
+.PHONY : tekom
+
+# fast build rule for target.
+tekom/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/build
+.PHONY : tekom/fast
+
+#=============================================================================
+# Target rules for targets named hello_tensor
+
+# Build rule for target.
+hello_tensor: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 hello_tensor
+.PHONY : hello_tensor
+
+# fast build rule for target.
+hello_tensor/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/hello_tensor.dir/build.make CMakeFiles/hello_tensor.dir/build
+.PHONY : hello_tensor/fast
+
+#=============================================================================
+# Target rules for targets named tokenize
+
+# Build rule for target.
+tokenize: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tokenize
+.PHONY : tokenize
+
+# fast build rule for target.
+tokenize/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tokenize.dir/build.make CMakeFiles/tokenize.dir/build
+.PHONY : tokenize/fast
+
+#=============================================================================
+# Target rules for targets named load_model
+
+# Build rule for target.
+load_model: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 load_model
+.PHONY : load_model
+
+# fast build rule for target.
+load_model/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/load_model.dir/build.make CMakeFiles/load_model.dir/build
+.PHONY : load_model/fast
+
+#=============================================================================
+# Target rules for targets named chat_completion
+
+# Build rule for target.
+chat_completion: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 chat_completion
+.PHONY : chat_completion
+
+# fast build rule for target.
+chat_completion/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/chat_completion.dir/build.make CMakeFiles/chat_completion.dir/build
+.PHONY : chat_completion/fast
+
+#=============================================================================
+# Target rules for targets named streaming
+
+# Build rule for target.
+streaming: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 streaming
+.PHONY : streaming
+
+# fast build rule for target.
+streaming/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/streaming.dir/build.make CMakeFiles/streaming.dir/build
+.PHONY : streaming/fast
+
+#=============================================================================
+# Target rules for targets named custom_backend
+
+# Build rule for target.
+custom_backend: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 custom_backend
+.PHONY : custom_backend
+
+# fast build rule for target.
+custom_backend/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/custom_backend.dir/build.make CMakeFiles/custom_backend.dir/build
+.PHONY : custom_backend/fast
+
+#=============================================================================
+# Target rules for targets named test_simple
+
+# Build rule for target.
+test_simple: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_simple
+.PHONY : test_simple
+
+# fast build rule for target.
+test_simple/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_simple.dir/build.make CMakeFiles/test_simple.dir/build
+.PHONY : test_simple/fast
+
+#=============================================================================
+# Target rules for targets named test_bool
+
+# Build rule for target.
+test_bool: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_bool
+.PHONY : test_bool
+
+# fast build rule for target.
+test_bool/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_bool.dir/build.make CMakeFiles/test_bool.dir/build
+.PHONY : test_bool/fast
+
+#=============================================================================
+# Target rules for targets named test_str
+
+# Build rule for target.
+test_str: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_str
+.PHONY : test_str
+
+# fast build rule for target.
+test_str/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_str.dir/build.make CMakeFiles/test_str.dir/build
+.PHONY : test_str/fast
+
+#=============================================================================
+# Target rules for targets named test_trunc
+
+# Build rule for target.
+test_trunc: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_trunc
+.PHONY : test_trunc
+
+# fast build rule for target.
+test_trunc/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_trunc.dir/build.make CMakeFiles/test_trunc.dir/build
+.PHONY : test_trunc/fast
+
+#=============================================================================
+# Target rules for targets named test_utf8
+
+# Build rule for target.
+test_utf8: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_utf8
+.PHONY : test_utf8
+
+# fast build rule for target.
+test_utf8/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_utf8.dir/build.make CMakeFiles/test_utf8.dir/build
+.PHONY : test_utf8/fast
+
+#=============================================================================
+# Target rules for targets named test_json_parser
+
+# Build rule for target.
+test_json_parser: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_json_parser
+.PHONY : test_json_parser
+
+# fast build rule for target.
+test_json_parser/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_json_parser.dir/build.make CMakeFiles/test_json_parser.dir/build
+.PHONY : test_json_parser/fast
 
 #=============================================================================
 # Target rules for targets named test_gguf_parser
@@ -221,17 +413,56 @@ test_gguf_parser/fast:
 .PHONY : test_gguf_parser/fast
 
 #=============================================================================
-# Target rules for targets named aief_server
+# Target rules for targets named test_gguf_debug
 
 # Build rule for target.
-aief_server: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 aief_server
-.PHONY : aief_server
+test_gguf_debug: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_gguf_debug
+.PHONY : test_gguf_debug
 
 # fast build rule for target.
-aief_server/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/aief_server.dir/build.make CMakeFiles/aief_server.dir/build
-.PHONY : aief_server/fast
+test_gguf_debug/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_debug.dir/build.make CMakeFiles/test_gguf_debug.dir/build
+.PHONY : test_gguf_debug/fast
+
+#=============================================================================
+# Target rules for targets named test_gguf_min
+
+# Build rule for target.
+test_gguf_min: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_gguf_min
+.PHONY : test_gguf_min
+
+# fast build rule for target.
+test_gguf_min/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_min.dir/build.make CMakeFiles/test_gguf_min.dir/build
+.PHONY : test_gguf_min/fast
+
+#=============================================================================
+# Target rules for targets named test_gguf_simple
+
+# Build rule for target.
+test_gguf_simple: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_gguf_simple
+.PHONY : test_gguf_simple
+
+# fast build rule for target.
+test_gguf_simple/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_simple.dir/build.make CMakeFiles/test_gguf_simple.dir/build
+.PHONY : test_gguf_simple/fast
+
+#=============================================================================
+# Target rules for targets named test_gguf_stderr
+
+# Build rule for target.
+test_gguf_stderr: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_gguf_stderr
+.PHONY : test_gguf_stderr
+
+# fast build rule for target.
+test_gguf_stderr/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_stderr.dir/build.make CMakeFiles/test_gguf_stderr.dir/build
+.PHONY : test_gguf_stderr/fast
 
 #=============================================================================
 # Target rules for targets named test_tokenizer
@@ -260,6 +491,32 @@ test_unigram/fast:
 .PHONY : test_unigram/fast
 
 #=============================================================================
+# Target rules for targets named test_tokenizers
+
+# Build rule for target.
+test_tokenizers: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_tokenizers
+.PHONY : test_tokenizers
+
+# fast build rule for target.
+test_tokenizers/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/build
+.PHONY : test_tokenizers/fast
+
+#=============================================================================
+# Target rules for targets named test_normalizer_pretokenizer
+
+# Build rule for target.
+test_normalizer_pretokenizer: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_normalizer_pretokenizer
+.PHONY : test_normalizer_pretokenizer
+
+# fast build rule for target.
+test_normalizer_pretokenizer/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_normalizer_pretokenizer.dir/build.make CMakeFiles/test_normalizer_pretokenizer.dir/build
+.PHONY : test_normalizer_pretokenizer/fast
+
+#=============================================================================
 # Target rules for targets named test_transformer_executor
 
 # Build rule for target.
@@ -273,144 +530,344 @@ test_transformer_executor/fast:
 .PHONY : test_transformer_executor/fast
 
 #=============================================================================
-# Target rules for targets named test_tokenizers
+# Target rules for targets named test_rope_asan
 
 # Build rule for target.
-test_tokenizers: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_tokenizers
-.PHONY : test_tokenizers
+test_rope_asan: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_rope_asan
+.PHONY : test_rope_asan
 
 # fast build rule for target.
-test_tokenizers/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/build
-.PHONY : test_tokenizers/fast
+test_rope_asan/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_rope_asan.dir/build.make CMakeFiles/test_rope_asan.dir/build
+.PHONY : test_rope_asan/fast
 
-main.o: main.cpp.o
-.PHONY : main.o
+#=============================================================================
+# Target rules for targets named test_real_model
 
-# target to build an object file
-main.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_demo.dir/build.make CMakeFiles/mlx_demo.dir/main.cpp.o
-.PHONY : main.cpp.o
+# Build rule for target.
+test_real_model: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_real_model
+.PHONY : test_real_model
 
-main.i: main.cpp.i
-.PHONY : main.i
+# fast build rule for target.
+test_real_model/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_real_model.dir/build.make CMakeFiles/test_real_model.dir/build
+.PHONY : test_real_model/fast
 
-# target to preprocess a source file
-main.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_demo.dir/build.make CMakeFiles/mlx_demo.dir/main.cpp.i
-.PHONY : main.cpp.i
-
-main.s: main.cpp.s
-.PHONY : main.s
-
-# target to generate assembly for a file
-main.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_demo.dir/build.make CMakeFiles/mlx_demo.dir/main.cpp.s
-.PHONY : main.cpp.s
-
-src/backend/cpu_allocator.o: src/backend/cpu_allocator.cpp.o
-.PHONY : src/backend/cpu_allocator.o
+examples/chat_completion/main.o: examples/chat_completion/main.cpp.o
+.PHONY : examples/chat_completion/main.o
 
 # target to build an object file
-src/backend/cpu_allocator.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.o
-.PHONY : src/backend/cpu_allocator.cpp.o
+examples/chat_completion/main.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/chat_completion.dir/build.make CMakeFiles/chat_completion.dir/examples/chat_completion/main.cpp.o
+.PHONY : examples/chat_completion/main.cpp.o
 
-src/backend/cpu_allocator.i: src/backend/cpu_allocator.cpp.i
-.PHONY : src/backend/cpu_allocator.i
+examples/chat_completion/main.i: examples/chat_completion/main.cpp.i
+.PHONY : examples/chat_completion/main.i
 
 # target to preprocess a source file
-src/backend/cpu_allocator.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.i
-.PHONY : src/backend/cpu_allocator.cpp.i
+examples/chat_completion/main.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/chat_completion.dir/build.make CMakeFiles/chat_completion.dir/examples/chat_completion/main.cpp.i
+.PHONY : examples/chat_completion/main.cpp.i
 
-src/backend/cpu_allocator.s: src/backend/cpu_allocator.cpp.s
-.PHONY : src/backend/cpu_allocator.s
+examples/chat_completion/main.s: examples/chat_completion/main.cpp.s
+.PHONY : examples/chat_completion/main.s
 
 # target to generate assembly for a file
-src/backend/cpu_allocator.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cpu_allocator.cpp.s
-.PHONY : src/backend/cpu_allocator.cpp.s
+examples/chat_completion/main.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/chat_completion.dir/build.make CMakeFiles/chat_completion.dir/examples/chat_completion/main.cpp.s
+.PHONY : examples/chat_completion/main.cpp.s
 
-src/backend/cpu_backend.o: src/backend/cpu_backend.cpp.o
-.PHONY : src/backend/cpu_backend.o
+examples/custom_backend/main.o: examples/custom_backend/main.cpp.o
+.PHONY : examples/custom_backend/main.o
 
 # target to build an object file
-src/backend/cpu_backend.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.o
-.PHONY : src/backend/cpu_backend.cpp.o
+examples/custom_backend/main.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/custom_backend.dir/build.make CMakeFiles/custom_backend.dir/examples/custom_backend/main.cpp.o
+.PHONY : examples/custom_backend/main.cpp.o
 
-src/backend/cpu_backend.i: src/backend/cpu_backend.cpp.i
-.PHONY : src/backend/cpu_backend.i
+examples/custom_backend/main.i: examples/custom_backend/main.cpp.i
+.PHONY : examples/custom_backend/main.i
 
 # target to preprocess a source file
-src/backend/cpu_backend.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.i
-.PHONY : src/backend/cpu_backend.cpp.i
+examples/custom_backend/main.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/custom_backend.dir/build.make CMakeFiles/custom_backend.dir/examples/custom_backend/main.cpp.i
+.PHONY : examples/custom_backend/main.cpp.i
 
-src/backend/cpu_backend.s: src/backend/cpu_backend.cpp.s
-.PHONY : src/backend/cpu_backend.s
+examples/custom_backend/main.s: examples/custom_backend/main.cpp.s
+.PHONY : examples/custom_backend/main.s
 
 # target to generate assembly for a file
-src/backend/cpu_backend.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cpu_backend.cpp.s
-.PHONY : src/backend/cpu_backend.cpp.s
+examples/custom_backend/main.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/custom_backend.dir/build.make CMakeFiles/custom_backend.dir/examples/custom_backend/main.cpp.s
+.PHONY : examples/custom_backend/main.cpp.s
 
-src/backend/cuda_backend.o: src/backend/cuda_backend.cpp.o
-.PHONY : src/backend/cuda_backend.o
+examples/hello_tensor/main.o: examples/hello_tensor/main.cpp.o
+.PHONY : examples/hello_tensor/main.o
 
 # target to build an object file
-src/backend/cuda_backend.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.o
-.PHONY : src/backend/cuda_backend.cpp.o
+examples/hello_tensor/main.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/hello_tensor.dir/build.make CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.o
+.PHONY : examples/hello_tensor/main.cpp.o
 
-src/backend/cuda_backend.i: src/backend/cuda_backend.cpp.i
-.PHONY : src/backend/cuda_backend.i
+examples/hello_tensor/main.i: examples/hello_tensor/main.cpp.i
+.PHONY : examples/hello_tensor/main.i
 
 # target to preprocess a source file
-src/backend/cuda_backend.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.i
-.PHONY : src/backend/cuda_backend.cpp.i
+examples/hello_tensor/main.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/hello_tensor.dir/build.make CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.i
+.PHONY : examples/hello_tensor/main.cpp.i
 
-src/backend/cuda_backend.s: src/backend/cuda_backend.cpp.s
-.PHONY : src/backend/cuda_backend.s
+examples/hello_tensor/main.s: examples/hello_tensor/main.cpp.s
+.PHONY : examples/hello_tensor/main.s
 
 # target to generate assembly for a file
-src/backend/cuda_backend.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/cuda_backend.cpp.s
-.PHONY : src/backend/cuda_backend.cpp.s
+examples/hello_tensor/main.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/hello_tensor.dir/build.make CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.s
+.PHONY : examples/hello_tensor/main.cpp.s
 
-src/backend/metal_backend.o: src/backend/metal_backend.mm.o
-.PHONY : src/backend/metal_backend.o
+examples/load_model/main.o: examples/load_model/main.cpp.o
+.PHONY : examples/load_model/main.o
 
 # target to build an object file
-src/backend/metal_backend.mm.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.o
-.PHONY : src/backend/metal_backend.mm.o
+examples/load_model/main.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/load_model.dir/build.make CMakeFiles/load_model.dir/examples/load_model/main.cpp.o
+.PHONY : examples/load_model/main.cpp.o
 
-src/backend/metal_backend.i: src/backend/metal_backend.mm.i
-.PHONY : src/backend/metal_backend.i
+examples/load_model/main.i: examples/load_model/main.cpp.i
+.PHONY : examples/load_model/main.i
 
 # target to preprocess a source file
-src/backend/metal_backend.mm.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.i
-.PHONY : src/backend/metal_backend.mm.i
+examples/load_model/main.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/load_model.dir/build.make CMakeFiles/load_model.dir/examples/load_model/main.cpp.i
+.PHONY : examples/load_model/main.cpp.i
 
-src/backend/metal_backend.s: src/backend/metal_backend.mm.s
-.PHONY : src/backend/metal_backend.s
+examples/load_model/main.s: examples/load_model/main.cpp.s
+.PHONY : examples/load_model/main.s
 
 # target to generate assembly for a file
-src/backend/metal_backend.mm.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/backend/metal_backend.mm.s
-.PHONY : src/backend/metal_backend.mm.s
+examples/load_model/main.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/load_model.dir/build.make CMakeFiles/load_model.dir/examples/load_model/main.cpp.s
+.PHONY : examples/load_model/main.cpp.s
+
+examples/streaming/main.o: examples/streaming/main.cpp.o
+.PHONY : examples/streaming/main.o
+
+# target to build an object file
+examples/streaming/main.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/streaming.dir/build.make CMakeFiles/streaming.dir/examples/streaming/main.cpp.o
+.PHONY : examples/streaming/main.cpp.o
+
+examples/streaming/main.i: examples/streaming/main.cpp.i
+.PHONY : examples/streaming/main.i
+
+# target to preprocess a source file
+examples/streaming/main.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/streaming.dir/build.make CMakeFiles/streaming.dir/examples/streaming/main.cpp.i
+.PHONY : examples/streaming/main.cpp.i
+
+examples/streaming/main.s: examples/streaming/main.cpp.s
+.PHONY : examples/streaming/main.s
+
+# target to generate assembly for a file
+examples/streaming/main.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/streaming.dir/build.make CMakeFiles/streaming.dir/examples/streaming/main.cpp.s
+.PHONY : examples/streaming/main.cpp.s
+
+examples/tokenize/main.o: examples/tokenize/main.cpp.o
+.PHONY : examples/tokenize/main.o
+
+# target to build an object file
+examples/tokenize/main.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tokenize.dir/build.make CMakeFiles/tokenize.dir/examples/tokenize/main.cpp.o
+.PHONY : examples/tokenize/main.cpp.o
+
+examples/tokenize/main.i: examples/tokenize/main.cpp.i
+.PHONY : examples/tokenize/main.i
+
+# target to preprocess a source file
+examples/tokenize/main.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tokenize.dir/build.make CMakeFiles/tokenize.dir/examples/tokenize/main.cpp.i
+.PHONY : examples/tokenize/main.cpp.i
+
+examples/tokenize/main.s: examples/tokenize/main.cpp.s
+.PHONY : examples/tokenize/main.s
+
+# target to generate assembly for a file
+examples/tokenize/main.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tokenize.dir/build.make CMakeFiles/tokenize.dir/examples/tokenize/main.cpp.s
+.PHONY : examples/tokenize/main.cpp.s
+
+src/backend/cpu/cpu_allocator.o: src/backend/cpu/cpu_allocator.cpp.o
+.PHONY : src/backend/cpu/cpu_allocator.o
+
+# target to build an object file
+src/backend/cpu/cpu_allocator.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_allocator.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/cpu/cpu_allocator.cpp.o
+.PHONY : src/backend/cpu/cpu_allocator.cpp.o
+
+src/backend/cpu/cpu_allocator.i: src/backend/cpu/cpu_allocator.cpp.i
+.PHONY : src/backend/cpu/cpu_allocator.i
+
+# target to preprocess a source file
+src/backend/cpu/cpu_allocator.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_allocator.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/cpu/cpu_allocator.cpp.i
+.PHONY : src/backend/cpu/cpu_allocator.cpp.i
+
+src/backend/cpu/cpu_allocator.s: src/backend/cpu/cpu_allocator.cpp.s
+.PHONY : src/backend/cpu/cpu_allocator.s
+
+# target to generate assembly for a file
+src/backend/cpu/cpu_allocator.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_allocator.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/cpu/cpu_allocator.cpp.s
+.PHONY : src/backend/cpu/cpu_allocator.cpp.s
+
+src/backend/cpu/cpu_backend.o: src/backend/cpu/cpu_backend.cpp.o
+.PHONY : src/backend/cpu/cpu_backend.o
+
+# target to build an object file
+src/backend/cpu/cpu_backend.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_backend.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/cpu/cpu_backend.cpp.o
+.PHONY : src/backend/cpu/cpu_backend.cpp.o
+
+src/backend/cpu/cpu_backend.i: src/backend/cpu/cpu_backend.cpp.i
+.PHONY : src/backend/cpu/cpu_backend.i
+
+# target to preprocess a source file
+src/backend/cpu/cpu_backend.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_backend.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/cpu/cpu_backend.cpp.i
+.PHONY : src/backend/cpu/cpu_backend.cpp.i
+
+src/backend/cpu/cpu_backend.s: src/backend/cpu/cpu_backend.cpp.s
+.PHONY : src/backend/cpu/cpu_backend.s
+
+# target to generate assembly for a file
+src/backend/cpu/cpu_backend.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/cpu/cpu_backend.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/cpu/cpu_backend.cpp.s
+.PHONY : src/backend/cpu/cpu_backend.cpp.s
+
+src/backend/cuda/cuda_backend.o: src/backend/cuda/cuda_backend.cpp.o
+.PHONY : src/backend/cuda/cuda_backend.o
+
+# target to build an object file
+src/backend/cuda/cuda_backend.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/cuda/cuda_backend.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/cuda/cuda_backend.cpp.o
+.PHONY : src/backend/cuda/cuda_backend.cpp.o
+
+src/backend/cuda/cuda_backend.i: src/backend/cuda/cuda_backend.cpp.i
+.PHONY : src/backend/cuda/cuda_backend.i
+
+# target to preprocess a source file
+src/backend/cuda/cuda_backend.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/cuda/cuda_backend.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/cuda/cuda_backend.cpp.i
+.PHONY : src/backend/cuda/cuda_backend.cpp.i
+
+src/backend/cuda/cuda_backend.s: src/backend/cuda/cuda_backend.cpp.s
+.PHONY : src/backend/cuda/cuda_backend.s
+
+# target to generate assembly for a file
+src/backend/cuda/cuda_backend.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/cuda/cuda_backend.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/cuda/cuda_backend.cpp.s
+.PHONY : src/backend/cuda/cuda_backend.cpp.s
+
+src/backend/gpu_backend.o: src/backend/gpu_backend.cpp.o
+.PHONY : src/backend/gpu_backend.o
+
+# target to build an object file
+src/backend/gpu_backend.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/gpu_backend.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/gpu_backend.cpp.o
+.PHONY : src/backend/gpu_backend.cpp.o
+
+src/backend/gpu_backend.i: src/backend/gpu_backend.cpp.i
+.PHONY : src/backend/gpu_backend.i
+
+# target to preprocess a source file
+src/backend/gpu_backend.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/gpu_backend.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/gpu_backend.cpp.i
+.PHONY : src/backend/gpu_backend.cpp.i
+
+src/backend/gpu_backend.s: src/backend/gpu_backend.cpp.s
+.PHONY : src/backend/gpu_backend.s
+
+# target to generate assembly for a file
+src/backend/gpu_backend.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/gpu_backend.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/gpu_backend.cpp.s
+.PHONY : src/backend/gpu_backend.cpp.s
+
+src/backend/metal/metal_backend.o: src/backend/metal/metal_backend.mm.o
+.PHONY : src/backend/metal/metal_backend.o
+
+# target to build an object file
+src/backend/metal/metal_backend.mm.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/metal/metal_backend.mm.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/metal/metal_backend.mm.o
+.PHONY : src/backend/metal/metal_backend.mm.o
+
+src/backend/metal/metal_backend.i: src/backend/metal/metal_backend.mm.i
+.PHONY : src/backend/metal/metal_backend.i
+
+# target to preprocess a source file
+src/backend/metal/metal_backend.mm.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/metal/metal_backend.mm.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/metal/metal_backend.mm.i
+.PHONY : src/backend/metal/metal_backend.mm.i
+
+src/backend/metal/metal_backend.s: src/backend/metal/metal_backend.mm.s
+.PHONY : src/backend/metal/metal_backend.s
+
+# target to generate assembly for a file
+src/backend/metal/metal_backend.mm.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/src/backend/metal/metal_backend.mm.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/backend/metal/metal_backend.mm.s
+.PHONY : src/backend/metal/metal_backend.mm.s
+
+src/core/batching.o: src/core/batching.cpp.o
+.PHONY : src/core/batching.o
+
+# target to build an object file
+src/core/batching.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/batching.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/batching.cpp.o
+.PHONY : src/core/batching.cpp.o
+
+src/core/batching.i: src/core/batching.cpp.i
+.PHONY : src/core/batching.i
+
+# target to preprocess a source file
+src/core/batching.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/batching.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/batching.cpp.i
+.PHONY : src/core/batching.cpp.i
+
+src/core/batching.s: src/core/batching.cpp.s
+.PHONY : src/core/batching.s
+
+# target to generate assembly for a file
+src/core/batching.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/batching.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/batching.cpp.s
+.PHONY : src/core/batching.cpp.s
 
 src/core/gradient_tape.o: src/core/gradient_tape.cpp.o
 .PHONY : src/core/gradient_tape.o
 
 # target to build an object file
 src/core/gradient_tape.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/gradient_tape.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/gradient_tape.cpp.o
 .PHONY : src/core/gradient_tape.cpp.o
 
 src/core/gradient_tape.i: src/core/gradient_tape.cpp.i
@@ -418,7 +875,8 @@ src/core/gradient_tape.i: src/core/gradient_tape.cpp.i
 
 # target to preprocess a source file
 src/core/gradient_tape.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/gradient_tape.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/gradient_tape.cpp.i
 .PHONY : src/core/gradient_tape.cpp.i
 
 src/core/gradient_tape.s: src/core/gradient_tape.cpp.s
@@ -426,7 +884,8 @@ src/core/gradient_tape.s: src/core/gradient_tape.cpp.s
 
 # target to generate assembly for a file
 src/core/gradient_tape.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/gradient_tape.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/gradient_tape.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/gradient_tape.cpp.s
 .PHONY : src/core/gradient_tape.cpp.s
 
 src/core/log.o: src/core/log.cpp.o
@@ -434,7 +893,8 @@ src/core/log.o: src/core/log.cpp.o
 
 # target to build an object file
 src/core/log.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/log.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/log.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/log.cpp.o
 .PHONY : src/core/log.cpp.o
 
 src/core/log.i: src/core/log.cpp.i
@@ -442,7 +902,8 @@ src/core/log.i: src/core/log.cpp.i
 
 # target to preprocess a source file
 src/core/log.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/log.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/log.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/log.cpp.i
 .PHONY : src/core/log.cpp.i
 
 src/core/log.s: src/core/log.cpp.s
@@ -450,7 +911,8 @@ src/core/log.s: src/core/log.cpp.s
 
 # target to generate assembly for a file
 src/core/log.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/log.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/log.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/log.cpp.s
 .PHONY : src/core/log.cpp.s
 
 src/core/memory_planner.o: src/core/memory_planner.cpp.o
@@ -458,7 +920,8 @@ src/core/memory_planner.o: src/core/memory_planner.cpp.o
 
 # target to build an object file
 src/core/memory_planner.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/memory_planner.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/memory_planner.cpp.o
 .PHONY : src/core/memory_planner.cpp.o
 
 src/core/memory_planner.i: src/core/memory_planner.cpp.i
@@ -466,7 +929,8 @@ src/core/memory_planner.i: src/core/memory_planner.cpp.i
 
 # target to preprocess a source file
 src/core/memory_planner.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/memory_planner.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/memory_planner.cpp.i
 .PHONY : src/core/memory_planner.cpp.i
 
 src/core/memory_planner.s: src/core/memory_planner.cpp.s
@@ -474,7 +938,8 @@ src/core/memory_planner.s: src/core/memory_planner.cpp.s
 
 # target to generate assembly for a file
 src/core/memory_planner.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/memory_planner.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/memory_planner.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/memory_planner.cpp.s
 .PHONY : src/core/memory_planner.cpp.s
 
 src/core/observability.o: src/core/observability.mm.o
@@ -482,7 +947,8 @@ src/core/observability.o: src/core/observability.mm.o
 
 # target to build an object file
 src/core/observability.mm.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.mm.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/observability.mm.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/observability.mm.o
 .PHONY : src/core/observability.mm.o
 
 src/core/observability.i: src/core/observability.mm.i
@@ -490,7 +956,8 @@ src/core/observability.i: src/core/observability.mm.i
 
 # target to preprocess a source file
 src/core/observability.mm.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.mm.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/observability.mm.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/observability.mm.i
 .PHONY : src/core/observability.mm.i
 
 src/core/observability.s: src/core/observability.mm.s
@@ -498,7 +965,8 @@ src/core/observability.s: src/core/observability.mm.s
 
 # target to generate assembly for a file
 src/core/observability.mm.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/observability.mm.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/observability.mm.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/observability.mm.s
 .PHONY : src/core/observability.mm.s
 
 src/core/quantization.o: src/core/quantization.cpp.o
@@ -506,7 +974,8 @@ src/core/quantization.o: src/core/quantization.cpp.o
 
 # target to build an object file
 src/core/quantization.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/quantization.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/quantization.cpp.o
 .PHONY : src/core/quantization.cpp.o
 
 src/core/quantization.i: src/core/quantization.cpp.i
@@ -514,7 +983,8 @@ src/core/quantization.i: src/core/quantization.cpp.i
 
 # target to preprocess a source file
 src/core/quantization.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/quantization.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/quantization.cpp.i
 .PHONY : src/core/quantization.cpp.i
 
 src/core/quantization.s: src/core/quantization.cpp.s
@@ -522,135 +992,17 @@ src/core/quantization.s: src/core/quantization.cpp.s
 
 # target to generate assembly for a file
 src/core/quantization.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/core/quantization.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/quantization.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/quantization.cpp.s
 .PHONY : src/core/quantization.cpp.s
-
-src/demo_gpu_transformer.o: src/demo_gpu_transformer.cpp.o
-.PHONY : src/demo_gpu_transformer.o
-
-# target to build an object file
-src/demo_gpu_transformer.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_gpu_transformer.dir/build.make CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.o
-.PHONY : src/demo_gpu_transformer.cpp.o
-
-src/demo_gpu_transformer.i: src/demo_gpu_transformer.cpp.i
-.PHONY : src/demo_gpu_transformer.i
-
-# target to preprocess a source file
-src/demo_gpu_transformer.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_gpu_transformer.dir/build.make CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.i
-.PHONY : src/demo_gpu_transformer.cpp.i
-
-src/demo_gpu_transformer.s: src/demo_gpu_transformer.cpp.s
-.PHONY : src/demo_gpu_transformer.s
-
-# target to generate assembly for a file
-src/demo_gpu_transformer.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_gpu_transformer.dir/build.make CMakeFiles/demo_gpu_transformer.dir/src/demo_gpu_transformer.cpp.s
-.PHONY : src/demo_gpu_transformer.cpp.s
-
-src/demo_phase10.o: src/demo_phase10.cpp.o
-.PHONY : src/demo_phase10.o
-
-# target to build an object file
-src/demo_phase10.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.o
-.PHONY : src/demo_phase10.cpp.o
-
-src/demo_phase10.i: src/demo_phase10.cpp.i
-.PHONY : src/demo_phase10.i
-
-# target to preprocess a source file
-src/demo_phase10.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.i
-.PHONY : src/demo_phase10.cpp.i
-
-src/demo_phase10.s: src/demo_phase10.cpp.s
-.PHONY : src/demo_phase10.s
-
-# target to generate assembly for a file
-src/demo_phase10.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase10.dir/build.make CMakeFiles/demo_phase10.dir/src/demo_phase10.cpp.s
-.PHONY : src/demo_phase10.cpp.s
-
-src/demo_phase7.o: src/demo_phase7.cpp.o
-.PHONY : src/demo_phase7.o
-
-# target to build an object file
-src/demo_phase7.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase7.dir/build.make CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.o
-.PHONY : src/demo_phase7.cpp.o
-
-src/demo_phase7.i: src/demo_phase7.cpp.i
-.PHONY : src/demo_phase7.i
-
-# target to preprocess a source file
-src/demo_phase7.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase7.dir/build.make CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.i
-.PHONY : src/demo_phase7.cpp.i
-
-src/demo_phase7.s: src/demo_phase7.cpp.s
-.PHONY : src/demo_phase7.s
-
-# target to generate assembly for a file
-src/demo_phase7.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase7.dir/build.make CMakeFiles/demo_phase7.dir/src/demo_phase7.cpp.s
-.PHONY : src/demo_phase7.cpp.s
-
-src/demo_phase8.o: src/demo_phase8.cpp.o
-.PHONY : src/demo_phase8.o
-
-# target to build an object file
-src/demo_phase8.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase8.dir/build.make CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.o
-.PHONY : src/demo_phase8.cpp.o
-
-src/demo_phase8.i: src/demo_phase8.cpp.i
-.PHONY : src/demo_phase8.i
-
-# target to preprocess a source file
-src/demo_phase8.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase8.dir/build.make CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.i
-.PHONY : src/demo_phase8.cpp.i
-
-src/demo_phase8.s: src/demo_phase8.cpp.s
-.PHONY : src/demo_phase8.s
-
-# target to generate assembly for a file
-src/demo_phase8.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase8.dir/build.make CMakeFiles/demo_phase8.dir/src/demo_phase8.cpp.s
-.PHONY : src/demo_phase8.cpp.s
-
-src/demo_phase9.o: src/demo_phase9.cpp.o
-.PHONY : src/demo_phase9.o
-
-# target to build an object file
-src/demo_phase9.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase9.dir/build.make CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.o
-.PHONY : src/demo_phase9.cpp.o
-
-src/demo_phase9.i: src/demo_phase9.cpp.i
-.PHONY : src/demo_phase9.i
-
-# target to preprocess a source file
-src/demo_phase9.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase9.dir/build.make CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.i
-.PHONY : src/demo_phase9.cpp.i
-
-src/demo_phase9.s: src/demo_phase9.cpp.s
-.PHONY : src/demo_phase9.s
-
-# target to generate assembly for a file
-src/demo_phase9.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/demo_phase9.dir/build.make CMakeFiles/demo_phase9.dir/src/demo_phase9.cpp.s
-.PHONY : src/demo_phase9.cpp.s
 
 src/ir/gguf_parser.o: src/ir/gguf_parser.cpp.o
 .PHONY : src/ir/gguf_parser.o
 
 # target to build an object file
 src/ir/gguf_parser.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/gguf_parser.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/gguf_parser.cpp.o
 .PHONY : src/ir/gguf_parser.cpp.o
 
 src/ir/gguf_parser.i: src/ir/gguf_parser.cpp.i
@@ -658,7 +1010,8 @@ src/ir/gguf_parser.i: src/ir/gguf_parser.cpp.i
 
 # target to preprocess a source file
 src/ir/gguf_parser.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/gguf_parser.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/gguf_parser.cpp.i
 .PHONY : src/ir/gguf_parser.cpp.i
 
 src/ir/gguf_parser.s: src/ir/gguf_parser.cpp.s
@@ -666,7 +1019,8 @@ src/ir/gguf_parser.s: src/ir/gguf_parser.cpp.s
 
 # target to generate assembly for a file
 src/ir/gguf_parser.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/gguf_parser.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/gguf_parser.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/gguf_parser.cpp.s
 .PHONY : src/ir/gguf_parser.cpp.s
 
 src/ir/hf_cache_resolver.o: src/ir/hf_cache_resolver.cpp.o
@@ -674,7 +1028,8 @@ src/ir/hf_cache_resolver.o: src/ir/hf_cache_resolver.cpp.o
 
 # target to build an object file
 src/ir/hf_cache_resolver.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/hf_cache_resolver.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/hf_cache_resolver.cpp.o
 .PHONY : src/ir/hf_cache_resolver.cpp.o
 
 src/ir/hf_cache_resolver.i: src/ir/hf_cache_resolver.cpp.i
@@ -682,7 +1037,8 @@ src/ir/hf_cache_resolver.i: src/ir/hf_cache_resolver.cpp.i
 
 # target to preprocess a source file
 src/ir/hf_cache_resolver.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/hf_cache_resolver.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/hf_cache_resolver.cpp.i
 .PHONY : src/ir/hf_cache_resolver.cpp.i
 
 src/ir/hf_cache_resolver.s: src/ir/hf_cache_resolver.cpp.s
@@ -690,7 +1046,8 @@ src/ir/hf_cache_resolver.s: src/ir/hf_cache_resolver.cpp.s
 
 # target to generate assembly for a file
 src/ir/hf_cache_resolver.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/hf_cache_resolver.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/hf_cache_resolver.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/hf_cache_resolver.cpp.s
 .PHONY : src/ir/hf_cache_resolver.cpp.s
 
 src/ir/ir_executor.o: src/ir/ir_executor.cpp.o
@@ -698,7 +1055,8 @@ src/ir/ir_executor.o: src/ir/ir_executor.cpp.o
 
 # target to build an object file
 src/ir/ir_executor.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/ir_executor.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/ir_executor.cpp.o
 .PHONY : src/ir/ir_executor.cpp.o
 
 src/ir/ir_executor.i: src/ir/ir_executor.cpp.i
@@ -706,7 +1064,8 @@ src/ir/ir_executor.i: src/ir/ir_executor.cpp.i
 
 # target to preprocess a source file
 src/ir/ir_executor.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/ir_executor.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/ir_executor.cpp.i
 .PHONY : src/ir/ir_executor.cpp.i
 
 src/ir/ir_executor.s: src/ir/ir_executor.cpp.s
@@ -714,7 +1073,8 @@ src/ir/ir_executor.s: src/ir/ir_executor.cpp.s
 
 # target to generate assembly for a file
 src/ir/ir_executor.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/ir_executor.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/ir_executor.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/ir_executor.cpp.s
 .PHONY : src/ir/ir_executor.cpp.s
 
 src/ir/model_loader.o: src/ir/model_loader.cpp.o
@@ -722,7 +1082,8 @@ src/ir/model_loader.o: src/ir/model_loader.cpp.o
 
 # target to build an object file
 src/ir/model_loader.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/model_loader.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/model_loader.cpp.o
 .PHONY : src/ir/model_loader.cpp.o
 
 src/ir/model_loader.i: src/ir/model_loader.cpp.i
@@ -730,7 +1091,8 @@ src/ir/model_loader.i: src/ir/model_loader.cpp.i
 
 # target to preprocess a source file
 src/ir/model_loader.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/model_loader.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/model_loader.cpp.i
 .PHONY : src/ir/model_loader.cpp.i
 
 src/ir/model_loader.s: src/ir/model_loader.cpp.s
@@ -738,7 +1100,8 @@ src/ir/model_loader.s: src/ir/model_loader.cpp.s
 
 # target to generate assembly for a file
 src/ir/model_loader.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/model_loader.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/model_loader.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/model_loader.cpp.s
 .PHONY : src/ir/model_loader.cpp.s
 
 src/ir/onnx_parser.o: src/ir/onnx_parser.cpp.o
@@ -746,7 +1109,8 @@ src/ir/onnx_parser.o: src/ir/onnx_parser.cpp.o
 
 # target to build an object file
 src/ir/onnx_parser.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/onnx_parser.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/onnx_parser.cpp.o
 .PHONY : src/ir/onnx_parser.cpp.o
 
 src/ir/onnx_parser.i: src/ir/onnx_parser.cpp.i
@@ -754,7 +1118,8 @@ src/ir/onnx_parser.i: src/ir/onnx_parser.cpp.i
 
 # target to preprocess a source file
 src/ir/onnx_parser.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/onnx_parser.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/onnx_parser.cpp.i
 .PHONY : src/ir/onnx_parser.cpp.i
 
 src/ir/onnx_parser.s: src/ir/onnx_parser.cpp.s
@@ -762,7 +1127,8 @@ src/ir/onnx_parser.s: src/ir/onnx_parser.cpp.s
 
 # target to generate assembly for a file
 src/ir/onnx_parser.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/onnx_parser.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/onnx_parser.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/onnx_parser.cpp.s
 .PHONY : src/ir/onnx_parser.cpp.s
 
 src/ir/safetensors_parser.o: src/ir/safetensors_parser.cpp.o
@@ -770,7 +1136,8 @@ src/ir/safetensors_parser.o: src/ir/safetensors_parser.cpp.o
 
 # target to build an object file
 src/ir/safetensors_parser.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/safetensors_parser.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/safetensors_parser.cpp.o
 .PHONY : src/ir/safetensors_parser.cpp.o
 
 src/ir/safetensors_parser.i: src/ir/safetensors_parser.cpp.i
@@ -778,7 +1145,8 @@ src/ir/safetensors_parser.i: src/ir/safetensors_parser.cpp.i
 
 # target to preprocess a source file
 src/ir/safetensors_parser.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/safetensors_parser.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/safetensors_parser.cpp.i
 .PHONY : src/ir/safetensors_parser.cpp.i
 
 src/ir/safetensors_parser.s: src/ir/safetensors_parser.cpp.s
@@ -786,207 +1154,206 @@ src/ir/safetensors_parser.s: src/ir/safetensors_parser.cpp.s
 
 # target to generate assembly for a file
 src/ir/safetensors_parser.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/ir/safetensors_parser.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/src/ir/safetensors_parser.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/ir/safetensors_parser.cpp.s
 .PHONY : src/ir/safetensors_parser.cpp.s
 
-src/llama/llama_context.o: src/llama/llama_context.cpp.o
-.PHONY : src/llama/llama_context.o
+src/model/llama_context.o: src/model/llama_context.cpp.o
+.PHONY : src/model/llama_context.o
 
 # target to build an object file
-src/llama/llama_context.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.o
-.PHONY : src/llama/llama_context.cpp.o
+src/model/llama_context.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/src/model/llama_context.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/model/llama_context.cpp.o
+.PHONY : src/model/llama_context.cpp.o
 
-src/llama/llama_context.i: src/llama/llama_context.cpp.i
-.PHONY : src/llama/llama_context.i
+src/model/llama_context.i: src/model/llama_context.cpp.i
+.PHONY : src/model/llama_context.i
 
 # target to preprocess a source file
-src/llama/llama_context.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.i
-.PHONY : src/llama/llama_context.cpp.i
+src/model/llama_context.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/src/model/llama_context.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/model/llama_context.cpp.i
+.PHONY : src/model/llama_context.cpp.i
 
-src/llama/llama_context.s: src/llama/llama_context.cpp.s
-.PHONY : src/llama/llama_context.s
+src/model/llama_context.s: src/model/llama_context.cpp.s
+.PHONY : src/model/llama_context.s
 
 # target to generate assembly for a file
-src/llama/llama_context.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llama/llama_context.cpp.s
-.PHONY : src/llama/llama_context.cpp.s
+src/model/llama_context.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/src/model/llama_context.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/model/llama_context.cpp.s
+.PHONY : src/model/llama_context.cpp.s
 
-src/llama/llama_model.o: src/llama/llama_model.cpp.o
-.PHONY : src/llama/llama_model.o
+src/model/llama_model.o: src/model/llama_model.cpp.o
+.PHONY : src/model/llama_model.o
 
 # target to build an object file
-src/llama/llama_model.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.o
-.PHONY : src/llama/llama_model.cpp.o
+src/model/llama_model.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/src/model/llama_model.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/model/llama_model.cpp.o
+.PHONY : src/model/llama_model.cpp.o
 
-src/llama/llama_model.i: src/llama/llama_model.cpp.i
-.PHONY : src/llama/llama_model.i
+src/model/llama_model.i: src/model/llama_model.cpp.i
+.PHONY : src/model/llama_model.i
 
 # target to preprocess a source file
-src/llama/llama_model.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.i
-.PHONY : src/llama/llama_model.cpp.i
+src/model/llama_model.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/src/model/llama_model.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/model/llama_model.cpp.i
+.PHONY : src/model/llama_model.cpp.i
 
-src/llama/llama_model.s: src/llama/llama_model.cpp.s
-.PHONY : src/llama/llama_model.s
+src/model/llama_model.s: src/model/llama_model.cpp.s
+.PHONY : src/model/llama_model.s
 
 # target to generate assembly for a file
-src/llama/llama_model.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llama/llama_model.cpp.s
-.PHONY : src/llama/llama_model.cpp.s
+src/model/llama_model.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/src/model/llama_model.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/model/llama_model.cpp.s
+.PHONY : src/model/llama_model.cpp.s
 
-src/llm/cuda_layer_scheduler.o: src/llm/cuda_layer_scheduler.cpp.o
-.PHONY : src/llm/cuda_layer_scheduler.o
+src/runtime/layer_scheduler.o: src/runtime/layer_scheduler.cpp.o
+.PHONY : src/runtime/layer_scheduler.o
 
 # target to build an object file
-src/llm/cuda_layer_scheduler.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.o
-.PHONY : src/llm/cuda_layer_scheduler.cpp.o
+src/runtime/layer_scheduler.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/layer_scheduler.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/layer_scheduler.cpp.o
+.PHONY : src/runtime/layer_scheduler.cpp.o
 
-src/llm/cuda_layer_scheduler.i: src/llm/cuda_layer_scheduler.cpp.i
-.PHONY : src/llm/cuda_layer_scheduler.i
+src/runtime/layer_scheduler.i: src/runtime/layer_scheduler.cpp.i
+.PHONY : src/runtime/layer_scheduler.i
 
 # target to preprocess a source file
-src/llm/cuda_layer_scheduler.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.i
-.PHONY : src/llm/cuda_layer_scheduler.cpp.i
+src/runtime/layer_scheduler.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/layer_scheduler.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/layer_scheduler.cpp.i
+.PHONY : src/runtime/layer_scheduler.cpp.i
 
-src/llm/cuda_layer_scheduler.s: src/llm/cuda_layer_scheduler.cpp.s
-.PHONY : src/llm/cuda_layer_scheduler.s
+src/runtime/layer_scheduler.s: src/runtime/layer_scheduler.cpp.s
+.PHONY : src/runtime/layer_scheduler.s
 
 # target to generate assembly for a file
-src/llm/cuda_layer_scheduler.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/cuda_layer_scheduler.cpp.s
-.PHONY : src/llm/cuda_layer_scheduler.cpp.s
+src/runtime/layer_scheduler.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/layer_scheduler.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/layer_scheduler.cpp.s
+.PHONY : src/runtime/layer_scheduler.cpp.s
 
-src/llm/layer_scheduler.o: src/llm/layer_scheduler.cpp.o
-.PHONY : src/llm/layer_scheduler.o
+src/runtime/metal_layer_scheduler.o: src/runtime/metal_layer_scheduler.mm.o
+.PHONY : src/runtime/metal_layer_scheduler.o
 
 # target to build an object file
-src/llm/layer_scheduler.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.o
-.PHONY : src/llm/layer_scheduler.cpp.o
+src/runtime/metal_layer_scheduler.mm.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler.mm.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler.mm.o
+.PHONY : src/runtime/metal_layer_scheduler.mm.o
 
-src/llm/layer_scheduler.i: src/llm/layer_scheduler.cpp.i
-.PHONY : src/llm/layer_scheduler.i
+src/runtime/metal_layer_scheduler.i: src/runtime/metal_layer_scheduler.mm.i
+.PHONY : src/runtime/metal_layer_scheduler.i
 
 # target to preprocess a source file
-src/llm/layer_scheduler.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.i
-.PHONY : src/llm/layer_scheduler.cpp.i
+src/runtime/metal_layer_scheduler.mm.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler.mm.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler.mm.i
+.PHONY : src/runtime/metal_layer_scheduler.mm.i
 
-src/llm/layer_scheduler.s: src/llm/layer_scheduler.cpp.s
-.PHONY : src/llm/layer_scheduler.s
+src/runtime/metal_layer_scheduler.s: src/runtime/metal_layer_scheduler.mm.s
+.PHONY : src/runtime/metal_layer_scheduler.s
 
 # target to generate assembly for a file
-src/llm/layer_scheduler.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/layer_scheduler.cpp.s
-.PHONY : src/llm/layer_scheduler.cpp.s
+src/runtime/metal_layer_scheduler.mm.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler.mm.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler.mm.s
+.PHONY : src/runtime/metal_layer_scheduler.mm.s
 
-src/llm/metal_layer_scheduler.o: src/llm/metal_layer_scheduler.mm.o
-.PHONY : src/llm/metal_layer_scheduler.o
+src/runtime/metal_layer_scheduler_factory.o: src/runtime/metal_layer_scheduler_factory.mm.o
+.PHONY : src/runtime/metal_layer_scheduler_factory.o
 
 # target to build an object file
-src/llm/metal_layer_scheduler.mm.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.o
-.PHONY : src/llm/metal_layer_scheduler.mm.o
+src/runtime/metal_layer_scheduler_factory.mm.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler_factory.mm.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler_factory.mm.o
+.PHONY : src/runtime/metal_layer_scheduler_factory.mm.o
 
-src/llm/metal_layer_scheduler.i: src/llm/metal_layer_scheduler.mm.i
-.PHONY : src/llm/metal_layer_scheduler.i
+src/runtime/metal_layer_scheduler_factory.i: src/runtime/metal_layer_scheduler_factory.mm.i
+.PHONY : src/runtime/metal_layer_scheduler_factory.i
 
 # target to preprocess a source file
-src/llm/metal_layer_scheduler.mm.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.i
-.PHONY : src/llm/metal_layer_scheduler.mm.i
+src/runtime/metal_layer_scheduler_factory.mm.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler_factory.mm.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler_factory.mm.i
+.PHONY : src/runtime/metal_layer_scheduler_factory.mm.i
 
-src/llm/metal_layer_scheduler.s: src/llm/metal_layer_scheduler.mm.s
-.PHONY : src/llm/metal_layer_scheduler.s
+src/runtime/metal_layer_scheduler_factory.s: src/runtime/metal_layer_scheduler_factory.mm.s
+.PHONY : src/runtime/metal_layer_scheduler_factory.s
 
 # target to generate assembly for a file
-src/llm/metal_layer_scheduler.mm.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler.mm.s
-.PHONY : src/llm/metal_layer_scheduler.mm.s
+src/runtime/metal_layer_scheduler_factory.mm.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/metal_layer_scheduler_factory.mm.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler_factory.mm.s
+.PHONY : src/runtime/metal_layer_scheduler_factory.mm.s
 
-src/llm/metal_layer_scheduler_factory.o: src/llm/metal_layer_scheduler_factory.mm.o
-.PHONY : src/llm/metal_layer_scheduler_factory.o
+src/runtime/transformer_executor.o: src/runtime/transformer_executor.cpp.o
+.PHONY : src/runtime/transformer_executor.o
 
 # target to build an object file
-src/llm/metal_layer_scheduler_factory.mm.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.o
-.PHONY : src/llm/metal_layer_scheduler_factory.mm.o
+src/runtime/transformer_executor.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/transformer_executor.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/transformer_executor.cpp.o
+.PHONY : src/runtime/transformer_executor.cpp.o
 
-src/llm/metal_layer_scheduler_factory.i: src/llm/metal_layer_scheduler_factory.mm.i
-.PHONY : src/llm/metal_layer_scheduler_factory.i
+src/runtime/transformer_executor.i: src/runtime/transformer_executor.cpp.i
+.PHONY : src/runtime/transformer_executor.i
 
 # target to preprocess a source file
-src/llm/metal_layer_scheduler_factory.mm.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.i
-.PHONY : src/llm/metal_layer_scheduler_factory.mm.i
+src/runtime/transformer_executor.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/transformer_executor.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/transformer_executor.cpp.i
+.PHONY : src/runtime/transformer_executor.cpp.i
 
-src/llm/metal_layer_scheduler_factory.s: src/llm/metal_layer_scheduler_factory.mm.s
-.PHONY : src/llm/metal_layer_scheduler_factory.s
+src/runtime/transformer_executor.s: src/runtime/transformer_executor.cpp.s
+.PHONY : src/runtime/transformer_executor.s
 
 # target to generate assembly for a file
-src/llm/metal_layer_scheduler_factory.mm.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/metal_layer_scheduler_factory.mm.s
-.PHONY : src/llm/metal_layer_scheduler_factory.mm.s
+src/runtime/transformer_executor.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/transformer_executor.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/transformer_executor.cpp.s
+.PHONY : src/runtime/transformer_executor.cpp.s
 
-src/llm/transformer_executor.o: src/llm/transformer_executor.cpp.o
-.PHONY : src/llm/transformer_executor.o
+src/runtime/weight_dispatcher.o: src/runtime/weight_dispatcher.cpp.o
+.PHONY : src/runtime/weight_dispatcher.o
 
 # target to build an object file
-src/llm/transformer_executor.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.o
-.PHONY : src/llm/transformer_executor.cpp.o
+src/runtime/weight_dispatcher.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/weight_dispatcher.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/weight_dispatcher.cpp.o
+.PHONY : src/runtime/weight_dispatcher.cpp.o
 
-src/llm/transformer_executor.i: src/llm/transformer_executor.cpp.i
-.PHONY : src/llm/transformer_executor.i
-
-# target to preprocess a source file
-src/llm/transformer_executor.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.i
-.PHONY : src/llm/transformer_executor.cpp.i
-
-src/llm/transformer_executor.s: src/llm/transformer_executor.cpp.s
-.PHONY : src/llm/transformer_executor.s
-
-# target to generate assembly for a file
-src/llm/transformer_executor.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/transformer_executor.cpp.s
-.PHONY : src/llm/transformer_executor.cpp.s
-
-src/llm/weight_dispatcher.o: src/llm/weight_dispatcher.cpp.o
-.PHONY : src/llm/weight_dispatcher.o
-
-# target to build an object file
-src/llm/weight_dispatcher.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.o
-.PHONY : src/llm/weight_dispatcher.cpp.o
-
-src/llm/weight_dispatcher.i: src/llm/weight_dispatcher.cpp.i
-.PHONY : src/llm/weight_dispatcher.i
+src/runtime/weight_dispatcher.i: src/runtime/weight_dispatcher.cpp.i
+.PHONY : src/runtime/weight_dispatcher.i
 
 # target to preprocess a source file
-src/llm/weight_dispatcher.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.i
-.PHONY : src/llm/weight_dispatcher.cpp.i
+src/runtime/weight_dispatcher.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/weight_dispatcher.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/weight_dispatcher.cpp.i
+.PHONY : src/runtime/weight_dispatcher.cpp.i
 
-src/llm/weight_dispatcher.s: src/llm/weight_dispatcher.cpp.s
-.PHONY : src/llm/weight_dispatcher.s
+src/runtime/weight_dispatcher.s: src/runtime/weight_dispatcher.cpp.s
+.PHONY : src/runtime/weight_dispatcher.s
 
 # target to generate assembly for a file
-src/llm/weight_dispatcher.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/llm/weight_dispatcher.cpp.s
-.PHONY : src/llm/weight_dispatcher.cpp.s
+src/runtime/weight_dispatcher.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/src/runtime/weight_dispatcher.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/runtime/weight_dispatcher.cpp.s
+.PHONY : src/runtime/weight_dispatcher.cpp.s
 
 src/server/main_server.o: src/server/main_server.cpp.o
 .PHONY : src/server/main_server.o
 
 # target to build an object file
 src/server/main_server.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/aief_server.dir/build.make CMakeFiles/aief_server.dir/src/server/main_server.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/src/server/main_server.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/server/main_server.cpp.o
 .PHONY : src/server/main_server.cpp.o
 
 src/server/main_server.i: src/server/main_server.cpp.i
@@ -994,7 +1361,8 @@ src/server/main_server.i: src/server/main_server.cpp.i
 
 # target to preprocess a source file
 src/server/main_server.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/aief_server.dir/build.make CMakeFiles/aief_server.dir/src/server/main_server.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/src/server/main_server.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/server/main_server.cpp.i
 .PHONY : src/server/main_server.cpp.i
 
 src/server/main_server.s: src/server/main_server.cpp.s
@@ -1002,7 +1370,8 @@ src/server/main_server.s: src/server/main_server.cpp.s
 
 # target to generate assembly for a file
 src/server/main_server.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/aief_server.dir/build.make CMakeFiles/aief_server.dir/src/server/main_server.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/src/server/main_server.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/server/main_server.cpp.s
 .PHONY : src/server/main_server.cpp.s
 
 src/server/server.o: src/server/server.cpp.o
@@ -1010,7 +1379,8 @@ src/server/server.o: src/server/server.cpp.o
 
 # target to build an object file
 src/server/server.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/server/server.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/src/server/server.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/server/server.cpp.o
 .PHONY : src/server/server.cpp.o
 
 src/server/server.i: src/server/server.cpp.i
@@ -1018,7 +1388,8 @@ src/server/server.i: src/server/server.cpp.i
 
 # target to preprocess a source file
 src/server/server.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/server/server.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/src/server/server.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/server/server.cpp.i
 .PHONY : src/server/server.cpp.i
 
 src/server/server.s: src/server/server.cpp.s
@@ -1026,7 +1397,8 @@ src/server/server.s: src/server/server.cpp.s
 
 # target to generate assembly for a file
 src/server/server.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/server/server.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/src/server/server.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/server/server.cpp.s
 .PHONY : src/server/server.cpp.s
 
 src/server/web_ui.o: src/server/web_ui.cpp.o
@@ -1034,7 +1406,8 @@ src/server/web_ui.o: src/server/web_ui.cpp.o
 
 # target to build an object file
 src/server/web_ui.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/src/server/web_ui.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/server/web_ui.cpp.o
 .PHONY : src/server/web_ui.cpp.o
 
 src/server/web_ui.i: src/server/web_ui.cpp.i
@@ -1042,7 +1415,8 @@ src/server/web_ui.i: src/server/web_ui.cpp.i
 
 # target to preprocess a source file
 src/server/web_ui.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/src/server/web_ui.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/server/web_ui.cpp.i
 .PHONY : src/server/web_ui.cpp.i
 
 src/server/web_ui.s: src/server/web_ui.cpp.s
@@ -1050,135 +1424,17 @@ src/server/web_ui.s: src/server/web_ui.cpp.s
 
 # target to generate assembly for a file
 src/server/web_ui.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/server/web_ui.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/src/server/web_ui.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/server/web_ui.cpp.s
 .PHONY : src/server/web_ui.cpp.s
-
-src/test_gguf_parser.o: src/test_gguf_parser.cpp.o
-.PHONY : src/test_gguf_parser.o
-
-# target to build an object file
-src/test_gguf_parser.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.o
-.PHONY : src/test_gguf_parser.cpp.o
-
-src/test_gguf_parser.i: src/test_gguf_parser.cpp.i
-.PHONY : src/test_gguf_parser.i
-
-# target to preprocess a source file
-src/test_gguf_parser.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.i
-.PHONY : src/test_gguf_parser.cpp.i
-
-src/test_gguf_parser.s: src/test_gguf_parser.cpp.s
-.PHONY : src/test_gguf_parser.s
-
-# target to generate assembly for a file
-src/test_gguf_parser.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/src/test_gguf_parser.cpp.s
-.PHONY : src/test_gguf_parser.cpp.s
-
-src/test_tokenizer.o: src/test_tokenizer.cpp.o
-.PHONY : src/test_tokenizer.o
-
-# target to build an object file
-src/test_tokenizer.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.o
-.PHONY : src/test_tokenizer.cpp.o
-
-src/test_tokenizer.i: src/test_tokenizer.cpp.i
-.PHONY : src/test_tokenizer.i
-
-# target to preprocess a source file
-src/test_tokenizer.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.i
-.PHONY : src/test_tokenizer.cpp.i
-
-src/test_tokenizer.s: src/test_tokenizer.cpp.s
-.PHONY : src/test_tokenizer.s
-
-# target to generate assembly for a file
-src/test_tokenizer.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.s
-.PHONY : src/test_tokenizer.cpp.s
-
-src/test_tokenizers.o: src/test_tokenizers.cpp.o
-.PHONY : src/test_tokenizers.o
-
-# target to build an object file
-src/test_tokenizers.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.o
-.PHONY : src/test_tokenizers.cpp.o
-
-src/test_tokenizers.i: src/test_tokenizers.cpp.i
-.PHONY : src/test_tokenizers.i
-
-# target to preprocess a source file
-src/test_tokenizers.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.i
-.PHONY : src/test_tokenizers.cpp.i
-
-src/test_tokenizers.s: src/test_tokenizers.cpp.s
-.PHONY : src/test_tokenizers.s
-
-# target to generate assembly for a file
-src/test_tokenizers.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/src/test_tokenizers.cpp.s
-.PHONY : src/test_tokenizers.cpp.s
-
-src/test_transformer_executor.o: src/test_transformer_executor.cpp.o
-.PHONY : src/test_transformer_executor.o
-
-# target to build an object file
-src/test_transformer_executor.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.o
-.PHONY : src/test_transformer_executor.cpp.o
-
-src/test_transformer_executor.i: src/test_transformer_executor.cpp.i
-.PHONY : src/test_transformer_executor.i
-
-# target to preprocess a source file
-src/test_transformer_executor.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.i
-.PHONY : src/test_transformer_executor.cpp.i
-
-src/test_transformer_executor.s: src/test_transformer_executor.cpp.s
-.PHONY : src/test_transformer_executor.s
-
-# target to generate assembly for a file
-src/test_transformer_executor.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/src/test_transformer_executor.cpp.s
-.PHONY : src/test_transformer_executor.cpp.s
-
-src/test_unigram.o: src/test_unigram.cpp.o
-.PHONY : src/test_unigram.o
-
-# target to build an object file
-src/test_unigram.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/src/test_unigram.cpp.o
-.PHONY : src/test_unigram.cpp.o
-
-src/test_unigram.i: src/test_unigram.cpp.i
-.PHONY : src/test_unigram.i
-
-# target to preprocess a source file
-src/test_unigram.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/src/test_unigram.cpp.i
-.PHONY : src/test_unigram.cpp.i
-
-src/test_unigram.s: src/test_unigram.cpp.s
-.PHONY : src/test_unigram.s
-
-# target to generate assembly for a file
-src/test_unigram.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/src/test_unigram.cpp.s
-.PHONY : src/test_unigram.cpp.s
 
 src/tokenizer/bpe_tokenizer.o: src/tokenizer/bpe_tokenizer.cpp.o
 .PHONY : src/tokenizer/bpe_tokenizer.o
 
 # target to build an object file
 src/tokenizer/bpe_tokenizer.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/bpe_tokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/bpe_tokenizer.cpp.o
 .PHONY : src/tokenizer/bpe_tokenizer.cpp.o
 
 src/tokenizer/bpe_tokenizer.i: src/tokenizer/bpe_tokenizer.cpp.i
@@ -1186,7 +1442,8 @@ src/tokenizer/bpe_tokenizer.i: src/tokenizer/bpe_tokenizer.cpp.i
 
 # target to preprocess a source file
 src/tokenizer/bpe_tokenizer.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/bpe_tokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/bpe_tokenizer.cpp.i
 .PHONY : src/tokenizer/bpe_tokenizer.cpp.i
 
 src/tokenizer/bpe_tokenizer.s: src/tokenizer/bpe_tokenizer.cpp.s
@@ -1194,7 +1451,8 @@ src/tokenizer/bpe_tokenizer.s: src/tokenizer/bpe_tokenizer.cpp.s
 
 # target to generate assembly for a file
 src/tokenizer/bpe_tokenizer.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/bpe_tokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/bpe_tokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/bpe_tokenizer.cpp.s
 .PHONY : src/tokenizer/bpe_tokenizer.cpp.s
 
 src/tokenizer/normalizer.o: src/tokenizer/normalizer.cpp.o
@@ -1202,7 +1460,8 @@ src/tokenizer/normalizer.o: src/tokenizer/normalizer.cpp.o
 
 # target to build an object file
 src/tokenizer/normalizer.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/normalizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/normalizer.cpp.o
 .PHONY : src/tokenizer/normalizer.cpp.o
 
 src/tokenizer/normalizer.i: src/tokenizer/normalizer.cpp.i
@@ -1210,7 +1469,8 @@ src/tokenizer/normalizer.i: src/tokenizer/normalizer.cpp.i
 
 # target to preprocess a source file
 src/tokenizer/normalizer.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/normalizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/normalizer.cpp.i
 .PHONY : src/tokenizer/normalizer.cpp.i
 
 src/tokenizer/normalizer.s: src/tokenizer/normalizer.cpp.s
@@ -1218,7 +1478,8 @@ src/tokenizer/normalizer.s: src/tokenizer/normalizer.cpp.s
 
 # target to generate assembly for a file
 src/tokenizer/normalizer.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/normalizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/normalizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/normalizer.cpp.s
 .PHONY : src/tokenizer/normalizer.cpp.s
 
 src/tokenizer/pretokenizer.o: src/tokenizer/pretokenizer.cpp.o
@@ -1226,7 +1487,8 @@ src/tokenizer/pretokenizer.o: src/tokenizer/pretokenizer.cpp.o
 
 # target to build an object file
 src/tokenizer/pretokenizer.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/pretokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/pretokenizer.cpp.o
 .PHONY : src/tokenizer/pretokenizer.cpp.o
 
 src/tokenizer/pretokenizer.i: src/tokenizer/pretokenizer.cpp.i
@@ -1234,7 +1496,8 @@ src/tokenizer/pretokenizer.i: src/tokenizer/pretokenizer.cpp.i
 
 # target to preprocess a source file
 src/tokenizer/pretokenizer.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/pretokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/pretokenizer.cpp.i
 .PHONY : src/tokenizer/pretokenizer.cpp.i
 
 src/tokenizer/pretokenizer.s: src/tokenizer/pretokenizer.cpp.s
@@ -1242,7 +1505,8 @@ src/tokenizer/pretokenizer.s: src/tokenizer/pretokenizer.cpp.s
 
 # target to generate assembly for a file
 src/tokenizer/pretokenizer.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/pretokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/pretokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/pretokenizer.cpp.s
 .PHONY : src/tokenizer/pretokenizer.cpp.s
 
 src/tokenizer/tokenizer.o: src/tokenizer/tokenizer.cpp.o
@@ -1250,7 +1514,8 @@ src/tokenizer/tokenizer.o: src/tokenizer/tokenizer.cpp.o
 
 # target to build an object file
 src/tokenizer/tokenizer.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/tokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/tokenizer.cpp.o
 .PHONY : src/tokenizer/tokenizer.cpp.o
 
 src/tokenizer/tokenizer.i: src/tokenizer/tokenizer.cpp.i
@@ -1258,7 +1523,8 @@ src/tokenizer/tokenizer.i: src/tokenizer/tokenizer.cpp.i
 
 # target to preprocess a source file
 src/tokenizer/tokenizer.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/tokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/tokenizer.cpp.i
 .PHONY : src/tokenizer/tokenizer.cpp.i
 
 src/tokenizer/tokenizer.s: src/tokenizer/tokenizer.cpp.s
@@ -1266,7 +1532,8 @@ src/tokenizer/tokenizer.s: src/tokenizer/tokenizer.cpp.s
 
 # target to generate assembly for a file
 src/tokenizer/tokenizer.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/tokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/tokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/tokenizer.cpp.s
 .PHONY : src/tokenizer/tokenizer.cpp.s
 
 src/tokenizer/unigram_tokenizer.o: src/tokenizer/unigram_tokenizer.cpp.o
@@ -1274,7 +1541,8 @@ src/tokenizer/unigram_tokenizer.o: src/tokenizer/unigram_tokenizer.cpp.o
 
 # target to build an object file
 src/tokenizer/unigram_tokenizer.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/unigram_tokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/unigram_tokenizer.cpp.o
 .PHONY : src/tokenizer/unigram_tokenizer.cpp.o
 
 src/tokenizer/unigram_tokenizer.i: src/tokenizer/unigram_tokenizer.cpp.i
@@ -1282,7 +1550,8 @@ src/tokenizer/unigram_tokenizer.i: src/tokenizer/unigram_tokenizer.cpp.i
 
 # target to preprocess a source file
 src/tokenizer/unigram_tokenizer.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/unigram_tokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/unigram_tokenizer.cpp.i
 .PHONY : src/tokenizer/unigram_tokenizer.cpp.i
 
 src/tokenizer/unigram_tokenizer.s: src/tokenizer/unigram_tokenizer.cpp.s
@@ -1290,7 +1559,8 @@ src/tokenizer/unigram_tokenizer.s: src/tokenizer/unigram_tokenizer.cpp.s
 
 # target to generate assembly for a file
 src/tokenizer/unigram_tokenizer.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/unigram_tokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/unigram_tokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/unigram_tokenizer.cpp.s
 .PHONY : src/tokenizer/unigram_tokenizer.cpp.s
 
 src/tokenizer/utf8.o: src/tokenizer/utf8.cpp.o
@@ -1298,7 +1568,8 @@ src/tokenizer/utf8.o: src/tokenizer/utf8.cpp.o
 
 # target to build an object file
 src/tokenizer/utf8.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/utf8.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/utf8.cpp.o
 .PHONY : src/tokenizer/utf8.cpp.o
 
 src/tokenizer/utf8.i: src/tokenizer/utf8.cpp.i
@@ -1306,7 +1577,8 @@ src/tokenizer/utf8.i: src/tokenizer/utf8.cpp.i
 
 # target to preprocess a source file
 src/tokenizer/utf8.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/utf8.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/utf8.cpp.i
 .PHONY : src/tokenizer/utf8.cpp.i
 
 src/tokenizer/utf8.s: src/tokenizer/utf8.cpp.s
@@ -1314,7 +1586,8 @@ src/tokenizer/utf8.s: src/tokenizer/utf8.cpp.s
 
 # target to generate assembly for a file
 src/tokenizer/utf8.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/utf8.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/utf8.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/utf8.cpp.s
 .PHONY : src/tokenizer/utf8.cpp.s
 
 src/tokenizer/wordpiece_tokenizer.o: src/tokenizer/wordpiece_tokenizer.cpp.o
@@ -1322,7 +1595,8 @@ src/tokenizer/wordpiece_tokenizer.o: src/tokenizer/wordpiece_tokenizer.cpp.o
 
 # target to build an object file
 src/tokenizer/wordpiece_tokenizer.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/wordpiece_tokenizer.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/wordpiece_tokenizer.cpp.o
 .PHONY : src/tokenizer/wordpiece_tokenizer.cpp.o
 
 src/tokenizer/wordpiece_tokenizer.i: src/tokenizer/wordpiece_tokenizer.cpp.i
@@ -1330,7 +1604,8 @@ src/tokenizer/wordpiece_tokenizer.i: src/tokenizer/wordpiece_tokenizer.cpp.i
 
 # target to preprocess a source file
 src/tokenizer/wordpiece_tokenizer.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/wordpiece_tokenizer.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/wordpiece_tokenizer.cpp.i
 .PHONY : src/tokenizer/wordpiece_tokenizer.cpp.i
 
 src/tokenizer/wordpiece_tokenizer.s: src/tokenizer/wordpiece_tokenizer.cpp.s
@@ -1338,8 +1613,468 @@ src/tokenizer/wordpiece_tokenizer.s: src/tokenizer/wordpiece_tokenizer.cpp.s
 
 # target to generate assembly for a file
 src/tokenizer/wordpiece_tokenizer.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mlx_engine.dir/build.make CMakeFiles/mlx_engine.dir/src/tokenizer/wordpiece_tokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/src/tokenizer/wordpiece_tokenizer.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/tokenizer/wordpiece_tokenizer.cpp.s
 .PHONY : src/tokenizer/wordpiece_tokenizer.cpp.s
+
+src/util/util.o: src/util/util.cpp.o
+.PHONY : src/util/util.o
+
+# target to build an object file
+src/util/util.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_util.dir/build.make CMakeFiles/tekom_util.dir/src/util/util.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/util/util.cpp.o
+.PHONY : src/util/util.cpp.o
+
+src/util/util.i: src/util/util.cpp.i
+.PHONY : src/util/util.i
+
+# target to preprocess a source file
+src/util/util.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_util.dir/build.make CMakeFiles/tekom_util.dir/src/util/util.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/util/util.cpp.i
+.PHONY : src/util/util.cpp.i
+
+src/util/util.s: src/util/util.cpp.s
+.PHONY : src/util/util.s
+
+# target to generate assembly for a file
+src/util/util.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_util.dir/build.make CMakeFiles/tekom_util.dir/src/util/util.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/util/util.cpp.s
+.PHONY : src/util/util.cpp.s
+
+tests/core/test_bool.o: tests/core/test_bool.cpp.o
+.PHONY : tests/core/test_bool.o
+
+# target to build an object file
+tests/core/test_bool.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_bool.dir/build.make CMakeFiles/test_bool.dir/tests/core/test_bool.cpp.o
+.PHONY : tests/core/test_bool.cpp.o
+
+tests/core/test_bool.i: tests/core/test_bool.cpp.i
+.PHONY : tests/core/test_bool.i
+
+# target to preprocess a source file
+tests/core/test_bool.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_bool.dir/build.make CMakeFiles/test_bool.dir/tests/core/test_bool.cpp.i
+.PHONY : tests/core/test_bool.cpp.i
+
+tests/core/test_bool.s: tests/core/test_bool.cpp.s
+.PHONY : tests/core/test_bool.s
+
+# target to generate assembly for a file
+tests/core/test_bool.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_bool.dir/build.make CMakeFiles/test_bool.dir/tests/core/test_bool.cpp.s
+.PHONY : tests/core/test_bool.cpp.s
+
+tests/core/test_simple.o: tests/core/test_simple.cpp.o
+.PHONY : tests/core/test_simple.o
+
+# target to build an object file
+tests/core/test_simple.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_simple.dir/build.make CMakeFiles/test_simple.dir/tests/core/test_simple.cpp.o
+.PHONY : tests/core/test_simple.cpp.o
+
+tests/core/test_simple.i: tests/core/test_simple.cpp.i
+.PHONY : tests/core/test_simple.i
+
+# target to preprocess a source file
+tests/core/test_simple.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_simple.dir/build.make CMakeFiles/test_simple.dir/tests/core/test_simple.cpp.i
+.PHONY : tests/core/test_simple.cpp.i
+
+tests/core/test_simple.s: tests/core/test_simple.cpp.s
+.PHONY : tests/core/test_simple.s
+
+# target to generate assembly for a file
+tests/core/test_simple.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_simple.dir/build.make CMakeFiles/test_simple.dir/tests/core/test_simple.cpp.s
+.PHONY : tests/core/test_simple.cpp.s
+
+tests/core/test_str.o: tests/core/test_str.cpp.o
+.PHONY : tests/core/test_str.o
+
+# target to build an object file
+tests/core/test_str.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_str.dir/build.make CMakeFiles/test_str.dir/tests/core/test_str.cpp.o
+.PHONY : tests/core/test_str.cpp.o
+
+tests/core/test_str.i: tests/core/test_str.cpp.i
+.PHONY : tests/core/test_str.i
+
+# target to preprocess a source file
+tests/core/test_str.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_str.dir/build.make CMakeFiles/test_str.dir/tests/core/test_str.cpp.i
+.PHONY : tests/core/test_str.cpp.i
+
+tests/core/test_str.s: tests/core/test_str.cpp.s
+.PHONY : tests/core/test_str.s
+
+# target to generate assembly for a file
+tests/core/test_str.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_str.dir/build.make CMakeFiles/test_str.dir/tests/core/test_str.cpp.s
+.PHONY : tests/core/test_str.cpp.s
+
+tests/core/test_trunc.o: tests/core/test_trunc.cpp.o
+.PHONY : tests/core/test_trunc.o
+
+# target to build an object file
+tests/core/test_trunc.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_trunc.dir/build.make CMakeFiles/test_trunc.dir/tests/core/test_trunc.cpp.o
+.PHONY : tests/core/test_trunc.cpp.o
+
+tests/core/test_trunc.i: tests/core/test_trunc.cpp.i
+.PHONY : tests/core/test_trunc.i
+
+# target to preprocess a source file
+tests/core/test_trunc.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_trunc.dir/build.make CMakeFiles/test_trunc.dir/tests/core/test_trunc.cpp.i
+.PHONY : tests/core/test_trunc.cpp.i
+
+tests/core/test_trunc.s: tests/core/test_trunc.cpp.s
+.PHONY : tests/core/test_trunc.s
+
+# target to generate assembly for a file
+tests/core/test_trunc.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_trunc.dir/build.make CMakeFiles/test_trunc.dir/tests/core/test_trunc.cpp.s
+.PHONY : tests/core/test_trunc.cpp.s
+
+tests/core/test_utf8.o: tests/core/test_utf8.cpp.o
+.PHONY : tests/core/test_utf8.o
+
+# target to build an object file
+tests/core/test_utf8.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_utf8.dir/build.make CMakeFiles/test_utf8.dir/tests/core/test_utf8.cpp.o
+.PHONY : tests/core/test_utf8.cpp.o
+
+tests/core/test_utf8.i: tests/core/test_utf8.cpp.i
+.PHONY : tests/core/test_utf8.i
+
+# target to preprocess a source file
+tests/core/test_utf8.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_utf8.dir/build.make CMakeFiles/test_utf8.dir/tests/core/test_utf8.cpp.i
+.PHONY : tests/core/test_utf8.cpp.i
+
+tests/core/test_utf8.s: tests/core/test_utf8.cpp.s
+.PHONY : tests/core/test_utf8.s
+
+# target to generate assembly for a file
+tests/core/test_utf8.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_utf8.dir/build.make CMakeFiles/test_utf8.dir/tests/core/test_utf8.cpp.s
+.PHONY : tests/core/test_utf8.cpp.s
+
+tests/integration/test_real_model.o: tests/integration/test_real_model.cpp.o
+.PHONY : tests/integration/test_real_model.o
+
+# target to build an object file
+tests/integration/test_real_model.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_real_model.dir/build.make CMakeFiles/test_real_model.dir/tests/integration/test_real_model.cpp.o
+.PHONY : tests/integration/test_real_model.cpp.o
+
+tests/integration/test_real_model.i: tests/integration/test_real_model.cpp.i
+.PHONY : tests/integration/test_real_model.i
+
+# target to preprocess a source file
+tests/integration/test_real_model.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_real_model.dir/build.make CMakeFiles/test_real_model.dir/tests/integration/test_real_model.cpp.i
+.PHONY : tests/integration/test_real_model.cpp.i
+
+tests/integration/test_real_model.s: tests/integration/test_real_model.cpp.s
+.PHONY : tests/integration/test_real_model.s
+
+# target to generate assembly for a file
+tests/integration/test_real_model.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_real_model.dir/build.make CMakeFiles/test_real_model.dir/tests/integration/test_real_model.cpp.s
+.PHONY : tests/integration/test_real_model.cpp.s
+
+tests/parser/test_gguf_debug.o: tests/parser/test_gguf_debug.cpp.o
+.PHONY : tests/parser/test_gguf_debug.o
+
+# target to build an object file
+tests/parser/test_gguf_debug.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_debug.dir/build.make CMakeFiles/test_gguf_debug.dir/tests/parser/test_gguf_debug.cpp.o
+.PHONY : tests/parser/test_gguf_debug.cpp.o
+
+tests/parser/test_gguf_debug.i: tests/parser/test_gguf_debug.cpp.i
+.PHONY : tests/parser/test_gguf_debug.i
+
+# target to preprocess a source file
+tests/parser/test_gguf_debug.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_debug.dir/build.make CMakeFiles/test_gguf_debug.dir/tests/parser/test_gguf_debug.cpp.i
+.PHONY : tests/parser/test_gguf_debug.cpp.i
+
+tests/parser/test_gguf_debug.s: tests/parser/test_gguf_debug.cpp.s
+.PHONY : tests/parser/test_gguf_debug.s
+
+# target to generate assembly for a file
+tests/parser/test_gguf_debug.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_debug.dir/build.make CMakeFiles/test_gguf_debug.dir/tests/parser/test_gguf_debug.cpp.s
+.PHONY : tests/parser/test_gguf_debug.cpp.s
+
+tests/parser/test_gguf_min.o: tests/parser/test_gguf_min.cpp.o
+.PHONY : tests/parser/test_gguf_min.o
+
+# target to build an object file
+tests/parser/test_gguf_min.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_min.dir/build.make CMakeFiles/test_gguf_min.dir/tests/parser/test_gguf_min.cpp.o
+.PHONY : tests/parser/test_gguf_min.cpp.o
+
+tests/parser/test_gguf_min.i: tests/parser/test_gguf_min.cpp.i
+.PHONY : tests/parser/test_gguf_min.i
+
+# target to preprocess a source file
+tests/parser/test_gguf_min.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_min.dir/build.make CMakeFiles/test_gguf_min.dir/tests/parser/test_gguf_min.cpp.i
+.PHONY : tests/parser/test_gguf_min.cpp.i
+
+tests/parser/test_gguf_min.s: tests/parser/test_gguf_min.cpp.s
+.PHONY : tests/parser/test_gguf_min.s
+
+# target to generate assembly for a file
+tests/parser/test_gguf_min.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_min.dir/build.make CMakeFiles/test_gguf_min.dir/tests/parser/test_gguf_min.cpp.s
+.PHONY : tests/parser/test_gguf_min.cpp.s
+
+tests/parser/test_gguf_parser.o: tests/parser/test_gguf_parser.cpp.o
+.PHONY : tests/parser/test_gguf_parser.o
+
+# target to build an object file
+tests/parser/test_gguf_parser.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o
+.PHONY : tests/parser/test_gguf_parser.cpp.o
+
+tests/parser/test_gguf_parser.i: tests/parser/test_gguf_parser.cpp.i
+.PHONY : tests/parser/test_gguf_parser.i
+
+# target to preprocess a source file
+tests/parser/test_gguf_parser.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.i
+.PHONY : tests/parser/test_gguf_parser.cpp.i
+
+tests/parser/test_gguf_parser.s: tests/parser/test_gguf_parser.cpp.s
+.PHONY : tests/parser/test_gguf_parser.s
+
+# target to generate assembly for a file
+tests/parser/test_gguf_parser.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_parser.dir/build.make CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.s
+.PHONY : tests/parser/test_gguf_parser.cpp.s
+
+tests/parser/test_gguf_simple.o: tests/parser/test_gguf_simple.cpp.o
+.PHONY : tests/parser/test_gguf_simple.o
+
+# target to build an object file
+tests/parser/test_gguf_simple.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_simple.dir/build.make CMakeFiles/test_gguf_simple.dir/tests/parser/test_gguf_simple.cpp.o
+.PHONY : tests/parser/test_gguf_simple.cpp.o
+
+tests/parser/test_gguf_simple.i: tests/parser/test_gguf_simple.cpp.i
+.PHONY : tests/parser/test_gguf_simple.i
+
+# target to preprocess a source file
+tests/parser/test_gguf_simple.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_simple.dir/build.make CMakeFiles/test_gguf_simple.dir/tests/parser/test_gguf_simple.cpp.i
+.PHONY : tests/parser/test_gguf_simple.cpp.i
+
+tests/parser/test_gguf_simple.s: tests/parser/test_gguf_simple.cpp.s
+.PHONY : tests/parser/test_gguf_simple.s
+
+# target to generate assembly for a file
+tests/parser/test_gguf_simple.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_simple.dir/build.make CMakeFiles/test_gguf_simple.dir/tests/parser/test_gguf_simple.cpp.s
+.PHONY : tests/parser/test_gguf_simple.cpp.s
+
+tests/parser/test_gguf_stderr.o: tests/parser/test_gguf_stderr.cpp.o
+.PHONY : tests/parser/test_gguf_stderr.o
+
+# target to build an object file
+tests/parser/test_gguf_stderr.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_stderr.dir/build.make CMakeFiles/test_gguf_stderr.dir/tests/parser/test_gguf_stderr.cpp.o
+.PHONY : tests/parser/test_gguf_stderr.cpp.o
+
+tests/parser/test_gguf_stderr.i: tests/parser/test_gguf_stderr.cpp.i
+.PHONY : tests/parser/test_gguf_stderr.i
+
+# target to preprocess a source file
+tests/parser/test_gguf_stderr.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_stderr.dir/build.make CMakeFiles/test_gguf_stderr.dir/tests/parser/test_gguf_stderr.cpp.i
+.PHONY : tests/parser/test_gguf_stderr.cpp.i
+
+tests/parser/test_gguf_stderr.s: tests/parser/test_gguf_stderr.cpp.s
+.PHONY : tests/parser/test_gguf_stderr.s
+
+# target to generate assembly for a file
+tests/parser/test_gguf_stderr.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gguf_stderr.dir/build.make CMakeFiles/test_gguf_stderr.dir/tests/parser/test_gguf_stderr.cpp.s
+.PHONY : tests/parser/test_gguf_stderr.cpp.s
+
+tests/parser/test_json_parser.o: tests/parser/test_json_parser.cpp.o
+.PHONY : tests/parser/test_json_parser.o
+
+# target to build an object file
+tests/parser/test_json_parser.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_json_parser.dir/build.make CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.o
+.PHONY : tests/parser/test_json_parser.cpp.o
+
+tests/parser/test_json_parser.i: tests/parser/test_json_parser.cpp.i
+.PHONY : tests/parser/test_json_parser.i
+
+# target to preprocess a source file
+tests/parser/test_json_parser.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_json_parser.dir/build.make CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.i
+.PHONY : tests/parser/test_json_parser.cpp.i
+
+tests/parser/test_json_parser.s: tests/parser/test_json_parser.cpp.s
+.PHONY : tests/parser/test_json_parser.s
+
+# target to generate assembly for a file
+tests/parser/test_json_parser.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_json_parser.dir/build.make CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.s
+.PHONY : tests/parser/test_json_parser.cpp.s
+
+tests/runtime/test_rope_asan.o: tests/runtime/test_rope_asan.cpp.o
+.PHONY : tests/runtime/test_rope_asan.o
+
+# target to build an object file
+tests/runtime/test_rope_asan.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_rope_asan.dir/build.make CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.o
+.PHONY : tests/runtime/test_rope_asan.cpp.o
+
+tests/runtime/test_rope_asan.i: tests/runtime/test_rope_asan.cpp.i
+.PHONY : tests/runtime/test_rope_asan.i
+
+# target to preprocess a source file
+tests/runtime/test_rope_asan.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_rope_asan.dir/build.make CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.i
+.PHONY : tests/runtime/test_rope_asan.cpp.i
+
+tests/runtime/test_rope_asan.s: tests/runtime/test_rope_asan.cpp.s
+.PHONY : tests/runtime/test_rope_asan.s
+
+# target to generate assembly for a file
+tests/runtime/test_rope_asan.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_rope_asan.dir/build.make CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.s
+.PHONY : tests/runtime/test_rope_asan.cpp.s
+
+tests/runtime/test_transformer_executor.o: tests/runtime/test_transformer_executor.cpp.o
+.PHONY : tests/runtime/test_transformer_executor.o
+
+# target to build an object file
+tests/runtime/test_transformer_executor.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o
+.PHONY : tests/runtime/test_transformer_executor.cpp.o
+
+tests/runtime/test_transformer_executor.i: tests/runtime/test_transformer_executor.cpp.i
+.PHONY : tests/runtime/test_transformer_executor.i
+
+# target to preprocess a source file
+tests/runtime/test_transformer_executor.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.i
+.PHONY : tests/runtime/test_transformer_executor.cpp.i
+
+tests/runtime/test_transformer_executor.s: tests/runtime/test_transformer_executor.cpp.s
+.PHONY : tests/runtime/test_transformer_executor.s
+
+# target to generate assembly for a file
+tests/runtime/test_transformer_executor.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_transformer_executor.dir/build.make CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.s
+.PHONY : tests/runtime/test_transformer_executor.cpp.s
+
+tests/tokenizer/test_normalizer_pretokenizer.o: tests/tokenizer/test_normalizer_pretokenizer.cpp.o
+.PHONY : tests/tokenizer/test_normalizer_pretokenizer.o
+
+# target to build an object file
+tests/tokenizer/test_normalizer_pretokenizer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_normalizer_pretokenizer.dir/build.make CMakeFiles/test_normalizer_pretokenizer.dir/tests/tokenizer/test_normalizer_pretokenizer.cpp.o
+.PHONY : tests/tokenizer/test_normalizer_pretokenizer.cpp.o
+
+tests/tokenizer/test_normalizer_pretokenizer.i: tests/tokenizer/test_normalizer_pretokenizer.cpp.i
+.PHONY : tests/tokenizer/test_normalizer_pretokenizer.i
+
+# target to preprocess a source file
+tests/tokenizer/test_normalizer_pretokenizer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_normalizer_pretokenizer.dir/build.make CMakeFiles/test_normalizer_pretokenizer.dir/tests/tokenizer/test_normalizer_pretokenizer.cpp.i
+.PHONY : tests/tokenizer/test_normalizer_pretokenizer.cpp.i
+
+tests/tokenizer/test_normalizer_pretokenizer.s: tests/tokenizer/test_normalizer_pretokenizer.cpp.s
+.PHONY : tests/tokenizer/test_normalizer_pretokenizer.s
+
+# target to generate assembly for a file
+tests/tokenizer/test_normalizer_pretokenizer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_normalizer_pretokenizer.dir/build.make CMakeFiles/test_normalizer_pretokenizer.dir/tests/tokenizer/test_normalizer_pretokenizer.cpp.s
+.PHONY : tests/tokenizer/test_normalizer_pretokenizer.cpp.s
+
+tests/tokenizer/test_tokenizer.o: tests/tokenizer/test_tokenizer.cpp.o
+.PHONY : tests/tokenizer/test_tokenizer.o
+
+# target to build an object file
+tests/tokenizer/test_tokenizer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.o
+.PHONY : tests/tokenizer/test_tokenizer.cpp.o
+
+tests/tokenizer/test_tokenizer.i: tests/tokenizer/test_tokenizer.cpp.i
+.PHONY : tests/tokenizer/test_tokenizer.i
+
+# target to preprocess a source file
+tests/tokenizer/test_tokenizer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.i
+.PHONY : tests/tokenizer/test_tokenizer.cpp.i
+
+tests/tokenizer/test_tokenizer.s: tests/tokenizer/test_tokenizer.cpp.s
+.PHONY : tests/tokenizer/test_tokenizer.s
+
+# target to generate assembly for a file
+tests/tokenizer/test_tokenizer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizer.dir/build.make CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.s
+.PHONY : tests/tokenizer/test_tokenizer.cpp.s
+
+tests/tokenizer/test_tokenizers.o: tests/tokenizer/test_tokenizers.cpp.o
+.PHONY : tests/tokenizer/test_tokenizers.o
+
+# target to build an object file
+tests/tokenizer/test_tokenizers.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o
+.PHONY : tests/tokenizer/test_tokenizers.cpp.o
+
+tests/tokenizer/test_tokenizers.i: tests/tokenizer/test_tokenizers.cpp.i
+.PHONY : tests/tokenizer/test_tokenizers.i
+
+# target to preprocess a source file
+tests/tokenizer/test_tokenizers.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.i
+.PHONY : tests/tokenizer/test_tokenizers.cpp.i
+
+tests/tokenizer/test_tokenizers.s: tests/tokenizer/test_tokenizers.cpp.s
+.PHONY : tests/tokenizer/test_tokenizers.s
+
+# target to generate assembly for a file
+tests/tokenizer/test_tokenizers.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_tokenizers.dir/build.make CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.s
+.PHONY : tests/tokenizer/test_tokenizers.cpp.s
+
+tests/tokenizer/test_unigram.o: tests/tokenizer/test_unigram.cpp.o
+.PHONY : tests/tokenizer/test_unigram.o
+
+# target to build an object file
+tests/tokenizer/test_unigram.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/tests/tokenizer/test_unigram.cpp.o
+.PHONY : tests/tokenizer/test_unigram.cpp.o
+
+tests/tokenizer/test_unigram.i: tests/tokenizer/test_unigram.cpp.i
+.PHONY : tests/tokenizer/test_unigram.i
+
+# target to preprocess a source file
+tests/tokenizer/test_unigram.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/tests/tokenizer/test_unigram.cpp.i
+.PHONY : tests/tokenizer/test_unigram.cpp.i
+
+tests/tokenizer/test_unigram.s: tests/tokenizer/test_unigram.cpp.s
+.PHONY : tests/tokenizer/test_unigram.s
+
+# target to generate assembly for a file
+tests/tokenizer/test_unigram.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_unigram.dir/build.make CMakeFiles/test_unigram.dir/tests/tokenizer/test_unigram.cpp.s
+.PHONY : tests/tokenizer/test_unigram.cpp.s
 
 # Help Target
 help:
@@ -1349,34 +2084,76 @@ help:
 	@echo "... depend"
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
-	@echo "... aief_server"
-	@echo "... demo_gpu_transformer"
-	@echo "... demo_phase10"
-	@echo "... demo_phase7"
-	@echo "... demo_phase8"
-	@echo "... demo_phase9"
-	@echo "... mlx_demo"
-	@echo "... mlx_engine"
+	@echo "... test"
+	@echo "... chat_completion"
+	@echo "... custom_backend"
+	@echo "... hello_tensor"
+	@echo "... load_model"
+	@echo "... streaming"
+	@echo "... tekom"
+	@echo "... tekom_backend"
+	@echo "... tekom_core"
+	@echo "... tekom_ir"
+	@echo "... tekom_model"
+	@echo "... tekom_runtime"
+	@echo "... tekom_server"
+	@echo "... tekom_tokenizer"
+	@echo "... tekom_util"
+	@echo "... test_bool"
+	@echo "... test_gguf_debug"
+	@echo "... test_gguf_min"
 	@echo "... test_gguf_parser"
+	@echo "... test_gguf_simple"
+	@echo "... test_gguf_stderr"
+	@echo "... test_json_parser"
+	@echo "... test_normalizer_pretokenizer"
+	@echo "... test_real_model"
+	@echo "... test_rope_asan"
+	@echo "... test_simple"
+	@echo "... test_str"
 	@echo "... test_tokenizer"
 	@echo "... test_tokenizers"
 	@echo "... test_transformer_executor"
+	@echo "... test_trunc"
 	@echo "... test_unigram"
-	@echo "... main.o"
-	@echo "... main.i"
-	@echo "... main.s"
-	@echo "... src/backend/cpu_allocator.o"
-	@echo "... src/backend/cpu_allocator.i"
-	@echo "... src/backend/cpu_allocator.s"
-	@echo "... src/backend/cpu_backend.o"
-	@echo "... src/backend/cpu_backend.i"
-	@echo "... src/backend/cpu_backend.s"
-	@echo "... src/backend/cuda_backend.o"
-	@echo "... src/backend/cuda_backend.i"
-	@echo "... src/backend/cuda_backend.s"
-	@echo "... src/backend/metal_backend.o"
-	@echo "... src/backend/metal_backend.i"
-	@echo "... src/backend/metal_backend.s"
+	@echo "... test_utf8"
+	@echo "... tokenize"
+	@echo "... examples/chat_completion/main.o"
+	@echo "... examples/chat_completion/main.i"
+	@echo "... examples/chat_completion/main.s"
+	@echo "... examples/custom_backend/main.o"
+	@echo "... examples/custom_backend/main.i"
+	@echo "... examples/custom_backend/main.s"
+	@echo "... examples/hello_tensor/main.o"
+	@echo "... examples/hello_tensor/main.i"
+	@echo "... examples/hello_tensor/main.s"
+	@echo "... examples/load_model/main.o"
+	@echo "... examples/load_model/main.i"
+	@echo "... examples/load_model/main.s"
+	@echo "... examples/streaming/main.o"
+	@echo "... examples/streaming/main.i"
+	@echo "... examples/streaming/main.s"
+	@echo "... examples/tokenize/main.o"
+	@echo "... examples/tokenize/main.i"
+	@echo "... examples/tokenize/main.s"
+	@echo "... src/backend/cpu/cpu_allocator.o"
+	@echo "... src/backend/cpu/cpu_allocator.i"
+	@echo "... src/backend/cpu/cpu_allocator.s"
+	@echo "... src/backend/cpu/cpu_backend.o"
+	@echo "... src/backend/cpu/cpu_backend.i"
+	@echo "... src/backend/cpu/cpu_backend.s"
+	@echo "... src/backend/cuda/cuda_backend.o"
+	@echo "... src/backend/cuda/cuda_backend.i"
+	@echo "... src/backend/cuda/cuda_backend.s"
+	@echo "... src/backend/gpu_backend.o"
+	@echo "... src/backend/gpu_backend.i"
+	@echo "... src/backend/gpu_backend.s"
+	@echo "... src/backend/metal/metal_backend.o"
+	@echo "... src/backend/metal/metal_backend.i"
+	@echo "... src/backend/metal/metal_backend.s"
+	@echo "... src/core/batching.o"
+	@echo "... src/core/batching.i"
+	@echo "... src/core/batching.s"
 	@echo "... src/core/gradient_tape.o"
 	@echo "... src/core/gradient_tape.i"
 	@echo "... src/core/gradient_tape.s"
@@ -1392,21 +2169,6 @@ help:
 	@echo "... src/core/quantization.o"
 	@echo "... src/core/quantization.i"
 	@echo "... src/core/quantization.s"
-	@echo "... src/demo_gpu_transformer.o"
-	@echo "... src/demo_gpu_transformer.i"
-	@echo "... src/demo_gpu_transformer.s"
-	@echo "... src/demo_phase10.o"
-	@echo "... src/demo_phase10.i"
-	@echo "... src/demo_phase10.s"
-	@echo "... src/demo_phase7.o"
-	@echo "... src/demo_phase7.i"
-	@echo "... src/demo_phase7.s"
-	@echo "... src/demo_phase8.o"
-	@echo "... src/demo_phase8.i"
-	@echo "... src/demo_phase8.s"
-	@echo "... src/demo_phase9.o"
-	@echo "... src/demo_phase9.i"
-	@echo "... src/demo_phase9.s"
 	@echo "... src/ir/gguf_parser.o"
 	@echo "... src/ir/gguf_parser.i"
 	@echo "... src/ir/gguf_parser.s"
@@ -1425,30 +2187,27 @@ help:
 	@echo "... src/ir/safetensors_parser.o"
 	@echo "... src/ir/safetensors_parser.i"
 	@echo "... src/ir/safetensors_parser.s"
-	@echo "... src/llama/llama_context.o"
-	@echo "... src/llama/llama_context.i"
-	@echo "... src/llama/llama_context.s"
-	@echo "... src/llama/llama_model.o"
-	@echo "... src/llama/llama_model.i"
-	@echo "... src/llama/llama_model.s"
-	@echo "... src/llm/cuda_layer_scheduler.o"
-	@echo "... src/llm/cuda_layer_scheduler.i"
-	@echo "... src/llm/cuda_layer_scheduler.s"
-	@echo "... src/llm/layer_scheduler.o"
-	@echo "... src/llm/layer_scheduler.i"
-	@echo "... src/llm/layer_scheduler.s"
-	@echo "... src/llm/metal_layer_scheduler.o"
-	@echo "... src/llm/metal_layer_scheduler.i"
-	@echo "... src/llm/metal_layer_scheduler.s"
-	@echo "... src/llm/metal_layer_scheduler_factory.o"
-	@echo "... src/llm/metal_layer_scheduler_factory.i"
-	@echo "... src/llm/metal_layer_scheduler_factory.s"
-	@echo "... src/llm/transformer_executor.o"
-	@echo "... src/llm/transformer_executor.i"
-	@echo "... src/llm/transformer_executor.s"
-	@echo "... src/llm/weight_dispatcher.o"
-	@echo "... src/llm/weight_dispatcher.i"
-	@echo "... src/llm/weight_dispatcher.s"
+	@echo "... src/model/llama_context.o"
+	@echo "... src/model/llama_context.i"
+	@echo "... src/model/llama_context.s"
+	@echo "... src/model/llama_model.o"
+	@echo "... src/model/llama_model.i"
+	@echo "... src/model/llama_model.s"
+	@echo "... src/runtime/layer_scheduler.o"
+	@echo "... src/runtime/layer_scheduler.i"
+	@echo "... src/runtime/layer_scheduler.s"
+	@echo "... src/runtime/metal_layer_scheduler.o"
+	@echo "... src/runtime/metal_layer_scheduler.i"
+	@echo "... src/runtime/metal_layer_scheduler.s"
+	@echo "... src/runtime/metal_layer_scheduler_factory.o"
+	@echo "... src/runtime/metal_layer_scheduler_factory.i"
+	@echo "... src/runtime/metal_layer_scheduler_factory.s"
+	@echo "... src/runtime/transformer_executor.o"
+	@echo "... src/runtime/transformer_executor.i"
+	@echo "... src/runtime/transformer_executor.s"
+	@echo "... src/runtime/weight_dispatcher.o"
+	@echo "... src/runtime/weight_dispatcher.i"
+	@echo "... src/runtime/weight_dispatcher.s"
 	@echo "... src/server/main_server.o"
 	@echo "... src/server/main_server.i"
 	@echo "... src/server/main_server.s"
@@ -1458,21 +2217,6 @@ help:
 	@echo "... src/server/web_ui.o"
 	@echo "... src/server/web_ui.i"
 	@echo "... src/server/web_ui.s"
-	@echo "... src/test_gguf_parser.o"
-	@echo "... src/test_gguf_parser.i"
-	@echo "... src/test_gguf_parser.s"
-	@echo "... src/test_tokenizer.o"
-	@echo "... src/test_tokenizer.i"
-	@echo "... src/test_tokenizer.s"
-	@echo "... src/test_tokenizers.o"
-	@echo "... src/test_tokenizers.i"
-	@echo "... src/test_tokenizers.s"
-	@echo "... src/test_transformer_executor.o"
-	@echo "... src/test_transformer_executor.i"
-	@echo "... src/test_transformer_executor.s"
-	@echo "... src/test_unigram.o"
-	@echo "... src/test_unigram.i"
-	@echo "... src/test_unigram.s"
 	@echo "... src/tokenizer/bpe_tokenizer.o"
 	@echo "... src/tokenizer/bpe_tokenizer.i"
 	@echo "... src/tokenizer/bpe_tokenizer.s"
@@ -1494,6 +2238,63 @@ help:
 	@echo "... src/tokenizer/wordpiece_tokenizer.o"
 	@echo "... src/tokenizer/wordpiece_tokenizer.i"
 	@echo "... src/tokenizer/wordpiece_tokenizer.s"
+	@echo "... src/util/util.o"
+	@echo "... src/util/util.i"
+	@echo "... src/util/util.s"
+	@echo "... tests/core/test_bool.o"
+	@echo "... tests/core/test_bool.i"
+	@echo "... tests/core/test_bool.s"
+	@echo "... tests/core/test_simple.o"
+	@echo "... tests/core/test_simple.i"
+	@echo "... tests/core/test_simple.s"
+	@echo "... tests/core/test_str.o"
+	@echo "... tests/core/test_str.i"
+	@echo "... tests/core/test_str.s"
+	@echo "... tests/core/test_trunc.o"
+	@echo "... tests/core/test_trunc.i"
+	@echo "... tests/core/test_trunc.s"
+	@echo "... tests/core/test_utf8.o"
+	@echo "... tests/core/test_utf8.i"
+	@echo "... tests/core/test_utf8.s"
+	@echo "... tests/integration/test_real_model.o"
+	@echo "... tests/integration/test_real_model.i"
+	@echo "... tests/integration/test_real_model.s"
+	@echo "... tests/parser/test_gguf_debug.o"
+	@echo "... tests/parser/test_gguf_debug.i"
+	@echo "... tests/parser/test_gguf_debug.s"
+	@echo "... tests/parser/test_gguf_min.o"
+	@echo "... tests/parser/test_gguf_min.i"
+	@echo "... tests/parser/test_gguf_min.s"
+	@echo "... tests/parser/test_gguf_parser.o"
+	@echo "... tests/parser/test_gguf_parser.i"
+	@echo "... tests/parser/test_gguf_parser.s"
+	@echo "... tests/parser/test_gguf_simple.o"
+	@echo "... tests/parser/test_gguf_simple.i"
+	@echo "... tests/parser/test_gguf_simple.s"
+	@echo "... tests/parser/test_gguf_stderr.o"
+	@echo "... tests/parser/test_gguf_stderr.i"
+	@echo "... tests/parser/test_gguf_stderr.s"
+	@echo "... tests/parser/test_json_parser.o"
+	@echo "... tests/parser/test_json_parser.i"
+	@echo "... tests/parser/test_json_parser.s"
+	@echo "... tests/runtime/test_rope_asan.o"
+	@echo "... tests/runtime/test_rope_asan.i"
+	@echo "... tests/runtime/test_rope_asan.s"
+	@echo "... tests/runtime/test_transformer_executor.o"
+	@echo "... tests/runtime/test_transformer_executor.i"
+	@echo "... tests/runtime/test_transformer_executor.s"
+	@echo "... tests/tokenizer/test_normalizer_pretokenizer.o"
+	@echo "... tests/tokenizer/test_normalizer_pretokenizer.i"
+	@echo "... tests/tokenizer/test_normalizer_pretokenizer.s"
+	@echo "... tests/tokenizer/test_tokenizer.o"
+	@echo "... tests/tokenizer/test_tokenizer.i"
+	@echo "... tests/tokenizer/test_tokenizer.s"
+	@echo "... tests/tokenizer/test_tokenizers.o"
+	@echo "... tests/tokenizer/test_tokenizers.i"
+	@echo "... tests/tokenizer/test_tokenizers.s"
+	@echo "... tests/tokenizer/test_unigram.o"
+	@echo "... tests/tokenizer/test_unigram.i"
+	@echo "... tests/tokenizer/test_unigram.s"
 .PHONY : help
 
 

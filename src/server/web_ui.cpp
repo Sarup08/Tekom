@@ -1,6 +1,6 @@
-#include "mlx_engine/server/web_ui.h"
+#include "tekom/server/web_ui.h"
 
-namespace mlx_engine {
+namespace tekom {
 
 std::string WebUI::get_html() {
     return R"HTML(
@@ -365,4 +365,4 @@ std::string WebUI::get_html() {
 )HTML";
 }
 
-} // namespace mlx_engine
+} // namespace tekom

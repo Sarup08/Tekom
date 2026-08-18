@@ -1,7 +1,7 @@
-#include "mlx_engine/core/gradient_tape.h"
+#include "tekom/core/gradient_tape.h"
 #include <cstring>
 
-namespace mlx_engine {
+namespace tekom {
 
 GradientTape::GradientTape(std::shared_ptr<IMemoryAllocator> allocator)
     : allocator_(std::move(allocator)) {}
@@ -289,4 +289,4 @@ void GradientTape::clear() {
     grad_store_.clear();
 }
 
-} // namespace mlx_engine
+} // namespace tekom

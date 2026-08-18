@@ -1,8 +1,8 @@
-#include "mlx_engine/core/batching.h"
+#include "tekom/core/batching.h"
 #include <algorithm>
 #include <iostream>
 
-namespace mlx_engine {
+namespace tekom {
 
 ContinuousBatchScheduler::ContinuousBatchScheduler(int max_batch_size)
     : max_batch_size_(max_batch_size) {}
@@ -87,4 +87,4 @@ void ContinuousBatchScheduler::process() {
     execute_batch();
 }
 
-} // namespace mlx_engine
+} // namespace tekom

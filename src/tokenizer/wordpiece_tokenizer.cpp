@@ -1,9 +1,9 @@
-#include "mlx_engine/tokenizer/wordpiece_tokenizer.h"
+#include "tekom/tokenizer/wordpiece_tokenizer.h"
 #include <stdexcept>
 #include <sstream>
 #include <algorithm>
 
-namespace mlx_engine {
+namespace tekom {
 
 WordPieceTokenizer::WordPieceTokenizer(
     std::unordered_map<std::string, uint32_t> vocab,
@@ -118,4 +118,4 @@ std::string WordPieceTokenizer::decode(const std::vector<uint32_t>& tokens) cons
     return result;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

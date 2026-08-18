@@ -131,7 +131,7 @@ CMAKE_PROJECT_DESCRIPTION:STATIC=
 CMAKE_PROJECT_HOMEPAGE_URL:STATIC=
 
 //Value Computed by CMake
-CMAKE_PROJECT_NAME:STATIC=mlx_engine
+CMAKE_PROJECT_NAME:STATIC=tekom
 
 //Value Computed by CMake
 CMAKE_PROJECT_SPDX_LICENSE:STATIC=
@@ -232,13 +232,13 @@ METAL_FRAMEWORK:FILEPATH=/Applications/Xcode.app/Contents/Developer/Platforms/Ma
 MPS_FRAMEWORK:FILEPATH=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/MetalPerformanceShaders.framework
 
 //Value Computed by CMake
-mlx_engine_BINARY_DIR:STATIC=/Users/sarup/Projects/AIEF/build
+tekom_BINARY_DIR:STATIC=/Users/sarup/Projects/AIEF/build
 
 //Value Computed by CMake
-mlx_engine_IS_TOP_LEVEL:STATIC=ON
+tekom_IS_TOP_LEVEL:STATIC=ON
 
 //Value Computed by CMake
-mlx_engine_SOURCE_DIR:STATIC=/Users/sarup/Projects/AIEF
+tekom_SOURCE_DIR:STATIC=/Users/sarup/Projects/AIEF
 
 
 ########################

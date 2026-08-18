@@ -1,8 +1,8 @@
 file(REMOVE_RECURSE
-  "CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.o"
-  "CMakeFiles/test_tokenizer.dir/src/test_tokenizer.cpp.o.d"
-  "test_tokenizer"
-  "test_tokenizer.pdb"
+  "CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.o"
+  "CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.o.d"
+  "tests/test_tokenizer"
+  "tests/test_tokenizer.pdb"
 )
 
 # Per-language clean rules from dependency scanning.

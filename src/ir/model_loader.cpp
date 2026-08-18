@@ -1,14 +1,14 @@
-#include "mlx_engine/ir/model_loader.h"
-#include "mlx_engine/ir/hf_cache_resolver.h"
-#include "mlx_engine/ir/onnx_parser.h"
-#include "mlx_engine/ir/gguf_parser.h"
-#include "mlx_engine/ir/safetensors_parser.h"
+#include "tekom/ir/model_loader.h"
+#include "tekom/ir/hf_cache_resolver.h"
+#include "tekom/ir/onnx_parser.h"
+#include "tekom/ir/gguf_parser.h"
+#include "tekom/ir/safetensors_parser.h"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <stdexcept>
 
-namespace mlx_engine {
+namespace tekom {
 
 std::string ModelLoader::detect_format(const std::string& filepath) {
     // Get just the filename part (after last /)
@@ -116,4 +116,4 @@ std::string ModelLoader::find_tokenizer_file(const std::string& model_path) {
     return "";
 }
 
-} // namespace mlx_engine
+} // namespace tekom

@@ -1,10 +1,10 @@
-#include "mlx_engine/core/quantization.h"
+#include "tekom/core/quantization.h"
 #include <cmath>
 #include <cstring>
 #include <algorithm>
 #include <numeric>
 
-namespace mlx_engine {
+namespace tekom {
 
 QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
                                 std::shared_ptr<IMemoryAllocator> allocator) {
@@ -193,4 +193,4 @@ QuantParams get_quant_params(const Tensor& tensor) {
     return params;
 }
 
-} // namespace mlx_engine
+} // namespace tekom

@@ -1,0 +1,3196 @@
+Start testing: Aug 17 14:15 IST
+----------------------------------------------------------
+1/18 Testing: test_simple
+1/18 Test: test_simple
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_simple"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_simple" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Testing basic GGUF parsing...
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=10 pos=32 end=64
+DEBUG:   key='model.name' pos=42
+DEBUG: meta[0] type=8 pos=46 end=64
+DEBUG read_string: len=10 pos=54 end=64
+Metadata parsed successfully!
+  model.name = test_model
+Test passed!
+<end of output>
+Test time =   1.54 sec
+----------------------------------------------------------
+Test Passed.
+"test_simple" end time: Aug 17 14:15 IST
+"test_simple" time elapsed: 00:00:01
+----------------------------------------------------------
+
+2/18 Testing: test_bool
+2/18 Test: test_bool
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_bool"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_bool" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Testing BOOL array parsing...
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=13 pos=32 end=64
+DEBUG:   key='test.bool_arr' pos=45
+DEBUG: meta[0] type=9 pos=49 end=64
+DEBUG:   ARRAY type=7 len=3
+BOOL array parsed successfully!
+Test passed!
+<end of output>
+Test time =   3.12 sec
+----------------------------------------------------------
+Test Passed.
+"test_bool" end time: Aug 17 14:15 IST
+"test_bool" time elapsed: 00:00:03
+----------------------------------------------------------
+
+3/18 Testing: test_str
+3/18 Test: test_str
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_str"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_str" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Testing STRING array parsing...
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=12 pos=32 end=87
+DEBUG:   key='test.str_arr' pos=44
+DEBUG: meta[0] type=9 pos=48 end=87
+DEBUG:   ARRAY type=8 len=2
+STRING array parsed successfully!
+Test passed!
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Passed.
+"test_str" end time: Aug 17 14:15 IST
+"test_str" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/18 Testing: test_trunc
+4/18 Test: test_trunc
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_trunc"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_trunc" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Testing truncated file error handling...
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=8 pos=32 end=56
+DEBUG:   key='test.key' pos=40
+DEBUG: meta[0] type=9 pos=44 end=56
+DEBUG:   ARRAY type=7 len=1000
+DEBUG ensure_available FAIL: n=1000 pos=56 end=56 diff=0
+Got expected error: GGUF parser buffer overrun: unexpected end of data
+Test passed!
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Passed.
+"test_trunc" end time: Aug 17 14:15 IST
+"test_trunc" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/18 Testing: test_utf8
+5/18 Test: test_utf8
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_utf8"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_utf8" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Running UTF-8 tests...
+  ✓ ASCII
+  ✓ Multibyte
+  ✓ Overlong rejection
+  ✓ Surrogate rejection
+  ✓ Max codepoint
+  ✓ Invalid sequences
+  ✓ Encode
+  ✓ Roundtrip
+  ✓ Mixed content
+All tests passed!
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Passed.
+"test_utf8" end time: Aug 17 14:15 IST
+"test_utf8" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/18 Testing: test_json_parser
+6/18 Test: test_json_parser
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_json_parser"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_json_parser" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Running JSON parser tests...
+  ✓ Basic types
+  ✓ Array
+  ✓ Object
+  ✓ Parser
+  ✓ Error handling
+  ✓ Escape sequences
+All tests passed!
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Passed.
+"test_json_parser" end time: Aug 17 14:15 IST
+"test_json_parser" time elapsed: 00:00:00
+----------------------------------------------------------
+
+7/18 Testing: test_gguf_parser
+7/18 Test: test_gguf_parser
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_gguf_parser"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_gguf_parser" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+=== GGUF Parser Tests ===
+Test 1: BOOL array...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=52
+DEBUG:   key='k' pos=33
+DEBUG: meta[0] type=9 pos=37 end=52
+DEBUG:   ARRAY type=7 len=3
+ PASS
+Test 2: STRING array...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=72
+DEBUG:   key='k' pos=33
+DEBUG: meta[0] type=9 pos=37 end=72
+DEBUG:   ARRAY type=8 len=2
+ PASS
+Test 3: Mixed arrays...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=6
+DEBUG: metadata_count=6
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=221
+DEBUG:   key='a' pos=33
+DEBUG: meta[0] type=9 pos=37 end=221
+DEBUG:   ARRAY type=0 len=4
+DEBUG: reading meta[1] at pos=53
+DEBUG read_string: len=1 pos=61 end=221
+DEBUG:   key='b' pos=62
+DEBUG: meta[1] type=9 pos=66 end=221
+DEBUG:   ARRAY type=7 len=5
+DEBUG: reading meta[2] at pos=83
+DEBUG read_string: len=1 pos=91 end=221
+DEBUG:   key='c' pos=92
+DEBUG: meta[2] type=9 pos=96 end=221
+DEBUG:   ARRAY type=8 len=2
+DEBUG: reading meta[3] at pos=126
+DEBUG read_string: len=1 pos=134 end=221
+DEBUG:   key='d' pos=135
+DEBUG: meta[3] type=9 pos=139 end=221
+DEBUG:   ARRAY type=6 len=1
+DEBUG: reading meta[4] at pos=155
+DEBUG read_string: len=1 pos=163 end=221
+DEBUG:   key='e' pos=164
+DEBUG: meta[4] type=9 pos=168 end=221
+DEBUG:   ARRAY type=10 len=1
+DEBUG: reading meta[5] at pos=188
+DEBUG read_string: len=1 pos=196 end=221
+DEBUG:   key='f' pos=197
+DEBUG: meta[5] type=9 pos=201 end=221
+DEBUG:   ARRAY type=12 len=1
+ PASS
+Test 4: Truncated file...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=49
+DEBUG:   key='k' pos=33
+DEBUG: meta[0] type=9 pos=37 end=49
+DEBUG:   ARRAY type=7 len=1000
+DEBUG ensure_available FAIL: n=1000 pos=49 end=49 diff=0
+ PASS
+Test 5: Invalid tensor offset...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=3 pos=32 end=67
+DEBUG:   name='bad'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=10
+DEBUG:   quant=0
+DEBUG:   offset=999999 computed_size=40
+ PASS
+Test 6: Full parse...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=137
+DEBUG:   name='w'
+DEBUG:   ndim=2
+DEBUG:     dim[0]=4
+DEBUG:     dim[1]=4
+DEBUG:   quant=0
+DEBUG:   offset=24 computed_size=64
+ PASS
+
+=== All tests passed! ===
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Passed.
+"test_gguf_parser" end time: Aug 17 14:15 IST
+"test_gguf_parser" time elapsed: 00:00:00
+----------------------------------------------------------
+
+8/18 Testing: test_gguf_debug
+8/18 Test: test_gguf_debug
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_gguf_debug"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_gguf_debug" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Usage: /Users/sarup/Projects/AIEF/build/tests/test_gguf_debug <test_number>
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Failed.
+"test_gguf_debug" end time: Aug 17 14:15 IST
+"test_gguf_debug" time elapsed: 00:00:00
+----------------------------------------------------------
+
+9/18 Testing: test_gguf_min
+9/18 Test: test_gguf_min
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_gguf_min"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_gguf_min" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Test 1: BOOL array...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=52
+DEBUG:   key='k' pos=33
+DEBUG: meta[0] type=9 pos=37 end=52
+DEBUG:   ARRAY type=7 len=3
+ PASS
+Test 2: STRING array...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=72
+DEBUG:   key='k' pos=33
+DEBUG: meta[0] type=9 pos=37 end=72
+DEBUG:   ARRAY type=8 len=2
+Assertion failed: (meta.size() == 1), function main, file test_gguf_min.cpp, line 39.
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Failed.
+"test_gguf_min" end time: Aug 17 14:15 IST
+"test_gguf_min" time elapsed: 00:00:00
+----------------------------------------------------------
+
+10/18 Testing: test_gguf_simple
+10/18 Test: test_gguf_simple
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_gguf_simple"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_gguf_simple" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+=== GGUF Parser Tests ===
+1. BOOL array...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=52
+DEBUG:   key='k' pos=33
+DEBUG: meta[0] type=9 pos=37 end=52
+DEBUG:   ARRAY type=7 len=3
+ PASS
+2. STRING array...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=72
+DEBUG:   key='k' pos=33
+DEBUG: meta[0] type=9 pos=37 end=72
+DEBUG:   ARRAY type=8 len=2
+ PASS
+3. Mixed arrays...DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=6
+DEBUG: metadata_count=6
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=221
+DEBUG:   key='a' pos=33
+DEBUG: meta[0] type=9 pos=37 end=221
+DEBUG:   ARRAY type=0 len=4
+DEBUG: reading meta[1] at pos=53
+DEBUG read_string: len=1 pos=61 end=221
+DEBUG:   key='b' pos=62
+DEBUG: meta[1] type=9 pos=66 end=221
+DEBUG:   ARRAY type=7 len=5
+DEBUG: reading meta[2] at pos=83
+DEBUG read_string: len=1 pos=91 end=221
+DEBUG:   key='c' pos=92
+DEBUG: meta[2] type=9 pos=96 end=221
+DEBUG:   ARRAY type=8 len=2
+DEBUG: reading meta[3] at pos=126
+DEBUG read_string: len=1 pos=134 end=221
+DEBUG:   key='d' pos=135
+DEBUG: meta[3] type=9 pos=139 end=221
+DEBUG:   ARRAY type=6 len=1
+DEBUG: reading meta[4] at pos=155
+DEBUG read_string: len=1 pos=163 end=221
+DEBUG:   key='e' pos=164
+DEBUG: meta[4] type=9 pos=168 end=221
+DEBUG:   ARRAY type=10 len=1
+DEBUG: reading meta[5] at pos=188
+DEBUG read_string: len=1 pos=196 end=221
+DEBUG:   key='f' pos=197
+DEBUG: meta[5] type=9 pos=201 end=221
+DEBUG:   ARRAY type=12 len=1
+Assertion failed: (meta.size() == 6), function test_mixed, file test_gguf_simple.cpp, line 66.
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Failed.
+"test_gguf_simple" end time: Aug 17 14:15 IST
+"test_gguf_simple" time elapsed: 00:00:00
+----------------------------------------------------------
+
+11/18 Testing: test_gguf_stderr
+11/18 Test: test_gguf_stderr
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_gguf_stderr"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_gguf_stderr" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Starting...File writtenDEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=0 metadata=1
+DEBUG: metadata_count=1
+DEBUG: reading meta[0] at pos=24
+DEBUG read_string: len=1 pos=32 end=52
+DEBUG:   key='k' pos=33
+DEBUG: meta[0] type=9 pos=37 end=52
+DEBUG:   ARRAY type=7 len=3
+Parsedmeta size: 0
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Passed.
+"test_gguf_stderr" end time: Aug 17 14:15 IST
+"test_gguf_stderr" time elapsed: 00:00:00
+----------------------------------------------------------
+
+12/18 Testing: test_tokenizer
+12/18 Test: test_tokenizer
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_tokenizer"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_tokenizer" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Running tokenizer orchestrator tests...
+  BPE tokens: 0 1 2 3 12 13 3 99 2 99 
+  BPE decoded: 'helo wol'
+  ✓ BPE from JSON
+  WordPiece tokens: 0 2 1 
+  WordPiece decoded: 'unplayable'
+  ✓ WordPiece from JSON
+  Unigram tokens: 3 4 8 
+  Unigram decoded: 'hello world'
+  ✓ Unigram from JSON
+  ✓ From file
+  BOS/EOS tokens: 100 0 1 101 
+  ✓ BOS/EOS post-processing
+  ✓ Missing fields fallback
+  ✓ Invalid JSON error
+  ✓ Unknown type error
+All tests passed!
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Passed.
+"test_tokenizer" end time: Aug 17 14:15 IST
+"test_tokenizer" time elapsed: 00:00:00
+----------------------------------------------------------
+
+13/18 Testing: test_unigram
+13/18 Test: test_unigram
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_unigram"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_unigram" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Running unigram tokenizer tests...
+  ✓ Basic encode/decode
+  ✓ Longest match
+  ✓ Unknown fallback
+  ✓ Empty input
+  ✓ Constructor errors
+All tests passed!
+<end of output>
+Test time =   0.43 sec
+----------------------------------------------------------
+Test Passed.
+"test_unigram" end time: Aug 17 14:15 IST
+"test_unigram" time elapsed: 00:00:00
+----------------------------------------------------------
+
+14/18 Testing: test_tokenizers
+14/18 Test: test_tokenizers
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_tokenizers"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_tokenizers" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Running tokenizer tests...
+  ✓ BPE chars_to_bytes/bytes_to_chars
+  ✓ BPE tokenizer
+  ✓ WordPiece tokenizer
+  ✓ WordPiece longest match
+  ✓ WordPiece continuation
+  ✓ WordPiece simple
+All tests passed!
+<end of output>
+Test time =   0.85 sec
+----------------------------------------------------------
+Test Passed.
+"test_tokenizers" end time: Aug 17 14:15 IST
+"test_tokenizers" time elapsed: 00:00:00
+----------------------------------------------------------
+
+15/18 Testing: test_normalizer_pretokenizer
+15/18 Test: test_normalizer_pretokenizer
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_normalizer_pretokenizer"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_normalizer_pretokenizer" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Running normalizer and pretokenizer tests...
+  ✓ Lowercase normalizer
+  ✓ Strip normalizer
+  ✓ Sequence normalizer
+  ✓ Whitespace pretokenizer
+  ✓ Digits pretokenizer
+  ✓ Sequence pretokenizer
+All tests passed!
+<end of output>
+Test time =   0.46 sec
+----------------------------------------------------------
+Test Passed.
+"test_normalizer_pretokenizer" end time: Aug 17 14:15 IST
+"test_normalizer_pretokenizer" time elapsed: 00:00:00
+----------------------------------------------------------
+
+16/18 Testing: test_transformer_executor
+16/18 Test: test_transformer_executor
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_transformer_executor"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_transformer_executor" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+========================================
+  Phase 6.11 — Transformer Executor Test
+  Deterministic End-to-End Validation
+========================================
+
+=== Synthetic Model Creation ===
+  PASS: Model created
+  PASS: n_layer = 2
+  PASS: n_embd = 64
+  PASS: n_head = 4
+  PASS: n_head_kv = 4
+  PASS: n_ff = 128
+  PASS: n_vocab = 1000
+  PASS: Model has tensors
+  Tensor count: 21
+  PASS: Has tok_embeddings.weight
+  PASS: Has output.weight
+  PASS: Has blk.0.attn_q.weight
+  PASS: Has blk.0.ffn_gate.weight
+  PASS: tok_embeddings weight data accessible
+  PASS: tok_embeddings shape [1000, 64]
+  PASS: tok_embeddings has non-zero values
+  PASS: output weight data accessible
+  PASS: output shape [1000, 64]
+
+=== Weight Loading into Executor ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[TransformerExecutor] Weight loading complete.
+  PASS: Weights loaded without error
+[WeightDispatcher] Unloaded all weights.
+
+=== Prefill Execution ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.0118103 [1]=1.02733
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+  token[3][0]=0.160548 [1]=-1.01291
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.0109932
+  token[1] k[0]=-0.126779 v[0]=-0.0382365
+  token[2] k[0]=-0.110539 v[0]=-0.0645024
+  token[3] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.0109932
+  token[1] k[0]=-0.133098 v[0]=-0.0382365
+  token[2] k[0]=0.00987946 v[0]=-0.0645024
+  token[3] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b489000 v_cache=0xb7b48a000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.0109932 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b489100 v_cache=0xb7b48a100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.0109932 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b487200 v_cache=0xb7b488200 k[0]=-0.133098 k[1]=-0.0652025 v[0]=-0.0382365 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b487300 v_cache=0xb7b488300 k[0]=-0.133098 k[1]=-0.0652025 v[0]=-0.0382365 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b485400 v_cache=0xb7b486400 k[0]=0.00987946 k[1]=-0.117044 v[0]=-0.0645024 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b485500 v_cache=0xb7b486500 k[0]=0.00987946 k[1]=-0.117044 v[0]=-0.0645024 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b483600 v_cache=0xb7b484600 k[0]=0.109106 k[1]=-0.0539801 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b483700 v_cache=0xb7b484700 k[0]=0.109106 k[1]=-0.0539801 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.0109932
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.0109932
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.0109932
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=-0.0109932 [1]=-0.293578
+  attn_out[1][0]=-0.0382365 [1]=-0.311286
+  attn_out[2][0]=-0.0645024 [1]=-0.281314
+  attn_out[3][0]=-0.085384 [1]=-0.249358
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.0289846 [1]=1.01134
+  token[1][0]=0.854836 [1]=0.550776
+  token[2][0]=0.911966 [1]=-0.43675
+  token[3][0]=0.182418 [1]=-1.01751
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=0.232197 v[0]=0.0760911
+  token[1] k[0]=0.218334 v[0]=0.114993
+  token[2] k[0]=0.132975 v[0]=0.16888
+  token[3] k[0]=0.0298249 v[0]=0.198175
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=0.232197 v[0]=0.0760911
+  token[1] k[0]=-0.0775493 v[0]=0.114993
+  token[2] k[0]=-0.305825 v[0]=0.16888
+  token[3] k[0]=-0.0689337 v[0]=0.198175
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b489000 v_cache=0xb7b48a000 k[0]=0.232197 k[1]=0.185186 v[0]=0.0760911 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b489100 v_cache=0xb7b48a100 k[0]=0.232197 k[1]=0.185186 v[0]=0.0760911 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b487200 v_cache=0xb7b488200 k[0]=-0.0775493 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b487300 v_cache=0xb7b488300 k[0]=-0.0775493 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b485400 v_cache=0xb7b486400 k[0]=-0.305825 k[1]=0.00627568 v[0]=0.16888 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b485500 v_cache=0xb7b486500 k[0]=-0.305825 k[1]=0.00627568 v[0]=0.16888 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b483600 v_cache=0xb7b484600 k[0]=-0.0689337 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b483700 v_cache=0xb7b484700 k[0]=-0.0689337 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=0.232197, v_full[0]=0.0760911
+[TransformerExecutor] Before flash_attn: k_full[0]=0.232197, v_full[0]=0.0760911
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.0760911
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=0.0760911 [1]=-0.123777
+  attn_out[1][0]=0.114993 [1]=-0.195258
+  attn_out[2][0]=0.16888 [1]=-0.218871
+  attn_out[3][0]=0.198175 [1]=-0.175977
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+  PASS: Logits is 2D
+  PASS: Logits row count = n_tokens (4)
+  PASS: Logits col count = n_vocab (1000)
+  PASS: Logits are non-zero
+  PASS: Logits have reasonable magnitude
+  Logits shape: [4, 1000]
+  Logits mean: 0.004062
+  Logits max_abs: 0.537861
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== Decode Execution ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 3 tokens
+[TransformerExecutor] Token embeddings: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 3 tokens
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=0.014539 [1]=-0.085293
+  attn_out[2][0]=-0.025034 [1]=0.018209
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.003434 [1]=1.023258
+  token[1][0]=0.839337 [1]=0.558949
+  token[2][0]=0.893153 [1]=-0.423543
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=0.218972 v[0]=0.117712
+  token[2] k[0]=0.136446 v[0]=0.168075
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=-0.074425 v[0]=0.117712
+  token[2] k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+  attn_out[1][0]=-0.040846 [1]=-0.131608
+  attn_out[2][0]=0.061976 [1]=-0.077702
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 3 tokens, embd=64
+[TransformerExecutor] LM head: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [3, 1000]
+[TransformerExecutor] Decode: token 40 at position 3
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b464600 v_cache=0xb7b465600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b464700 v_cache=0xb7b465700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Decode: executing layer 1
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.153222 [1]=-1.018413
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=0.030106 v[0]=0.196427
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=-0.068917 v[0]=0.196427
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b464600 v_cache=0xb7b465600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b464700 v_cache=0xb7b465700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+  PASS: Decode logits is 2D
+  PASS: Decode logits row count = 1
+  PASS: Decode logits col count = n_vocab (1000)
+  PASS: Decode logits are non-zero
+  Decode logits shape: [1, 1000]
+  Decode logits[0]=0.091807 logits[100]=0.304783 logits[500]=-0.019424 logits[999]=0.288803
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== KV Cache Reuse ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 3 tokens
+[TransformerExecutor] Token embeddings: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 3 tokens
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=0.014539 [1]=-0.085293
+  attn_out[2][0]=-0.025034 [1]=0.018209
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.003434 [1]=1.023258
+  token[1][0]=0.839337 [1]=0.558949
+  token[2][0]=0.893153 [1]=-0.423543
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=0.218972 v[0]=0.117712
+  token[2] k[0]=0.136446 v[0]=0.168075
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=-0.074425 v[0]=0.117712
+  token[2] k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+  attn_out[1][0]=-0.040846 [1]=-0.131608
+  attn_out[2][0]=0.061976 [1]=-0.077702
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 3 tokens, embd=64
+[TransformerExecutor] LM head: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [3, 1000]
+[TransformerExecutor] Decode: token 40 at position 3
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Decode: executing layer 1
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.153222 [1]=-1.018413
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=0.030106 v[0]=0.196427
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=-0.068917 v[0]=0.196427
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 3 tokens
+[TransformerExecutor] Token embeddings: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 3 tokens
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=0.014539 [1]=-0.085293
+  attn_out[2][0]=-0.025034 [1]=0.018209
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.003434 [1]=1.023258
+  token[1][0]=0.839337 [1]=0.558949
+  token[2][0]=0.893153 [1]=-0.423543
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=0.218972 v[0]=0.117712
+  token[2] k[0]=0.136446 v[0]=0.168075
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=-0.074425 v[0]=0.117712
+  token[2] k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+  attn_out[1][0]=-0.040846 [1]=-0.131608
+  attn_out[2][0]=0.061976 [1]=-0.077702
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 3 tokens, embd=64
+[TransformerExecutor] LM head: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [3, 1000]
+[TransformerExecutor] Decode: token 40 at position 3
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b464600 v_cache=0xb7b465600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b464700 v_cache=0xb7b465700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Decode: executing layer 1
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.153222 [1]=-1.018413
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=0.030106 v[0]=0.196427
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=-0.068917 v[0]=0.196427
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b464600 v_cache=0xb7b465600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b464700 v_cache=0xb7b465700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+  PASS: KV cache reuse: decode logits match across runs
+  Decode logits match across runs (deterministic)
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== Complete (Prefill + Autoregressive Decode) ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 3 tokens
+[TransformerExecutor] Token embeddings: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 3 tokens
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=0.014539 [1]=-0.085293
+  attn_out[2][0]=-0.025034 [1]=0.018209
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.003434 [1]=1.023258
+  token[1][0]=0.839337 [1]=0.558949
+  token[2][0]=0.893153 [1]=-0.423543
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=0.218972 v[0]=0.117712
+  token[2] k[0]=0.136446 v[0]=0.168075
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=-0.074425 v[0]=0.117712
+  token[2] k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+  attn_out[1][0]=-0.040846 [1]=-0.131608
+  attn_out[2][0]=0.061976 [1]=-0.077702
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 3 tokens, embd=64
+[TransformerExecutor] LM head: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [3, 1000]
+[TransformerExecutor] Decode: token 443 at position 3
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.129164 [1]=-0.968540
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.118864 v[0]=-0.084292
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.111651 v[0]=-0.084292
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.111651 k[1]=-0.059035 v[0]=-0.084292 v[1]=-0.241415
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.111651 k[1]=-0.059035 v[0]=-0.084292 v[1]=-0.241415
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Decode: executing layer 1
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.121413 [1]=-0.973863
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=0.034670 v[0]=0.197158
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=-0.073415 k[1]=-0.269349 v[0]=0.197158 v[1]=-0.171149
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=-0.073415 k[1]=-0.269349 v[0]=0.197158 v[1]=-0.171149
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+[TransformerExecutor] Decode: token 32 at position 4
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=-0.748953 [1]=-0.664212
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.127299 v[0]=-0.079535
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.138420 v[0]=-0.079535
+[TransformerExecutor] Write KV: pos=4 layer=0 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.138420 k[1]=0.048654 v[0]=-0.079535 v[1]=-0.217731
+[TransformerExecutor] Write KV: pos=4 layer=1 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.138420 k[1]=0.048654 v[0]=-0.079535 v[1]=-0.217731
+[TransformerExecutor] Decode: seq_k=5, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28,27]
+[TransformerExecutor] Decode: positions=[0,1,2,3,4]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Decode: executing layer 1
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=-0.743631 [1]=-0.653470
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.034463 v[0]=0.179574
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Write KV: pos=4 layer=0 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.214048 k[1]=-0.139334 v[0]=0.179574 v[1]=-0.090188
+[TransformerExecutor] Write KV: pos=4 layer=1 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.214048 k[1]=-0.139334 v[0]=0.179574 v[1]=-0.090188
+[TransformerExecutor] Decode: seq_k=5, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28,27]
+[TransformerExecutor] Decode: positions=[0,1,2,3,4]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+[TransformerExecutor] Decode: token 32 at position 5
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=-0.951075 [1]=0.273094
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.126052 v[0]=-0.031554
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.039689 v[0]=-0.031554
+[TransformerExecutor] Write KV: pos=5 layer=0 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=0.039689 k[1]=0.143192 v[0]=-0.031554 v[1]=-0.202619
+[TransformerExecutor] Write KV: pos=5 layer=1 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=0.039689 k[1]=0.143192 v[0]=-0.031554 v[1]=-0.202619
+[TransformerExecutor] Decode: seq_k=6, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28,27,26]
+[TransformerExecutor] Decode: positions=[0,1,2,3,4,5]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Decode: executing layer 1
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=-0.945621 [1]=0.296198
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.009120 v[0]=0.145081
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.204155 v[0]=0.145081
+[TransformerExecutor] Write KV: pos=5 layer=0 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=0.204155 k[1]=0.069903 v[0]=0.145081 v[1]=0.018125
+[TransformerExecutor] Write KV: pos=5 layer=1 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=0.204155 k[1]=0.069903 v[0]=0.145081 v[1]=0.018125
+[TransformerExecutor] Decode: seq_k=6, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28,27,26]
+[TransformerExecutor] Decode: positions=[0,1,2,3,4,5]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+[TransformerExecutor] Decode: token 513 at position 6
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=-0.274811 [1]=0.950430
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.108164 v[0]=0.030048
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=-0.088202 v[0]=0.030048
+[TransformerExecutor] Write KV: pos=6 layer=0 k_cache=0xb7b47ec00 v_cache=0xb7b47fc00 k[0]=-0.088202 k[1]=0.084016 v[0]=0.030048 v[1]=-0.193641
+[TransformerExecutor] Write KV: pos=6 layer=1 k_cache=0xb7b47ed00 v_cache=0xb7b47fd00 k[0]=-0.088202 k[1]=0.084016 v[0]=0.030048 v[1]=-0.193641
+[TransformerExecutor] Decode: seq_k=7, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28,27,26,25]
+[TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=5 h=0 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=0.204155 v[0]=0.145081
+[TransformerExecutor] Decode: pos=5 h=1 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=-0.144029 v[0]=0.281707
+[TransformerExecutor] Decode: pos=5 h=2 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=-0.077651 v[0]=0.211569
+[TransformerExecutor] Decode: pos=5 h=3 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=0.199702 v[0]=-0.257973
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Decode: executing layer 1
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=-0.316602 [1]=0.965125
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=0.068336 v[0]=0.101378
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.118914 v[0]=0.101378
+[TransformerExecutor] Write KV: pos=6 layer=0 k_cache=0xb7b47ec00 v_cache=0xb7b47fc00 k[0]=0.118914 k[1]=0.164063 v[0]=0.101378 v[1]=0.092801
+[TransformerExecutor] Write KV: pos=6 layer=1 k_cache=0xb7b47ed00 v_cache=0xb7b47fd00 k[0]=0.118914 k[1]=0.164063 v[0]=0.101378 v[1]=0.092801
+[TransformerExecutor] Decode: seq_k=7, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28,27,26,25]
+[TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=5 h=0 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=0.204155 v[0]=0.145081
+[TransformerExecutor] Decode: pos=5 h=1 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=-0.144029 v[0]=0.281707
+[TransformerExecutor] Decode: pos=5 h=2 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=-0.077651 v[0]=0.211569
+[TransformerExecutor] Decode: pos=5 h=3 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=0.199702 v[0]=-0.257973
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+[TransformerExecutor] Decode: token 440 at position 7
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.658754 [1]=0.768292
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.090638 v[0]=0.079069
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=-0.064656 v[0]=0.079069
+[TransformerExecutor] Write KV: pos=7 layer=0 k_cache=0xb7b47ce00 v_cache=0xb7b47de00 k[0]=-0.064656 k[1]=-0.063766 v[0]=0.079069 v[1]=-0.196036
+[TransformerExecutor] Write KV: pos=7 layer=1 k_cache=0xb7b47cf00 v_cache=0xb7b47df00 k[0]=-0.064656 k[1]=-0.063766 v[0]=0.079069 v[1]=-0.196036
+[TransformerExecutor] Decode: seq_k=8, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28,27,26,25,24]
+[TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6,7]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0xb7b482800 v_cache=0xb7b483800 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=5 h=0 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=0.204155 v[0]=0.145081
+[TransformerExecutor] Decode: pos=5 h=1 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=-0.144029 v[0]=0.281707
+[TransformerExecutor] Decode: pos=5 h=2 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=-0.077651 v[0]=0.211569
+[TransformerExecutor] Decode: pos=5 h=3 k_cache=0xb7b480a00 v_cache=0xb7b481a00 k[0]=0.199702 v[0]=-0.257973
+[TransformerExecutor] Decode: pos=6 h=0 k_cache=0xb7b47ec00 v_cache=0xb7b47fc00 k[0]=0.118914 v[0]=0.101378
+[TransformerExecutor] Decode: pos=6 h=1 k_cache=0xb7b47ec00 v_cache=0xb7b47fc00 k[0]=-0.091529 v[0]=0.278861
+[TransformerExecutor] Decode: pos=6 h=2 k_cache=0xb7b47ec00 v_cache=0xb7b47fc00 k[0]=-0.060615 v[0]=0.266448
+[TransformerExecutor] Decode: pos=6 h=3 k_cache=0xb7b47ec00 v_cache=0xb7b47fc00 k[0]=-0.012857 v[0]=-0.225646
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Decode: executing layer 1
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.649789 [1]=0.787443
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=0.127505 v[0]=0.098445
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=-0.010789 v[0]=0.098445
+[TransformerExecutor] Write KV: pos=7 layer=0 k_cache=0xb7b47ce00 v_cache=0xb7b47de00 k[0]=-0.010789 k[1]=0.206456 v[0]=0.098445 v[1]=0.098065
+[TransformerExecutor] Write KV: pos=7 layer=1 k_cache=0xb7b47cf00 v_cache=0xb7b47df00 k[0]=-0.010789 k[1]=0.206456 v[0]=0.098445 v[1]=0.098065
+[TransformerExecutor] Decode: seq_k=8, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28,27,26,25,24]
+[TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6,7]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0xb7b482900 v_cache=0xb7b483900 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=5 h=0 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=0.204155 v[0]=0.145081
+[TransformerExecutor] Decode: pos=5 h=1 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=-0.144029 v[0]=0.281707
+[TransformerExecutor] Decode: pos=5 h=2 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=-0.077651 v[0]=0.211569
+[TransformerExecutor] Decode: pos=5 h=3 k_cache=0xb7b480b00 v_cache=0xb7b481b00 k[0]=0.199702 v[0]=-0.257973
+[TransformerExecutor] Decode: pos=6 h=0 k_cache=0xb7b47ed00 v_cache=0xb7b47fd00 k[0]=0.118914 v[0]=0.101378
+[TransformerExecutor] Decode: pos=6 h=1 k_cache=0xb7b47ed00 v_cache=0xb7b47fd00 k[0]=-0.091529 v[0]=0.278861
+[TransformerExecutor] Decode: pos=6 h=2 k_cache=0xb7b47ed00 v_cache=0xb7b47fd00 k[0]=-0.060615 v[0]=0.266448
+[TransformerExecutor] Decode: pos=6 h=3 k_cache=0xb7b47ed00 v_cache=0xb7b47fd00 k[0]=-0.012857 v[0]=-0.225646
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+  PASS: Generated 5 tokens
+  PASS: Complete execution succeeded
+  Generated tokens: [443, 32, 32, 513, 440]
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== CPU vs GPU Comparison ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 3 tokens
+[TransformerExecutor] Token embeddings: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 3 tokens
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=0.014539 [1]=-0.085293
+  attn_out[2][0]=-0.025034 [1]=0.018209
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.003434 [1]=1.023258
+  token[1][0]=0.839337 [1]=0.558949
+  token[2][0]=0.893153 [1]=-0.423543
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=0.218972 v[0]=0.117712
+  token[2] k[0]=0.136446 v[0]=0.168075
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=0.230254 v[0]=0.076836
+  token[1] k[0]=-0.074425 v[0]=0.117712
+  token[2] k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+  attn_out[1][0]=-0.040846 [1]=-0.131608
+  attn_out[2][0]=0.061976 [1]=-0.077702
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 3 tokens, embd=64
+[TransformerExecutor] LM head: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [3, 1000]
+  PASS: CPU logits are non-zero
+  CPU prefill: OK (shape [3, 1000])
+[TransformerExecutor] Decode: token 40 at position 3
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b464600 v_cache=0xb7b465600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b464700 v_cache=0xb7b465700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Decode: executing layer 1
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.153222 [1]=-1.018413
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=0.030106 v[0]=0.196427
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=-0.068917 v[0]=0.196427
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b464600 v_cache=0xb7b465600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b464700 v_cache=0xb7b465700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=0.076836 [1]=-0.123142
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+  PASS: CPU decode logits are non-zero
+  CPU decode: OK
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+  GPU backends (CUDA/Metal) not available in this environment.
+  When GPU backends are available, they should produce
+  numerically close results to CPU (within floating-point tolerance).
+
+=== Attention Output is Not a Placeholder ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=1, n_embd=32, n_head=4, n_head_kv=4, n_ff=64, n_vocab=100, ctx_size=64
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [32, 32]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [32]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [32, 32]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [32, 32]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [32, 32]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [32, 64]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [64, 32]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [32]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [64, 32]
+[WeightDispatcher] Loading norm: F32 [32]
+[WeightDispatcher] Loading output: F32 [100, 32]
+[WeightDispatcher] Loading token_embd: F32 [100, 32]
+[WeightDispatcher] Loaded 12 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=64
+[TransformerExecutor] KV cache initialized: blocks=8, capacity=64 tokens
+[TransformerExecutor] Prefill: 2 tokens
+[TransformerExecutor] Token embeddings: 2 tokens, vocab=100, embd=32
+[TransformerExecutor] Positional embeddings: 2 tokens
+[TransformerExecutor] Attention input for 2 tokens:
+  token[0][0]=-0.026134 [1]=1.009715
+  token[1][0]=0.821438 [1]=0.513913
+[TransformerExecutor] After GEMM: k[2 tokens]:
+  token[0] k[0]=0.181495 v[0]=0.015359
+  token[1] k[0]=0.166267 v[0]=0.016695
+[TransformerExecutor] After RoPE: k_attn[2 tokens]:
+  token[0] k[0]=0.181495 v[0]=0.015359
+  token[1] k[0]=0.003381 v[0]=0.016695
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7adb5800 v_cache=0xb7adb5c00 k[0]=0.181495 k[1]=0.070752 v[0]=0.015359 v[1]=0.170856
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7adb5080 v_cache=0xb7adb5480 k[0]=0.003381 k[1]=0.195420 v[0]=0.016695 v[1]=0.163187
+[TransformerExecutor] Decode: seq_k=2, n_tokens=2
+[TransformerExecutor] Decode: block_table=[7,6]
+[TransformerExecutor] Decode: positions=[0,1]
+[TransformerExecutor] Decode: k_full[0]=0.181495, v_full[0]=0.015359
+[TransformerExecutor] Before flash_attn: k_full[0]=0.181495, v_full[0]=0.015359
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.015359
+[TransformerExecutor] Attention output for 2 tokens:
+  attn_out[0][0]=0.015359 [1]=0.170856
+  attn_out[1][0]=0.016695 [1]=0.163187
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 2 tokens, embd=32
+[TransformerExecutor] LM head: 2 tokens, vocab=100, embd=32
+[TransformerExecutor] Prefill complete. Logits: [2, 100]
+[TransformerExecutor] Prefill: 2 tokens
+[TransformerExecutor] Token embeddings: 2 tokens, vocab=100, embd=32
+[TransformerExecutor] Positional embeddings: 2 tokens
+[TransformerExecutor] Attention input for 2 tokens:
+  token[0][0]=-0.014448 [1]=1.005073
+  token[1][0]=0.822158 [1]=0.524670
+[TransformerExecutor] After GEMM: k[2 tokens]:
+  token[0] k[0]=0.184427 v[0]=0.010726
+  token[1] k[0]=0.170249 v[0]=0.021961
+[TransformerExecutor] After RoPE: k_attn[2 tokens]:
+  token[0] k[0]=0.184427 v[0]=0.010726
+  token[1] k[0]=0.005551 v[0]=0.021961
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7adb5800 v_cache=0xb7adb5c00 k[0]=0.184427 k[1]=0.075215 v[0]=0.010726 v[1]=0.160907
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7adb5080 v_cache=0xb7adb5480 k[0]=0.005551 k[1]=0.198758 v[0]=0.021961 v[1]=0.168733
+[TransformerExecutor] Decode: seq_k=2, n_tokens=2
+[TransformerExecutor] Decode: block_table=[7,6]
+[TransformerExecutor] Decode: positions=[0,1]
+[TransformerExecutor] Decode: k_full[0]=0.184427, v_full[0]=0.010726
+[TransformerExecutor] Before flash_attn: k_full[0]=0.184427, v_full[0]=0.010726
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.010726
+[TransformerExecutor] Attention output for 2 tokens:
+  attn_out[0][0]=0.010726 [1]=0.160907
+  attn_out[1][0]=0.021961 [1]=0.168733
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 2 tokens, embd=32
+[TransformerExecutor] LM head: 2 tokens, vocab=100, embd=32
+[TransformerExecutor] Prefill complete. Logits: [2, 100]
+  PASS: Different inputs produce different logits (not identity/placeholder)
+  Logits1 mean: -0.001171
+  Logits2 mean: -0.000954
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== Dimension Validation ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+  token[3][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+  token[3] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+  token[3] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=-0.038236 [1]=-0.311286
+  attn_out[2][0]=-0.064502 [1]=-0.281314
+  attn_out[3][0]=-0.085384 [1]=-0.249358
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.028985 [1]=1.011343
+  token[1][0]=0.854836 [1]=0.550776
+  token[2][0]=0.911966 [1]=-0.436750
+  token[3][0]=0.182418 [1]=-1.017510
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=0.232197 v[0]=0.076091
+  token[1] k[0]=0.218334 v[0]=0.114993
+  token[2] k[0]=0.132975 v[0]=0.168880
+  token[3] k[0]=0.029825 v[0]=0.198175
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=0.232197 v[0]=0.076091
+  token[1] k[0]=-0.077549 v[0]=0.114993
+  token[2] k[0]=-0.305825 v[0]=0.168880
+  token[3] k[0]=-0.068934 v[0]=0.198175
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b48a000 v_cache=0xb7b48b000 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b48a100 v_cache=0xb7b48b100 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b488200 v_cache=0xb7b489200 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b488300 v_cache=0xb7b489300 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b486400 v_cache=0xb7b487400 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b486500 v_cache=0xb7b487500 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b484600 v_cache=0xb7b485600 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b484700 v_cache=0xb7b485700 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=0.232197, v_full[0]=0.076091
+[TransformerExecutor] Before flash_attn: k_full[0]=0.232197, v_full[0]=0.076091
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076091
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=0.076091 [1]=-0.123777
+  attn_out[1][0]=0.114993 [1]=-0.195258
+  attn_out[2][0]=0.168880 [1]=-0.218871
+  attn_out[3][0]=0.198175 [1]=-0.175977
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+  PASS: Valid prefill succeeds
+  PASS: Decode with wrong token count throws: Decode requires exactly 1 token
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== KV Cache Reset ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+  PASS: KV cache has memory after init
+[TransformerExecutor] KV cache reset
+  PASS: KV cache memory is 0 after reset
+  PASS: KV cache not initialized after reset
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+  PASS: KV cache has memory after re-init
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== RoPE Prefill ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=1, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 12 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+  token[3][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+  token[3] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+  token[3] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7ade5000 v_cache=0xb7ade5800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7ade4100 v_cache=0xb7ade4900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7ade3200 v_cache=0xb7ade3a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7ade2300 v_cache=0xb7ade2b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=-0.038236 [1]=-0.311286
+  attn_out[2][0]=-0.064502 [1]=-0.281314
+  attn_out[3][0]=-0.085384 [1]=-0.249358
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+  PASS: RoPE prefill: logits is 2D
+  PASS: RoPE prefill: logits row count = 4
+  PASS: RoPE prefill: logits col count = 1000
+  PASS: RoPE prefill: logits are non-zero
+  PASS: RoPE prefill: no ASan error (positions[4] overflow fixed)
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== RoPE Decode ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=1, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 12 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 3 tokens
+[TransformerExecutor] Token embeddings: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 3 tokens
+[TransformerExecutor] Attention input for 3 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+[TransformerExecutor] After GEMM: k[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+[TransformerExecutor] After RoPE: k_attn[3 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7ade7000 v_cache=0xb7ade7800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7ade6100 v_cache=0xb7ade6900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7ade5200 v_cache=0xb7ade5a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Decode: seq_k=3, n_tokens=3
+[TransformerExecutor] Decode: block_table=[31,30,29]
+[TransformerExecutor] Decode: positions=[0,1,2]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 3 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=0.014539 [1]=-0.085293
+  attn_out[2][0]=-0.025034 [1]=0.018209
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 3 tokens, embd=64
+[TransformerExecutor] LM head: 3 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [3, 1000]
+[TransformerExecutor] Decode: token 40 at position 3
+[TransformerExecutor] Token embeddings: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 1 tokens
+[TransformerExecutor] Decode: about to execute layers
+[TransformerExecutor] Decode: executing layer 0
+[TransformerExecutor] Attention input for 1 tokens:
+  token[0][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[1 tokens]:
+  token[0] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[1 tokens]:
+  token[0] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7ade4300 v_cache=0xb7ade4b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=1
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0xb7ade7000 v_cache=0xb7ade7800 k[0]=-0.147073 v[0]=-0.010993
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0xb7ade7000 v_cache=0xb7ade7800 k[0]=-0.177472 v[0]=0.009774
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0xb7ade7000 v_cache=0xb7ade7800 k[0]=-0.045944 v[0]=-0.111471
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0xb7ade7000 v_cache=0xb7ade7800 k[0]=0.064697 v[0]=0.067848
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0xb7ade6100 v_cache=0xb7ade6900 k[0]=-0.133098 v[0]=-0.038236
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0xb7ade6100 v_cache=0xb7ade6900 k[0]=-0.003980 v[0]=-0.040359
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0xb7ade6100 v_cache=0xb7ade6900 k[0]=-0.033781 v[0]=-0.113494
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0xb7ade6100 v_cache=0xb7ade6900 k[0]=0.252469 v[0]=0.103048
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0xb7ade5200 v_cache=0xb7ade5a00 k[0]=0.009879 v[0]=-0.064502
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0xb7ade5200 v_cache=0xb7ade5a00 k[0]=0.166215 v[0]=-0.087447
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0xb7ade5200 v_cache=0xb7ade5a00 k[0]=0.079524 v[0]=-0.109011
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0xb7ade5200 v_cache=0xb7ade5a00 k[0]=0.221162 v[0]=0.146229
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 1 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 1 tokens, embd=64
+[TransformerExecutor] LM head: 1 tokens, vocab=1000, embd=64
+[TransformerExecutor] Decode complete. Logits: [1, 1000]
+  PASS: RoPE decode: logits is 2D
+  PASS: RoPE decode: logits row count = 1
+  PASS: RoPE decode: logits col count = 1000
+  PASS: RoPE decode: logits are non-zero
+  PASS: RoPE decode: single token decode succeeded
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== RoPE GQA ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=1, n_embd=64, n_head=4, n_head_kv=2, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 12 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+  token[3][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+  token[3] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+  token[3] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7adf7800 v_cache=0xb7adf7c00 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7adf7080 v_cache=0xb7adf7480 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7adf6900 v_cache=0xb7adf6d00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7adf6180 v_cache=0xb7adf6580 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=-0.010993 [1]=-0.293578
+  attn_out[2][0]=-0.064502 [1]=-0.281314
+  attn_out[3][0]=-0.064502 [1]=-0.281314
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+  PASS: RoPE GQA: logits is 2D
+  PASS: RoPE GQA: logits row count = 4
+  PASS: RoPE GQA: logits col count = 1000
+  PASS: RoPE GQA: logits are non-zero
+  PASS: RoPE GQA: no ASan error with n_heads=4, n_kv_heads=2
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== RoPE MQA ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=1, n_embd=64, n_head=4, n_head_kv=1, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 12 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+  token[3][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+  token[3] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+  token[3] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b4bfc00 v_cache=0xb7b4bfe00 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b4bf840 v_cache=0xb7b4bfa40 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b4bf480 v_cache=0xb7b4bf680 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b4bf0c0 v_cache=0xb7b4bf2c0 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=-0.010993 [1]=-0.293578
+  attn_out[2][0]=-0.010993 [1]=-0.293578
+  attn_out[3][0]=-0.010993 [1]=-0.293578
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+  PASS: RoPE MQA: logits is 2D
+  PASS: RoPE MQA: logits row count = 4
+  PASS: RoPE MQA: logits col count = 1000
+  PASS: RoPE MQA: logits are non-zero
+  PASS: RoPE MQA: no ASan error with n_heads=4, n_kv_heads=1
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== RoPE Non-Zero Positions ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=1, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 12 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=-0.532211 [1]=-0.811743
+  token[1][0]=-1.007725 [1]=0.025314
+  token[2][0]=-0.555886 [1]=0.828222
+  token[3][0]=0.439595 [1]=0.884529
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.122314 v[0]=0.040082
+  token[1] k[0]=-0.133197 v[0]=0.026381
+  token[2] k[0]=-0.097542 v[0]=0.037033
+  token[3] k[0]=-0.033095 v[0]=0.028658
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=0.062739 v[0]=0.040082
+  token[1] k[0]=-0.057503 v[0]=0.026381
+  token[2] k[0]=-0.103597 v[0]=0.037033
+  token[3] k[0]=-0.023371 v[0]=0.028658
+[TransformerExecutor] Write KV: pos=10 layer=0 k_cache=0xb7ade7200 v_cache=0xb7ade7a00 k[0]=0.062739 k[1]=0.128068 v[0]=0.040082 v[1]=-0.238041
+[TransformerExecutor] Write KV: pos=11 layer=0 k_cache=0xb7ade6300 v_cache=0xb7ade6b00 k[0]=-0.057503 k[1]=0.132944 v[0]=0.026381 v[1]=-0.299241
+[TransformerExecutor] Write KV: pos=12 layer=0 k_cache=0xb7ade5400 v_cache=0xb7ade5c00 k[0]=-0.103597 k[1]=0.018863 v[0]=0.037033 v[1]=-0.342200
+[TransformerExecutor] Write KV: pos=13 layer=0 k_cache=0xb7ade4500 v_cache=0xb7ade4d00 k[0]=-0.023371 k[1]=-0.028292 v[0]=0.028658 v[1]=-0.369611
+[TransformerExecutor] Decode: seq_k=14, n_tokens=4
+[TransformerExecutor] Decode: block_table=[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6,7,8,9,10,11,12,13]
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=5 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=5 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=5 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=5 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=6 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=6 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=6 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=6 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=7 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=7 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=7 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=7 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=8 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=8 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=8 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=8 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=9 h=0 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=9 h=1 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=9 h=2 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: pos=9 h=3 k_cache=0 v_cache=0
+[TransformerExecutor] Decode: k_full[0]=0.000000, v_full[0]=0.000000
+[TransformerExecutor] Before flash_attn: k_full[0]=0.000000, v_full[0]=0.000000
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.000000
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=0.000000 [1]=0.000000
+  attn_out[1][0]=0.000000 [1]=0.000000
+  attn_out[2][0]=0.000000 [1]=0.000000
+  attn_out[3][0]=-0.096738 [1]=-0.013635
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+  token[3][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+  token[3] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+  token[3] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7ade7000 v_cache=0xb7ade7800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7ade6100 v_cache=0xb7ade6900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7ade5200 v_cache=0xb7ade5a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7ade4300 v_cache=0xb7ade4b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=-0.038236 [1]=-0.311286
+  attn_out[2][0]=-0.064502 [1]=-0.281314
+  attn_out[3][0]=-0.085384 [1]=-0.249358
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+  PASS: RoPE non-zero positions produce different output than zero positions
+  PASS: RoPE non-zero positions: no ASan error, positions[10] safe
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== RoPE Multi-Layer ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+  token[3][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+  token[3] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+  token[3] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b462000 v_cache=0xb7b463000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b462100 v_cache=0xb7b463100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b460200 v_cache=0xb7b461200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b460300 v_cache=0xb7b461300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b464600 v_cache=0xb7b465600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b464700 v_cache=0xb7b465700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=-0.038236 [1]=-0.311286
+  attn_out[2][0]=-0.064502 [1]=-0.281314
+  attn_out[3][0]=-0.085384 [1]=-0.249358
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.028985 [1]=1.011343
+  token[1][0]=0.854836 [1]=0.550776
+  token[2][0]=0.911966 [1]=-0.436750
+  token[3][0]=0.182418 [1]=-1.017510
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=0.232197 v[0]=0.076091
+  token[1] k[0]=0.218334 v[0]=0.114993
+  token[2] k[0]=0.132975 v[0]=0.168880
+  token[3] k[0]=0.029825 v[0]=0.198175
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=0.232197 v[0]=0.076091
+  token[1] k[0]=-0.077549 v[0]=0.114993
+  token[2] k[0]=-0.305825 v[0]=0.168880
+  token[3] k[0]=-0.068934 v[0]=0.198175
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7b462000 v_cache=0xb7b463000 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0xb7b462100 v_cache=0xb7b463100 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7b460200 v_cache=0xb7b461200 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0xb7b460300 v_cache=0xb7b461300 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7b466400 v_cache=0xb7b467400 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0xb7b466500 v_cache=0xb7b467500 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7b464600 v_cache=0xb7b465600 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0xb7b464700 v_cache=0xb7b465700 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=0.232197, v_full[0]=0.076091
+[TransformerExecutor] Before flash_attn: k_full[0]=0.232197, v_full[0]=0.076091
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076091
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=0.076091 [1]=-0.123777
+  attn_out[1][0]=0.114993 [1]=-0.195258
+  attn_out[2][0]=0.168880 [1]=-0.218871
+  attn_out[3][0]=0.198175 [1]=-0.175977
+[TransformerExecutor] Attention layer 1 complete
+[TransformerExecutor] FFN layer 1 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 1 complete
+[TransformerExecutor] Layer 1 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+  PASS: RoPE multi-layer: logits is 2D
+  PASS: RoPE multi-layer: logits row count = 4
+  PASS: RoPE multi-layer: logits col count = 1000
+  PASS: RoPE multi-layer: logits are non-zero
+  PASS: RoPE multi-layer: 2 layers executed without ASan error
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+=== RoPE Numerical Validation ===
+[TransformerExecutor] Initialized for device: cpu:simd
+[TransformerExecutor] Config: n_layer=1, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[TransformerExecutor] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 12 weight tensors.
+[TransformerExecutor] Weight loading complete.
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+  token[3][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+  token[3] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+  token[3] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7ade3000 v_cache=0xb7ade3800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7ade2100 v_cache=0xb7ade2900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7ade1200 v_cache=0xb7ade1a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7ade0300 v_cache=0xb7ade0b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=-0.038236 [1]=-0.311286
+  attn_out[2][0]=-0.064502 [1]=-0.281314
+  attn_out[3][0]=-0.085384 [1]=-0.249358
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Initializing KV cache: ctx_size=256
+[TransformerExecutor] KV cache initialized: blocks=32, capacity=256 tokens
+[TransformerExecutor] Prefill: 4 tokens
+[TransformerExecutor] Token embeddings: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Positional embeddings: 4 tokens
+[TransformerExecutor] Attention input for 4 tokens:
+  token[0][0]=0.011810 [1]=1.027329
+  token[1][0]=0.833736 [1]=0.561191
+  token[2][0]=0.889984 [1]=-0.431779
+  token[3][0]=0.160548 [1]=-1.012910
+[TransformerExecutor] After GEMM: k[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.126779 v[0]=-0.038236
+  token[2] k[0]=-0.110539 v[0]=-0.064502
+  token[3] k[0]=-0.115632 v[0]=-0.085384
+[TransformerExecutor] After RoPE: k_attn[4 tokens]:
+  token[0] k[0]=-0.147073 v[0]=-0.010993
+  token[1] k[0]=-0.133098 v[0]=-0.038236
+  token[2] k[0]=0.009879 v[0]=-0.064502
+  token[3] k[0]=0.109106 v[0]=-0.085384
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0xb7ade3000 v_cache=0xb7ade3800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0xb7ade2100 v_cache=0xb7ade2900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0xb7ade1200 v_cache=0xb7ade1a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0xb7ade0300 v_cache=0xb7ade0b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Decode: seq_k=4, n_tokens=4
+[TransformerExecutor] Decode: block_table=[31,30,29,28]
+[TransformerExecutor] Decode: positions=[0,1,2,3]
+[TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
+[TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
+[TransformerExecutor] Attention output for 4 tokens:
+  attn_out[0][0]=-0.010993 [1]=-0.293578
+  attn_out[1][0]=-0.038236 [1]=-0.311286
+  attn_out[2][0]=-0.064502 [1]=-0.281314
+  attn_out[3][0]=-0.085384 [1]=-0.249358
+[TransformerExecutor] Attention layer 0 complete
+[TransformerExecutor] FFN layer 0 start
+[TransformerExecutor] FFN: RMSNorm
+[TransformerExecutor] FFN: gate/up proj
+[TransformerExecutor] FFN: SwiGLU
+[TransformerExecutor] FFN: down_proj
+[TransformerExecutor] FFN: residual add
+[TransformerExecutor] FFN layer 0 complete
+[TransformerExecutor] Layer 0 complete
+[TransformerExecutor] Final RMSNorm: 4 tokens, embd=64
+[TransformerExecutor] LM head: 4 tokens, vocab=1000, embd=64
+[TransformerExecutor] Prefill complete. Logits: [4, 1000]
+  PASS: RoPE numerical: deterministic across runs
+  PASS: RoPE numerical: output is non-zero
+  PASS: RoPE numerical: output magnitude reasonable (max_abs=0.541602)
+  PASS: RoPE numerical: validation passed
+[TransformerExecutor] KV cache reset
+[TransformerExecutor] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+
+========================================
+  Results: 70 passed, 0 failed
+========================================
+<end of output>
+Test time =   0.63 sec
+----------------------------------------------------------
+Test Passed.
+"test_transformer_executor" end time: Aug 17 14:15 IST
+"test_transformer_executor" time elapsed: 00:00:00
+----------------------------------------------------------
+
+17/18 Testing: test_rope_asan
+17/18 Test: test_rope_asan
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_rope_asan"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_rope_asan" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+=== RoPE ASan Reproduction Test ===
+n_tokens=4 n_heads=4 n_kv_heads=4 head_dim=16
+Q flattened size: 256 (not 4)
+positions.size()=4
+
+--- Test 2: Fixed apply_rope (expect no crash) ---
+  PASS: fixed version completed without crash
+
+--- Test 3: GQA (n_heads=4, n_kv_heads=2) ---
+  PASS: GQA variant completed without crash
+
+--- Test 4: MQA (n_heads=4, n_kv_heads=1) ---
+  PASS: MQA variant completed without crash
+
+--- Test 5: Non-zero positions {10,11,12,13} ---
+  PASS: non-zero positions completed without crash
+
+--- Test 6: Single-token decode (n_tokens=1) ---
+  PASS: single-token decode completed without crash
+
+=== All RoPE ASan tests passed ===
+<end of output>
+Test time =   2.76 sec
+----------------------------------------------------------
+Test Passed.
+"test_rope_asan" end time: Aug 17 14:15 IST
+"test_rope_asan" time elapsed: 00:00:02
+----------------------------------------------------------
+
+18/18 Testing: test_real_model
+18/18 Test: test_real_model
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_real_model"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_real_model" start time: Aug 17 14:15 IST
+Output:
+----------------------------------------------------------
+Usage: /Users/sarup/Projects/AIEF/build/tests/test_real_model <gguf_file>
+<end of output>
+Test time =   0.44 sec
+----------------------------------------------------------
+Test Failed.
+"test_real_model" end time: Aug 17 14:15 IST
+"test_real_model" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Aug 17 14:15 IST

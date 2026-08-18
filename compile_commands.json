@@ -1,0 +1,356 @@
+[
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/core/batching.cpp.o -c /Users/sarup/Projects/AIEF/src/core/batching.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/batching.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/batching.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/core/gradient_tape.cpp.o -c /Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/gradient_tape.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/gradient_tape.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/core/log.cpp.o -c /Users/sarup/Projects/AIEF/src/core/log.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/log.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/log.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/core/memory_planner.cpp.o -c /Users/sarup/Projects/AIEF/src/core/memory_planner.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/memory_planner.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/memory_planner.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/core/observability.mm.o -c /Users/sarup/Projects/AIEF/src/core/observability.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/core/observability.mm",
+  "output": "CMakeFiles/tekom.dir/src/core/observability.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/core/quantization.cpp.o -c /Users/sarup/Projects/AIEF/src/core/quantization.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/core/quantization.cpp",
+  "output": "CMakeFiles/tekom.dir/src/core/quantization.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/backend/cpu_allocator.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu_allocator.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu_allocator.cpp",
+  "output": "CMakeFiles/tekom.dir/src/backend/cpu_allocator.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/backend/cpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cpu_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cpu_backend.cpp",
+  "output": "CMakeFiles/tekom.dir/src/backend/cpu_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/backend/cuda_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/cuda_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/cuda_backend.cpp",
+  "output": "CMakeFiles/tekom.dir/src/backend/cuda_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/backend/gpu_backend.cpp.o -c /Users/sarup/Projects/AIEF/src/backend/gpu_backend.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/gpu_backend.cpp",
+  "output": "CMakeFiles/tekom.dir/src/backend/gpu_backend.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/backend/metal_backend.mm.o -c /Users/sarup/Projects/AIEF/src/backend/metal_backend.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/backend/metal_backend.mm",
+  "output": "CMakeFiles/tekom.dir/src/backend/metal_backend.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/ir/onnx_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/onnx_parser.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/onnx_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/ir/ir_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/ir_executor.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/ir_executor.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/ir/gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/gguf_parser.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/gguf_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/ir/safetensors_parser.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/safetensors_parser.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/safetensors_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/ir/model_loader.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/model_loader.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/model_loader.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/ir/hf_cache_resolver.cpp.o -c /Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/ir/hf_cache_resolver.cpp",
+  "output": "CMakeFiles/tekom.dir/src/ir/hf_cache_resolver.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/model/llama_model.cpp.o -c /Users/sarup/Projects/AIEF/src/model/llama_model.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/model/llama_model.cpp",
+  "output": "CMakeFiles/tekom.dir/src/model/llama_model.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/model/llama_context.cpp.o -c /Users/sarup/Projects/AIEF/src/model/llama_context.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/model/llama_context.cpp",
+  "output": "CMakeFiles/tekom.dir/src/model/llama_context.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/runtime/transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/transformer_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/transformer_executor.cpp",
+  "output": "CMakeFiles/tekom.dir/src/runtime/transformer_executor.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/runtime/layer_scheduler.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/layer_scheduler.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/layer_scheduler.cpp",
+  "output": "CMakeFiles/tekom.dir/src/runtime/layer_scheduler.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/runtime/cuda_layer_scheduler.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/cuda_layer_scheduler.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/cuda_layer_scheduler.cpp",
+  "output": "CMakeFiles/tekom.dir/src/runtime/cuda_layer_scheduler.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler.mm.o -c /Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler.mm",
+  "output": "CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler_factory.mm.o -c /Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler_factory.mm",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/metal_layer_scheduler_factory.mm",
+  "output": "CMakeFiles/tekom.dir/src/runtime/metal_layer_scheduler_factory.mm.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/runtime/weight_dispatcher.cpp.o -c /Users/sarup/Projects/AIEF/src/runtime/weight_dispatcher.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/runtime/weight_dispatcher.cpp",
+  "output": "CMakeFiles/tekom.dir/src/runtime/weight_dispatcher.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/server/server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/server.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/server.cpp",
+  "output": "CMakeFiles/tekom.dir/src/server/server.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/server/web_ui.cpp.o -c /Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/web_ui.cpp",
+  "output": "CMakeFiles/tekom.dir/src/server/web_ui.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/server/main_server.cpp.o -c /Users/sarup/Projects/AIEF/src/server/main_server.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/server/main_server.cpp",
+  "output": "CMakeFiles/tekom.dir/src/server/main_server.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/tokenizer/utf8.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/utf8.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/utf8.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/utf8.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/tokenizer/normalizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/normalizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/normalizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/tokenizer/pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/pretokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/pretokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/pretokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/tokenizer/bpe_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/bpe_tokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/bpe_tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/tokenizer/wordpiece_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/wordpiece_tokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/wordpiece_tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/tokenizer/unigram_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/unigram_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/unigram_tokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/unigram_tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -F/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/tekom.dir/src/tokenizer/tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/src/tokenizer/tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/src/tokenizer/tokenizer.cpp",
+  "output": "CMakeFiles/tekom.dir/src/tokenizer/tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/hello_tensor/main.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/hello_tensor/main.cpp",
+  "output": "CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase7.dir/examples/demo_phase7.cpp.o -c /Users/sarup/Projects/AIEF/examples/demo_phase7.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/demo_phase7.cpp",
+  "output": "CMakeFiles/demo_phase7.dir/examples/demo_phase7.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase8.dir/examples/demo_phase8.cpp.o -c /Users/sarup/Projects/AIEF/examples/demo_phase8.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/demo_phase8.cpp",
+  "output": "CMakeFiles/demo_phase8.dir/examples/demo_phase8.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase9.dir/examples/demo_phase9.cpp.o -c /Users/sarup/Projects/AIEF/examples/demo_phase9.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/demo_phase9.cpp",
+  "output": "CMakeFiles/demo_phase9.dir/examples/demo_phase9.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_phase10.dir/examples/demo_phase10.cpp.o -c /Users/sarup/Projects/AIEF/examples/demo_phase10.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/demo_phase10.cpp",
+  "output": "CMakeFiles/demo_phase10.dir/examples/demo_phase10.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/demo_gpu_transformer.dir/examples/demo_gpu_transformer.cpp.o -c /Users/sarup/Projects/AIEF/examples/demo_gpu_transformer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/examples/demo_gpu_transformer.cpp",
+  "output": "CMakeFiles/demo_gpu_transformer.dir/examples/demo_gpu_transformer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_gguf_parser.dir/tests/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_gguf_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_gguf_parser.cpp",
+  "output": "CMakeFiles/test_gguf_parser.dir/tests/test_gguf_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_tokenizer.dir/tests/test_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_tokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_tokenizer.cpp",
+  "output": "CMakeFiles/test_tokenizer.dir/tests/test_tokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_unigram.dir/tests/test_unigram.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_unigram.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_unigram.cpp",
+  "output": "CMakeFiles/test_unigram.dir/tests/test_unigram.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_transformer_executor.dir/tests/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_transformer_executor.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_transformer_executor.cpp",
+  "output": "CMakeFiles/test_transformer_executor.dir/tests/test_transformer_executor.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_tokenizers.dir/tests/test_tokenizers.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_tokenizers.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_tokenizers.cpp",
+  "output": "CMakeFiles/test_tokenizers.dir/tests/test_tokenizers.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_bool.dir/tests/test_bool.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_bool.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_bool.cpp",
+  "output": "CMakeFiles/test_bool.dir/tests/test_bool.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_simple.dir/tests/test_simple.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_simple.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_simple.cpp",
+  "output": "CMakeFiles/test_simple.dir/tests/test_simple.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_str.dir/tests/test_str.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_str.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_str.cpp",
+  "output": "CMakeFiles/test_str.dir/tests/test_str.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_trunc.dir/tests/test_trunc.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_trunc.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_trunc.cpp",
+  "output": "CMakeFiles/test_trunc.dir/tests/test_trunc.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_utf8.dir/tests/test_utf8.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_utf8.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_utf8.cpp",
+  "output": "CMakeFiles/test_utf8.dir/tests/test_utf8.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_json_parser.dir/tests/test_json_parser.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_json_parser.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_json_parser.cpp",
+  "output": "CMakeFiles/test_json_parser.dir/tests/test_json_parser.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_normalizer_pretokenizer.dir/tests/test_normalizer_pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_normalizer_pretokenizer.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_normalizer_pretokenizer.cpp",
+  "output": "CMakeFiles/test_normalizer_pretokenizer.dir/tests/test_normalizer_pretokenizer.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_real_model.dir/tests/test_real_model.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_real_model.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_real_model.cpp",
+  "output": "CMakeFiles/test_real_model.dir/tests/test_real_model.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_rope_asan.dir/tests/test_rope_asan.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_rope_asan.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_rope_asan.cpp",
+  "output": "CMakeFiles/test_rope_asan.dir/tests/test_rope_asan.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_gguf_debug.dir/tests/test_gguf_debug.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_gguf_debug.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_gguf_debug.cpp",
+  "output": "CMakeFiles/test_gguf_debug.dir/tests/test_gguf_debug.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_gguf_min.dir/tests/test_gguf_min.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_gguf_min.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_gguf_min.cpp",
+  "output": "CMakeFiles/test_gguf_min.dir/tests/test_gguf_min.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_gguf_simple.dir/tests/test_gguf_simple.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_gguf_simple.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_gguf_simple.cpp",
+  "output": "CMakeFiles/test_gguf_simple.dir/tests/test_gguf_simple.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -o CMakeFiles/test_gguf_stderr.dir/tests/test_gguf_stderr.cpp.o -c /Users/sarup/Projects/AIEF/tests/test_gguf_stderr.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/test_gguf_stderr.cpp",
+  "output": "CMakeFiles/test_gguf_stderr.dir/tests/test_gguf_stderr.cpp.o"
+}
+]

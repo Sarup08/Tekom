@@ -1,0 +1,106 @@
+#pragma once
+#include "tekom/tokenizer/tokenizer_base.h"
+#include "tekom/tokenizer/normalizer.h"
+#include "tekom/tokenizer/pretokenizer.h"
+#include "tekom/tokenizer/bpe_tokenizer.h"
+#include "tekom/tokenizer/wordpiece_tokenizer.h"
+#include "tekom/tokenizer/unigram_tokenizer.h"
+#include "tekom/tokenizer/json_parser.h"
+#include <memory>
+#include <string>
+#include <vector>
+#include <cstdint>
+
+namespace tekom {
+
+/**
+ * @brief Unified tokenizer orchestrator.
+ *
+ * Coordinates the full tokenization pipeline:
+ *   normalizer → pre_tokenizer → core_tokenizer → post_processor
+ *
+ * Supports BPE, WordPiece, and Unigram backends loaded from JSON.
+ */
+class Tokenizer : public ITokenizer {
+public:
+    /**
+     * @brief Load a tokenizer from a JSON file.
+     *
+     * @param filepath Path to .json tokenizer config file
+     * @return Owned tokenizer instance
+     * @throws std::runtime_error on file read or parse failure
+     */
+    static std::unique_ptr<Tokenizer> from_file(const std::string& filepath);
+
+    /**
+     * @brief Load a tokenizer from a JSON string.
+     *
+     * @param json_str JSON string with tokenizer configuration
+     * @return Owned tokenizer instance
+     * @throws std::runtime_error on parse failure or unknown type
+     */
+    static std::unique_ptr<Tokenizer> from_json(const std::string& json_str);
+
+    /**
+     * @brief Encode text through the full pipeline.
+     *
+     * Pipeline: normalizer → pre_tokenizer → core tokenizer → post_processor
+     *
+     * @param text Input text
+     * @return Vector of token IDs
+     */
+    std::vector<uint32_t> encode(const std::string& text) const override;
+
+    /**
+     * @brief Decode token IDs through the reverse pipeline.
+     *
+     * @param tokens Vector of token IDs
+     * @return Decoded text string
+     */
+    std::string decode(const std::vector<uint32_t>& tokens) const override;
+
+    /**
+     * @brief Get the core tokenizer type.
+     * @return Type string from the core tokenizer (e.g., "bpe", "wordpiece", "unigram")
+     */
+    std::string type() const override;
+
+    /**
+     * @brief Get the vocabulary size.
+     * @return Number of tokens in the vocabulary
+     */
+    size_t vocab_size() const;
+
+private:
+    std::unique_ptr<INormalizer> normalizer_;
+    std::unique_ptr<IPreTokenizer> pre_tokenizer_;
+    std::unique_ptr<ITokenizer> tokenizer_;
+    uint32_t bos_token_id_ = 0;
+    uint32_t eos_token_id_ = 0;
+    // Post-processor is inline (BOS/EOS appending) rather than a separate interface
+
+    /**
+     * @brief Parse tokenizer configuration from a JsonValue.
+     *
+     * @param json Parsed JSON configuration
+     * @return Configured Tokenizer instance
+     * @throws std::runtime_error on invalid configuration
+     */
+    static std::unique_ptr<Tokenizer> parse_from_json(const JsonValue& json);
+
+    /**
+     * @brief Apply BOS/EOS post-processing to token IDs.
+     *
+     * @param tokens Input token IDs
+     * @param bos_id BOS token ID (0 if not set)
+     * @param eos_id EOS token ID (0 if not set)
+     * @return Processed token IDs
+     */
+    static std::vector<uint32_t> apply_post_processor(
+        const std::vector<uint32_t>& tokens,
+        uint32_t bos_id,
+        uint32_t eos_id
+    );
+};
+
+} // namespace tekom

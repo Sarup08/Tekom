@@ -1,9 +1,9 @@
-#include "mlx_engine/core/memory_planner.h"
+#include "tekom/core/memory_planner.h"
 #include <algorithm>
 #include <iostream>
 #include <limits>
 
-namespace mlx_engine {
+namespace tekom {
 
 // ============================================================================
 // MemoryPlanner Implementation
@@ -265,4 +265,4 @@ void MemoryPlanner::update_peak(size_t current) {
     }
 }
 
-} // namespace mlx_engine
+} // namespace tekom
