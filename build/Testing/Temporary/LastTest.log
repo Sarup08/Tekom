@@ -1,10 +1,10 @@
-Start testing: Aug 18 11:41 IST
+Start testing: Aug 18 14:31 IST
 ----------------------------------------------------------
-1/17 Testing: test_simple
-1/17 Test: test_simple
+1/18 Testing: test_simple
+1/18 Test: test_simple
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_simple"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_simple" start time: Aug 18 11:41 IST
+"test_simple" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Testing basic GGUF parsing...
@@ -21,18 +21,18 @@ Metadata parsed successfully!
   model.name = test_model
 Test passed!
 <end of output>
-Test time =   0.60 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_simple" end time: Aug 18 11:41 IST
+"test_simple" end time: Aug 18 14:31 IST
 "test_simple" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-2/17 Testing: test_bool
-2/17 Test: test_bool
+2/18 Testing: test_bool
+2/18 Test: test_bool
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_bool"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_bool" start time: Aug 18 11:41 IST
+"test_bool" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Testing BOOL array parsing...
@@ -49,18 +49,18 @@ BOOL array parsed successfully!
   test.bool_arr = [1,0,1]
 Test passed!
 <end of output>
-Test time =   0.60 sec
+Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"test_bool" end time: Aug 18 11:41 IST
+"test_bool" end time: Aug 18 14:31 IST
 "test_bool" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-3/17 Testing: test_str
-3/17 Test: test_str
+3/18 Testing: test_str
+3/18 Test: test_str
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_str"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_str" start time: Aug 18 11:41 IST
+"test_str" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Testing STRING array parsing...
@@ -77,18 +77,18 @@ STRING array parsed successfully!
   test.str_arr = ["hello","world!"]
 Test passed!
 <end of output>
-Test time =   0.52 sec
+Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"test_str" end time: Aug 18 11:41 IST
+"test_str" end time: Aug 18 14:31 IST
 "test_str" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-4/17 Testing: test_trunc
-4/17 Test: test_trunc
+4/18 Testing: test_trunc
+4/18 Test: test_trunc
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_trunc"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_trunc" start time: Aug 18 11:41 IST
+"test_trunc" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Testing truncated file error handling...
@@ -105,18 +105,18 @@ DEBUG ensure_available FAIL: n=1000 pos=56 end=56 diff=0
 Got expected error: GGUF parser buffer overrun: unexpected end of data
 Test passed!
 <end of output>
-Test time =   0.52 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_trunc" end time: Aug 18 11:41 IST
+"test_trunc" end time: Aug 18 14:31 IST
 "test_trunc" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-5/17 Testing: test_utf8
-5/17 Test: test_utf8
+5/18 Testing: test_utf8
+5/18 Test: test_utf8
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_utf8"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_utf8" start time: Aug 18 11:41 IST
+"test_utf8" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Running UTF-8 tests...
@@ -131,18 +131,18 @@ Running UTF-8 tests...
   ✓ Mixed content
 All tests passed!
 <end of output>
-Test time =   0.45 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_utf8" end time: Aug 18 11:41 IST
+"test_utf8" end time: Aug 18 14:31 IST
 "test_utf8" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-6/17 Testing: test_json_parser
-6/17 Test: test_json_parser
+6/18 Testing: test_json_parser
+6/18 Test: test_json_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_json_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_json_parser" start time: Aug 18 11:41 IST
+"test_json_parser" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Running JSON parser tests...
@@ -154,18 +154,18 @@ Running JSON parser tests...
   ✓ Escape sequences
 All tests passed!
 <end of output>
-Test time =   0.59 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_json_parser" end time: Aug 18 11:41 IST
+"test_json_parser" end time: Aug 18 14:31 IST
 "test_json_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-7/17 Testing: test_gguf_parser
-7/17 Test: test_gguf_parser
+7/18 Testing: test_gguf_parser
+7/18 Test: test_gguf_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_gguf_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_gguf_parser" start time: Aug 18 11:41 IST
+"test_gguf_parser" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 === GGUF Parser Tests ===
@@ -263,18 +263,18 @@ DEBUG:   offset=24 computed_size=64
 
 === All tests passed! ===
 <end of output>
-Test time =   0.55 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_gguf_parser" end time: Aug 18 11:41 IST
+"test_gguf_parser" end time: Aug 18 14:31 IST
 "test_gguf_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-8/17 Testing: test_gguf_min
-8/17 Test: test_gguf_min
+8/18 Testing: test_gguf_min
+8/18 Test: test_gguf_min
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_gguf_min"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_gguf_min" start time: Aug 18 11:41 IST
+"test_gguf_min" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Test 1: BOOL array...DEBUG: magic=0x46554747
@@ -299,18 +299,18 @@ DEBUG:   ARRAY type=8 len=2
  PASS
 Done
 <end of output>
-Test time =   0.56 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_gguf_min" end time: Aug 18 11:41 IST
+"test_gguf_min" end time: Aug 18 14:31 IST
 "test_gguf_min" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-9/17 Testing: test_gguf_simple
-9/17 Test: test_gguf_simple
+9/18 Testing: test_gguf_simple
+9/18 Test: test_gguf_simple
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_gguf_simple"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_gguf_simple" start time: Aug 18 11:41 IST
+"test_gguf_simple" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 === GGUF Parser Tests ===
@@ -407,18 +407,18 @@ DEBUG:   offset=24 computed_size=64
  PASS
 === All tests passed! ===
 <end of output>
-Test time =   0.61 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_gguf_simple" end time: Aug 18 11:41 IST
+"test_gguf_simple" end time: Aug 18 14:31 IST
 "test_gguf_simple" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-10/17 Testing: test_gguf_stderr
-10/17 Test: test_gguf_stderr
+10/18 Testing: test_gguf_stderr
+10/18 Test: test_gguf_stderr
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_gguf_stderr"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_gguf_stderr" start time: Aug 18 11:41 IST
+"test_gguf_stderr" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Starting...File writtenDEBUG: magic=0x46554747
@@ -432,18 +432,18 @@ DEBUG: meta[0] type=9 pos=37 end=52
 DEBUG:   ARRAY type=7 len=3
 Parsedmeta size: 1
 <end of output>
-Test time =   0.51 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_gguf_stderr" end time: Aug 18 11:41 IST
+"test_gguf_stderr" end time: Aug 18 14:31 IST
 "test_gguf_stderr" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-11/17 Testing: test_tokenizer
-11/17 Test: test_tokenizer
+11/18 Testing: test_tokenizer
+11/18 Test: test_tokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_tokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_tokenizer" start time: Aug 18 11:41 IST
+"test_tokenizer" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Running tokenizer orchestrator tests...
@@ -464,18 +464,18 @@ Running tokenizer orchestrator tests...
   ✓ Unknown type error
 All tests passed!
 <end of output>
-Test time =   0.52 sec
+Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"test_tokenizer" end time: Aug 18 11:41 IST
+"test_tokenizer" end time: Aug 18 14:31 IST
 "test_tokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-12/17 Testing: test_unigram
-12/17 Test: test_unigram
+12/18 Testing: test_unigram
+12/18 Test: test_unigram
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_unigram"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_unigram" start time: Aug 18 11:41 IST
+"test_unigram" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Running unigram tokenizer tests...
@@ -486,18 +486,18 @@ Running unigram tokenizer tests...
   ✓ Constructor errors
 All tests passed!
 <end of output>
-Test time =   0.51 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_unigram" end time: Aug 18 11:41 IST
+"test_unigram" end time: Aug 18 14:31 IST
 "test_unigram" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-13/17 Testing: test_tokenizers
-13/17 Test: test_tokenizers
+13/18 Testing: test_tokenizers
+13/18 Test: test_tokenizers
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_tokenizers"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_tokenizers" start time: Aug 18 11:41 IST
+"test_tokenizers" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Running tokenizer tests...
@@ -509,18 +509,18 @@ Running tokenizer tests...
   ✓ WordPiece simple
 All tests passed!
 <end of output>
-Test time =   0.51 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_tokenizers" end time: Aug 18 11:41 IST
+"test_tokenizers" end time: Aug 18 14:31 IST
 "test_tokenizers" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-14/17 Testing: test_normalizer_pretokenizer
-14/17 Test: test_normalizer_pretokenizer
+14/18 Testing: test_normalizer_pretokenizer
+14/18 Test: test_normalizer_pretokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_normalizer_pretokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_normalizer_pretokenizer" start time: Aug 18 11:41 IST
+"test_normalizer_pretokenizer" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 Running normalizer and pretokenizer tests...
@@ -532,18 +532,18 @@ Running normalizer and pretokenizer tests...
   ✓ Sequence pretokenizer
 All tests passed!
 <end of output>
-Test time =   0.52 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_normalizer_pretokenizer" end time: Aug 18 11:41 IST
+"test_normalizer_pretokenizer" end time: Aug 18 14:31 IST
 "test_normalizer_pretokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-15/17 Testing: test_transformer_executor
-15/17 Test: test_transformer_executor
+15/18 Testing: test_transformer_executor
+15/18 Test: test_transformer_executor
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_transformer_executor"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_transformer_executor" start time: Aug 18 11:41 IST
+"test_transformer_executor" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 ========================================
@@ -650,14 +650,14 @@ Output:
   token[1] k[0]=-0.133098 v[0]=-0.0382365
   token[2] k[0]=0.00987946 v[0]=-0.0645024
   token[3] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8b9000 v_cache=0x7ee8ba000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.0109932 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8b9100 v_cache=0x7ee8ba100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.0109932 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b7200 v_cache=0x7ee8b8200 k[0]=-0.133098 k[1]=-0.0652025 v[0]=-0.0382365 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b7300 v_cache=0x7ee8b8300 k[0]=-0.133098 k[1]=-0.0652025 v[0]=-0.0382365 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee8b5400 v_cache=0x7ee8b6400 k[0]=0.00987946 k[1]=-0.117044 v[0]=-0.0645024 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee8b5500 v_cache=0x7ee8b6500 k[0]=0.00987946 k[1]=-0.117044 v[0]=-0.0645024 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee8b3600 v_cache=0x7ee8b4600 k[0]=0.109106 k[1]=-0.0539801 v[0]=-0.085384 v[1]=-0.249358
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee8b3700 v_cache=0x7ee8b4700 k[0]=0.109106 k[1]=-0.0539801 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906ccd000 v_cache=0x906cce000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.0109932 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906ccd100 v_cache=0x906cce100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.0109932 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccb200 v_cache=0x906ccc200 k[0]=-0.133098 k[1]=-0.0652025 v[0]=-0.0382365 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccb300 v_cache=0x906ccc300 k[0]=-0.133098 k[1]=-0.0652025 v[0]=-0.0382365 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906cc9400 v_cache=0x906cca400 k[0]=0.00987946 k[1]=-0.117044 v[0]=-0.0645024 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906cc9500 v_cache=0x906cca500 k[0]=0.00987946 k[1]=-0.117044 v[0]=-0.0645024 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906cc7600 v_cache=0x906cc8600 k[0]=0.109106 k[1]=-0.0539801 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906cc7700 v_cache=0x906cc8700 k[0]=0.109106 k[1]=-0.0539801 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -693,14 +693,14 @@ Output:
   token[1] k[0]=-0.0775493 v[0]=0.114993
   token[2] k[0]=-0.305825 v[0]=0.16888
   token[3] k[0]=-0.0689337 v[0]=0.198175
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8b9000 v_cache=0x7ee8ba000 k[0]=0.232197 k[1]=0.185186 v[0]=0.0760911 v[1]=-0.123777
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8b9100 v_cache=0x7ee8ba100 k[0]=0.232197 k[1]=0.185186 v[0]=0.0760911 v[1]=-0.123777
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b7200 v_cache=0x7ee8b8200 k[0]=-0.0775493 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b7300 v_cache=0x7ee8b8300 k[0]=-0.0775493 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee8b5400 v_cache=0x7ee8b6400 k[0]=-0.305825 k[1]=0.00627568 v[0]=0.16888 v[1]=-0.218871
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee8b5500 v_cache=0x7ee8b6500 k[0]=-0.305825 k[1]=0.00627568 v[0]=0.16888 v[1]=-0.218871
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee8b3600 v_cache=0x7ee8b4600 k[0]=-0.0689337 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee8b3700 v_cache=0x7ee8b4700 k[0]=-0.0689337 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906ccd000 v_cache=0x906cce000 k[0]=0.232197 k[1]=0.185186 v[0]=0.0760911 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906ccd100 v_cache=0x906cce100 k[0]=0.232197 k[1]=0.185186 v[0]=0.0760911 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccb200 v_cache=0x906ccc200 k[0]=-0.0775493 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccb300 v_cache=0x906ccc300 k[0]=-0.0775493 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906cc9400 v_cache=0x906cca400 k[0]=-0.305825 k[1]=0.00627568 v[0]=0.16888 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906cc9500 v_cache=0x906cca500 k[0]=-0.305825 k[1]=0.00627568 v[0]=0.16888 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906cc7600 v_cache=0x906cc8600 k[0]=-0.0689337 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906cc7700 v_cache=0x906cc8700 k[0]=-0.0689337 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -782,12 +782,12 @@ Output:
   token[0] k[0]=-0.147073 v[0]=-0.010993
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -819,12 +819,12 @@ Output:
   token[0] k[0]=0.230254 v[0]=0.076836
   token[1] k[0]=-0.074425 v[0]=0.117712
   token[2] k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -858,23 +858,23 @@ Output:
   token[0] k[0]=-0.115632 v[0]=-0.085384
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee890600 v_cache=0x7ee891600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee890700 v_cache=0x7ee891700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906ca4600 v_cache=0x906ca5600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906ca4700 v_cache=0x906ca5700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -896,23 +896,23 @@ Output:
   token[0] k[0]=0.030106 v[0]=0.196427
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=-0.068917 v[0]=0.196427
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee890600 v_cache=0x7ee891600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee890700 v_cache=0x7ee891700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906ca4600 v_cache=0x906ca5600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906ca4700 v_cache=0x906ca5700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -986,12 +986,12 @@ Output:
   token[0] k[0]=-0.147073 v[0]=-0.010993
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -1023,12 +1023,12 @@ Output:
   token[0] k[0]=0.230254 v[0]=0.076836
   token[1] k[0]=-0.074425 v[0]=0.117712
   token[2] k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -1062,23 +1062,23 @@ Output:
   token[0] k[0]=-0.115632 v[0]=-0.085384
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1100,23 +1100,23 @@ Output:
   token[0] k[0]=0.030106 v[0]=0.196427
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=-0.068917 v[0]=0.196427
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1152,12 +1152,12 @@ Output:
   token[0] k[0]=-0.147073 v[0]=-0.010993
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -1189,12 +1189,12 @@ Output:
   token[0] k[0]=0.230254 v[0]=0.076836
   token[1] k[0]=-0.074425 v[0]=0.117712
   token[2] k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -1228,23 +1228,23 @@ Output:
   token[0] k[0]=-0.115632 v[0]=-0.085384
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee890600 v_cache=0x7ee891600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee890700 v_cache=0x7ee891700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906ca4600 v_cache=0x906ca5600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906ca4700 v_cache=0x906ca5700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1266,23 +1266,23 @@ Output:
   token[0] k[0]=0.030106 v[0]=0.196427
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=-0.068917 v[0]=0.196427
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee890600 v_cache=0x7ee891600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee890700 v_cache=0x7ee891700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906ca4600 v_cache=0x906ca5600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906ca4700 v_cache=0x906ca5700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1352,12 +1352,12 @@ Output:
   token[0] k[0]=-0.147073 v[0]=-0.010993
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -1389,12 +1389,12 @@ Output:
   token[0] k[0]=0.230254 v[0]=0.076836
   token[1] k[0]=-0.074425 v[0]=0.117712
   token[2] k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -1428,23 +1428,23 @@ Output:
   token[0] k[0]=-0.118864 v[0]=-0.084292
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.111651 v[0]=-0.084292
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.111651 k[1]=-0.059035 v[0]=-0.084292 v[1]=-0.241415
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.111651 k[1]=-0.059035 v[0]=-0.084292 v[1]=-0.241415
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.111651 k[1]=-0.059035 v[0]=-0.084292 v[1]=-0.241415
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.111651 k[1]=-0.059035 v[0]=-0.084292 v[1]=-0.241415
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1466,23 +1466,23 @@ Output:
   token[0] k[0]=0.034670 v[0]=0.197158
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=-0.073415 v[0]=0.197158
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=-0.073415 k[1]=-0.269349 v[0]=0.197158 v[1]=-0.171149
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=-0.073415 k[1]=-0.269349 v[0]=0.197158 v[1]=-0.171149
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=-0.073415 k[1]=-0.269349 v[0]=0.197158 v[1]=-0.171149
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=-0.073415 k[1]=-0.269349 v[0]=0.197158 v[1]=-0.171149
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1511,27 +1511,27 @@ Output:
   token[0] k[0]=-0.127299 v[0]=-0.079535
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.138420 v[0]=-0.079535
-[TransformerExecutor] Write KV: pos=4 layer=0 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.138420 k[1]=0.048654 v[0]=-0.079535 v[1]=-0.217731
-[TransformerExecutor] Write KV: pos=4 layer=1 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.138420 k[1]=0.048654 v[0]=-0.079535 v[1]=-0.217731
+[TransformerExecutor] Write KV: pos=4 layer=0 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.138420 k[1]=0.048654 v[0]=-0.079535 v[1]=-0.217731
+[TransformerExecutor] Write KV: pos=4 layer=1 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.138420 k[1]=0.048654 v[0]=-0.079535 v[1]=-0.217731
 [TransformerExecutor] Decode: seq_k=5, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28,27]
 [TransformerExecutor] Decode: positions=[0,1,2,3,4]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.329684 v[0]=-0.322736
-[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=-0.073415 v[0]=0.197158
-[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.067684 v[0]=0.216894
-[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.100105 v[0]=0.164664
-[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.135108 v[0]=-0.333589
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1553,27 +1553,27 @@ Output:
   token[0] k[0]=-0.034463 v[0]=0.179574
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.214048 v[0]=0.179574
-[TransformerExecutor] Write KV: pos=4 layer=0 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.214048 k[1]=-0.139334 v[0]=0.179574 v[1]=-0.090188
-[TransformerExecutor] Write KV: pos=4 layer=1 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.214048 k[1]=-0.139334 v[0]=0.179574 v[1]=-0.090188
+[TransformerExecutor] Write KV: pos=4 layer=0 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.214048 k[1]=-0.139334 v[0]=0.179574 v[1]=-0.090188
+[TransformerExecutor] Write KV: pos=4 layer=1 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.214048 k[1]=-0.139334 v[0]=0.179574 v[1]=-0.090188
 [TransformerExecutor] Decode: seq_k=5, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28,27]
 [TransformerExecutor] Decode: positions=[0,1,2,3,4]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.329684 v[0]=-0.322736
-[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=-0.073415 v[0]=0.197158
-[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.067684 v[0]=0.216894
-[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.100105 v[0]=0.164664
-[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.135108 v[0]=-0.333589
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1602,31 +1602,31 @@ Output:
   token[0] k[0]=-0.126052 v[0]=-0.031554
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.039689 v[0]=-0.031554
-[TransformerExecutor] Write KV: pos=5 layer=0 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=0.039689 k[1]=0.143192 v[0]=-0.031554 v[1]=-0.202619
-[TransformerExecutor] Write KV: pos=5 layer=1 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=0.039689 k[1]=0.143192 v[0]=-0.031554 v[1]=-0.202619
+[TransformerExecutor] Write KV: pos=5 layer=0 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=0.039689 k[1]=0.143192 v[0]=-0.031554 v[1]=-0.202619
+[TransformerExecutor] Write KV: pos=5 layer=1 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=0.039689 k[1]=0.143192 v[0]=-0.031554 v[1]=-0.202619
 [TransformerExecutor] Decode: seq_k=6, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28,27,26]
 [TransformerExecutor] Decode: positions=[0,1,2,3,4,5]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.329684 v[0]=-0.322736
-[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=-0.073415 v[0]=0.197158
-[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.067684 v[0]=0.216894
-[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.100105 v[0]=0.164664
-[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.135108 v[0]=-0.333589
-[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.214048 v[0]=0.179574
-[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=-0.073132 v[0]=0.263602
-[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.102373 v[0]=0.157353
-[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.338862 v[0]=-0.314214
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1648,31 +1648,31 @@ Output:
   token[0] k[0]=-0.009120 v[0]=0.145081
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.204155 v[0]=0.145081
-[TransformerExecutor] Write KV: pos=5 layer=0 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=0.204155 k[1]=0.069903 v[0]=0.145081 v[1]=0.018125
-[TransformerExecutor] Write KV: pos=5 layer=1 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=0.204155 k[1]=0.069903 v[0]=0.145081 v[1]=0.018125
+[TransformerExecutor] Write KV: pos=5 layer=0 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=0.204155 k[1]=0.069903 v[0]=0.145081 v[1]=0.018125
+[TransformerExecutor] Write KV: pos=5 layer=1 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=0.204155 k[1]=0.069903 v[0]=0.145081 v[1]=0.018125
 [TransformerExecutor] Decode: seq_k=6, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28,27,26]
 [TransformerExecutor] Decode: positions=[0,1,2,3,4,5]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.329684 v[0]=-0.322736
-[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=-0.073415 v[0]=0.197158
-[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.067684 v[0]=0.216894
-[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.100105 v[0]=0.164664
-[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.135108 v[0]=-0.333589
-[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.214048 v[0]=0.179574
-[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=-0.073132 v[0]=0.263602
-[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.102373 v[0]=0.157353
-[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.338862 v[0]=-0.314214
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1701,35 +1701,35 @@ Output:
   token[0] k[0]=-0.108164 v[0]=0.030048
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=-0.088202 v[0]=0.030048
-[TransformerExecutor] Write KV: pos=6 layer=0 k_cache=0x7ee8aec00 v_cache=0x7ee8afc00 k[0]=-0.088202 k[1]=0.084016 v[0]=0.030048 v[1]=-0.193641
-[TransformerExecutor] Write KV: pos=6 layer=1 k_cache=0x7ee8aed00 v_cache=0x7ee8afd00 k[0]=-0.088202 k[1]=0.084016 v[0]=0.030048 v[1]=-0.193641
+[TransformerExecutor] Write KV: pos=6 layer=0 k_cache=0x906cc2c00 v_cache=0x906cc3c00 k[0]=-0.088202 k[1]=0.084016 v[0]=0.030048 v[1]=-0.193641
+[TransformerExecutor] Write KV: pos=6 layer=1 k_cache=0x906cc2d00 v_cache=0x906cc3d00 k[0]=-0.088202 k[1]=0.084016 v[0]=0.030048 v[1]=-0.193641
 [TransformerExecutor] Decode: seq_k=7, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28,27,26,25]
 [TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.329684 v[0]=-0.322736
-[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=-0.073415 v[0]=0.197158
-[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.067684 v[0]=0.216894
-[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.100105 v[0]=0.164664
-[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.135108 v[0]=-0.333589
-[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.214048 v[0]=0.179574
-[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=-0.073132 v[0]=0.263602
-[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.102373 v[0]=0.157353
-[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.338862 v[0]=-0.314214
-[TransformerExecutor] Decode: pos=5 h=0 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=0.204155 v[0]=0.145081
-[TransformerExecutor] Decode: pos=5 h=1 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=-0.144029 v[0]=0.281707
-[TransformerExecutor] Decode: pos=5 h=2 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=-0.077651 v[0]=0.211569
-[TransformerExecutor] Decode: pos=5 h=3 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=0.199702 v[0]=-0.257973
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=5 h=0 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=0.204155 v[0]=0.145081
+[TransformerExecutor] Decode: pos=5 h=1 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=-0.144029 v[0]=0.281707
+[TransformerExecutor] Decode: pos=5 h=2 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=-0.077651 v[0]=0.211569
+[TransformerExecutor] Decode: pos=5 h=3 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=0.199702 v[0]=-0.257973
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1751,35 +1751,35 @@ Output:
   token[0] k[0]=0.068336 v[0]=0.101378
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.118914 v[0]=0.101378
-[TransformerExecutor] Write KV: pos=6 layer=0 k_cache=0x7ee8aec00 v_cache=0x7ee8afc00 k[0]=0.118914 k[1]=0.164063 v[0]=0.101378 v[1]=0.092801
-[TransformerExecutor] Write KV: pos=6 layer=1 k_cache=0x7ee8aed00 v_cache=0x7ee8afd00 k[0]=0.118914 k[1]=0.164063 v[0]=0.101378 v[1]=0.092801
+[TransformerExecutor] Write KV: pos=6 layer=0 k_cache=0x906cc2c00 v_cache=0x906cc3c00 k[0]=0.118914 k[1]=0.164063 v[0]=0.101378 v[1]=0.092801
+[TransformerExecutor] Write KV: pos=6 layer=1 k_cache=0x906cc2d00 v_cache=0x906cc3d00 k[0]=0.118914 k[1]=0.164063 v[0]=0.101378 v[1]=0.092801
 [TransformerExecutor] Decode: seq_k=7, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28,27,26,25]
 [TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.329684 v[0]=-0.322736
-[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=-0.073415 v[0]=0.197158
-[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.067684 v[0]=0.216894
-[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.100105 v[0]=0.164664
-[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.135108 v[0]=-0.333589
-[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.214048 v[0]=0.179574
-[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=-0.073132 v[0]=0.263602
-[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.102373 v[0]=0.157353
-[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.338862 v[0]=-0.314214
-[TransformerExecutor] Decode: pos=5 h=0 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=0.204155 v[0]=0.145081
-[TransformerExecutor] Decode: pos=5 h=1 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=-0.144029 v[0]=0.281707
-[TransformerExecutor] Decode: pos=5 h=2 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=-0.077651 v[0]=0.211569
-[TransformerExecutor] Decode: pos=5 h=3 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=0.199702 v[0]=-0.257973
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=5 h=0 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=0.204155 v[0]=0.145081
+[TransformerExecutor] Decode: pos=5 h=1 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=-0.144029 v[0]=0.281707
+[TransformerExecutor] Decode: pos=5 h=2 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=-0.077651 v[0]=0.211569
+[TransformerExecutor] Decode: pos=5 h=3 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=0.199702 v[0]=-0.257973
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1808,39 +1808,39 @@ Output:
   token[0] k[0]=-0.090638 v[0]=0.079069
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=-0.064656 v[0]=0.079069
-[TransformerExecutor] Write KV: pos=7 layer=0 k_cache=0x7ee8ace00 v_cache=0x7ee8ade00 k[0]=-0.064656 k[1]=-0.063766 v[0]=0.079069 v[1]=-0.196036
-[TransformerExecutor] Write KV: pos=7 layer=1 k_cache=0x7ee8acf00 v_cache=0x7ee8adf00 k[0]=-0.064656 k[1]=-0.063766 v[0]=0.079069 v[1]=-0.196036
+[TransformerExecutor] Write KV: pos=7 layer=0 k_cache=0x906cc0e00 v_cache=0x906cc1e00 k[0]=-0.064656 k[1]=-0.063766 v[0]=0.079069 v[1]=-0.196036
+[TransformerExecutor] Write KV: pos=7 layer=1 k_cache=0x906cc0f00 v_cache=0x906cc1f00 k[0]=-0.064656 k[1]=-0.063766 v[0]=0.079069 v[1]=-0.196036
 [TransformerExecutor] Decode: seq_k=8, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28,27,26,25,24]
 [TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6,7]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.329684 v[0]=-0.322736
-[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=-0.073415 v[0]=0.197158
-[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.067684 v[0]=0.216894
-[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.100105 v[0]=0.164664
-[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.135108 v[0]=-0.333589
-[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.214048 v[0]=0.179574
-[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=-0.073132 v[0]=0.263602
-[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.102373 v[0]=0.157353
-[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x7ee8b2800 v_cache=0x7ee8b3800 k[0]=0.338862 v[0]=-0.314214
-[TransformerExecutor] Decode: pos=5 h=0 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=0.204155 v[0]=0.145081
-[TransformerExecutor] Decode: pos=5 h=1 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=-0.144029 v[0]=0.281707
-[TransformerExecutor] Decode: pos=5 h=2 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=-0.077651 v[0]=0.211569
-[TransformerExecutor] Decode: pos=5 h=3 k_cache=0x7ee8b0a00 v_cache=0x7ee8b1a00 k[0]=0.199702 v[0]=-0.257973
-[TransformerExecutor] Decode: pos=6 h=0 k_cache=0x7ee8aec00 v_cache=0x7ee8afc00 k[0]=0.118914 v[0]=0.101378
-[TransformerExecutor] Decode: pos=6 h=1 k_cache=0x7ee8aec00 v_cache=0x7ee8afc00 k[0]=-0.091529 v[0]=0.278861
-[TransformerExecutor] Decode: pos=6 h=2 k_cache=0x7ee8aec00 v_cache=0x7ee8afc00 k[0]=-0.060615 v[0]=0.266448
-[TransformerExecutor] Decode: pos=6 h=3 k_cache=0x7ee8aec00 v_cache=0x7ee8afc00 k[0]=-0.012857 v[0]=-0.225646
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x906cc6800 v_cache=0x906cc7800 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=5 h=0 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=0.204155 v[0]=0.145081
+[TransformerExecutor] Decode: pos=5 h=1 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=-0.144029 v[0]=0.281707
+[TransformerExecutor] Decode: pos=5 h=2 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=-0.077651 v[0]=0.211569
+[TransformerExecutor] Decode: pos=5 h=3 k_cache=0x906cc4a00 v_cache=0x906cc5a00 k[0]=0.199702 v[0]=-0.257973
+[TransformerExecutor] Decode: pos=6 h=0 k_cache=0x906cc2c00 v_cache=0x906cc3c00 k[0]=0.118914 v[0]=0.101378
+[TransformerExecutor] Decode: pos=6 h=1 k_cache=0x906cc2c00 v_cache=0x906cc3c00 k[0]=-0.091529 v[0]=0.278861
+[TransformerExecutor] Decode: pos=6 h=2 k_cache=0x906cc2c00 v_cache=0x906cc3c00 k[0]=-0.060615 v[0]=0.266448
+[TransformerExecutor] Decode: pos=6 h=3 k_cache=0x906cc2c00 v_cache=0x906cc3c00 k[0]=-0.012857 v[0]=-0.225646
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1862,39 +1862,39 @@ Output:
   token[0] k[0]=0.127505 v[0]=0.098445
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=-0.010789 v[0]=0.098445
-[TransformerExecutor] Write KV: pos=7 layer=0 k_cache=0x7ee8ace00 v_cache=0x7ee8ade00 k[0]=-0.010789 k[1]=0.206456 v[0]=0.098445 v[1]=0.098065
-[TransformerExecutor] Write KV: pos=7 layer=1 k_cache=0x7ee8acf00 v_cache=0x7ee8adf00 k[0]=-0.010789 k[1]=0.206456 v[0]=0.098445 v[1]=0.098065
+[TransformerExecutor] Write KV: pos=7 layer=0 k_cache=0x906cc0e00 v_cache=0x906cc1e00 k[0]=-0.010789 k[1]=0.206456 v[0]=0.098445 v[1]=0.098065
+[TransformerExecutor] Write KV: pos=7 layer=1 k_cache=0x906cc0f00 v_cache=0x906cc1f00 k[0]=-0.010789 k[1]=0.206456 v[0]=0.098445 v[1]=0.098065
 [TransformerExecutor] Decode: seq_k=8, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28,27,26,25,24]
 [TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6,7]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.329684 v[0]=-0.322736
-[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=-0.073415 v[0]=0.197158
-[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.067684 v[0]=0.216894
-[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.100105 v[0]=0.164664
-[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.135108 v[0]=-0.333589
-[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.214048 v[0]=0.179574
-[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=-0.073132 v[0]=0.263602
-[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.102373 v[0]=0.157353
-[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x7ee8b2900 v_cache=0x7ee8b3900 k[0]=0.338862 v[0]=-0.314214
-[TransformerExecutor] Decode: pos=5 h=0 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=0.204155 v[0]=0.145081
-[TransformerExecutor] Decode: pos=5 h=1 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=-0.144029 v[0]=0.281707
-[TransformerExecutor] Decode: pos=5 h=2 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=-0.077651 v[0]=0.211569
-[TransformerExecutor] Decode: pos=5 h=3 k_cache=0x7ee8b0b00 v_cache=0x7ee8b1b00 k[0]=0.199702 v[0]=-0.257973
-[TransformerExecutor] Decode: pos=6 h=0 k_cache=0x7ee8aed00 v_cache=0x7ee8afd00 k[0]=0.118914 v[0]=0.101378
-[TransformerExecutor] Decode: pos=6 h=1 k_cache=0x7ee8aed00 v_cache=0x7ee8afd00 k[0]=-0.091529 v[0]=0.278861
-[TransformerExecutor] Decode: pos=6 h=2 k_cache=0x7ee8aed00 v_cache=0x7ee8afd00 k[0]=-0.060615 v[0]=0.266448
-[TransformerExecutor] Decode: pos=6 h=3 k_cache=0x7ee8aed00 v_cache=0x7ee8afd00 k[0]=-0.012857 v[0]=-0.225646
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=3 h=0 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=-0.073415 v[0]=0.197158
+[TransformerExecutor] Decode: pos=3 h=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.067684 v[0]=0.216894
+[TransformerExecutor] Decode: pos=3 h=2 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.100105 v[0]=0.164664
+[TransformerExecutor] Decode: pos=3 h=3 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.135108 v[0]=-0.333589
+[TransformerExecutor] Decode: pos=4 h=0 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.214048 v[0]=0.179574
+[TransformerExecutor] Decode: pos=4 h=1 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=-0.073132 v[0]=0.263602
+[TransformerExecutor] Decode: pos=4 h=2 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.102373 v[0]=0.157353
+[TransformerExecutor] Decode: pos=4 h=3 k_cache=0x906cc6900 v_cache=0x906cc7900 k[0]=0.338862 v[0]=-0.314214
+[TransformerExecutor] Decode: pos=5 h=0 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=0.204155 v[0]=0.145081
+[TransformerExecutor] Decode: pos=5 h=1 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=-0.144029 v[0]=0.281707
+[TransformerExecutor] Decode: pos=5 h=2 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=-0.077651 v[0]=0.211569
+[TransformerExecutor] Decode: pos=5 h=3 k_cache=0x906cc4b00 v_cache=0x906cc5b00 k[0]=0.199702 v[0]=-0.257973
+[TransformerExecutor] Decode: pos=6 h=0 k_cache=0x906cc2d00 v_cache=0x906cc3d00 k[0]=0.118914 v[0]=0.101378
+[TransformerExecutor] Decode: pos=6 h=1 k_cache=0x906cc2d00 v_cache=0x906cc3d00 k[0]=-0.091529 v[0]=0.278861
+[TransformerExecutor] Decode: pos=6 h=2 k_cache=0x906cc2d00 v_cache=0x906cc3d00 k[0]=-0.060615 v[0]=0.266448
+[TransformerExecutor] Decode: pos=6 h=3 k_cache=0x906cc2d00 v_cache=0x906cc3d00 k[0]=-0.012857 v[0]=-0.225646
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -1965,12 +1965,12 @@ Output:
   token[0] k[0]=-0.147073 v[0]=-0.010993
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -2002,12 +2002,12 @@ Output:
   token[0] k[0]=0.230254 v[0]=0.076836
   token[1] k[0]=-0.074425 v[0]=0.117712
   token[2] k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 k[1]=0.181889 v[0]=0.076836 v[1]=-0.123142
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 k[1]=0.308013 v[0]=0.117712 v[1]=-0.202333
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.308103 k[1]=0.009050 v[0]=0.168075 v[1]=-0.224286
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -2043,23 +2043,23 @@ Output:
   token[0] k[0]=-0.115632 v[0]=-0.085384
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee890600 v_cache=0x7ee891600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee890700 v_cache=0x7ee891700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906ca4600 v_cache=0x906ca5600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906ca4700 v_cache=0x906ca5700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -2081,23 +2081,23 @@ Output:
   token[0] k[0]=0.030106 v[0]=0.196427
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=-0.068917 v[0]=0.196427
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee890600 v_cache=0x7ee891600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee890700 v_cache=0x7ee891700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906ca4600 v_cache=0x906ca5600 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906ca4700 v_cache=0x906ca5700 k[0]=-0.068917 k[1]=-0.270138 v[0]=0.196427 v[1]=-0.178067
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.230254 v[0]=0.076836
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.190471 v[0]=0.232597
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.050067 v[0]=0.336316
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.148099 v[0]=-0.197959
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.074425 v[0]=0.117712
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.048588 v[0]=0.175586
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=0.019242 v[0]=0.283746
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.425615 v[0]=-0.268472
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.308103 v[0]=0.168075
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=0.148033 v[0]=0.170414
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.039402 v[0]=0.210582
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.329684 v[0]=-0.322736
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.230254 v[0]=0.076836
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.190471 v[0]=0.232597
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.050067 v[0]=0.336316
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.148099 v[0]=-0.197959
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.074425 v[0]=0.117712
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.048588 v[0]=0.175586
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=0.019242 v[0]=0.283746
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.425615 v[0]=-0.268472
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.308103 v[0]=0.168075
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=0.148033 v[0]=0.170414
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.039402 v[0]=0.210582
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.329684 v[0]=-0.322736
 [TransformerExecutor] Decode: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] Before flash_attn: k_full[0]=0.230254, v_full[0]=0.076836
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=0.076836
@@ -2158,8 +2158,8 @@ Output:
 [TransformerExecutor] After RoPE: k_attn[2 tokens]:
   token[0] k[0]=0.181495 v[0]=0.015359
   token[1] k[0]=0.003381 v[0]=0.016695
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ef8d7800 v_cache=0x7ef8d7c00 k[0]=0.181495 k[1]=0.070752 v[0]=0.015359 v[1]=0.170856
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ef8d7080 v_cache=0x7ef8d7480 k[0]=0.003381 k[1]=0.195420 v[0]=0.016695 v[1]=0.163187
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x907107800 v_cache=0x907107c00 k[0]=0.181495 k[1]=0.070752 v[0]=0.015359 v[1]=0.170856
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x907107080 v_cache=0x907107480 k[0]=0.003381 k[1]=0.195420 v[0]=0.016695 v[1]=0.163187
 [TransformerExecutor] Decode: seq_k=2, n_tokens=2
 [TransformerExecutor] Decode: block_table=[7,6]
 [TransformerExecutor] Decode: positions=[0,1]
@@ -2193,8 +2193,8 @@ Output:
 [TransformerExecutor] After RoPE: k_attn[2 tokens]:
   token[0] k[0]=0.184427 v[0]=0.010726
   token[1] k[0]=0.005551 v[0]=0.021961
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ef8d7800 v_cache=0x7ef8d7c00 k[0]=0.184427 k[1]=0.075215 v[0]=0.010726 v[1]=0.160907
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ef8d7080 v_cache=0x7ef8d7480 k[0]=0.005551 k[1]=0.198758 v[0]=0.021961 v[1]=0.168733
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x907107800 v_cache=0x907107c00 k[0]=0.184427 k[1]=0.075215 v[0]=0.010726 v[1]=0.160907
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x907107080 v_cache=0x907107480 k[0]=0.005551 k[1]=0.198758 v[0]=0.021961 v[1]=0.168733
 [TransformerExecutor] Decode: seq_k=2, n_tokens=2
 [TransformerExecutor] Decode: block_table=[7,6]
 [TransformerExecutor] Decode: positions=[0,1]
@@ -2272,14 +2272,14 @@ Output:
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
   token[3] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -2315,14 +2315,14 @@ Output:
   token[1] k[0]=-0.077549 v[0]=0.114993
   token[2] k[0]=-0.305825 v[0]=0.168880
   token[3] k[0]=-0.068934 v[0]=0.198175
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee8ba000 v_cache=0x7ee8bb000 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee8ba100 v_cache=0x7ee8bb100 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee8b8200 v_cache=0x7ee8b9200 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee8b8300 v_cache=0x7ee8b9300 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee8b6400 v_cache=0x7ee8b7400 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee8b6500 v_cache=0x7ee8b7500 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee8b4600 v_cache=0x7ee8b5600 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee8b4700 v_cache=0x7ee8b5700 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906cce000 v_cache=0x906ccf000 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906cce100 v_cache=0x906ccf100 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ccc200 v_cache=0x906ccd200 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ccc300 v_cache=0x906ccd300 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906cca400 v_cache=0x906ccb400 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906cca500 v_cache=0x906ccb500 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906cc8600 v_cache=0x906cc9600 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906cc8700 v_cache=0x906cc9700 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -2434,10 +2434,10 @@ Output:
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
   token[3] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ef965000 v_cache=0x7ef965800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ef964100 v_cache=0x7ef964900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ef963200 v_cache=0x7ef963a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ef962300 v_cache=0x7ef962b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x907191000 v_cache=0x907191800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x907190100 v_cache=0x907190900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x90718f200 v_cache=0x90718fa00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x90718e300 v_cache=0x90718eb00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -2507,9 +2507,9 @@ Output:
   token[0] k[0]=-0.147073 v[0]=-0.010993
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ef967000 v_cache=0x7ef967800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ef966100 v_cache=0x7ef966900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ef965200 v_cache=0x7ef965a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x907193000 v_cache=0x907193800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x907192100 v_cache=0x907192900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x907191200 v_cache=0x907191a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
 [TransformerExecutor] Decode: seq_k=3, n_tokens=3
 [TransformerExecutor] Decode: block_table=[31,30,29]
 [TransformerExecutor] Decode: positions=[0,1,2]
@@ -2543,22 +2543,22 @@ Output:
   token[0] k[0]=-0.115632 v[0]=-0.085384
 [TransformerExecutor] After RoPE: k_attn[1 tokens]:
   token[0] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ef964300 v_cache=0x7ef964b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x907190300 v_cache=0x907190b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=1
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
-[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x7ef967000 v_cache=0x7ef967800 k[0]=-0.147073 v[0]=-0.010993
-[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x7ef967000 v_cache=0x7ef967800 k[0]=-0.177472 v[0]=0.009774
-[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x7ef967000 v_cache=0x7ef967800 k[0]=-0.045944 v[0]=-0.111471
-[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x7ef967000 v_cache=0x7ef967800 k[0]=0.064697 v[0]=0.067848
-[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x7ef966100 v_cache=0x7ef966900 k[0]=-0.133098 v[0]=-0.038236
-[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x7ef966100 v_cache=0x7ef966900 k[0]=-0.003980 v[0]=-0.040359
-[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x7ef966100 v_cache=0x7ef966900 k[0]=-0.033781 v[0]=-0.113494
-[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x7ef966100 v_cache=0x7ef966900 k[0]=0.252469 v[0]=0.103048
-[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x7ef965200 v_cache=0x7ef965a00 k[0]=0.009879 v[0]=-0.064502
-[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x7ef965200 v_cache=0x7ef965a00 k[0]=0.166215 v[0]=-0.087447
-[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x7ef965200 v_cache=0x7ef965a00 k[0]=0.079524 v[0]=-0.109011
-[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x7ef965200 v_cache=0x7ef965a00 k[0]=0.221162 v[0]=0.146229
+[TransformerExecutor] Decode: pos=0 h=0 k_cache=0x907193000 v_cache=0x907193800 k[0]=-0.147073 v[0]=-0.010993
+[TransformerExecutor] Decode: pos=0 h=1 k_cache=0x907193000 v_cache=0x907193800 k[0]=-0.177472 v[0]=0.009774
+[TransformerExecutor] Decode: pos=0 h=2 k_cache=0x907193000 v_cache=0x907193800 k[0]=-0.045944 v[0]=-0.111471
+[TransformerExecutor] Decode: pos=0 h=3 k_cache=0x907193000 v_cache=0x907193800 k[0]=0.064697 v[0]=0.067848
+[TransformerExecutor] Decode: pos=1 h=0 k_cache=0x907192100 v_cache=0x907192900 k[0]=-0.133098 v[0]=-0.038236
+[TransformerExecutor] Decode: pos=1 h=1 k_cache=0x907192100 v_cache=0x907192900 k[0]=-0.003980 v[0]=-0.040359
+[TransformerExecutor] Decode: pos=1 h=2 k_cache=0x907192100 v_cache=0x907192900 k[0]=-0.033781 v[0]=-0.113494
+[TransformerExecutor] Decode: pos=1 h=3 k_cache=0x907192100 v_cache=0x907192900 k[0]=0.252469 v[0]=0.103048
+[TransformerExecutor] Decode: pos=2 h=0 k_cache=0x907191200 v_cache=0x907191a00 k[0]=0.009879 v[0]=-0.064502
+[TransformerExecutor] Decode: pos=2 h=1 k_cache=0x907191200 v_cache=0x907191a00 k[0]=0.166215 v[0]=-0.087447
+[TransformerExecutor] Decode: pos=2 h=2 k_cache=0x907191200 v_cache=0x907191a00 k[0]=0.079524 v[0]=-0.109011
+[TransformerExecutor] Decode: pos=2 h=3 k_cache=0x907191200 v_cache=0x907191a00 k[0]=0.221162 v[0]=0.146229
 [TransformerExecutor] Decode: k_full[0]=-0.147073, v_full[0]=-0.010993
 [TransformerExecutor] Before flash_attn: k_full[0]=-0.147073, v_full[0]=-0.010993
 [TransformerExecutor] After flash_attn: attn_output_reshaped[0]=-0.010993
@@ -2625,10 +2625,10 @@ Output:
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
   token[3] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ef974000 v_cache=0x7ef974400 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ef973880 v_cache=0x7ef973c80 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ef973100 v_cache=0x7ef973500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ef972980 v_cache=0x7ef972d80 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x9071a0000 v_cache=0x9071a0400 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x90719f880 v_cache=0x90719fc80 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x90719f100 v_cache=0x90719f500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x90719e980 v_cache=0x90719ed80 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -2701,10 +2701,10 @@ Output:
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
   token[3] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ef97be00 v_cache=0x7ef97c000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ef97ba40 v_cache=0x7ef97bc40 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ef97b680 v_cache=0x7ef97b880 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ef97b2c0 v_cache=0x7ef97b4c0 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x9071aae00 v_cache=0x9071ab000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x9071aaa40 v_cache=0x9071aac40 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x9071aa680 v_cache=0x9071aa880 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x9071aa2c0 v_cache=0x9071aa4c0 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -2777,10 +2777,10 @@ Output:
   token[1] k[0]=-0.057503 v[0]=0.026381
   token[2] k[0]=-0.103597 v[0]=0.037033
   token[3] k[0]=-0.023371 v[0]=0.028658
-[TransformerExecutor] Write KV: pos=10 layer=0 k_cache=0x7ef967200 v_cache=0x7ef967a00 k[0]=0.062739 k[1]=0.128068 v[0]=0.040082 v[1]=-0.238041
-[TransformerExecutor] Write KV: pos=11 layer=0 k_cache=0x7ef966300 v_cache=0x7ef966b00 k[0]=-0.057503 k[1]=0.132944 v[0]=0.026381 v[1]=-0.299241
-[TransformerExecutor] Write KV: pos=12 layer=0 k_cache=0x7ef965400 v_cache=0x7ef965c00 k[0]=-0.103597 k[1]=0.018863 v[0]=0.037033 v[1]=-0.342200
-[TransformerExecutor] Write KV: pos=13 layer=0 k_cache=0x7ef964500 v_cache=0x7ef964d00 k[0]=-0.023371 k[1]=-0.028292 v[0]=0.028658 v[1]=-0.369611
+[TransformerExecutor] Write KV: pos=10 layer=0 k_cache=0x907193200 v_cache=0x907193a00 k[0]=0.062739 k[1]=0.128068 v[0]=0.040082 v[1]=-0.238041
+[TransformerExecutor] Write KV: pos=11 layer=0 k_cache=0x907192300 v_cache=0x907192b00 k[0]=-0.057503 k[1]=0.132944 v[0]=0.026381 v[1]=-0.299241
+[TransformerExecutor] Write KV: pos=12 layer=0 k_cache=0x907191400 v_cache=0x907191c00 k[0]=-0.103597 k[1]=0.018863 v[0]=0.037033 v[1]=-0.342200
+[TransformerExecutor] Write KV: pos=13 layer=0 k_cache=0x907190500 v_cache=0x907190d00 k[0]=-0.023371 k[1]=-0.028292 v[0]=0.028658 v[1]=-0.369611
 [TransformerExecutor] Decode: seq_k=14, n_tokens=4
 [TransformerExecutor] Decode: block_table=[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3,4,5,6,7,8,9,10,11,12,13]
@@ -2865,10 +2865,10 @@ Output:
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
   token[3] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ef967000 v_cache=0x7ef967800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ef966100 v_cache=0x7ef966900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ef965200 v_cache=0x7ef965a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ef964300 v_cache=0x7ef964b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x907193000 v_cache=0x907193800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x907192100 v_cache=0x907192900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x907191200 v_cache=0x907191a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x907190300 v_cache=0x907190b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -2947,14 +2947,14 @@ Output:
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
   token[3] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee88e000 v_cache=0x7ee88f000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee88e100 v_cache=0x7ee88f100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee88c200 v_cache=0x7ee88d200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee88c300 v_cache=0x7ee88d300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee890600 v_cache=0x7ee891600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee890700 v_cache=0x7ee891700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906ca2000 v_cache=0x906ca3000 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906ca2100 v_cache=0x906ca3100 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ca0200 v_cache=0x906ca1200 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ca0300 v_cache=0x906ca1300 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906ca4600 v_cache=0x906ca5600 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906ca4700 v_cache=0x906ca5700 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -2990,14 +2990,14 @@ Output:
   token[1] k[0]=-0.077549 v[0]=0.114993
   token[2] k[0]=-0.305825 v[0]=0.168880
   token[3] k[0]=-0.068934 v[0]=0.198175
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ee88e000 v_cache=0x7ee88f000 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
-[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x7ee88e100 v_cache=0x7ee88f100 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ee88c200 v_cache=0x7ee88d200 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
-[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x7ee88c300 v_cache=0x7ee88d300 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ee892400 v_cache=0x7ee893400 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
-[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x7ee892500 v_cache=0x7ee893500 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ee890600 v_cache=0x7ee891600 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
-[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x7ee890700 v_cache=0x7ee891700 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x906ca2000 v_cache=0x906ca3000 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=0 layer=1 k_cache=0x906ca2100 v_cache=0x906ca3100 k[0]=0.232197 k[1]=0.185186 v[0]=0.076091 v[1]=-0.123777
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x906ca0200 v_cache=0x906ca1200 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=1 layer=1 k_cache=0x906ca0300 v_cache=0x906ca1300 k[0]=-0.077549 k[1]=0.309261 v[0]=0.114993 v[1]=-0.195258
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x906ca6400 v_cache=0x906ca7400 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=2 layer=1 k_cache=0x906ca6500 v_cache=0x906ca7500 k[0]=-0.305825 k[1]=0.006276 v[0]=0.168880 v[1]=-0.218871
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x906ca4600 v_cache=0x906ca5600 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
+[TransformerExecutor] Write KV: pos=3 layer=1 k_cache=0x906ca4700 v_cache=0x906ca5700 k[0]=-0.068934 k[1]=-0.272243 v[0]=0.198175 v[1]=-0.175977
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -3070,10 +3070,10 @@ Output:
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
   token[3] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ef963000 v_cache=0x7ef963800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ef962100 v_cache=0x7ef962900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ef961200 v_cache=0x7ef961a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ef960300 v_cache=0x7ef960b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x90718f000 v_cache=0x90718f800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x90718e100 v_cache=0x90718e900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x90718d200 v_cache=0x90718da00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x90718c300 v_cache=0x90718cb00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -3118,10 +3118,10 @@ Output:
   token[1] k[0]=-0.133098 v[0]=-0.038236
   token[2] k[0]=0.009879 v[0]=-0.064502
   token[3] k[0]=0.109106 v[0]=-0.085384
-[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x7ef963000 v_cache=0x7ef963800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
-[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x7ef962100 v_cache=0x7ef962900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
-[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x7ef961200 v_cache=0x7ef961a00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
-[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x7ef960300 v_cache=0x7ef960b00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
+[TransformerExecutor] Write KV: pos=0 layer=0 k_cache=0x90718f000 v_cache=0x90718f800 k[0]=-0.147073 k[1]=0.140324 v[0]=-0.010993 v[1]=-0.293578
+[TransformerExecutor] Write KV: pos=1 layer=0 k_cache=0x90718e100 v_cache=0x90718e900 k[0]=-0.133098 k[1]=-0.065203 v[0]=-0.038236 v[1]=-0.311286
+[TransformerExecutor] Write KV: pos=2 layer=0 k_cache=0x90718d200 v_cache=0x90718da00 k[0]=0.009879 k[1]=-0.117044 v[0]=-0.064502 v[1]=-0.281314
+[TransformerExecutor] Write KV: pos=3 layer=0 k_cache=0x90718c300 v_cache=0x90718cb00 k[0]=0.109106 k[1]=-0.053980 v[0]=-0.085384 v[1]=-0.249358
 [TransformerExecutor] Decode: seq_k=4, n_tokens=4
 [TransformerExecutor] Decode: block_table=[31,30,29,28]
 [TransformerExecutor] Decode: positions=[0,1,2,3]
@@ -3158,18 +3158,18 @@ Output:
   Results: 70 passed, 0 failed
 ========================================
 <end of output>
-Test time =   0.21 sec
+Test time =   0.18 sec
 ----------------------------------------------------------
 Test Passed.
-"test_transformer_executor" end time: Aug 18 11:41 IST
+"test_transformer_executor" end time: Aug 18 14:31 IST
 "test_transformer_executor" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-16/17 Testing: test_rms_norm_with_weights
-16/17 Test: test_rms_norm_with_weights
+16/18 Testing: test_rms_norm_with_weights
+16/18 Test: test_rms_norm_with_weights
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_rms_norm_with_weights"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_rms_norm_with_weights" start time: Aug 18 11:41 IST
+"test_rms_norm_with_weights" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 ========================================
@@ -3208,18 +3208,18 @@ Learned-Weight RMSNorm Tests
 Results: 7 passed, 0 failed
 ========================================
 <end of output>
-Test time =   0.00 sec
+Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"test_rms_norm_with_weights" end time: Aug 18 11:41 IST
+"test_rms_norm_with_weights" end time: Aug 18 14:31 IST
 "test_rms_norm_with_weights" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-17/17 Testing: test_rope_asan
-17/17 Test: test_rope_asan
+17/18 Testing: test_rope_asan
+17/18 Test: test_rope_asan
 Command: "/Users/sarup/Projects/AIEF/build/tests/test_rope_asan"
 Directory: /Users/sarup/Projects/AIEF/build
-"test_rope_asan" start time: Aug 18 11:41 IST
+"test_rope_asan" start time: Aug 18 14:31 IST
 Output:
 ----------------------------------------------------------
 === RoPE ASan Reproduction Test ===
@@ -3244,11 +3244,65 @@ positions.size()=4
 
 === All RoPE ASan tests passed ===
 <end of output>
-Test time =   0.50 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"test_rope_asan" end time: Aug 18 11:41 IST
+"test_rope_asan" end time: Aug 18 14:31 IST
 "test_rope_asan" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Aug 18 11:41 IST
+18/18 Testing: test_gpu_validation
+18/18 Test: test_gpu_validation
+Command: "/Users/sarup/Projects/AIEF/build/tests/test_gpu_validation"
+Directory: /Users/sarup/Projects/AIEF/build
+"test_gpu_validation" start time: Aug 18 14:31 IST
+Output:
+----------------------------------------------------------
+========================================
+GPU Execution Validation
+========================================
+
+--- Hardware Detection ---
+CUDA: Not compiled (no HAVE_CUDA)
+Metal: Compiled with HAVE_METAL
+
+=== CPU Backend Validation ===
+  Backend ID: cpu:simd
+  Device Type: 0
+  CPU: Testing...
+  CPU:
+    max_err=0.000000, mean_err=0.000000
+    max_val=1.561090
+    NaN=0, Inf=0, zero=0
+  PASS: CPU RMSNorm matches reference
+
+=== Metal Backend Validation ===
+[MetalBackend] Metal backend ready (device: Apple M5 Pro)
+  Backend ID: metal:gpu
+  Device Type: 2
+  Available: yes
+  Metal: Testing...
+*** Terminating app due to uncaught exception 'NSInvalidArgumentException', reason: '-[_MTLLibrary functionWithName:]: unrecognized selector sent to instance 0xb61058ac0'
+*** First throw call stack:
+(
+	0   CoreFoundation                      0x0000000181b331c0 __exceptionPreprocess + 176
+	1   libobjc.A.dylib                     0x00000001815ae91c objc_exception_throw + 88
+	2   CoreFoundation                      0x0000000181bf4324 -[NSObject(NSObject) __retain_OA] + 0
+	3   CoreFoundation                      0x0000000181aa3f38 ___forwarding___ + 1480
+	4   CoreFoundation                      0x0000000181aa38b0 _CF_forwarding_prep_0 + 96
+	5   test_gpu_validation                 0x00000001000dd204 _ZN5tekom12MetalBackend19initialize_hardwareEv + 284
+	6   test_gpu_validation                 0x00000001000e0e8c _ZN5tekom12MetalBackend30dispatch_rms_norm_with_weightsEPKfS2_Pfxxf + 152
+	7   test_gpu_validation                 0x00000001000d70dc _ZL20test_backend_rmsnormPN5tekom8IBackendEPKc + 700
+	8   test_gpu_validation                 0x00000001000d694c main + 900
+	9   dyld                                0x000000018163c4e4 start + 6992
+)
+libc++abi: terminating due to uncaught exception of type NSException
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Failed.
+"test_gpu_validation" end time: Aug 18 14:31 IST
+"test_gpu_validation" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Aug 18 14:31 IST

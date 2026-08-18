@@ -38,3 +38,5 @@ add_test(test_rms_norm_with_weights "/Users/sarup/Projects/AIEF/build/tests/test
 set_tests_properties(test_rms_norm_with_weights PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;328;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
 add_test(test_rope_asan "/Users/sarup/Projects/AIEF/build/tests/test_rope_asan")
 set_tests_properties(test_rope_asan PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;333;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")
+add_test(test_gpu_validation "/Users/sarup/Projects/AIEF/build/tests/test_gpu_validation")
+set_tests_properties(test_gpu_validation PROPERTIES  _BACKTRACE_TRIPLES "/Users/sarup/Projects/AIEF/CMakeLists.txt;338;add_test;/Users/sarup/Projects/AIEF/CMakeLists.txt;0;")

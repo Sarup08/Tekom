@@ -556,6 +556,19 @@ test_rope_asan/fast:
 .PHONY : test_rope_asan/fast
 
 #=============================================================================
+# Target rules for targets named test_gpu_validation
+
+# Build rule for target.
+test_gpu_validation: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_gpu_validation
+.PHONY : test_gpu_validation
+
+# fast build rule for target.
+test_gpu_validation/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpu_validation.dir/build.make CMakeFiles/test_gpu_validation.dir/build
+.PHONY : test_gpu_validation/fast
+
+#=============================================================================
 # Target rules for targets named test_real_model
 
 # Build rule for target.
@@ -1945,6 +1958,30 @@ tests/parser/test_json_parser.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_json_parser.dir/build.make CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.s
 .PHONY : tests/parser/test_json_parser.cpp.s
 
+tests/runtime/test_gpu_validation.o: tests/runtime/test_gpu_validation.cpp.o
+.PHONY : tests/runtime/test_gpu_validation.o
+
+# target to build an object file
+tests/runtime/test_gpu_validation.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpu_validation.dir/build.make CMakeFiles/test_gpu_validation.dir/tests/runtime/test_gpu_validation.cpp.o
+.PHONY : tests/runtime/test_gpu_validation.cpp.o
+
+tests/runtime/test_gpu_validation.i: tests/runtime/test_gpu_validation.cpp.i
+.PHONY : tests/runtime/test_gpu_validation.i
+
+# target to preprocess a source file
+tests/runtime/test_gpu_validation.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpu_validation.dir/build.make CMakeFiles/test_gpu_validation.dir/tests/runtime/test_gpu_validation.cpp.i
+.PHONY : tests/runtime/test_gpu_validation.cpp.i
+
+tests/runtime/test_gpu_validation.s: tests/runtime/test_gpu_validation.cpp.s
+.PHONY : tests/runtime/test_gpu_validation.s
+
+# target to generate assembly for a file
+tests/runtime/test_gpu_validation.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpu_validation.dir/build.make CMakeFiles/test_gpu_validation.dir/tests/runtime/test_gpu_validation.cpp.s
+.PHONY : tests/runtime/test_gpu_validation.cpp.s
+
 tests/runtime/test_rms_norm_with_weights.o: tests/runtime/test_rms_norm_with_weights.cpp.o
 .PHONY : tests/runtime/test_rms_norm_with_weights.o
 
@@ -2142,6 +2179,7 @@ help:
 	@echo "... test_gguf_parser"
 	@echo "... test_gguf_simple"
 	@echo "... test_gguf_stderr"
+	@echo "... test_gpu_validation"
 	@echo "... test_json_parser"
 	@echo "... test_normalizer_pretokenizer"
 	@echo "... test_real_model"
@@ -2315,6 +2353,9 @@ help:
 	@echo "... tests/parser/test_json_parser.o"
 	@echo "... tests/parser/test_json_parser.i"
 	@echo "... tests/parser/test_json_parser.s"
+	@echo "... tests/runtime/test_gpu_validation.o"
+	@echo "... tests/runtime/test_gpu_validation.i"
+	@echo "... tests/runtime/test_gpu_validation.s"
 	@echo "... tests/runtime/test_rms_norm_with_weights.o"
 	@echo "... tests/runtime/test_rms_norm_with_weights.i"
 	@echo "... tests/runtime/test_rms_norm_with_weights.s"

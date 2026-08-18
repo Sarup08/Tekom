@@ -83,5 +83,6 @@ set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/test_transformer_executor.dir/DependInfo.cmake"
   "CMakeFiles/test_rms_norm_with_weights.dir/DependInfo.cmake"
   "CMakeFiles/test_rope_asan.dir/DependInfo.cmake"
+  "CMakeFiles/test_gpu_validation.dir/DependInfo.cmake"
   "CMakeFiles/test_real_model.dir/DependInfo.cmake"
   )

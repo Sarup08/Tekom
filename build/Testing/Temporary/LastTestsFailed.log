@@ -1,4 +1,1 @@
-8:test_gguf_debug
-9:test_gguf_min
-10:test_gguf_simple
-18:test_real_model
+18:test_gpu_validation

@@ -201,7 +201,7 @@ add_library(tekom STATIC
     src/util/util.cpp
 )
 target_link_libraries(tekom PRIVATE ${TEKOM_LIBS})
-target_compile_definitions(tekom PRIVATE ${TEKOM_DEFS})
+target_compile_definitions(tekom PUBLIC ${TEKOM_DEFS})
 
 # ============================================================
 # Examples
@@ -332,6 +332,11 @@ add_executable(test_rope_asan tests/runtime/test_rope_asan.cpp)
 target_link_libraries(test_rope_asan PRIVATE tekom)
 add_test(NAME test_rope_asan COMMAND test_rope_asan)
 set_target_properties(test_rope_asan PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
+
+add_executable(test_gpu_validation tests/runtime/test_gpu_validation.cpp)
+target_link_libraries(test_gpu_validation PRIVATE tekom)
+add_test(NAME test_gpu_validation COMMAND test_gpu_validation)
+set_target_properties(test_gpu_validation PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
 
 # Integration tests
 add_executable(test_real_model tests/integration/test_real_model.cpp)

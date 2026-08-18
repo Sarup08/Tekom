@@ -421,151 +421,157 @@
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/hello_tensor/main.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/hello_tensor/main.cpp",
   "file": "/Users/sarup/Projects/AIEF/examples/hello_tensor/main.cpp",
   "output": "CMakeFiles/hello_tensor.dir/examples/hello_tensor/main.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tokenize.dir/examples/tokenize/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/tokenize/main.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/tokenize.dir/examples/tokenize/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/tokenize/main.cpp",
   "file": "/Users/sarup/Projects/AIEF/examples/tokenize/main.cpp",
   "output": "CMakeFiles/tokenize.dir/examples/tokenize/main.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/load_model.dir/examples/load_model/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/load_model/main.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/load_model.dir/examples/load_model/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/load_model/main.cpp",
   "file": "/Users/sarup/Projects/AIEF/examples/load_model/main.cpp",
   "output": "CMakeFiles/load_model.dir/examples/load_model/main.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/chat_completion.dir/examples/chat_completion/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/chat_completion/main.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/chat_completion.dir/examples/chat_completion/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/chat_completion/main.cpp",
   "file": "/Users/sarup/Projects/AIEF/examples/chat_completion/main.cpp",
   "output": "CMakeFiles/chat_completion.dir/examples/chat_completion/main.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/streaming.dir/examples/streaming/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/streaming/main.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/streaming.dir/examples/streaming/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/streaming/main.cpp",
   "file": "/Users/sarup/Projects/AIEF/examples/streaming/main.cpp",
   "output": "CMakeFiles/streaming.dir/examples/streaming/main.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/custom_backend.dir/examples/custom_backend/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/custom_backend/main.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/custom_backend.dir/examples/custom_backend/main.cpp.o -c /Users/sarup/Projects/AIEF/examples/custom_backend/main.cpp",
   "file": "/Users/sarup/Projects/AIEF/examples/custom_backend/main.cpp",
   "output": "CMakeFiles/custom_backend.dir/examples/custom_backend/main.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_simple.dir/tests/core/test_simple.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_simple.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_simple.dir/tests/core/test_simple.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_simple.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/core/test_simple.cpp",
   "output": "CMakeFiles/test_simple.dir/tests/core/test_simple.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_bool.dir/tests/core/test_bool.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_bool.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_bool.dir/tests/core/test_bool.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_bool.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/core/test_bool.cpp",
   "output": "CMakeFiles/test_bool.dir/tests/core/test_bool.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_str.dir/tests/core/test_str.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_str.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_str.dir/tests/core/test_str.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_str.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/core/test_str.cpp",
   "output": "CMakeFiles/test_str.dir/tests/core/test_str.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_trunc.dir/tests/core/test_trunc.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_trunc.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_trunc.dir/tests/core/test_trunc.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_trunc.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/core/test_trunc.cpp",
   "output": "CMakeFiles/test_trunc.dir/tests/core/test_trunc.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_utf8.dir/tests/core/test_utf8.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_utf8.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_utf8.dir/tests/core/test_utf8.cpp.o -c /Users/sarup/Projects/AIEF/tests/core/test_utf8.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/core/test_utf8.cpp",
   "output": "CMakeFiles/test_utf8.dir/tests/core/test_utf8.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_json_parser.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_json_parser.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/parser/test_json_parser.cpp",
   "output": "CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_parser.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_parser.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_parser.cpp",
   "output": "CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_debug.dir/tests/parser/test_gguf_debug.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_debug.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_debug.dir/tests/parser/test_gguf_debug.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_debug.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_debug.cpp",
   "output": "CMakeFiles/test_gguf_debug.dir/tests/parser/test_gguf_debug.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_min.dir/tests/parser/test_gguf_min.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_min.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_min.dir/tests/parser/test_gguf_min.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_min.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_min.cpp",
   "output": "CMakeFiles/test_gguf_min.dir/tests/parser/test_gguf_min.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_simple.dir/tests/parser/test_gguf_simple.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_simple.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_simple.dir/tests/parser/test_gguf_simple.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_simple.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_simple.cpp",
   "output": "CMakeFiles/test_gguf_simple.dir/tests/parser/test_gguf_simple.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_stderr.dir/tests/parser/test_gguf_stderr.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_stderr.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gguf_stderr.dir/tests/parser/test_gguf_stderr.cpp.o -c /Users/sarup/Projects/AIEF/tests/parser/test_gguf_stderr.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/parser/test_gguf_stderr.cpp",
   "output": "CMakeFiles/test_gguf_stderr.dir/tests/parser/test_gguf_stderr.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizer.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizer.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizer.cpp",
   "output": "CMakeFiles/test_tokenizer.dir/tests/tokenizer/test_tokenizer.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_unigram.dir/tests/tokenizer/test_unigram.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_unigram.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_unigram.dir/tests/tokenizer/test_unigram.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_unigram.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/tokenizer/test_unigram.cpp",
   "output": "CMakeFiles/test_unigram.dir/tests/tokenizer/test_unigram.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizers.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizers.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/tokenizer/test_tokenizers.cpp",
   "output": "CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_normalizer_pretokenizer.dir/tests/tokenizer/test_normalizer_pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_normalizer_pretokenizer.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_normalizer_pretokenizer.dir/tests/tokenizer/test_normalizer_pretokenizer.cpp.o -c /Users/sarup/Projects/AIEF/tests/tokenizer/test_normalizer_pretokenizer.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/tokenizer/test_normalizer_pretokenizer.cpp",
   "output": "CMakeFiles/test_normalizer_pretokenizer.dir/tests/tokenizer/test_normalizer_pretokenizer.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_transformer_executor.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_transformer_executor.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/runtime/test_transformer_executor.cpp",
   "output": "CMakeFiles/test_transformer_executor.dir/tests/runtime/test_transformer_executor.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_rms_norm_with_weights.dir/tests/runtime/test_rms_norm_with_weights.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_rms_norm_with_weights.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_rms_norm_with_weights.dir/tests/runtime/test_rms_norm_with_weights.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_rms_norm_with_weights.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/runtime/test_rms_norm_with_weights.cpp",
   "output": "CMakeFiles/test_rms_norm_with_weights.dir/tests/runtime/test_rms_norm_with_weights.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_rope_asan.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_rope_asan.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/runtime/test_rope_asan.cpp",
   "output": "CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.o"
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
-  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_real_model.dir/tests/integration/test_real_model.cpp.o -c /Users/sarup/Projects/AIEF/tests/integration/test_real_model.cpp",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_gpu_validation.dir/tests/runtime/test_gpu_validation.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_gpu_validation.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/runtime/test_gpu_validation.cpp",
+  "output": "CMakeFiles/test_gpu_validation.dir/tests/runtime/test_gpu_validation.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++ -DHAVE_METAL=1 -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_real_model.dir/tests/integration/test_real_model.cpp.o -c /Users/sarup/Projects/AIEF/tests/integration/test_real_model.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/integration/test_real_model.cpp",
   "output": "CMakeFiles/test_real_model.dir/tests/integration/test_real_model.cpp.o"
 }
