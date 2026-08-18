@@ -1662,6 +1662,69 @@ void MetalBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_di
     std::cout << "[MetalBackend] RMSNorm dispatched successfully." << std::endl;
 }
 
+void MetalBackend::dispatch_rms_norm_with_weights(const float* x, const float* weights, float* y,
+                                                   int64_t n_tokens, int64_t hidden_dim,
+                                                   float eps) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] RMSNormWithWeights: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("rms_norm_with_weights");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] RMSNormWithWeights: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] RMSNormWithWeights: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] RMSNormWithWeights: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t x_size = n_tokens * hidden_dim * sizeof(float);
+    size_t weights_size = hidden_dim * sizeof(float);
+    size_t y_size = n_tokens * hidden_dim * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> weights_buffer = [device newBufferWithBytes:weights length:weights_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:x_buffer offset:0 atIndex:0];
+    [encoder setBuffer:weights_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_tokens_int = (int)n_tokens;
+    int hidden_dim_int = (int)hidden_dim;
+    float eps_float = eps;
+    [encoder setBytes:&n_tokens_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&hidden_dim_int length:sizeof(int) atIndex:4];
+    [encoder setBytes:&eps_float length:sizeof(float) atIndex:5];
+
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake((n_tokens + 63) / 64, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::cout << "[MetalBackend] RMSNormWithWeights dispatched successfully." << std::endl;
+}
+
 void MetalBackend::dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) {
     if (!command_queue_ || !allocator_) {
         std::cerr << "[MetalBackend] SwiGLU: Backend not initialized." << std::endl;

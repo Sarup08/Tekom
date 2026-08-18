@@ -29,6 +29,7 @@
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test_tokenizers.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test_normalizer_pretokenizer.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test_transformer_executor.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/test_rms_norm_with_weights.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test_rope_asan.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test_real_model.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test.dir

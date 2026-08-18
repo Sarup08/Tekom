@@ -282,6 +282,19 @@ public:
     virtual void dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps = 1e-6f) = 0;
 
     /**
+     * @brief RMS Normalization with learned weights: y = x * weights / sqrt(mean(x*x) + eps)
+     * @param x Input tensor (n_tokens * hidden_dim elements)
+     * @param weights Learned norm weights (hidden_dim elements)
+     * @param y Output normalized tensor (n_tokens * hidden_dim elements)
+     * @param n_tokens Number of tokens
+     * @param hidden_dim Number of elements per token
+     * @param eps Small constant for numerical stability
+     */
+    virtual void dispatch_rms_norm_with_weights(const float* x, const float* weights, float* y,
+                                                 int64_t n_tokens, int64_t hidden_dim,
+                                                 float eps = 1e-6f) = 0;
+
+    /**
      * @brief SwiGLU Activation: y = x * sigmoid(x) * gate
      * @param x Input tensor (hidden_dim elements)
      * @param gate Gate tensor (hidden_dim elements)
@@ -490,6 +503,23 @@ struct Backend {
         float rms = 1.0f / std::sqrt(sum_sq / hidden_dim + eps);
         for (int64_t i = 0; i < hidden_dim; ++i) {
             y[i] = x[i] * rms;
+        }
+    }
+
+    static void dispatch_rms_norm_with_weights(const float* x, const float* weights, float* y,
+                                                int64_t n_tokens, int64_t hidden_dim,
+                                                float eps = 1e-6f) {
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            const float* row = x + t * hidden_dim;
+            float* out_row = y + t * hidden_dim;
+            float sum_sq = 0.0f;
+            for (int64_t i = 0; i < hidden_dim; ++i) {
+                sum_sq += row[i] * row[i];
+            }
+            float rms = 1.0f / std::sqrt(sum_sq / hidden_dim + eps);
+            for (int64_t i = 0; i < hidden_dim; ++i) {
+                out_row[i] = row[i] * rms * weights[i];
+            }
         }
     }
 

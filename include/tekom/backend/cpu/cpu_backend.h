@@ -76,6 +76,11 @@ public:
     void dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps = 1e-6f) override {
         Backend::dispatch_rms_norm(x, y, hidden_dim, eps);
     }
+    void dispatch_rms_norm_with_weights(const float* x, const float* weights, float* y,
+                                         int64_t n_tokens, int64_t hidden_dim,
+                                         float eps = 1e-6f) override {
+        Backend::dispatch_rms_norm_with_weights(x, weights, y, n_tokens, hidden_dim, eps);
+    }
     void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) override {
         Backend::dispatch_swiglu(x, gate, y, hidden_dim);
     }

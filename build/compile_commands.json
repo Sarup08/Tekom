@@ -553,6 +553,12 @@
 },
 {
   "directory": "/Users/sarup/Projects/AIEF/build",
+  "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_rms_norm_with_weights.dir/tests/runtime/test_rms_norm_with_weights.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_rms_norm_with_weights.cpp",
+  "file": "/Users/sarup/Projects/AIEF/tests/runtime/test_rms_norm_with_weights.cpp",
+  "output": "CMakeFiles/test_rms_norm_with_weights.dir/tests/runtime/test_rms_norm_with_weights.cpp.o"
+},
+{
+  "directory": "/Users/sarup/Projects/AIEF/build",
   "command": "/usr/bin/c++  -I/Users/sarup/Projects/AIEF/include -std=gnu++17 -arch arm64 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wformat=2 -std=c++17 -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -o CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.o -c /Users/sarup/Projects/AIEF/tests/runtime/test_rope_asan.cpp",
   "file": "/Users/sarup/Projects/AIEF/tests/runtime/test_rope_asan.cpp",
   "output": "CMakeFiles/test_rope_asan.dir/tests/runtime/test_rope_asan.cpp.o"

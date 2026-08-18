@@ -685,22 +685,12 @@ void TransformerExecutor::execute_ffn(
     }
 
     std::cout << "[TransformerExecutor] FFN: RMSNorm" << std::endl;
-    // Step 1: RMSNorm of input (use proper RMSNorm, not fused GEMV)
+    // Step 1: RMSNorm with learned weights via backend dispatch
     Tensor normed = allocate_scratch(input.shape());
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
     float* normed_ptr = static_cast<float*>(normed.data_ptr());
     const float* norm_w = static_cast<const float*>(ffn_norm->gpu_tensor.data_ptr());
-    // Apply RMSNorm with learned weights: y = x * (rms_norm_weight / sqrt(mean(x^2) + eps))
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        float sum_sq = 0.0f;
-        for (int64_t i = 0; i < n_embd; ++i) {
-            sum_sq += input_ptr[t * n_embd + i] * input_ptr[t * n_embd + i];
-        }
-        float rms = 1.0f / std::sqrt(sum_sq / n_embd + 1e-6f);
-        for (int64_t i = 0; i < n_embd; ++i) {
-            normed_ptr[t * n_embd + i] = input_ptr[t * n_embd + i] * rms * norm_w[i];
-        }
-    }
+    backend_->dispatch_rms_norm_with_weights(input_ptr, norm_w, normed_ptr, n_tokens, n_embd);
 
     std::cout << "[TransformerExecutor] FFN: gate/up proj" << std::endl;
     // Step 2-3: gate_proj and up_proj

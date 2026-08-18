@@ -530,6 +530,19 @@ test_transformer_executor/fast:
 .PHONY : test_transformer_executor/fast
 
 #=============================================================================
+# Target rules for targets named test_rms_norm_with_weights
+
+# Build rule for target.
+test_rms_norm_with_weights: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_rms_norm_with_weights
+.PHONY : test_rms_norm_with_weights
+
+# fast build rule for target.
+test_rms_norm_with_weights/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_rms_norm_with_weights.dir/build.make CMakeFiles/test_rms_norm_with_weights.dir/build
+.PHONY : test_rms_norm_with_weights/fast
+
+#=============================================================================
 # Target rules for targets named test_rope_asan
 
 # Build rule for target.
@@ -1932,6 +1945,30 @@ tests/parser/test_json_parser.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_json_parser.dir/build.make CMakeFiles/test_json_parser.dir/tests/parser/test_json_parser.cpp.s
 .PHONY : tests/parser/test_json_parser.cpp.s
 
+tests/runtime/test_rms_norm_with_weights.o: tests/runtime/test_rms_norm_with_weights.cpp.o
+.PHONY : tests/runtime/test_rms_norm_with_weights.o
+
+# target to build an object file
+tests/runtime/test_rms_norm_with_weights.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_rms_norm_with_weights.dir/build.make CMakeFiles/test_rms_norm_with_weights.dir/tests/runtime/test_rms_norm_with_weights.cpp.o
+.PHONY : tests/runtime/test_rms_norm_with_weights.cpp.o
+
+tests/runtime/test_rms_norm_with_weights.i: tests/runtime/test_rms_norm_with_weights.cpp.i
+.PHONY : tests/runtime/test_rms_norm_with_weights.i
+
+# target to preprocess a source file
+tests/runtime/test_rms_norm_with_weights.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_rms_norm_with_weights.dir/build.make CMakeFiles/test_rms_norm_with_weights.dir/tests/runtime/test_rms_norm_with_weights.cpp.i
+.PHONY : tests/runtime/test_rms_norm_with_weights.cpp.i
+
+tests/runtime/test_rms_norm_with_weights.s: tests/runtime/test_rms_norm_with_weights.cpp.s
+.PHONY : tests/runtime/test_rms_norm_with_weights.s
+
+# target to generate assembly for a file
+tests/runtime/test_rms_norm_with_weights.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_rms_norm_with_weights.dir/build.make CMakeFiles/test_rms_norm_with_weights.dir/tests/runtime/test_rms_norm_with_weights.cpp.s
+.PHONY : tests/runtime/test_rms_norm_with_weights.cpp.s
+
 tests/runtime/test_rope_asan.o: tests/runtime/test_rope_asan.cpp.o
 .PHONY : tests/runtime/test_rope_asan.o
 
@@ -2108,6 +2145,7 @@ help:
 	@echo "... test_json_parser"
 	@echo "... test_normalizer_pretokenizer"
 	@echo "... test_real_model"
+	@echo "... test_rms_norm_with_weights"
 	@echo "... test_rope_asan"
 	@echo "... test_simple"
 	@echo "... test_str"
@@ -2277,6 +2315,9 @@ help:
 	@echo "... tests/parser/test_json_parser.o"
 	@echo "... tests/parser/test_json_parser.i"
 	@echo "... tests/parser/test_json_parser.s"
+	@echo "... tests/runtime/test_rms_norm_with_weights.o"
+	@echo "... tests/runtime/test_rms_norm_with_weights.i"
+	@echo "... tests/runtime/test_rms_norm_with_weights.s"
 	@echo "... tests/runtime/test_rope_asan.o"
 	@echo "... tests/runtime/test_rope_asan.i"
 	@echo "... tests/runtime/test_rope_asan.s"

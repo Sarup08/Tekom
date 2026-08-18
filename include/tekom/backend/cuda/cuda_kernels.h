@@ -25,6 +25,23 @@ namespace tekom {
 void rms_norm_cuda(const float* x, float* y, int64_t hidden_dim, float eps, cudaStream_t stream);
 
 /**
+ * @brief RMS Normalization with learned weights using warp shuffle reduction.
+ *
+ * Computes: y[t,i] = x[t,i] * weights[i] / sqrt(mean_j(x[t,j]^2) + eps)
+ *
+ * @param x Input tensor (n_tokens * hidden_dim elements)
+ * @param weights Learned norm weights (hidden_dim elements)
+ * @param y Output normalized tensor (n_tokens * hidden_dim elements)
+ * @param n_tokens Number of tokens
+ * @param hidden_dim Number of elements per token
+ * @param eps Small constant for numerical stability
+ * @param stream CUDA stream for async execution
+ */
+void rms_norm_with_weights_cuda(const float* x, const float* weights, float* y,
+                                 int64_t n_tokens, int64_t hidden_dim,
+                                 float eps, cudaStream_t stream);
+
+/**
  * @brief Fused SwiGLU activation kernel.
  *
  * Computes: y[i] = x[i] * sigmoid(x[i]) * gate[i]

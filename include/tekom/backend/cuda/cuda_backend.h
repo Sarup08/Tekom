@@ -196,6 +196,9 @@ public:
     void dispatch_matmul(const float* A, const float* B, float* C,
                          int64_t M, int64_t K, int64_t N) override;
     void dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps = 1e-6f) override;
+    void dispatch_rms_norm_with_weights(const float* x, const float* weights, float* y,
+                                         int64_t n_tokens, int64_t hidden_dim,
+                                         float eps = 1e-6f) override;
     void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) override;
     void dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
                             int64_t seq_len, int64_t head_dim,

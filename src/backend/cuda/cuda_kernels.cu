@@ -1185,6 +1185,53 @@ void fused_add_swiglu_cuda(
         x, bias, gate, out, (int)hidden_dim);
 }
 
+// ============================================================================
+// rms_norm_with_weights_cuda — RMS Normalization with Learned Weights
+// ============================================================================
+__global__ void rms_norm_with_weights_kernel(const float* __restrict__ x,
+                                              const float* __restrict__ weights,
+                                              float* __restrict__ y,
+                                              int n_tokens,
+                                              int hidden_dim,
+                                              float eps) {
+    const int token_idx = blockIdx.x;
+    if (token_idx >= n_tokens) return;
+
+    const float* row = x + token_idx * hidden_dim;
+    float* out_row = y + token_idx * hidden_dim;
+
+    // Compute sum of squares
+    float sum_sq = 0.0f;
+    for (int d = threadIdx.x; d < hidden_dim; d += blockDim.x) {
+        float val = row[d];
+        sum_sq += val * val;
+    }
+
+    // Warp-level reduction
+    for (int offset = 16; offset > 0; offset /= 2) {
+        sum_sq += __shfl_down_sync(0xffffffff, sum_sq, offset);
+    }
+    sum_sq = __shfl_sync(0xffffffff, sum_sq, 0);
+
+    // Compute RMS and apply weights
+    float rms = rsqrtf(sum_sq / hidden_dim + eps);
+    for (int d = threadIdx.x; d < hidden_dim; d += blockDim.x) {
+        out_row[d] = row[d] * rms * weights[d];
+    }
+}
+
+void rms_norm_with_weights_cuda(const float* x, const float* weights, float* y,
+                                 int64_t n_tokens, int64_t hidden_dim,
+                                 float eps, cudaStream_t stream) {
+    if (n_tokens == 0 || hidden_dim == 0) return;
+
+    const int block_size = 256;
+    const int grid_size = static_cast<int>(n_tokens);
+
+    rms_norm_with_weights_kernel<<<grid_size, block_size, 0, stream>>>(
+        x, weights, y, static_cast<int>(n_tokens), static_cast<int>(hidden_dim), eps);
+}
+
 } // namespace tekom
 
 #endif // HAVE_CUDA

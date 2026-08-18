@@ -419,6 +419,12 @@ void CudaBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim
     rms_norm_cuda(x, y, hidden_dim, eps, stream_->get());
 }
 
+void CudaBackend::dispatch_rms_norm_with_weights(const float* x, const float* weights, float* y,
+                                                  int64_t n_tokens, int64_t hidden_dim,
+                                                  float eps) {
+    rms_norm_with_weights_cuda(x, weights, y, n_tokens, hidden_dim, eps, stream_->get());
+}
+
 void CudaBackend::dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) {
     swiglu_cuda(x, gate, y, hidden_dim, stream_->get());
 }

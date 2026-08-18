@@ -809,3 +809,49 @@ kernel void fused_add_swiglu(
 
     Out[gid] = x_val * sigmoid * gate[gid];
 }
+
+// ============================================================================
+// rms_norm_with_weights_metal — RMS Normalization with Learned Weights
+// ============================================================================
+kernel void rms_norm_with_weights_kernel(
+    constant const float* x [[buffer(0)]],
+    constant const float* weights [[buffer(1)]],
+    device float* y [[buffer(2)]],
+    constant const int& n_tokens [[buffer(3)]],
+    constant const int& hidden_dim [[buffer(4)]],
+    constant const float& eps [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_tokens) return;
+
+    // Compute sum of squares for this token
+    float sum_sq = 0.0f;
+    for (int i = gid * hidden_dim; i < (gid + 1) * hidden_dim; ++i) {
+        float val = x[i];
+        sum_sq += val * val;
+    }
+
+    // Threadgroup reduction for sum_sq
+    threadgroup float shared_sum_sq [[threadgroup_memory]];
+    shared_sum_sq = sum_sq;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    // Reduce within threadgroup
+    for (int offset = 32; offset > 0; offset /= 2) {
+        if (threadPositionInThreadgroup.x < offset) {
+            shared_sum_sq += threadgroup_shuffle_down(shared_sum_sq, offset);
+        }
+    }
+
+    // Broadcast result to all threads
+    if (threadPositionInThreadgroup.x == 0) {
+        sum_sq = shared_sum_sq;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    // Compute RMS and apply weights
+    float rms = rsqrt(sum_sq / float(hidden_dim) + eps);
+    for (int i = gid * hidden_dim; i < (gid + 1) * hidden_dim; ++i) {
+        y[i] = x[i] * rms * weights[i % hidden_dim];
+    }
+}

@@ -323,6 +323,11 @@ target_link_libraries(test_transformer_executor PRIVATE tekom)
 add_test(NAME test_transformer_executor COMMAND test_transformer_executor)
 set_target_properties(test_transformer_executor PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
 
+add_executable(test_rms_norm_with_weights tests/runtime/test_rms_norm_with_weights.cpp)
+target_link_libraries(test_rms_norm_with_weights PRIVATE tekom)
+add_test(NAME test_rms_norm_with_weights COMMAND test_rms_norm_with_weights)
+set_target_properties(test_rms_norm_with_weights PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
+
 add_executable(test_rope_asan tests/runtime/test_rope_asan.cpp)
 target_link_libraries(test_rope_asan PRIVATE tekom)
 add_test(NAME test_rope_asan COMMAND test_rope_asan)
