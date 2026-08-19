@@ -288,6 +288,36 @@ kernel void rms_norm_kernel(
 }
 )METAL";
 
+static const char* RMS_NORM_WITH_WEIGHTS_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void rms_norm_with_weights_kernel(
+    constant const float* x [[buffer(0)]],
+    constant const float* weights [[buffer(1)]],
+    device float* y [[buffer(2)]],
+    constant const int& n_tokens [[buffer(3)]],
+    constant const int& hidden_dim [[buffer(4)]],
+    constant const float& eps [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_tokens) return;
+
+    // Compute sum of squares for this token
+    float sum_sq = 0.0f;
+    for (int i = gid * hidden_dim; i < (gid + 1) * hidden_dim; ++i) {
+        float val = x[i];
+        sum_sq += val * val;
+    }
+
+    // Compute RMS and apply weights
+    float rms = rsqrt(sum_sq / float(hidden_dim) + eps);
+    for (int i = gid * hidden_dim; i < (gid + 1) * hidden_dim; ++i) {
+        y[i] = x[i] * rms * weights[i % hidden_dim];
+    }
+}
+)METAL";
+
 static const char* SWIGLU_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
@@ -734,6 +764,7 @@ void MetalBackend::initialize_hardware() {
 
     id<MTLDevice> device = command_queue_->device();
     NSError* error = nil;
+    NSError* pipeline_error = nil;
 
     // Compile FlashAttention V2 shader
     id<MTLLibrary> flash_attn_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FLASH_ATTN_V2_SHADER_SOURCE]
@@ -742,29 +773,26 @@ void MetalBackend::initialize_hardware() {
     if (!flash_attn_library) {
         std::cerr << "[MetalBackend] Failed to compile FlashAttention V2 shader: "
                   << error.localizedDescription.UTF8String << std::endl;
-        return;
+    } else {
+        id<MTLFunction> flash_attn_function = [flash_attn_library newFunctionWithName:@"flash_attention_v2"];
+        if (!flash_attn_function) {
+            std::cerr << "[MetalBackend] Failed to get FlashAttention V2 function." << std::endl;
+        } else {
+            NSError* pipeline_error = nil;
+            id<MTLComputePipelineState> flash_attn_pipeline = [device newComputePipelineStateWithFunction:flash_attn_function
+                                                                                                  error:&pipeline_error];
+            if (!flash_attn_pipeline) {
+                std::cerr << "[MetalBackend] Failed to create FlashAttention V2 pipeline: "
+                          << pipeline_error.localizedDescription.UTF8String << std::endl;
+            } else {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["flash_attention_v2"] = (void*)flash_attn_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled FlashAttention V2 pipeline." << std::endl;
+            }
+        }
     }
-
-    id<MTLFunction> flash_attn_function = [flash_attn_library functionWithName:@"flash_attention_v2"];
-    if (!flash_attn_function) {
-        std::cerr << "[MetalBackend] Failed to get FlashAttention V2 function." << std::endl;
-        return;
-    }
-
-    NSError* pipeline_error = nil;
-    id<MTLComputePipelineState> flash_attn_pipeline = [device newComputePipelineStateWithFunction:flash_attn_function
-                                                                                          error:&pipeline_error];
-    if (!flash_attn_pipeline) {
-        std::cerr << "[MetalBackend] Failed to create FlashAttention V2 pipeline: "
-                  << pipeline_error.localizedDescription.UTF8String << std::endl;
-        return;
-    }
-
-    {
-        std::lock_guard<std::mutex> lock(pipeline_mutex_);
-        pipeline_cache_["flash_attention_v2"] = (void*)flash_attn_pipeline;
-    }
-    std::cout << "[MetalBackend] Compiled FlashAttention V2 pipeline." << std::endl;
 
     // Compile PagedAttention V1 shader
     id<MTLLibrary> paged_attn_library = [device newLibraryWithSource:[NSString stringWithUTF8String:PAGED_ATTN_V1_SHADER_SOURCE]
@@ -776,7 +804,7 @@ void MetalBackend::initialize_hardware() {
         return;
     }
 
-    id<MTLFunction> paged_attn_function = [paged_attn_library functionWithName:@"paged_attention_v1"];
+    id<MTLFunction> paged_attn_function = [paged_attn_library newFunctionWithName:@"paged_attention_v1"];
     if (!paged_attn_function) {
         std::cerr << "[MetalBackend] Failed to get PagedAttention V1 function." << std::endl;
         return;
@@ -802,7 +830,7 @@ void MetalBackend::initialize_hardware() {
                                                                 options:nil
                                                                   error:&error];
     if (fused_rms_gemv_library) {
-        id<MTLFunction> fused_rms_gemv_function = [fused_rms_gemv_library functionWithName:@"fused_rms_norm_gemv"];
+        id<MTLFunction> fused_rms_gemv_function = [fused_rms_gemv_library newFunctionWithName:@"fused_rms_norm_gemv"];
         if (fused_rms_gemv_function) {
             id<MTLComputePipelineState> fused_rms_gemv_pipeline = [device newComputePipelineStateWithFunction:fused_rms_gemv_function
                                                                                                     error:&pipeline_error];
@@ -821,7 +849,7 @@ void MetalBackend::initialize_hardware() {
                                                              options:nil
                                                                error:&error];
     if (fused_swiglu_library) {
-        id<MTLFunction> fused_swiglu_function = [fused_swiglu_library functionWithName:@"fused_add_swiglu"];
+        id<MTLFunction> fused_swiglu_function = [fused_swiglu_library newFunctionWithName:@"fused_add_swiglu"];
         if (fused_swiglu_function) {
             id<MTLComputePipelineState> fused_swiglu_pipeline = [device newComputePipelineStateWithFunction:fused_swiglu_function
                                                                                                  error:&pipeline_error];
@@ -840,7 +868,7 @@ void MetalBackend::initialize_hardware() {
                                                      options:nil
                                                        error:&error];
     if (add_library) {
-        id<MTLFunction> add_function = [add_library functionWithName:@"add_kernel"];
+        id<MTLFunction> add_function = [add_library newFunctionWithName:@"add_kernel"];
         if (add_function) {
             id<MTLComputePipelineState> add_pipeline = [device newComputePipelineStateWithFunction:add_function
                                                                                           error:&pipeline_error];
@@ -859,7 +887,7 @@ void MetalBackend::initialize_hardware() {
                                                      options:nil
                                                        error:&error];
     if (mul_library) {
-        id<MTLFunction> mul_function = [mul_library functionWithName:@"mul_kernel"];
+        id<MTLFunction> mul_function = [mul_library newFunctionWithName:@"mul_kernel"];
         if (mul_function) {
             id<MTLComputePipelineState> mul_pipeline = [device newComputePipelineStateWithFunction:mul_function
                                                                                           error:&pipeline_error];
@@ -878,7 +906,7 @@ void MetalBackend::initialize_hardware() {
                                                       options:nil
                                                         error:&error];
     if (fill_library) {
-        id<MTLFunction> fill_function = [fill_library functionWithName:@"fill_kernel"];
+        id<MTLFunction> fill_function = [fill_library newFunctionWithName:@"fill_kernel"];
         if (fill_function) {
             id<MTLComputePipelineState> fill_pipeline = [device newComputePipelineStateWithFunction:fill_function
                                                                                              error:&pipeline_error];
@@ -897,7 +925,7 @@ void MetalBackend::initialize_hardware() {
                                                       options:nil
                                                         error:&error];
     if (matmul_library) {
-        id<MTLFunction> matmul_function = [matmul_library functionWithName:@"matmul_kernel"];
+        id<MTLFunction> matmul_function = [matmul_library newFunctionWithName:@"matmul_kernel"];
         if (matmul_function) {
             id<MTLComputePipelineState> matmul_pipeline = [device newComputePipelineStateWithFunction:matmul_function
                                                                                                error:&pipeline_error];
@@ -916,7 +944,7 @@ void MetalBackend::initialize_hardware() {
                                                       options:nil
                                                         error:&error];
     if (rms_norm_library) {
-        id<MTLFunction> rms_norm_function = [rms_norm_library functionWithName:@"rms_norm_kernel"];
+        id<MTLFunction> rms_norm_function = [rms_norm_library newFunctionWithName:@"rms_norm_kernel"];
         if (rms_norm_function) {
             id<MTLComputePipelineState> rms_norm_pipeline = [device newComputePipelineStateWithFunction:rms_norm_function
                                                                                                error:&pipeline_error];
@@ -930,12 +958,40 @@ void MetalBackend::initialize_hardware() {
         }
     }
 
+    // Compile RMSNorm with weights shader
+    id<MTLLibrary> rms_norm_weights_library = [device newLibraryWithSource:[NSString stringWithUTF8String:RMS_NORM_WITH_WEIGHTS_SHADER_SOURCE]
+                                                               options:nil
+                                                                 error:&error];
+    if (!rms_norm_weights_library) {
+        std::cerr << "[MetalBackend] Failed to compile RMSNormWithWeights shader: "
+                  << error.localizedDescription.UTF8String << std::endl;
+    } else {
+        id<MTLFunction> rms_norm_weights_function = [rms_norm_weights_library newFunctionWithName:@"rms_norm_with_weights_kernel"];
+        if (!rms_norm_weights_function) {
+            std::cerr << "[MetalBackend] Failed to get RMSNormWithWeights function." << std::endl;
+        } else {
+            pipeline_error = nil;
+            id<MTLComputePipelineState> rms_norm_weights_pipeline = [device newComputePipelineStateWithFunction:rms_norm_weights_function
+                                                                                                    error:&pipeline_error];
+            if (!rms_norm_weights_pipeline) {
+                std::cerr << "[MetalBackend] Failed to create RMSNormWithWeights pipeline: "
+                          << pipeline_error.localizedDescription.UTF8String << std::endl;
+            } else {
+                {
+                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
+                    pipeline_cache_["rms_norm_with_weights"] = (void*)rms_norm_weights_pipeline;
+                }
+                std::cout << "[MetalBackend] Compiled RMSNormWithWeights pipeline." << std::endl;
+            }
+        }
+    }
+
     // Compile SwiGLU shader
     id<MTLLibrary> swiglu_library = [device newLibraryWithSource:[NSString stringWithUTF8String:SWIGLU_SHADER_SOURCE]
                                                       options:nil
                                                         error:&error];
     if (swiglu_library) {
-        id<MTLFunction> swiglu_function = [swiglu_library functionWithName:@"swiglu_kernel"];
+        id<MTLFunction> swiglu_function = [swiglu_library newFunctionWithName:@"swiglu_kernel"];
         if (swiglu_function) {
             id<MTLComputePipelineState> swiglu_pipeline = [device newComputePipelineStateWithFunction:swiglu_function
                                                                                                error:&pipeline_error];
@@ -954,7 +1010,7 @@ void MetalBackend::initialize_hardware() {
                                                          options:nil
                                                            error:&error];
     if (yarn_rope_library) {
-        id<MTLFunction> yarn_rope_function = [yarn_rope_library functionWithName:@"yarn_rope_kernel"];
+        id<MTLFunction> yarn_rope_function = [yarn_rope_library newFunctionWithName:@"yarn_rope_kernel"];
         if (yarn_rope_function) {
             id<MTLComputePipelineState> yarn_rope_pipeline = [device newComputePipelineStateWithFunction:yarn_rope_function
                                                                                                  error:&pipeline_error];
@@ -973,7 +1029,7 @@ void MetalBackend::initialize_hardware() {
                                                          options:nil
                                                            error:&error];
     if (gemv_q4_0_library) {
-        id<MTLFunction> gemv_q4_0_function = [gemv_q4_0_library functionWithName:@"gemv_q4_0_kernel"];
+        id<MTLFunction> gemv_q4_0_function = [gemv_q4_0_library newFunctionWithName:@"gemv_q4_0_kernel"];
         if (gemv_q4_0_function) {
             id<MTLComputePipelineState> gemv_q4_0_pipeline = [device newComputePipelineStateWithFunction:gemv_q4_0_function
                                                                                                   error:&pipeline_error];
@@ -992,7 +1048,7 @@ void MetalBackend::initialize_hardware() {
                                                          options:nil
                                                            error:&error];
     if (gemv_q8_0_library) {
-        id<MTLFunction> gemv_q8_0_function = [gemv_q8_0_library functionWithName:@"gemv_q8_0_kernel"];
+        id<MTLFunction> gemv_q8_0_function = [gemv_q8_0_library newFunctionWithName:@"gemv_q8_0_kernel"];
         if (gemv_q8_0_function) {
             id<MTLComputePipelineState> gemv_q8_0_pipeline = [device newComputePipelineStateWithFunction:gemv_q8_0_function
                                                                                                   error:&pipeline_error];
@@ -1011,7 +1067,7 @@ void MetalBackend::initialize_hardware() {
                                                         options:nil
                                                           error:&error];
     if (gemv_fp8_library) {
-        id<MTLFunction> gemv_fp8_function = [gemv_fp8_library functionWithName:@"gemv_fp8_e5m2_kernel"];
+        id<MTLFunction> gemv_fp8_function = [gemv_fp8_library newFunctionWithName:@"gemv_fp8_e5m2_kernel"];
         if (gemv_fp8_function) {
             id<MTLComputePipelineState> gemv_fp8_pipeline = [device newComputePipelineStateWithFunction:gemv_fp8_function
                                                                                                  error:&pipeline_error];
@@ -1679,6 +1735,7 @@ void MetalBackend::dispatch_rms_norm_with_weights(const float* x, const float* w
         std::cerr << "[MetalBackend] RMSNormWithWeights: Pipeline creation failed." << std::endl;
         return;
     }
+    std::cout << "[MetalBackend] RMSNormWithWeights: Using pipeline " << pipeline << std::endl;
 
     id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
     if (!command_buffer) {
@@ -1713,14 +1770,18 @@ void MetalBackend::dispatch_rms_norm_with_weights(const float* x, const float* w
     [encoder setBytes:&hidden_dim_int length:sizeof(int) atIndex:4];
     [encoder setBytes:&eps_float length:sizeof(float) atIndex:5];
 
-    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((n_tokens + 63) / 64, 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(1, 1, 1);
+    MTLSize grid_size = MTLSizeMake(n_tokens, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    // Copy output back to original buffer
+    const float* y_ptr = (const float*)y_buffer.contents;
+    std::memcpy(y, y_ptr, y_size);
 
     std::cout << "[MetalBackend] RMSNormWithWeights dispatched successfully." << std::endl;
 }
