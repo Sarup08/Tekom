@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(tekom VERSION 0.1.0 LANGUAGES CXX)
+project(tekom VERSION 0.1.0 LANGUAGES CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -239,107 +239,36 @@ enable_testing()
 
 set(TEST_OUTPUT_DIR ${CMAKE_BINARY_DIR}/tests)
 
-# Core tests
-add_executable(test_simple tests/core/test_simple.cpp)
-target_link_libraries(test_simple PRIVATE tekom)
-add_test(NAME test_simple COMMAND test_simple)
-set_target_properties(test_simple PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
+# One executable per test file (glob+loop), named <subdir>_<basename> so the 10
+# basenames duplicated across dirs stay unique. Each file keeps its own TEST_MAIN(),
+# so each binary is self-contained and isolated for crash/leak/ASan. Replaces the
+# ~153 lines of per-test boilerplate above.
+foreach(subdir backend core integration model parser runtime server tokenizer)
+    file(GLOB _files
+        tests/${subdir}/test_*.cpp
+        tests/${subdir}/test_*.mm)
+    foreach(f ${_files})
+        get_filename_component(_name ${f} NAME_WE)
+        add_executable(${subdir}_${_name} ${f})
+        target_link_libraries(${subdir}_${_name} PRIVATE tekom)
+        if(subdir STREQUAL "server")
+            target_link_libraries(${subdir}_${_name} PRIVATE tekom_server)
+        endif()
+        if("${f}" MATCHES "\\.mm$")
+            target_link_libraries(${subdir}_${_name} PRIVATE "-framework Metal" "-framework Foundation")
+        endif()
+        if(subdir STREQUAL "runtime" OR "${_name}" MATCHES "asan")
+            target_compile_options(${subdir}_${_name} PRIVATE "-fsanitize=address" "-fno-omit-frame-pointer")
+            target_link_options(${subdir}_${_name} PRIVATE "-fsanitize=address" "-fno-omit-frame-pointer")
+        endif()
+        set_target_properties(${subdir}_${_name} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
+        if("${_name}" MATCHES "test_real_model")
+            continue()
+        endif()
+        add_test(NAME ${subdir}_${_name} COMMAND ${subdir}_${_name})
+    endforeach()
+endforeach()
 
-add_executable(test_bool tests/core/test_bool.cpp)
-target_link_libraries(test_bool PRIVATE tekom)
-add_test(NAME test_bool COMMAND test_bool)
-set_target_properties(test_bool PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_str tests/core/test_str.cpp)
-target_link_libraries(test_str PRIVATE tekom)
-add_test(NAME test_str COMMAND test_str)
-set_target_properties(test_str PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_trunc tests/core/test_trunc.cpp)
-target_link_libraries(test_trunc PRIVATE tekom)
-add_test(NAME test_trunc COMMAND test_trunc)
-set_target_properties(test_trunc PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_utf8 tests/core/test_utf8.cpp)
-target_link_libraries(test_utf8 PRIVATE tekom)
-add_test(NAME test_utf8 COMMAND test_utf8)
-set_target_properties(test_utf8 PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-# Parser tests
-add_executable(test_json_parser tests/parser/test_json_parser.cpp)
-target_link_libraries(test_json_parser PRIVATE tekom)
-add_test(NAME test_json_parser COMMAND test_json_parser)
-set_target_properties(test_json_parser PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_gguf_parser tests/parser/test_gguf_parser.cpp)
-target_link_libraries(test_gguf_parser PRIVATE tekom)
-add_test(NAME test_gguf_parser COMMAND test_gguf_parser)
-set_target_properties(test_gguf_parser PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_gguf_debug tests/parser/test_gguf_debug.cpp)
-target_link_libraries(test_gguf_debug PRIVATE tekom)
-# test_gguf_debug requires an arg; skip it in CTest (run manually: ./test_gguf_debug 1)
-set_target_properties(test_gguf_debug PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_gguf_min tests/parser/test_gguf_min.cpp)
-target_link_libraries(test_gguf_min PRIVATE tekom)
-add_test(NAME test_gguf_min COMMAND test_gguf_min)
-set_target_properties(test_gguf_min PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_gguf_simple tests/parser/test_gguf_simple.cpp)
-target_link_libraries(test_gguf_simple PRIVATE tekom)
-add_test(NAME test_gguf_simple COMMAND test_gguf_simple)
-set_target_properties(test_gguf_simple PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_gguf_stderr tests/parser/test_gguf_stderr.cpp)
-target_link_libraries(test_gguf_stderr PRIVATE tekom)
-add_test(NAME test_gguf_stderr COMMAND test_gguf_stderr)
-set_target_properties(test_gguf_stderr PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-# Tokenizer tests
-add_executable(test_tokenizer tests/tokenizer/test_tokenizer.cpp)
-target_link_libraries(test_tokenizer PRIVATE tekom)
-add_test(NAME test_tokenizer COMMAND test_tokenizer)
-set_target_properties(test_tokenizer PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_unigram tests/tokenizer/test_unigram.cpp)
-target_link_libraries(test_unigram PRIVATE tekom)
-add_test(NAME test_unigram COMMAND test_unigram)
-set_target_properties(test_unigram PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_tokenizers tests/tokenizer/test_tokenizers.cpp)
-target_link_libraries(test_tokenizers PRIVATE tekom)
-add_test(NAME test_tokenizers COMMAND test_tokenizers)
-set_target_properties(test_tokenizers PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_normalizer_pretokenizer tests/tokenizer/test_normalizer_pretokenizer.cpp)
-target_link_libraries(test_normalizer_pretokenizer PRIVATE tekom)
-add_test(NAME test_normalizer_pretokenizer COMMAND test_normalizer_pretokenizer)
-set_target_properties(test_normalizer_pretokenizer PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-# Runtime tests
-add_executable(test_transformer_executor tests/runtime/test_transformer_executor.cpp)
-target_link_libraries(test_transformer_executor PRIVATE tekom)
-add_test(NAME test_transformer_executor COMMAND test_transformer_executor)
-set_target_properties(test_transformer_executor PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_rms_norm_with_weights tests/runtime/test_rms_norm_with_weights.cpp)
-target_link_libraries(test_rms_norm_with_weights PRIVATE tekom)
-add_test(NAME test_rms_norm_with_weights COMMAND test_rms_norm_with_weights)
-set_target_properties(test_rms_norm_with_weights PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_rope_asan tests/runtime/test_rope_asan.cpp)
-target_link_libraries(test_rope_asan PRIVATE tekom)
-add_test(NAME test_rope_asan COMMAND test_rope_asan)
-set_target_properties(test_rope_asan PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-add_executable(test_gpu_validation tests/runtime/test_gpu_validation.cpp)
-target_link_libraries(test_gpu_validation PRIVATE tekom)
-add_test(NAME test_gpu_validation COMMAND test_gpu_validation)
-set_target_properties(test_gpu_validation PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
-
-# Integration tests
-add_executable(test_real_model tests/integration/test_real_model.cpp)
-target_link_libraries(test_real_model PRIVATE tekom)
-# test_real_model requires a GGUF file arg; skip it in CTest (run manually)
-set_target_properties(test_real_model PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
+# test_real_model needs a GGUF file arg; intentionally not registered in CTest.
+# Manual run: ./tests_integration --real_model <path/to/model.gguf>

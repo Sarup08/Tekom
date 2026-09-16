@@ -5,6 +5,8 @@
 #include <map>
 #include <mutex>
 #include <atomic>
+#include <future>
+#include <functional>
 #include "tekom/core/types.h"
 #include "tekom/core/tensor.h"
 #include "tekom/core/memory.h"
@@ -107,11 +109,77 @@ private:
 
 /**
  * @brief Asynchronous execution handle.
+ *
+ * Tracks the state of an async operation and provides:
+ *   - completion status (completed, in_progress, failed)
+ *   - callback execution on completion
+ *   - synchronization mechanism (Metal command buffer, CUDA stream, etc.)
+ *
+ * Thread safety: The handle itself is not thread-safe. External
+ * synchronization is required if the handle is accessed from multiple threads.
  */
 struct AsyncHandle {
-    bool completed = false;
+    /**
+     * @brief Completion state of the async operation.
+     */
+    enum class State : uint8_t {
+        IN_PROGRESS = 0,
+        COMPLETED = 1,
+        FAILED = 2
+    };
+
+    State state = State::IN_PROGRESS;
+
+    /**
+     * @brief Callback to execute upon completion.
+     *
+     * The callback is executed exactly once when the operation completes.
+     * If the operation is already complete when wait() is called,
+     * the callback is executed immediately.
+     */
     std::function<void()> callback;
-    void* stream = nullptr; // CUDA stream or Metal command buffer
+
+    /**
+     * @brief Opaque stream handle (CUDA stream or Metal command buffer).
+     *
+     * For Metal: points to an id<MTLCommandBuffer> (owned by the executor).
+     * For CUDA: points to a cudaStream_t.
+     * For CPU: nullptr (synchronous execution).
+     */
+    void* stream = nullptr;
+
+    /**
+     * @brief Error message if the operation failed.
+     */
+    std::string error_message;
+
+    /**
+     * @brief Operation ID for lookup in the executor's async ops map.
+     */
+     uint64_t op_id = 0;
+
+     /**
+      * @brief Tensor holding the operation's output logits (prefill/decode result).
+      *
+      * Populated by prefill_async/decode_async before completion. Valid only when
+      * state == COMPLETED. Copy-safe (shared_ptr-backed value handle).
+      */
+     Tensor result;
+
+     /**
+      * @brief Check if the operation is complete.
+     */
+    bool is_complete() const { return state == State::COMPLETED; }
+
+    /**
+     * @brief Check if the operation is in progress.
+     */
+    bool is_in_progress() const { return state == State::IN_PROGRESS; }
+
+    /**
+     * @brief Check if the operation failed.
+     */
+    bool is_failed() const { return state == State::FAILED; }
 };
 
 /**
@@ -199,23 +267,53 @@ public:
      * @brief Async prefill: process prompt without blocking.
      * @param batch Input batch
      * @param stream CUDA stream or Metal command buffer (nullptr for default)
-     * @return AsyncHandle for completion tracking
+     * @return Shared pointer to AsyncHandle for completion tracking
      */
-    AsyncHandle prefill_async(const llama_batch& batch, void* stream = nullptr);
+    std::shared_ptr<AsyncHandle> prefill_async(const llama_batch& batch, void* stream = nullptr);
 
     /**
      * @brief Async decode: process single token without blocking.
      * @param batch Single-token batch
      * @param stream CUDA stream or Metal command buffer
-     * @return AsyncHandle for completion tracking
+     * @return Shared pointer to AsyncHandle for completion tracking
      */
-    AsyncHandle decode_async(const llama_batch& batch, void* stream = nullptr);
+    std::shared_ptr<AsyncHandle> decode_async(const llama_batch& batch, void* stream = nullptr);
 
     /**
      * @brief Wait for async operation to complete.
      * @param handle The async handle to wait on
      */
     void wait(const AsyncHandle& handle);
+
+    // ── Async Internal Helpers ─────────────────────────────────────────
+
+    /**
+     * @brief Register an async operation for tracking.
+     * @return The async operation ID
+     */
+    uint64_t register_async_op(const std::shared_ptr<AsyncHandle>& handle);
+
+    /**
+     * @brief Mark an async operation as complete.
+     * @param op_id The async operation ID
+     * @param success Whether the operation succeeded
+     * @param error_msg Error message if failed
+     */
+    void complete_async_op(uint64_t op_id, bool success = true,
+                          const std::string& error_msg = "");
+
+    /**
+     * @brief Execute the callback for an async handle if not already executed.
+     * @param handle The async handle
+     */
+    void execute_callback(const std::shared_ptr<AsyncHandle>& handle);
+
+    /**
+     * @brief Find an async handle by op_id.
+     * @param op_id The operation ID
+     * @return Shared pointer to the handle, or nullptr if not found
+     */
+    std::shared_ptr<AsyncHandle> find_async_op(uint64_t op_id);
 
     // ── Tensor Residency Management ────────────────────────────────────
 
@@ -329,6 +427,19 @@ private:
     std::map<int32_t, std::vector<uint32_t>> active_sequences_;
     std::map<int32_t, int32_t> seq_positions_;
     mutable std::mutex sequences_mutex_;
+
+    // ── Async Execution State ──────────────────────────────────────────
+
+    /**
+     * @brief Track in-flight async operations.
+     *
+     * Maps async operation IDs to their handles and completion events.
+     * Used to track multiple in-flight operations and provide
+     * synchronization primitives.
+     */
+    mutable std::mutex async_mutex_;
+    std::map<uint64_t, std::shared_ptr<AsyncHandle>> active_async_ops_;
+    uint64_t async_op_counter_ = 0;
 
     // Current positions for RoPE (set by prefill/decode, read by execute_attention)
     std::vector<int32_t> current_positions_;

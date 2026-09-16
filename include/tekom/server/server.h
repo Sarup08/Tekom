@@ -19,6 +19,7 @@
 #include "tekom/model/llama_context.h"
 #include "tekom/model/llama_scheduler.h"
 #include "tekom/server/web_ui.h"
+#include "tekom/tokenizer/tokenizer_base.h"
 
 namespace tekom {
 
@@ -304,6 +305,43 @@ public:
     std::string tokens_to_text(const std::vector<uint32_t>& tokens);
 
     /**
+     * @brief The model's loaded tokenizer, or nullptr in demo mode.
+     *
+     * Source of truth for encode/decode during normal (model-loaded) inference.
+     * Demo mode (no model) falls back to the simplified tokenizer.
+     */
+    const ITokenizer* real_tokenizer() const {
+        return (model_ && model_->tokenizer()) ? model_->tokenizer() : nullptr;
+    }
+
+    /**
+     * @brief Bind an already-constructed model (and its tokenizer) to this server.
+     *
+     * Builds the associated llama_context and scheduler. Lets a server run
+     * against a model loaded outside start_async (tests, or a pre-loaded model).
+     * With no model injected and config_.model_path empty, the server runs in
+     * demo mode using the simplified tokenizer.
+     */
+    void set_model(std::shared_ptr<llama_model> model);
+
+    /**
+     * @brief Convert text to token IDs.
+     *
+     * Uses the model's real tokenizer when a model is loaded; falls back to the
+     * simplified tokenizer only in demo mode. A loaded model never silently
+     * reverts to the identity/hash tokenizer.
+     */
+    std::vector<uint32_t> tokenize(const std::string& text);
+
+    /**
+     * @brief Decode token IDs to text.
+     *
+     * Uses the model's real tokenizer when a model is loaded; falls back to the
+     * simplified tokenizer only in demo mode.
+     */
+    std::string detokenize(const std::vector<uint32_t>& tokens);
+
+    /**
      * @brief Build error response.
      */
     static std::string error_response(int code, const std::string& message);
@@ -339,8 +377,6 @@ private:
     int32_t n_vocab_ = 32000;
 
     void init_vocab();
-    std::vector<uint32_t> tokenize(const std::string& text);
-    std::string detokenize(const std::vector<uint32_t>& tokens);
 
     // Server loop
     void server_loop();

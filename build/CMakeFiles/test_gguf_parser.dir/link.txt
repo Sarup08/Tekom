@@ -1,1 +1,0 @@
-/usr/bin/c++  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/test_gguf_parser.dir/tests/parser/test_gguf_parser.cpp.o -o tests/test_gguf_parser  lib/libtekom.a -framework Metal -framework MetalPerformanceShaders -framework Foundation -lobjc

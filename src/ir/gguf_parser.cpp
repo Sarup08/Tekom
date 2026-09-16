@@ -419,13 +419,24 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
             if (dim == 0) { nelem = 0; break; }
             nelem *= dim;
         }
+        // Byte size per quantization type. Values match ggml-common.h block
+        // layouts (each has a static_assert(sizeof(...) == ...)):
+        //   Q4_0 = 2 + 16 = 18; Q4_1 = 4 + 16 = 20; Q5_0 = 2 + 4 + 16 = 22;
+        //   Q5_1 = 4 + 4 + 16 = 24; Q8_0 = 2 + 32 = 34; Q8_1 = 4 + 32 = 36;
+        //   Q4_K = 4 + 12 + 128 = 144 per 256 elements (QK_K=256,
+        //   K_SCALE_SIZE=12). (Phase 6.16: Q8_0 was 33, Q4_1 was 18, and
+        //   Q5_0/Q5_1/Q8_1/Q4_K all fell through to the wrong nelem*4 default.)
         switch (info.quant) {
             case GgufQuant::F32: info.size = nelem * 4; break;
             case GgufQuant::F16:
             case GgufQuant::BF16: info.size = nelem * 2; break;
-            case GgufQuant::Q8_0: info.size = ((nelem + 31) / 32) * 33; break;
-            case GgufQuant::Q4_0:
-            case GgufQuant::Q4_1: info.size = ((nelem + 31) / 32) * 18; break;
+            case GgufQuant::Q8_0: info.size = ((nelem + 31) / 32) * 34; break;
+            case GgufQuant::Q4_0: info.size = ((nelem + 31) / 32) * 18; break;
+            case GgufQuant::Q4_1: info.size = ((nelem + 31) / 32) * 20; break;
+            case GgufQuant::Q5_0: info.size = ((nelem + 31) / 32) * 22; break;
+            case GgufQuant::Q5_1: info.size = ((nelem + 31) / 32) * 24; break;
+            case GgufQuant::Q8_1: info.size = ((nelem + 31) / 32) * 36; break;
+            case GgufQuant::Q4_K: info.size = ((nelem + 255) / 256) * 144; break;
             default: info.size = nelem * 4; break;
         }
         fprintf(stderr, "DEBUG:   offset=%lu computed_size=%lu\n", (unsigned long)info.offset, (unsigned long)info.size);
@@ -450,43 +461,86 @@ std::vector<float> GgufParser::dequantize(const uint8_t* data, size_t /*size*/,
         }
 
         case GgufQuant::F16: {
-            // Simplified F16 to F32 conversion
+            // IEEE-754 binary16 -> binary32 conversion.
+            // Phase 6.16 bug fix: the old code did `bits << 16`, which is the
+            // BFloat16 conversion and produces wrong values for real F16
+            // tensors (different exponent bias and mantissa width).
+            // All branches are exact in float32:
+            //   normal:   (1 + m/1024) * 2^(e-15)
+            //   subnormal: m * 2^-24
             auto* in = reinterpret_cast<const uint16_t*>(data);
             for (int64_t i = 0; i < nelem; ++i) {
-                uint32_t bits = static_cast<uint32_t>(in[i]) << 16;
-                std::memcpy(&result[i], &bits, sizeof(float));
+                uint32_t h = in[i];
+                uint32_t sign = (h >> 15) & 1;
+                uint32_t exp = (h >> 10) & 0x1f;
+                uint32_t mant = h & 0x3ff;
+                float v;
+                if (exp == 0) {
+                    if (mant == 0) {
+                        v = sign ? -0.0f : 0.0f;
+                    } else {
+                        v = std::ldexpf(static_cast<float>(mant), -24);
+                    }
+                } else if (exp == 31) {
+                    v = mant ? std::nanf("f16")
+                             : (sign ? -INFINITY : INFINITY);
+                } else {
+                    v = std::ldexpf(1.0f + static_cast<float>(mant) / 1024.0f,
+                                    static_cast<int>(exp) - 15);
+                }
+                if (sign && !std::isnan(v)) v = -v;
+                result[i] = v;
             }
             break;
         }
 
         case GgufQuant::Q4_0: {
-            // Block-wise Q4_0 dequantization
-            int block_size = 32;
-            int num_blocks = (nelem + block_size - 1) / block_size;
+            // Block-wise Q4_0 dequantization, matching ggml dequantize_row_q4_0:
+            //   block = { ggml_half d; uint8_t qs[16]; } (18 bytes / 32 elems)
+            //   y[j]      = (qs[j/2] & 0x0F) - 8  times d
+            //   y[j + 16]  = (qs[j/2] >> 4) - 8   times d
+            // Phase 6.16 bug fixes: the scale is a BFloat16 (bits << 16), not
+            // F16, and the low nibble is the first half of the block (the old
+            // code decoded the scale as F16 and swapped the nibble halves).
+            int num_blocks = (nelem + 31) / 32;
             for (int64_t b = 0; b < num_blocks; ++b) {
                 uint16_t d16;
                 std::memcpy(&d16, data + b * 18, 2);
-                uint32_t sign = (d16 >> 15) & 1;
-                uint32_t exp = (d16 >> 10) & 0x1f;
-                uint32_t mant = d16 & 0x3ff;
-                float scale = 0.0f;
-                if (exp == 0) {
-                    scale = (float)mant / 1024.0f * std::pow(2.0f, -14.0f);
-                } else if (exp == 31) {
-                    scale = mant == 0 ? INFINITY : NAN;
-                } else {
-                    scale = std::pow(2.0f, (int)exp - 15) * (1.0f + (float)mant / 1024.0f);
-                }
-                if (sign) scale = -scale;
-
-                int64_t start = b * block_size;
-                int64_t end = std::min(start + block_size, nelem);
+                uint32_t bits = static_cast<uint32_t>(d16) << 16;
+                float scale;
+                std::memcpy(&scale, &bits, sizeof(float));
+                int64_t start = b * 32;
+                int64_t end = std::min(start + 32, nelem);
                 const uint8_t* qs = data + b * 18 + 2;
                 for (int64_t i = start; i < end; ++i) {
-                    int idx = i - start;
-                    uint8_t byte = qs[idx / 2];
-                    int val = (idx % 2 == 0) ? (byte & 0x0f) : (byte >> 4);
+                    int idx = static_cast<int>(i - start);
+                    // ggml layout: qs[j] low nibble -> element j,
+                    // qs[j] high nibble -> element j + 16.
+                    int byte_idx = (idx < 16) ? idx : idx - 16;
+                    uint8_t byte = qs[byte_idx];
+                    int val = (idx < 16) ? (byte & 0x0f) : (byte >> 4);
                     result[i] = (static_cast<float>(val) - 8.0f) * scale;
+                }
+            }
+            break;
+        }
+
+        case GgufQuant::Q8_0: {
+            // Block-wise Q8_0 dequantization, matching ggml dequantize_row_q8_0:
+            //   block = { ggml_half d; int8_t qs[32]; } (34 bytes / 32 elems)
+            //   y[j] = qs[j] * d
+            int num_blocks = (nelem + 31) / 32;
+            for (int64_t b = 0; b < num_blocks; ++b) {
+                uint16_t d16;
+                std::memcpy(&d16, data + b * 34, 2);
+                uint32_t bits = static_cast<uint32_t>(d16) << 16;
+                float scale;
+                std::memcpy(&scale, &bits, sizeof(float));
+                int64_t start = b * 32;
+                int64_t end = std::min(start + 32, nelem);
+                const int8_t* qs = reinterpret_cast<const int8_t*>(data + b * 34 + 2);
+                for (int64_t i = start; i < end; ++i) {
+                    result[i] = static_cast<float>(qs[i - start]) * scale;
                 }
             }
             break;

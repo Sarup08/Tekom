@@ -1,9 +1,9 @@
 # Product Requirements Document — tekom Engine
 
-**Version:** 0.3.0
+**Version:** 0.4.0
 **Language:** C++17
 **Build System:** CMake
-**Status:** Current — derived from source code analysis (2026-08-17)
+**Status:** Current — derived from source code analysis (2026-09-12)
 
 ---
 
@@ -19,6 +19,7 @@ This PRD has been updated from v0.2.0 (2026-08-02) to v0.3.0 (2026-08-17). The m
 - **Async execution**: `AsyncHandle` and async prefill/decode variants enable overlapping compute and transfers.
 - **Expanded sampling**: DRY penalties, `penalty_range`, and `prev_tokens` tracking added to `llama_sampling_params`.
 - **Server enhancements**: `chat_completion_request` now includes `response_format`, `grammar`, `frequency_penalty`, `presence_penalty`, `repeat_penalty`, and full Anthropic-compatible fields.
+- **Server tokenizer integration**: `llama_server::tokenize()` / `detokenize()` now route through the model's real `Tokenizer` (BPE/WordPiece/Unigram) whenever a model is loaded — the previous identity/hash demo tokenizer is retained only as an explicit fallback for no-model / demo mode. `start_async()` now loads the model's tokenizer at startup (with a vocab-size warning on mismatch), and the chat/completions/messages handlers surface tokenization failures as `500` errors.
 - **Bug fixes**: KV cache indexing, RoPE sequence length, FFN RMSNorm, and ASan heap buffer overflow fixes.
 
 ---
@@ -30,6 +31,7 @@ This PRD has been updated from v0.2.0 (2026-08-02) to v0.3.0 (2026-08-17). The m
 | 0.1.0 | Initial | Draft derived from source code analysis. |
 | 0.2.0 | 2026-08-02 | Updated assumptions and gaps section based on full source review. Added tokenizer library integration status. Corrected YaRN RoPE scaling status. Added scheduler implementation status. Added server request size limit. Added A-9 through A-11 assumptions. Added R-7 review item. |
 | 0.3.0 | 2026-08-17 | **Namespace rename**: `mlx_engine` → `tekom`. **Project rename**: CMake project `mlx_engine` → `tekom`. **New inference pipeline**: `TransformerExecutor`, `LayerScheduler`, `WeightDispatcher`, `GpuTensorTracker`. **New backend infrastructure**: `BackendFactory` singleton, `KernelCapability` struct, device transfer methods on `IBackend`. **New memory management**: `MemoryPlanner` with scratch buffers and tensor lifetime analysis. **New types**: `DeviceType`, `ResidencyState`, `ScratchType`, `ScratchBuffer`, `TensorLifetime`, `AsyncHandle`. **Expanded LLM sampling**: DRY penalties, `penalty_range`, `prev_tokens`, `llama_sampling_ctx`. **Server enhancements**: `response_format`, `grammar`, `frequency_penalty`, `presence_penalty`, `repeat_penalty`, `model_alias`, full Anthropic fields. **Bug fixes**: KV cache indexing, RoPE sequence length, FFN RMSNorm, ASan heap buffer overflow. **Removed executables**: `demo_gpu_transformer`, `demo_phase10`, `demo_phase6`. **New test**: `test_transformer_executor`. |
+| 0.4.0 | 2026-09-12 | **Server tokenizer integration**: `llama_server::tokenize()`/`detokenize()` route through the model's real `Tokenizer` when a model is loaded; the identity/hash tokenizer is now a demo-mode-only fallback. Added `llama_server::real_tokenizer()` and `llama_server::set_model()`. `start_async()` loads the model's tokenizer at startup with a vocab-size warning; chat/completions/messages handlers return `500` on tokenization failure. **New test**: `test_server_tokenizer` (A–F). |
 
 ---
 
@@ -49,7 +51,7 @@ tekom Engine is a low-level, zero-dependency C++17 machine learning inference en
 - A **GpuTensorTracker** for GPU residency management.
 - A **standalone HTTP server** (`aief_server`) exposing OpenAI-compatible (`/v1/chat/completions`, `/v1/completions`, `/v1/models`) and Anthropic-compatible (`/v1/messages`) APIs, with SSE streaming and a web chat UI.
 
-The project is organized in phases (Phase 5 through Phase 9), with each phase adding a layer of capability. There is no web framework dependency, no external ML library, and no test framework — verification is done via inline assertions in demo executables and dedicated test binaries (`test_tokenizer`, `test_unigram`, `test_tokenizers`, `test_transformer_executor`, `test_gguf_parser`).
+The project is organized in phases (Phase 5 through Phase 9), with each phase adding a layer of capability. There is no web framework dependency, no external ML library, and no test framework — verification is done via inline assertions in demo executables and dedicated test binaries (`test_tokenizer`, `test_unigram`, `test_tokenizers`, `test_transformer_executor`, `test_server_tokenizer`, `test_gguf_parser`).
 
 ---
 
@@ -60,6 +62,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 | 0.1.0 | Initial | Draft derived from source code analysis. |
 | 0.2.0 | 2026-08-02 | Updated assumptions and gaps section based on full source review. |
 | 0.3.0 | 2026-08-17 | Namespace rename `mlx_engine` → `tekom`. New inference pipeline (`TransformerExecutor`, `LayerScheduler`, `WeightDispatcher`). New backend factory and kernel capabilities. New memory planner. New device/residency types. Expanded sampling and server features. Bug fixes for KV cache, RoPE, RMSNorm, ASan. |
+| 0.4.0 | 2026-09-12 | Server tokenizer integration: `tokenize()`/`detokenize()` route through the model's real `Tokenizer` when a model is loaded; simplified tokenizer retained only for demo mode. Added `real_tokenizer()`/`set_model()`. `start_async()` loads the tokenizer at startup (vocab-size warning). Tokenization errors surfaced as `500`. New test `test_server_tokenizer`. |
 
 ---
 
@@ -121,7 +124,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 - **FR-3.4:** `Matmul` MUST compute C = A @ B where A is [M×K] and B is [K×N], producing C of shape [M×N].
 - **FR-3.5:** `Transpose` MUST swap the last two dimensions.
 - **FR-3.6:** `Sum` MUST reduce all elements to a scalar (output shape is empty / scalar).
-- **FR-3.7:** Operations MUST dispatch through `BackendFactory::instance().select_backend()` for device-aware execution.
+- **FR-3.7:** Elementwise ops (`add`, `mul`, `fill`, `matmul`, `rms_norm`, `swiglu`) MUST dispatch through `BackendFactory::instance().select_backend()` for device-aware execution. Reduction / shape ops (`sum`, `relu`, `transpose`, `negate`) dispatch through the static `Backend::dispatch_*` entry points (not the factory).
 
 ### 3.4 Autograd
 
@@ -161,7 +164,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 ### 3.8 GPU Residency
 
 - **FR-8.0:** `GpuTensorTracker` MUST track which tensors reside on the GPU and manage their lifecycle.
-- **FR-8.1:** `GpuTensorTracker::ensure_on_device()` MUST transfer tensors from CPU to GPU as needed.
+- **FR-8.1:** `GpuTensorTracker::ensure_on_device()` currently returns `true` for tensors already on CUDA/METAL/CPU and does **not** perform an actual CPU→GPU transfer (stub at `transformer_executor.cpp:19`). Real device transfer is pending.
 - **FR-8.2:** `GpuTensorTracker` MUST support named tensor registration and lookup.
 
 ### 3.9 IR & Model Loading
@@ -179,8 +182,8 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 ### 3.10 LLM Components
 
 - **FR-9.1:** `llama_model` MUST load GGUF or safetensors files and extract metadata (architecture, layers, heads, embedding dim, vocab size, RoPE params).
-- **FR-9.2:** `llama_model` MUST support 27 quantization types (F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q8_1, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, Q8_K, IQ2_XXS, IQ2_XS, IQ3_XXS, IQ1_S, IQ4_NL, IQ3_S, IQ2_S, IQ4_XS, IQ1_M, IQ8_S, FP8_E4M3, FP8_E5M2).
-- **FR-9.3:** `llama_model` MUST support LoRA adapters (`lora_path`, `lora_scales`).
+- **FR-9.2:** `llama_model` MUST support 26 quantization types (F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q8_1, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, Q8_K, IQ2_XXS, IQ2_XS, IQ3_XXS, IQ1_S, IQ4_NL, IQ3_S, IQ2_S, IQ4_XS, IQ1_M, IQ8_S, FP8_E4M3, FP8_E5M2). (Note: the last enum value `FP8_E5M2 = 27` is the max enum value, not the count — there are 26 types.)
+- **FR-9.3:** `llama_model` Config carries `lora_path` and `lora_scales` fields, but LoRA adapter application is **not implemented** in `load()` (zero LoRA references in `llama_model.cpp` — pending).
 - **FR-9.4:** `llama_model` MUST expose `get_weight(name)` and `get_weight_data(name)` for accessing dequantized weight data.
 - **FR-9.5:** `llama_model` MUST support `model_alias`, `tensor_split`, `defrag_threshold`, and `seed` configuration.
 - **FR-9.6:** `llama_context` MUST manage a `llama_kv_cache_view` and support `encode()`, `decode()`, and `complete()` operations.
@@ -217,6 +220,9 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 - **FR-10.11:** The server MUST warn at startup if no API key is configured.
 - **FR-10.12:** The server MUST support `--model-alias` for display name in API responses.
 - **FR-10.13:** The server MUST support `response_format` and `grammar` fields in chat completion requests.
+- **FR-10.14:** When a model is loaded, `tokenize()` and `detokenize()` MUST route through the model's real `Tokenizer` (BPE/WordPiece/Unigram obtained via `llama_model::tokenizer()`); the simplified identity/hash tokenizer MUST be used only when no model is loaded (demo mode).
+- **FR-10.15:** If a model is loaded but its tokenizer is unavailable, the server MUST raise an explicit error (`std::runtime_error` / `500` response) rather than silently reverting to the simplified tokenizer.
+- **FR-10.16:** The server MUST warn at startup if the model's tokenizer vocab size differs from the model `n_vocab`.
 
 ### 3.12 Web UI
 
@@ -360,7 +366,8 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 | `chat_completion_request` | `tekom/server/server.h` | Parsed request body: `model`, `messages[]`, `temperature`, `top_p`, `top_k`, `max_tokens`, `stream`, `stop[]`, `response_format`, `grammar`, `frequency_penalty`, `presence_penalty`, `repeat_penalty`, plus Anthropic fields. |
 | `sse_session` | `tekom/server/server.h` | Streaming session: `id`, `model`, `method`, `generated_tokens[]`, `text_chunks[]`, `n_predict`, `done`, `error`, `created_at`. |
 | `llama_server::server_config` | `tekom/server/server.h` | Full server config: model path, alias, LoRA, GPU layers, host/port, API key, parallelism, sampling defaults, logging. |
-| `llama_server` | `tekom/server/server.h` | HTTP server class: `start()`, `stop()`, `handle_request()`, route handlers, response builders. |
+| `llama_server` | `tekom/server/server.h` | HTTP server class: `start()`, `stop()`, `handle_request()`, route handlers, response builders, `tokenize()`, `detokenize()`, `real_tokenizer()`, `set_model()`. |
+| `ITokenizer` | `tekom/tokenizer/tokenizer_base.h` | Abstract tokenizer interface: `encode()`, `decode()`, `type()`, `vocab_size()`. Implemented by `Tokenizer` (orchestrator). |
 | `WebUI` | `tekom/server/web_ui.h` | Embedded HTML chat interface: `get_html()`, `content_type()`. |
 | `json_util` | `tekom/server/server.h` | JSON helper namespace: `escape_json_string()`, `now_iso()`. |
 
@@ -665,10 +672,14 @@ public:
 
     explicit llama_server(const server_config& config);
     void start();                                    // Blocks until stop
-    void start_async();                              // Runs in background thread
+    void start_async();                              // Runs in background thread (also loads the model's tokenizer)
     void stop();
     bool is_running() const;
     string url() const;
+    // Build the runtime (llama_context + scheduler) around an already-loaded model.
+    void set_model(const shared_ptr<llama_model>& model);
+    // The model's real tokenizer, or null when no model / no tokenizer is loaded.
+    const ITokenizer* real_tokenizer() const;
     http_response handle_request(const http_request& req);
 
     static chat_completion_request parse_chat_request(const string& body);
@@ -683,6 +694,11 @@ public:
     string build_anthropic_response(const vector<uint32_t>& tokens,
                                      const string& model_name);
     string build_models_response(const string& model_name);
+    // Route through the model's real tokenizer when a model is loaded; fall back to
+    // the simplified identity/hash tokenizer only in demo mode (no model). Throws
+    // std::runtime_error if a model is loaded but its tokenizer is unavailable.
+    vector<uint32_t> tokenize(const string& text);
+    string detokenize(const vector<uint32_t>& tokens);
     string tokens_to_text(const vector<uint32_t>& tokens);
     static string error_response(int code, const string& message);
     bool check_auth(const http_request& req);
@@ -880,7 +896,7 @@ Sampling:
 
 | Section | Issue | Details |
 |---------|-------|---------|
-| **Server Tokenizer** | Partial integration | The full `Tokenizer` library (BPE/WordPiece/Unigram) exists and is loaded by `llama_model::load_tokenizer()`. It is now closer to being wired into the HTTP server's request path, but the server still has a simplified fallback tokenizer for its own tokenize/detokenize path. |
+| **Server Tokenizer** | Implemented | The full `Tokenizer` library (BPE/WordPiece/Unigram) is loaded by `llama_model::load_tokenizer()` and is now fully wired into the HTTP server's request/response path. `llama_server::tokenize()`/`detokenize()` route through the model's real tokenizer when a model is loaded; the simplified identity/hash tokenizer remains only as an explicit demo-mode fallback (no model loaded). `start_async()` loads the tokenizer at startup and warns on vocab-size mismatch; chat/completions/messages handlers surface tokenization errors as `500`. |
 | **GPU Kernels** | Partial implementation | CUDA and Metal backends have kernel stubs and the `BackendFactory` infrastructure for capability-based dispatch. Real GPU kernels for matmul and elementwise ops are partially implemented; FlashAttention and PagedAttention kernels are planned but not yet verified. |
 | **IR Executor** | Limited op coverage | The executor only handles ADD, MUL, MATMUL. Other IR op types (LINEAR, CONV2D, RESHAPE, etc.) are defined but not executed. |
 | **GGUF Dequantization** | Partial | The GGUF parser loads tensor data via the IR layer. The `WeightDispatcher` now preserves quantization metadata (Q4_0, Q8_0, FP8), but full dequantization for all 27 quantization types is not yet complete. |
@@ -904,8 +920,8 @@ Sampling:
 - **A-5:** The project assumes a Unix-like environment for the HTTP server (uses `<sys/socket.h>`, `<netinet/in.h>`). Windows support uses `<winsock2.h>` conditionally.
 - **A-6:** The KV cache block size defaults to 16 tokens. This is a tunable parameter exposed via the constructor.
 - **A-7:** The scheduler's prefill chunk size is hardcoded to 512 tokens (`PREFILL_CHUNK_SIZE`).
-- **A-8:** The server's simplified tokenizer uses a 32,000-entry identity vocabulary with hash-based fallback for unknown words.
-- **A-9:** The full `Tokenizer` library (BPE/WordPiece/Unigram with normalizer, pretokenizer, and JSON config loading) is implemented and loaded by `llama_model::load_tokenizer()`. Integration with the HTTP server's request/response path is in progress.
+- **A-8:** The server's simplified tokenizer (32,000-entry identity vocabulary with hash-based fallback for unknown words) is retained as an explicit **demo-mode fallback** — it is used only when no model is loaded, and is never mixed with the real tokenizer's output.
+- **A-9:** The full `Tokenizer` library (BPE/WordPiece/Unigram with normalizer, pretokenizer, and JSON config loading) is implemented, loaded by `llama_model::load_tokenizer()`, and fully integrated into the HTTP server's request/response path.
 - **A-10:** The server enforces a 10 MB maximum request size to prevent OOM/Slowloris attacks.
 - **A-11:** `llama_context::forward_pass()` now uses the `TransformerExecutor` for real weight-based inference through loaded GGUF/safetensors tensors.
 - **A-12:** The `BackendFactory` singleton is thread-safe for concurrent `select_backend()` calls. Backend registration happens once at construction.
@@ -919,7 +935,7 @@ Sampling:
 - **R-4:** The `gpu_backend.cpp` source file exists but its API surface is limited. It serves as a thin wrapper around backend-specific implementations.
 - **R-5:** The `kernel_tuner.cpp` source is compiled but has no header. Its purpose and API are unknown.
 - **R-6:** The `metal_backend.mm` source uses Objective-C++ and has actual Metal API usage (not just stubs). The full capability set is defined in `KernelCapability`.
-- **R-7:** The server's `tokenize()`/`detokenize()` methods still use a simplified approach. The full `Tokenizer` library is loaded by `llama_model` but full integration into the HTTP request path is pending.
+- **R-7 (resolved):** The server's `tokenize()`/`detokenize()` now route through the full `Tokenizer` loaded by `llama_model` when a model is present. Remaining item: the model's tokenizer vocab size is *warned* on mismatch with `n_vocab` but not hardened (e.g. no automatic vocab-size reconciliation in the sampler).
 - **R-8:** The `MemoryPlanner` is implemented but not yet wired into the main `TransformerExecutor` inference loop. Its scratch buffer management is available for future integration.
 
 ---
@@ -938,7 +954,7 @@ Sampling:
 
 ## 10. Open Questions
 
-1. **Tokenizer integration**: What is the current status of wiring the full `Tokenizer` library into the HTTP server's request/response path? Is this blocked on a specific issue, or is it planned for a future phase?
+1. **Tokenizer integration** (resolved): The full `Tokenizer` library is now wired into the HTTP server's request/response path — `tokenize()`/`detokenize()` route through the model's real tokenizer when a model is loaded. Open follow-ups: (a) vocab-size mismatch between tokenizer and `n_vocab` is only warned, not reconciled; (b) `llama_context::complete()` still hardcodes EOS as token 0, which is inconsistent with real tokenizer EOS ids.
 2. **WeightDispatcher kernel coverage**: Which of the 27 GGUF quantization types have verified GEMV kernel implementations? Which fall back to FP32 dequantization?
 3. **FlashAttention status**: Is FlashAttention implemented for CUDA, Metal, or both? What is the current test coverage?
 4. **PagedAttention kernels**: Are there native GPU kernels for PagedAttention, or does it fall back to CPU? What is the block size configuration?

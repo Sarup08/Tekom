@@ -88,23 +88,27 @@ public:
                             int64_t seq_len, int64_t head_dim,
                             float base, float scale,
                             float low_freq_factor, float high_freq_factor) override {
-        // CPU RoPE fallback: apply rotary embeddings inline
-        for (int64_t i = 0; i < seq_len * head_dim; ++i) {
+        // CPU RoPE fallback: rotate consecutive dimension pairs (q[2d],q[2d+1])
+        // and (k[2d],k[2d+1]) per token/head, matching the Metal shader.
+        for (int64_t i = 0; i < seq_len * head_dim; i += 2) {
             int64_t pos_idx = i / head_dim;
             int64_t dim_idx = i % head_dim;
             int32_t pos = positions[pos_idx];
             float dim_float = static_cast<float>(dim_idx);
-            float freq = std::pow(base, -dim_float / head_dim);
+            float freq = std::pow(base, -2.0f * dim_float / head_dim);
             if (freq < low_freq_factor) freq *= scale;
             else if (freq > high_freq_factor) freq /= scale;
             float angle = static_cast<float>(pos) * freq;
             float cos_val = std::cos(angle);
             float sin_val = std::sin(angle);
-            int64_t qk_idx = i * 2;
-            float q_val = q[qk_idx];
-            float k_val = k[qk_idx];
-            q[qk_idx] = q_val * cos_val - k_val * sin_val;
-            k[qk_idx] = k_val * cos_val + q_val * sin_val;
+            float q0 = q[i];
+            float q1 = q[i + 1];
+            float k0 = k[i];
+            float k1 = k[i + 1];
+            q[i]     = q0 * cos_val - q1 * sin_val;
+            q[i + 1] = q0 * sin_val + q1 * cos_val;
+            k[i]     = k0 * cos_val - k1 * sin_val;
+            k[i + 1] = k0 * sin_val + k1 * cos_val;
         }
     }
 
@@ -112,6 +116,10 @@ public:
     void dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
                             const float* x, float* y,
                             int64_t n_rows, int64_t n_cols) override {
+        // Phase 6.16 bug fix: ggml Q4_0 packs qs[j] low nibble -> element j,
+        // high nibble -> element j + n_cols/2 (split layout, requires
+        // n_cols % 32 == 0). The old code paired nibbles sequentially
+        // (x[i*2], x[i*2+1]), which is wrong for real Q4_0 data.
         for (int64_t r = 0; r < n_rows; ++r) {
             const uint8_t* row = A + r * (n_cols / 2);
             float sum = 0.0f;
@@ -119,8 +127,8 @@ public:
                 uint8_t nibbles = row[i];
                 int a0 = static_cast<int>(nibbles & 0x0F) - 8;
                 int a1 = static_cast<int>((nibbles >> 4) & 0x0F) - 8;
-                sum += static_cast<float>(a0) * x[i * 2];
-                sum += static_cast<float>(a1) * x[i * 2 + 1];
+                sum += static_cast<float>(a0) * x[i];
+                sum += static_cast<float>(a1) * x[i + n_cols / 2];
             }
             y[r] = sum * scales[r];
         }
@@ -149,8 +157,15 @@ public:
                 uint32_t mant = bits & 0x3;
                 uint32_t float_bits;
                 if (exp == 0) {
-                    float_bits = mant == 0 ? (sign << 31)
-                        : ((sign << 31) | ((0x7F - 15) << 23) | (mant << 21));
+                    // Zero or subnormal. E5M2 subnormal value = mant * 2^-16
+                    // (2^(1-bias) * mant/4 with bias=15), mant in {1,2,3}.
+                    if (mant == 0) {
+                        float_bits = sign << 31;  // +/-0
+                    } else {
+                        float v = std::ldexpf(static_cast<float>(mant), -16);
+                        if (sign) v = -v;
+                        std::memcpy(&float_bits, &v, sizeof(float));
+                    }
                 } else if (exp == 31) {
                     float_bits = mant == 0 ? ((sign << 31) | (0xFF << 23))
                         : ((sign << 31) | (0xFF << 23) | (mant << 21));

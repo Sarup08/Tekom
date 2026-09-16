@@ -45,16 +45,24 @@ private:
     static constexpr uint32_t GGUF_VERSION_2 = 2;
     static constexpr uint32_t GGUF_VERSION_3 = 3;
 
-    // Quantization types (subset)
+    // Quantization types (subset). Values MUST match ggml.h GGML_TYPE_*
+    // exactly (verified against ggml-org/llama.cpp master, ggml/include/ggml.h),
+    // NOT be renumbered: the raw uint32 read from a tensor's "type" field is
+    // cast directly to this enum. (Phase 6.16 audit found the previous values
+    // were misaligned: Q8_0 was 7, Q5_0 was 8, Q5_1 was 9, BF16 was 12 — so a
+    // real Q4_K tensor (byte 12) was silently decoded as BF16, and real
+    // Q8_0/Q5_0/Q5_1/BF16 tensors were misidentified or crashed.)
     enum class GgufQuant : uint8_t {
         F32 = 0,
         F16 = 1,
         Q4_0 = 2,
         Q4_1 = 3,
-        Q8_0 = 7,
-        Q5_0 = 8,
-        Q5_1 = 9,
-        BF16 = 12,
+        Q5_0 = 6,
+        Q5_1 = 7,
+        Q8_0 = 8,
+        Q8_1 = 9,
+        Q4_K = 12,
+        BF16 = 30,
     };
 
     // Parse GGUF header and metadata

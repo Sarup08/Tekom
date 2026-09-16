@@ -167,13 +167,16 @@ __global__ void gemv_q4_0_kernel(const uint8_t* __restrict__ A, const float* __r
     float sum = 0.0f;
 
     // Each thread processes multiple columns
+    // Phase 6.16 bug fix: ggml Q4_0 split layout — byte i holds element i
+    // (low nibble) and element i + n_cols/2 (high nibble). The old code
+    // paired x[i*2], x[i*2+1] (sequential), wrong for real Q4_0 data.
     for (int i = threadIdx.x; i < n_cols / 2; i += blockDim.x) {
         uint8_t nibbles = row[i];
-        int8_t a0 = (nibbles & 0x0F) - 8;  // Lower nibble, signed
-        int8_t a1 = ((nibbles >> 4) & 0x0F) - 8;  // Upper nibble, signed
+        int8_t a0 = (nibbles & 0x0F) - 8;  // Lower nibble -> element i
+        int8_t a1 = ((nibbles >> 4) & 0x0F) - 8;  // Upper nibble -> element i + n_cols/2
 
-        sum += static_cast<float>(a0) * x[i * 2];
-        sum += static_cast<float>(a1) * x[i * 2 + 1];
+        sum += static_cast<float>(a0) * x[i];
+        sum += static_cast<float>(a1) * x[i + n_cols / 2];
     }
 
     // Warp-level reduction
@@ -251,12 +254,14 @@ __device__ __forceinline__ float fp8_e5m2_to_float(uint8_t val) {
     uint32_t mant = bits & 0x3;
 
     if (exp == 0) {
-        // Subnormal or zero
+        // Zero or subnormal. E5M2 subnormal value = mant * 2^-16
+        // (2^(1-bias) * mant/4 with bias=15), mant in {1,2,3}.
         if (mant == 0) {
             float_bits = sign << 31;  // +/-0
         } else {
-            // Subnormal: denormalized number
-            float_bits = ((sign << 31) | ((0x7F - 15) << 23) | (mant << 21));
+            float v = ldexpf(static_cast<float>(mant), -16);
+            if (sign) v = -v;
+            memcpy(&float_bits, &v, sizeof(float));
         }
     } else if (exp == 31) {
         // Inf or NaN
@@ -758,12 +763,14 @@ __device__ __forceinline__ float fp8_e5m2_to_float(uint8_t val) {
     uint32_t mant = bits & 0x3;
 
     if (exp == 0) {
-        // Subnormal or zero
+        // Zero or subnormal. E5M2 subnormal value = mant * 2^-16
+        // (2^(1-bias) * mant/4 with bias=15), mant in {1,2,3}.
         if (mant == 0) {
             float_bits = sign << 31;  // +/-0
         } else {
-            // Subnormal: denormalized number
-            float_bits = ((sign << 31) | ((0x7F - 15) << 23) | (mant << 21));
+            float v = ldexpf(static_cast<float>(mant), -16);
+            if (sign) v = -v;
+            memcpy(&float_bits, &v, sizeof(float));
         }
     } else if (exp == 31) {
         // Inf or NaN

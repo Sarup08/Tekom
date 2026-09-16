@@ -88,11 +88,23 @@ void WeightDispatcher::load_single_weight(
     }
     std::cout << "]" << std::endl;
 
-    // For now, all weights are FP32 (dequantized by GGUF parser).
-    // In future phases, we will:
-    // 1. Preserve raw quantized data (Q4/Q8/FP8)
-    // 2. Extract per-row scales for Q4/Q8
-    // 3. Store raw data on GPU and dispatch quantized GEMV kernels
+    // Phase 6.16 audit (source-backed): the quantized GEMV branches in
+    // dispatch_gemm() are currently UNREACHABLE in normal transformer
+    // execution. The real loading path (llama_model::parse_gguf ->
+    // GgufParser) dequantizes every tensor to FP32 eagerly and records
+    // llama_quant_type::F32 for every tensor, so:
+    //   - qw.quant_type is always F32 for file-loaded models;
+    //   - qw.raw_data and qw.scales are never populated by this loader;
+    //   - the FP8/Q4/Q8 kernel paths in the backends exist and are
+    //     unit-tested directly, but production execution always takes the
+    //     FP32 path (or the dequantized-fallback path when a quantized
+    //     kernel is unavailable).
+    // This is a documented architectural limitation, not a bug: the
+    // quantized branches are exercised by tests via
+    // llama_model::set_weight_data()/set_tensor_quant(), and they remain
+    // correct for when raw quantized bytes are preserved in a future phase.
+    // Do not treat the "For now, all weights are FP32" behavior as a
+    // silent fallback: it is the only path the loader currently produces.
 
     // Allocate GPU memory for FP32 weights
     int64_t n_rows = qw.shape.dims[0];
@@ -148,13 +160,29 @@ void WeightDispatcher::dispatch_gemm(
 
     const QuantizedWeight& qw = it->second;
 
+    // Phase 6.16 bug fix: backend dispatch_matmul(A, B, C, M, K, N) computes
+    // C = A @ B with B laid out as [K, N]. Weights are stored as [N, K]
+    // (rows = outputs), so for non-square weights passing the raw pointer
+    // produced silently wrong results (the bug was invisible for square
+    // weights, which is how production models exercised it). Transpose into
+    // a scratch buffer for the matmul.
+    std::vector<float> wt;
+    const float* W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
+    if (K != N) {
+        wt.resize(static_cast<size_t>(K) * N);
+        for (int64_t k = 0; k < K; ++k) {
+            for (int64_t n = 0; n < N; ++n) {
+                wt[static_cast<size_t>(k) * N + n] = W[static_cast<size_t>(n) * K + k];
+            }
+        }
+        W = wt.data();
+    }
+
     // Select GEMM kernel based on quantization type
     switch (qw.quant_type) {
         case llama_quant_type::F32:
         case llama_quant_type::F16: {
             // FP32/F16 path: use matmul
-            // Weight is stored as [N, K], we need W^T = [K, N]
-            const float* W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
             backend_->dispatch_matmul(x, W, y, M, K, N);
             break;
         }
@@ -163,7 +191,6 @@ void WeightDispatcher::dispatch_gemm(
             // Q4_0 path: use dispatch_gemv_q4_0
             // Note: Currently weights are FP32, so this is a fallback
             // In future, will use raw Q4 data with scales
-            const float* W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
             backend_->dispatch_matmul(x, W, y, M, K, N);
             break;
         }
@@ -171,7 +198,6 @@ void WeightDispatcher::dispatch_gemm(
         case llama_quant_type::Q8_0: {
             // Q8_0 path: use dispatch_gemv_q8_0
             // Note: Currently weights are FP32, so this is a fallback
-            const float* W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
             backend_->dispatch_matmul(x, W, y, M, K, N);
             break;
         }
@@ -179,7 +205,6 @@ void WeightDispatcher::dispatch_gemm(
         case llama_quant_type::FP8_E5M2: {
             // FP8 E5M2 path: use dispatch_gemv_fp8_e5m2
             // Note: Currently weights are FP32, so this is a fallback
-            const float* W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
             backend_->dispatch_matmul(x, W, y, M, K, N);
             break;
         }
@@ -188,7 +213,6 @@ void WeightDispatcher::dispatch_gemm(
             // Unsupported quantization: dequantize to FP32 and use FP32 kernel
             std::cerr << "[WeightDispatcher] Unsupported quantization type for "
                       << weight_name << ", using FP32 fallback" << std::endl;
-            const float* W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
             backend_->dispatch_matmul(x, W, y, M, K, N);
             break;
         }

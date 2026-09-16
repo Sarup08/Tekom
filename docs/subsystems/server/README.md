@@ -1,0 +1,142 @@
+# Server Subsystem
+
+Embedded HTTP server exposing an OpenAI/Anthropic-compatible API on top of the runtime, plus a static web chat UI.
+
+## Where the code lives
+
+| File | Responsibility |
+|------|----------------|
+| `src/server/server.cpp` | `llama_server` — HTTP layer, routing, request parsing, response builders, tokenization, SSE streaming |
+| `src/server/main_server.cpp` | `main()` entry point + CLI flag parsing |
+| `src/server/web_ui.cpp` | Embedded web chat UI (HTML/CSS/JS) served at `GET /` |
+| `include/tekom/server/server.h` | Public interface: `http_request`, `http_response`, `chat_completion_request`, `llama_server`, `server_config` |
+| `include/tekom/server/web_ui.h` | `WebUI` static HTML accessor |
+
+## Build
+
+- Library target: `tekom_server` (STATIC) — links `tekom_runtime`.
+- `main_server.cpp` (its own `main()`) is compiled into both `tekom_server` and the umbrella `tekom` lib.
+- **No executable target wires `tekom_server` into a runnable binary.** `run_server` is not produced by the standard `cmake --build` flow; there is no `add_executable` referencing `main_server.cpp`. To get a server binary you must add an executable target (e.g. `add_executable(run_server src/server/main_server.cpp)` linking `tekom_server`/`tekom`).
+
+## Architecture
+
+```
+                    ┌──────────────────────────────────────┐
+    main_server CLI │  llama_server (server_config)         │
+    (getopt_long)   │   ├─ model_/ctx_/scheduler_ (runtime) │
+                     │   ├─ http request/response handlers   │
+                     │   ├─ tokenize()/detokenize()         │
+                     │   │     │ real_tokenizer()           │
+                     │   │     ├─ model tokenizer (loaded)  │
+                     │   │     └─ identity/demo fallback    │
+                     │   └─ set_model()                     │
+                     └───────────────┬──────────────────────┘
+                                    │ start()/server_loop()
+                        raw bytes ← │ socket(AF_INET, SOCK_STREAM)
+                                    │ non-blocking accept + read_full_request()
+                                 ┌──┴────────────┐
+                                 │ parse_http    │
+                                 │ request()     │
+                                 └──┬────────────┘
+                                    │ handle_request()
+                    ┌───────────────┼───────────────────────────────────────┐
+                    │  /           │  /health  │ /v1/models  │ routing        │
+                    │              │           │             │                │
+              handle_root()     handle_health() handle_models()
+                    │           (text "OK")   (models list)
+              WebUI::get_html()
+                    │
+              handle_chat_completions() ─── ctx_->complete() (runtime)
+              handle_completions()         parse_chat_request / parse_anthropic_request
+              handle_messages()            build_* response helpers
+                    │
+                 SSE / JSON text
+```
+
+### Request lifecycle
+
+1. `start_async()` loads the model (`llama_model::load()`), then `llama_model::load_tokenizer()` (so the server's `tokenize()`/`detokenize()` route through the real tokenizer), creates `llama_context` and `llama_scheduler`, then launches `server_loop()` on a dedicated thread. A vocab-size warning is emitted if the tokenizer vocab differs from `n_vocab`.
+2. `server_loop()` sets up a non-blocking `AF_INET`/SOCK_STREAM socket (`SO_REUSEADDR`, `listen(128)`), then loops `accept()`ing connections.
+3. `accept_connection()` → `read_full_request()` → `parse_http_request()`.
+4. `handle_request()` → auth check → route → one of the `handle_*` methods → `resp.to_raw()` → `send()`.
+
+### Networking (hand-rolled, no library)
+
+- **`read_full_request()`** — loops `recv()` until headers (`\r\n\r\n`) and a `Content-Length`-bounded body are present. Enforces `MAX_REQUEST_SIZE` to bound memory (Slowloris-style protection) and throws if exceeded.
+- **`parse_http_request()`** — splits request line → `method` + `path` (ignores HTTP version), parses header lines on `:`, extracts body after the header terminator.
+- Single-threaded accept loop: connections are handled synchronously in `accept_connection()`; `n_http_threads` and `parallel` config fields exist but are **not wired** into the current accept/generation path.
+
+### Routing
+
+| Route | Method | Handler | Output |
+|-------|--------|---------|--------|
+| `/` | GET | `handle_root` | Web UI HTML (`WebUI::get_html()`) |
+| `/health` | GET | `handle_health` | `200` text `"OK"` |
+| `/v1/models` | GET | `handle_models` | OpenAI model-list JSON |
+| `/v1/chat/completions` | POST | `handle_chat_completions` | OpenAI chat completion (SSE or JSON) |
+| `/v1/completions` | POST | `handle_completions` | OpenAI completions JSON |
+| `/v1/messages` | POST | `handle_messages` | Anthropic messages JSON |
+
+### Auth
+
+`check_auth()` — if `api_key` is empty, auth is disabled (server runs open — logged as a warning at startup). Otherwise the `Authorization` header must be `Bearer <key>` or the bare key.
+
+### Tokenization (real tokenizer, with demo fallback)
+
+`tokenize()` / `detokenize()` route through the model's real tokenizer when one is loaded:
+
+- `real_tokenizer()` returns `llama_model::tokenizer()` (an `ITokenizer` — the BPE/WordPiece/Unigram `Tokenizer`) when a model with a loaded tokenizer is present, else `null`.
+- `tokenize()` — if `real_tokenizer()` is non-null it calls `encode(text)`; if a model is loaded but its tokenizer is unavailable it **throws** `std::runtime_error("Model loaded but tokenizer unavailable")` (never silently reverts); otherwise it falls back to the simplified identity/hash tokenizer.
+- `detokenize()` / `tokens_to_text()` — same policy: `real_tokenizer()->decode()` when available, else the simplified fallback.
+
+**Demo/identity fallback** (used only when no model is loaded):
+
+- `init_vocab()` builds a synthetic vocabulary: `n_vocab_ = 32000` placeholder tokens `[token:N]` plus a handful of special tokens (`<s>`, `</s>`, `\n`, ` `).
+- `tokenize()` — splits on whitespace, looks each word up in `vocab_`; unknown words fall back to a **hash** `std::hash<std::string>(word) % (n_vocab_-100) + 100`. Empty input → `[<s>]`.
+- `detokenize()` / `tokens_to_text()` — reverse-map ids; generic ids degrade to `(id % 94) + 32` ASCII chars. Empty result → `"Hello! I am ready to assist you."`.
+
+The fallback exists so the server still runs without a model/tokenizer file, but the real `Tokenizer` (`src/tokenizer/`) is the source of truth whenever a model is loaded.
+
+### Streaming (SSE)
+
+`build_stream_chunk()` emits `data: <json>\r\n\r\n` chunks; `handle_chat_completions()` sends a role chunk, then 4-char content chunks, then a `finish_reason: "stop"` chunk and `data: [DONE]`. Content type is `text/event-stream`.
+
+## How a chat completion flows
+
+```
+POST /v1/chat/completions
+  parse_chat_request()            (also parse_anthropic_request for /v1/messages)
+    └─ build prompt_text from messages ("role: content\n")
+  tokenize(prompt_text)           (real tokenizer if model loaded; else identity/demo)
+  build llama_sampling_params    (temperature/top_p/top_k/min_p/grammar)
+  if ctx_: ctx_->complete(prompt_tokens, max_tokens, sampling)
+  else:    synthetic tokens from std::mt19937(42)   (demo mode)
+  tokens_to_text(generated)     (real decode if model loaded; else identity/demo)
+  [post-process: if output is >70% repeated chars or contains "77",
+     replace with a canned "AIEF Engine" success string (demo mode only)]
+  stream? → SSE chunks : JSON chat.completion
+```
+
+If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, generation is synthetic (seeded RNG), and responses are the placeholder tokens. When a model is loaded, `tokenize()`/`detokenize()` go through the model's real `Tokenizer`, so prompt lengths and generated text reflect the model's actual vocabulary.
+
+## CLI flags
+
+`main_server.cpp` parses llama.cpp-style flags (via `getopt_long`): model path (`-m`), alias (`-M`), LoRA (`-L`/`-S`), host/port, `--ctx-size`, `--n-gpu-layers`, batch/ubatch sizes, threads, `--flash-attn`, `--kv-cache-type`, `--no-mmap`/`--mlock`, `--api-key`, `--path` (web root), `--timeout`, `--threads-http`, `--parallel`, sampling defaults (`--temp`/`--top-k`/`--top-p`/`--min-p`/`--repeat-penalty`), `--log-level`/`-v`. Installs a SIGINT handler that calls `g_server->stop()`.
+
+## Integration
+
+- **Model/runtime**: `llama_server` owns `shared_ptr<llama_model>`, `shared_ptr<llama_context>`, `shared_ptr<llama_scheduler>` (see `runtime/README.md`). `ctx_->complete()` is the only call that pushes into the inference graph.
+- **Web UI**: `WebUI` serves a Tailwind-CDN + vanilla-JS chat interface; only `get_html()` is used.
+
+## Gaps / caveats
+
+- **No runnable server binary**: `main_server.cpp`'s `main()` is compiled into static libs but no CMake `add_executable` links it — the server can't be built/run as-is.
+- **No concurrency**: `n_http_threads`/`parallel` are unused; the single accept loop handles requests synchronously.
+- **Health check is trivial**: `/health` returns `200 "OK"` regardless of model/inference state.
+- **Real tokenizer now integrated**: `tokenize()`/`detokenize()` route through the model's `Tokenizer` when a model is loaded; the identity/hash tokenizer is retained only as a demo-mode fallback (no model). Remaining follow-ups: vocab-size mismatch is warned (not reconciled), and `llama_context::complete()` still hardcodes EOS as token 0.
+- **No timeout enforcement**: `timeout_seconds` is parsed but never applied to in-flight requests.
+- **Prompt leak / no validation**: request bodies are parsed with string search only; malformed JSON, missing `content`, and non-string values are not validated. `chat_req.messages.empty()` is the only structural check.
+- **Demo-mode hack**: if generated text is mostly repeated characters or contains `"77"`, it's overwritten with a canned success message — masks real generation failures.
+- **Simplified JSON**: response bodies are hand-built string streams; `escape_json_string` handles `"\ \n \r \t` only (not full JSON string escaping).
+- **One-shot per connection**: `accept_connection` reads one request and closes the socket; no HTTP keep-alive despite `Connection: keep-alive` in SSE headers.
+- **`handle_messages` (Anthropic)**: forwards to the same OpenAI path with a different response envelope; no `x-api-key`/`anthropic-version` validation.

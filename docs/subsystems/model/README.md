@@ -1,0 +1,135 @@
+# Model Subsystem
+
+Model loading, the KV cache + inference context, token sampling, and the batched inference scheduler. This is the layer the runtime and server build on.
+
+## Where the code lives
+
+| File | Responsibility |
+|------|----------------|
+| `include/tekom/model/llama_model.h` | `llama_model`, `llama_model_config`, `llama_model_meta`, `llama_quant_type`, `llama_arch` |
+| `src/model/llama_model.cpp` | GGUF / safetensors / format-detector loading, metadata extraction, architecture detection, tokenizer loading |
+| `include/tekom/model/llama_context.h` | `llama_context`, `llama_kv_cache_view`, `llama_batch`, `llama_sampler`, `llama_sampling_params`, `llama_token_data`, `llama_seq_stats` |
+| `src/model/llama_context.cpp` | All three classes above — KV cache, forward pass, sampling, RoPE, **and** `llama_scheduler` |
+| `include/tekom/model/llama_scheduler.h` | `llama_scheduler` interface, `llama_request`, `request_type`, `prefill_state` |
+
+> Note: `llama_scheduler` is **declared** in `llama_scheduler.h` but **implemented** in `llama_context.cpp` (lines 866–1027). There is no separate `llama_scheduler.cpp`.
+
+## Build
+
+- Library target: `tekom_model` (STATIC) — links `tekom_ir`, `tekom_backend`, `tekom_core`.
+- Test: `test_phase619_sampler` (links `tekom`) — exercises the `llama_sampler`.
+- No dedicated model-load or context integration test exists; `test_real_model` is an integration test skipped in CTest (needs a GGUF file arg).
+
+## Architecture
+
+```
+                        llama_model (weights + metadata)
+  ┌──────────────────────────────────────────────────────────────┐
+  │  llama_model::load()                                          │
+  │   .gguf  → GgufParser (get_metadata + parse → IRExecutor)     │
+  │   .st/.saf/safetensors → ModelLoader::load                    │
+  │   else → ModelLoader::load (format auto-detect)               │
+  │   all paths: eager dequant → FP32, weight_data_[name]         │
+  └──────────────────────────────────────────────────────────────┘
+                                          │  shared_ptr
+                                          ▼
+  llama_context ──────────────────────────────────────────────┐
+  │  ctor: kv_cache_ = llama_kv_cache_view(...)                │
+  │       executor_ = TransformerExecutor(exec_config,         │
+  │           &cpu_backend_, CpuMemoryAllocator)               │
+  │       executor_->load_weights(*model); init_kv_cache()     │
+  │                                                            │
+  │  complete(prompt, n, params)                               │
+  │   └─ encode(chunked_prefill) → forward_pass → executor     │
+  │   └─ loop: decode() → sampler.init → sampler.sample()      │
+  │                                                            │
+  │  decode() → block alloc → apply_rope_to_cached_keys() →    │
+  │             executor_->decode() (or placeholder logits)    │
+  │                                                            │
+  │  RoPE: apply_rope (standard) / apply_rope_yarn (YaRN)      │
+  └──────────────────────────────────────────────────────────────┘
+                                          │  shared_ptr
+                                          ▼
+  llama_scheduler ── submit()/start()/step()/stop()
+   queue → active (≤ n_parallel slots) → process_prefill/process_decode/COMPLETE
+   scheduler_loop thread: step() every 1 ms
+```
+
+## llama_model — loading & storage
+
+- `load()` dispatches on file signature:
+  - `.gguf` → `parse_gguf()` (`GgufParser::get_metadata` + `GgufParser::parse`).
+  - `.st` / `.saf` / path containing `safetensors` → `parse_safetensors()` (`ModelLoader::load`).
+  - otherwise → `ModelLoader::load()` for format auto-detection.
+- `extract_metadata()` maps GGUF `general.*` keys to `llama_model_meta`: `general.name`, `general.architecture`, `vocab.size`, `context_length`, `embedding_length`, `block_count`, `attention.head_count(_kv)`, `feed_forward_length`, `rope.freq_base/scale`, and YaRN/linear `rope.scaling.*`. Unknown keys default to 0 (or config fallbacks).
+- `detect_architecture()` maps architecture strings (`llama`, `qwen2`, `mistral`, `phi-3`, `deepseek2`, …) to `llama_arch` enums; unknown → `OTHER`.
+- **All weights are dequantized eagerly to FP32.** `parse_gguf()` records `quant = F32` for every tensor even though GGUF may contain quantized data — the raw quantized bytes are not preserved (see Gaps).
+- Storage: `weight_data_` (name → `vector<float>`) and `tensor_infos_` (name → shape/quant). Accessors: `get_weight`, `get_weight_data`, `get_tensor_info`, `tensor_names`.
+- **Testing hooks** (for `WeightDispatcher` non-F32 paths): `inject_weights`, `set_weight_data`, `set_tensor_quant`, `set_meta` — populate weights/quant without file I/O.
+- `load_tokenizer()` finds a tokenizer file alongside the model (`ModelLoader::find_tokenizer_file`) and loads it via `Tokenizer::from_file`; records `tokenizer_vocab_size_`.
+
+## llama_context — inference context
+
+- Owns the paged KV cache (`llama_kv_cache_view`) and a `TransformerExecutor` (CPU backend). The executor does the real forward pass: Embedding → Transformer layers → Final RMSNorm → LM head → Logits.
+- `encode()` = `chunked_prefill()` (splits prompts into 512-token chunks, `PREFILL_CHUNK_SIZE`).
+- `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.
+- `complete()` = chunked prefill + autoregressive decode loop. Each step: `decode()` → `sampler.init(logits)` → `sampler.sample()`. Stops on token 0 (EOS).
+- **Fallback**: if the `TransformerExecutor` failed to initialize or is null, `forward_pass`/`decode` return **zero-filled placeholder logits** of shape `{n_tokens, max(n_vocab,32000)}`. Executor-init failure is **non-fatal** (logged only).
+
+### KV cache
+
+`llama_kv_cache_view` implements PagedAttention memory management:
+- Virtualizes cache into physical blocks (`block_size`, default 16 tokens). Block table maps token index → physical block; offset tracks position within a block.
+- `alloc_block` / `free_block` / `inc_ref` / `dec_ref` (reference counting for shared prefixes); `defrag`; usage accounting (`memory_used_bytes`, `capacity_tokens`).
+- Physical layout: `BlockTable[floor(i/B)] * B + (i mod B)`.
+- Supports a `cache_type` string (`f16`, `q8_0`, `q4_0`, `fp8_e5m2`); `llama_context` sets it from `model->kv_cache_type()` when not `f16`.
+
+### RoPE
+
+- `apply_rope()` — standard rotary embeddings: `inv_freq = base^(-2d/head_dim)`, rotate dimension pairs by `position * inv_freq`.
+- `apply_rope_yarn()` — simplified YaRN scaling for extended context.
+- `apply_rope_to_cached_keys()` — rotates all cached keys at a position (YaRN variant when YaRN enabled). Documented as a cache-consistency layer; the executor also applies RoPE internally during attention.
+
+## llama_sampler — token sampling
+
+`llama_sampler` (in `llama_context.cpp`):
+- `sample()` applies, in order: `apply_top_k` → `apply_top_p` → `apply_min_p` → `apply_temperature` → `apply_grammar` → `softmax()` → categorical sample via xorshift64 PRNG.
+- `apply_top_k()` — partial_sort to keep the k highest logits, rest → `-∞`.
+- `apply_top_p()` — nucleus filter on cumulative softmax probability.
+- `apply_min_p()` — keep tokens whose probability ≥ `min_p * max_prob`.
+- `apply_temperature()` — scale logits by `1/temperature` (temperature ≤ 0 disables).
+- `apply_grammar()` / `build_grammar()` / `mask_grammar()` — GBNF constrained decoding. **Currently a no-op stub**: `build_grammar` just sets `initialized`, and `mask_grammar` always allows every token.
+- `accept()` — pushes token to history, transitions grammar state, and applies repetition penalty (`penalty_repeat`, `penalty_range`) by rescaling matching logits.
+- PRNG: `rng_next()` is a xorshift64; seeded from `temperature > 0 ? 42 : 0`.
+
+## llama_scheduler — batched inference
+
+`llama_scheduler` (declared `llama_scheduler.h`, implemented `llama_context.cpp:866`):
+- `request_type`: `PREFILL`, `DECODE`, `COMPLETE`.
+- `submit()` queues a `llama_request`; `start()` launches a `scheduler_loop()` worker thread (`step()` every 1 ms); `stop()` joins it.
+- `step()` — moves queued → active up to `n_parallel_` slots (continuous batching), then dispatches:
+  - `PREFILL` → `process_prefill()` (chunked `ctx_->encode()`; TTFT tracked).
+  - `DECODE` → `process_decode()` (single-token `ctx_->decode()` + `sampler.sample()`; ITL tracked).
+  - `COMPLETE` → `ctx_->complete()` directly, then fires the request callback.
+- Tracks avg TTFT/ITL; `handle_sigint()` is a stub (prints a message, does nothing).
+
+## Integration
+
+- **Server** (`server/README.md`): `llama_server` owns `llama_model` + `llama_context` + `llama_scheduler`; `ctx_->complete()` is the inference entry point.
+- **Runtime** (`runtime/README.md`): `TransformerExecutor` (created inside `llama_context`) is the actual compute; `WeightDispatcher` maps GGUF names → executor names.
+- **Tests**: `test_phase619_sampler` (sampling), `test_real_model` (integration, manual).
+
+## Gaps / caveats
+
+- **GGUF quantization not preserved**: `parse_gguf()` always records `F32`; raw quantized bytes are discarded, so quantized GEMV paths (exercised only via `set_tensor_quant` test hooks) aren't reachable from real GGUF files.
+- **Zero-filled placeholder logits**: when the `TransformerExecutor` isn't available, `forward_pass`/`decode` return all-zero logits — generation proceeds but is meaningless. Non-fatal, so a broken model silently "works".
+- **No real sampling when executor is down**: `complete()` samples from the zero-logit distribution (uniform-ish), so demo/failed paths produce pseudo-output.
+- **Grammar is a stub**: `apply_grammar`/`build_grammar`/`mask_grammar` allow all tokens; GBNF constrained decoding is not implemented.
+- **RoPE is host-side, duplicated**: `apply_rope_to_cached_keys` rotates cached keys, and the executor *also* applies RoPE internally — potential double-rotation / correctness risk.
+- **RoPE math**: `inv_freq` uses `2*d/head_dim` indexing; simplified YaRN (documented) is not the reference implementation.
+- **Scheduler is CPU-only and single-threaded-IO**: `scheduler_loop` calls `ctx_->complete` synchronously in `step()`; the `PREFILL`/`DECODE` interleaving in the class doc comment ("dual-batch interleaving", "async CPU-GPU double-buffering") is **not** implemented — `step()` runs COMPLETE synchronously and PREFILL/DECODE paths aren't driven by the loop in practice.
+- **`schedule_step()` declared, not defined** in `llama_scheduler.h` — referenced in the header but never implemented.
+- **`handle_sigint` does nothing** beyond printing a message.
+- **`llama_scheduler` impl lives in `llama_context.cpp`**, which is unusual and makes the two files tightly coupled.
+- **No continuous-batching prefill**: `process_prefill` runs the whole prompt in one `encode()` call and marks complete immediately; the `prefill_states_` chunking (`chunk_idx`) is set up but not iterated across `step()` calls.
+- **KV cache is FP32 and rebuilt**: `llama_kv_cache_view` stores `float` key/value regardless of `cache_type`; the cache type string only records intent.

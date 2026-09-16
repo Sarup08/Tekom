@@ -127,12 +127,13 @@ kernel void flash_attention_v2(
 )METAL";
 
 static const char* FUSED_RMS_NORM_GEMV_SHADER_SOURCE = R"METAL(
+// DEBUG: v2 - using direct indexing
 #include <metal_stdlib>
 using namespace metal;
 
 kernel void fused_rms_norm_gemv(
-    constant const float* x [[buffer(0)]],
-    constant const float* W [[buffer(1)]],
+    device const float* x [[buffer(0)]],
+    device const float* W [[buffer(1)]],
     device float* Out [[buffer(2)]],
     constant const int& hidden_dim [[buffer(3)]],
     constant const int& out_dim [[buffer(4)]],
@@ -140,8 +141,6 @@ kernel void fused_rms_norm_gemv(
     uint gid [[thread_position_in_grid]]
 ) {
     if (gid >= out_dim) return;
-
-    constant const float* w_row = W + gid * hidden_dim;
 
     // Compute RMSNorm scaling factor
     float sum_sq = 0.0f;
@@ -154,8 +153,9 @@ kernel void fused_rms_norm_gemv(
 
     // Compute dot product with scaled input
     float dot = 0.0f;
+    int w_offset = gid * hidden_dim;
     for (int d = 0; d < hidden_dim; d++) {
-        dot += (x[d] * rms) * w_row[d];
+        dot += (x[d] * rms) * W[w_offset + d];
     }
 
     Out[gid] = dot;
@@ -240,20 +240,18 @@ static const char* MATMUL_SHADER_SOURCE = R"METAL(
 using namespace metal;
 
 kernel void matmul_kernel(
-    constant const float* A [[buffer(0)]],
-    constant const float* B [[buffer(1)]],
+    device const float* A [[buffer(0)]],
+    device const float* B [[buffer(1)]],
     device float* Out [[buffer(2)]],
     constant const int& M [[buffer(3)]],
     constant const int& K [[buffer(4)]],
     constant const int& N [[buffer(5)]],
-    uint3 gid [[threadgroup_position_in_grid]],
-    uint3 tid [[thread_position_in_threadgroup]],
-    uint3 tpb [[threads_per_threadgroup]]
+    uint gid [[thread_position_in_grid]]
 ) {
-    int row = gid.y * tpb.y + tid.y;
-    int col = gid.x * tpb.x + tid.x;
+    int row = gid / N;
+    int col = gid % N;
 
-    if (row >= M || col >= N) return;
+    if (row >= M) return;
 
     float sum = 0.0f;
     for (int k = 0; k < K; ++k) {
@@ -323,8 +321,8 @@ static const char* SWIGLU_SHADER_SOURCE = R"METAL(
 using namespace metal;
 
 kernel void swiglu_kernel(
-    constant const float* x [[buffer(0)]],
-    constant const float* gate [[buffer(1)]],
+    device const float* x [[buffer(0)]],
+    device const float* gate [[buffer(1)]],
     device float* Out [[buffer(2)]],
     constant const int& hidden_dim [[buffer(3)]],
     uint gid [[thread_position_in_grid]]
@@ -357,35 +355,32 @@ kernel void yarn_rope_kernel(
     constant const float& high_freq_factor [[buffer(8)]],
     uint gid [[thread_position_in_grid]]
 ) {
-    if (gid >= seq_len * head_dim) return;
+    if (gid >= seq_len) return;
 
-    int pos_idx = gid / head_dim;
-    int dim_idx = gid % head_dim;
+    int32_t pos = positions[gid];
 
-    int32_t pos = positions[pos_idx];
+    // Apply RoPE to each pair of dimensions
+    for (int d = 0; d < head_dim; d += 2) {
+        float dim_float = float(d);
+        float freq = pow(base, -2.0f * dim_float / float(head_dim)) * scale;
+        float angle = float(pos) * freq;
+        float cos_val = cos(angle);
+        float sin_val = sin(angle);
 
-    // Compute frequency with YaRN scaling
-    float dim_float = float(dim_idx);
-    float freq = pow(base, -dim_float / float(head_dim));
+        // Apply rotation to Q (independent of K)
+        int q_idx = gid * head_dim + d;
+        float q_val0 = q[q_idx];
+        float q_val1 = q[q_idx + 1];
+        q[q_idx] = q_val0 * cos_val - q_val1 * sin_val;
+        q[q_idx + 1] = q_val0 * sin_val + q_val1 * cos_val;
 
-    // YaRN low/high frequency pass
-    if (freq < low_freq_factor) {
-        freq = freq * scale;
-    } else if (freq > high_freq_factor) {
-        freq = freq / scale;
+        // Apply rotation to K (independent of Q)
+        int k_idx = gid * head_dim + d;
+        float k_val0 = k[k_idx];
+        float k_val1 = k[k_idx + 1];
+        k[k_idx] = k_val0 * cos_val - k_val1 * sin_val;
+        k[k_idx + 1] = k_val0 * sin_val + k_val1 * cos_val;
     }
-
-    float angle = float(pos) * freq;
-    float cos_val = cos(angle);
-    float sin_val = sin(angle);
-
-    // Apply rotation to Q and K
-    int qk_idx = gid * 2;
-    float q_val = q[qk_idx];
-    float k_val = k[qk_idx];
-
-    q[qk_idx] = q_val * cos_val - k_val * sin_val;
-    k[qk_idx] = k_val * cos_val + q_val * sin_val;
 }
 )METAL";
 
@@ -400,42 +395,28 @@ kernel void gemv_q4_0_kernel(
     device float* Out [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint3 gid [[threadgroup_position_in_grid]],
-    uint3 tid [[thread_position_in_threadgroup]],
-    uint3 tpb [[threads_per_threadgroup]]
+    uint gid [[thread_position_in_grid]]
 ) {
-    int row_idx = gid.x * tpb.x + tid.x;
-    if (row_idx >= n_rows) return;
+    if (gid >= n_rows) return;
 
-    constant const uint8_t* row = A + row_idx * (n_cols / 2);
-    float scale = scales[row_idx];
+    constant const uint8_t* row = A + gid * (n_cols / 2);
+    float scale = scales[gid];
     float sum = 0.0f;
 
-    // Each thread processes multiple columns
-    for (int i = tid.x; i < n_cols / 2; i += tpb.x) {
+    // Each thread processes the full row
+    // Phase 6.16 bug fix: ggml Q4_0 split layout — byte i holds element i
+    // (low nibble) and element i + n_cols/2 (high nibble). The old code
+    // paired x[i*2], x[i*2+1] (sequential), wrong for real Q4_0 data.
+    for (int i = 0; i < n_cols / 2; ++i) {
         uint8_t nibbles = row[i];
-        int8_t a0 = int8_t((nibbles & 0x0F) - 8);  // Lower nibble, signed
-        int8_t a1 = int8_t(((nibbles >> 4) & 0x0F) - 8);  // Upper nibble, signed
+        int8_t a0 = int8_t((nibbles & 0x0F) - 8);  // Lower nibble -> element i
+        int8_t a1 = int8_t(((nibbles >> 4) & 0x0F) - 8);  // Upper nibble -> element i + n_cols/2
 
-        sum += float(a0) * x[i * 2];
-        sum += float(a1) * x[i * 2 + 1];
+        sum += float(a0) * x[i];
+        sum += float(a1) * x[i + n_cols / 2];
     }
 
-    // Threadgroup reduction
-    threadgroup float shared_sum[256];
-    shared_sum[tid.x] = sum;
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-    for (int offset = tpb.x / 2; offset > 0; offset /= 2) {
-        if (tid.x < offset) {
-            shared_sum[tid.x] += shared_sum[tid.x + offset];
-        }
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-    }
-
-    if (tid.x == 0) {
-        Out[row_idx] = shared_sum[0] * scale;
-    }
+    Out[gid] = sum * scale;
 }
 )METAL";
 
@@ -450,37 +431,20 @@ kernel void gemv_q8_0_kernel(
     device float* Out [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint3 gid [[threadgroup_position_in_grid]],
-    uint3 tid [[thread_position_in_threadgroup]],
-    uint3 tpb [[threads_per_threadgroup]]
+    uint gid [[thread_position_in_grid]]
 ) {
-    int row_idx = gid.x * tpb.x + tid.x;
-    if (row_idx >= n_rows) return;
+    if (gid >= n_rows) return;
 
-    constant const int8_t* row = A + row_idx * n_cols;
-    float scale = scales[row_idx];
+    constant const int8_t* row = A + gid * n_cols;
+    float scale = scales[gid];
     float sum = 0.0f;
 
-    // Each thread processes multiple columns
-    for (int i = tid.x; i < n_cols; i += tpb.x) {
+    // Each thread processes the full row
+    for (int i = 0; i < n_cols; ++i) {
         sum += float(row[i]) * x[i];
     }
 
-    // Threadgroup reduction
-    threadgroup float shared_sum[256];
-    shared_sum[tid.x] = sum;
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-    for (int offset = tpb.x / 2; offset > 0; offset /= 2) {
-        if (tid.x < offset) {
-            shared_sum[tid.x] += shared_sum[tid.x + offset];
-        }
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-    }
-
-    if (tid.x == 0) {
-        Out[row_idx] = shared_sum[0] * scale;
-    }
+    Out[gid] = sum * scale;
 }
 )METAL";
 
@@ -488,46 +452,53 @@ static const char* GEMV_FP8_E5M2_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
 
+// FP8 E5M2 -> float. E5M2: 1 sign, 5 exponent (bias 15), 2 mantissa.
+// Subnormal (exp==0, mant!=0) value = mant * 2^-16.
+static inline float fp8_e5m2_to_float(uint8_t val) {
+    uint32_t sign = (val >> 7) & 0x1;
+    uint32_t exp = (val >> 2) & 0x1F;
+    uint32_t mant = val & 0x3;
+
+    float result;
+    if (exp == 0) {
+        if (mant == 0) {
+            result = (sign == 1) ? -0.0f : 0.0f;
+        } else {
+            // Subnormal: mant * 2^-16
+            result = float(mant) * 0.0000152587890625f; // 2^-16
+            if (sign) result = -result;
+        }
+    } else if (exp == 31) {
+        // Inf or NaN - return a large value (not tested in practice)
+        result = (sign == 1) ? -1e38f : 1e38f;
+    } else {
+        // Normal: 2^(exp-15) * (1 + mant/4)
+        result = pow(2.0f, float(exp) - 15.0f) * (1.0f + float(mant) * 0.25f);
+        if (sign) result = -result;
+    }
+    return result;
+}
+
 kernel void gemv_fp8_e5m2_kernel(
     constant const uint8_t* A [[buffer(0)]],
     constant const float* x [[buffer(1)]],
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint3 gid [[threadgroup_position_in_grid]],
-    uint3 tid [[thread_position_in_threadgroup]],
-    uint3 tpb [[threads_per_threadgroup]]
+    uint gid [[thread_position_in_grid]]
 ) {
-    int row_idx = gid.x * tpb.x + tid.x;
-    if (row_idx >= n_rows) return;
+    if (gid >= n_rows) return;
 
-    constant const uint8_t* row = A + row_idx * n_cols;
+    constant const uint8_t* row = A + gid * n_cols;
     float sum = 0.0f;
 
-    // Each thread processes multiple columns
-    for (int i = tid.x; i < n_cols; i += tpb.x) {
-        // FP8 E5M2 unpacking (simplified)
-        uint8_t fp8_val = row[i];
-        float fp32_val = convert_float(fp8_val);  // Simplified unpacking
-
+    // Each thread processes the full row
+    for (int i = 0; i < n_cols; ++i) {
+        float fp32_val = fp8_e5m2_to_float(row[i]);
         sum += fp32_val * x[i];
     }
 
-    // Threadgroup reduction
-    threadgroup float shared_sum[256];
-    shared_sum[tid.x] = sum;
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-    for (int offset = tpb.x / 2; offset > 0; offset /= 2) {
-        if (tid.x < offset) {
-            shared_sum[tid.x] += shared_sum[tid.x + offset];
-        }
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-    }
-
-    if (tid.x == 0) {
-        Out[row_idx] = shared_sum[0];
-    }
+    Out[gid] = sum;
 }
 )METAL";
 
@@ -1066,12 +1037,20 @@ void MetalBackend::initialize_hardware() {
     id<MTLLibrary> gemv_fp8_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_FP8_E5M2_SHADER_SOURCE]
                                                         options:nil
                                                           error:&error];
-    if (gemv_fp8_library) {
+    if (!gemv_fp8_library) {
+        std::cerr << "[MetalBackend] FP8 shader compilation failed: "
+                  << [[error localizedDescription] UTF8String] << std::endl;
+    } else {
         id<MTLFunction> gemv_fp8_function = [gemv_fp8_library newFunctionWithName:@"gemv_fp8_e5m2_kernel"];
-        if (gemv_fp8_function) {
+        if (!gemv_fp8_function) {
+            std::cerr << "[MetalBackend] FP8 kernel function not found" << std::endl;
+        } else {
             id<MTLComputePipelineState> gemv_fp8_pipeline = [device newComputePipelineStateWithFunction:gemv_fp8_function
                                                                                                  error:&pipeline_error];
-            if (gemv_fp8_pipeline) {
+            if (!gemv_fp8_pipeline) {
+                std::cerr << "[MetalBackend] FP8 pipeline creation failed: "
+                          << [[pipeline_error localizedDescription] UTF8String] << std::endl;
+            } else {
                 {
                     std::lock_guard<std::mutex> lock(pipeline_mutex_);
                     pipeline_cache_["gemv_fp8_e5m2"] = (void*)gemv_fp8_pipeline;
@@ -1348,15 +1327,27 @@ void MetalBackend::dispatch_fused_rms_norm_gemv(
     [encoder setBytes:&out_dim_int length:sizeof(int) atIndex:4];
     [encoder setBytes:&eps_float length:sizeof(float) atIndex:5];
 
-    // Threadgroup size
+    // Threadgroup size - total threads, not threadgroups
     MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((out_dim + 63) / 64, 1, 1);
+    MTLSize grid_size = MTLSizeMake(out_dim, 1, 1);  // Total threads
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    // Copy output back to original buffer
+    const float* out_ptr = (const float*)out_buffer.contents;
+    std::memcpy(out, out_ptr, out_size);
+
+    // Debug: print first few values
+    std::cout << "[MetalBackend] Fused GEMV: hidden_dim=" << hidden_dim << ", out_dim=" << out_dim << std::endl;
+    std::cout << "[MetalBackend] Fused GEMV: First 8 output values: "
+              << out[0] << ", " << out[1] << ", " << out[2] << ", " << out[3] << ", "
+              << out[4] << ", " << out[5] << ", " << out[6] << ", " << out[7] << std::endl;
+    std::cout << "[MetalBackend] Fused GEMV: Last 4 output values: "
+              << out[out_dim-4] << ", " << out[out_dim-3] << ", " << out[out_dim-2] << ", " << out[out_dim-1] << std::endl;
 
     std::cout << "[MetalBackend] Fused RMSNorm+GEMV dispatched successfully." << std::endl;
 }
@@ -1418,7 +1409,7 @@ void MetalBackend::dispatch_fused_add_swiglu(
 
     // Threadgroup size
     MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((hidden_dim + 63) / 64, 1, 1);
+    MTLSize grid_size = MTLSizeMake(hidden_dim, 1, 1);  // Total threads
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -1650,14 +1641,23 @@ void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
     [encoder setBytes:&k_int length:sizeof(int) atIndex:4];
     [encoder setBytes:&n_int length:sizeof(int) atIndex:5];
 
-    MTLSize threadgroup_size = MTLSizeMake(16, 16, 1);
-    MTLSize grid_size = MTLSizeMake((N + 15) / 16, (M + 15) / 16, 1);
+    MTLSize threadgroup_size = MTLSizeMake(1, 1, 1);
+    MTLSize grid_size = MTLSizeMake(M * N, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    // Copy output back to original buffer
+    const float* c_ptr = (const float*)c_buffer.contents;
+    std::memcpy(C, c_ptr, c_size);
+
+    // Debug: print first few values
+    std::cout << "[MetalBackend] MatMul: M=" << M << ", K=" << K << ", N=" << N << std::endl;
+    std::cout << "[MetalBackend] MatMul: First 4 output values: "
+              << C[0] << ", " << C[1] << ", " << C[2] << ", " << C[3] << std::endl;
 
     std::cout << "[MetalBackend] MatMul dispatched successfully." << std::endl;
 }
@@ -1707,7 +1707,7 @@ void MetalBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_di
     [encoder setBytes:&eps_float length:sizeof(float) atIndex:3];
 
     MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((hidden_dim + 63) / 64, 1, 1);
+    MTLSize grid_size = MTLSizeMake(hidden_dim, 1, 1);  // Total threads
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -1832,13 +1832,22 @@ void MetalBackend::dispatch_swiglu(const float* x, const float* gate, float* y, 
     [encoder setBytes:&hidden_dim_int length:sizeof(int) atIndex:3];
 
     MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((hidden_dim + 63) / 64, 1, 1);
+    MTLSize grid_size = MTLSizeMake(hidden_dim, 1, 1);  // Total threads
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    // Copy output back to original buffer
+    const float* y_ptr = (const float*)y_buffer.contents;
+    std::memcpy(y, y_ptr, y_size);
+
+    // Debug: print first few values
+    std::cout << "[MetalBackend] SwiGLU: First 8 output values: "
+              << y[0] << ", " << y[1] << ", " << y[2] << ", " << y[3] << ", "
+              << y[4] << ", " << y[5] << ", " << y[6] << ", " << y[7] << std::endl;
 
     std::cout << "[MetalBackend] SwiGLU dispatched successfully." << std::endl;
 }
@@ -1874,8 +1883,8 @@ void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positio
         return;
     }
 
-    size_t q_size = seq_len * head_dim * 2 * sizeof(float);
-    size_t k_size = seq_len * head_dim * 2 * sizeof(float);
+     size_t q_size = seq_len * head_dim * sizeof(float);
+     size_t k_size = seq_len * head_dim * sizeof(float);
     size_t positions_size = seq_len * sizeof(int32_t);
 
     id<MTLDevice> device = command_queue_->device();
@@ -1910,6 +1919,12 @@ void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positio
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    // Copy output back to original buffers
+    const float* q_ptr = (const float*)q_buffer.contents;
+    const float* k_ptr = (const float*)k_buffer.contents;
+    std::memcpy(q, q_ptr, q_size);
+    std::memcpy(k, k_ptr, k_size);
 
     std::cout << "[MetalBackend] YaRN RoPE dispatched successfully." << std::endl;
 }
@@ -1967,13 +1982,19 @@ void MetalBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
 
     MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake((n_rows + 255) / 256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(n_rows, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    // Phase 6.16 bug fix: copy the result back to the caller's buffer.
+    // The kernel writes y_buffer (created from the caller's y pointer), but
+    // without this memcpy the caller's y is never updated (matmul and
+    // YaRN-RoPE wrappers both copy back; these GEMV wrappers did not).
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
 
     std::cout << "[MetalBackend] GEMV Q4_0 dispatched successfully." << std::endl;
 }
@@ -2031,13 +2052,17 @@ void MetalBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
 
     MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake((n_rows + 255) / 256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(n_rows, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    // Phase 6.16 bug fix: copy the result back to the caller's buffer
+    // (see dispatch_gemv_q4_0 for details).
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
 
     std::cout << "[MetalBackend] GEMV Q8_0 dispatched successfully." << std::endl;
 }
@@ -2091,13 +2116,17 @@ void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
     MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake((n_rows + 255) / 256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(n_rows, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    // Phase 6.16 bug fix: copy the result back to the caller's buffer
+    // (see dispatch_gemv_q4_0 for details).
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
 
     std::cout << "[MetalBackend] GEMV FP8 E5M2 dispatched successfully." << std::endl;
 }

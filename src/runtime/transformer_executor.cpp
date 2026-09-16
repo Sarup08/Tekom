@@ -1,5 +1,6 @@
 #include "tekom/runtime/transformer_executor.h"
 #include "tekom/core/ops.h"
+#include "tekom/core/log.h"
 #include <iostream>
 #include <algorithm>
 #include <numeric>
@@ -90,13 +91,10 @@ TransformerExecutor::TransformerExecutor(
 
     scheduler_ = create_layer_scheduler(scheduler_config_, backend_, allocator_);
 
-    std::cout << "[TransformerExecutor] Initialized for device: "
-              << backend_->backend_id() << std::endl;
-    std::cout << "[TransformerExecutor] Config: n_layer=" << config_.n_layer
-              << ", n_embd=" << config_.n_embd << ", n_head=" << config_.n_head
-              << ", n_head_kv=" << config_.n_head_kv << ", n_ff=" << config_.n_ff
-              << ", n_vocab=" << config_.n_vocab << ", ctx_size=" << config_.ctx_size
-              << std::endl;
+    LOG_INFO("TransformerExecutor initialized for device: %s", backend_->backend_id().c_str());
+    LOG_INFO("Config: n_layer=%d, n_embd=%d, n_head=%d, n_head_kv=%d, n_ff=%d, n_vocab=%d, ctx_size=%d",
+             config_.n_layer, config_.n_embd, config_.n_head, config_.n_head_kv,
+             config_.n_ff, config_.n_vocab, config_.ctx_size);
 }
 
 TransformerExecutor::~TransformerExecutor() {
@@ -109,7 +107,7 @@ TransformerExecutor::~TransformerExecutor() {
 Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     if (batch.n_tokens == 0) throw std::runtime_error("Prefill batch is empty");
 
-    std::cout << "[TransformerExecutor] Prefill: " << batch.n_tokens << " tokens" << std::endl;
+    LOG_INFO("Prefill: %d tokens", batch.n_tokens);
 
     Tensor embeddings = allocate_scratch({batch.n_tokens, config_.n_embd});
     lookup_token_embeddings(batch.tokens, embeddings);
@@ -125,31 +123,29 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
 
-    std::cout << "[TransformerExecutor] Prefill complete. Logits: ["
-              << batch.n_tokens << ", " << config_.n_vocab << "]" << std::endl;
+    LOG_INFO("Prefill complete. Logits: [%d, %d]", batch.n_tokens, config_.n_vocab);
     return logits;
 }
 
 Tensor TransformerExecutor::decode(const llama_batch& batch) {
     if (batch.n_tokens != 1) throw std::runtime_error("Decode requires exactly 1 token");
 
-    std::cout << "[TransformerExecutor] Decode: token " << batch.tokens[0]
-              << " at position " << batch.positions[0] << std::endl;
+    LOG_INFO("Decode: token %d at position %d", batch.tokens[0], batch.positions[0]);
 
     Tensor embeddings = allocate_scratch({1, config_.n_embd});
     lookup_token_embeddings(batch.tokens, embeddings);
     add_positional_embeddings(embeddings, batch.positions);
 
-    std::cout << "[TransformerExecutor] Decode: about to execute layers" << std::endl;
+    LOG_INFO("Decode: about to execute layers");
 
     current_positions_ = batch.positions;
     Tensor hidden_states = embeddings;
     for (int32_t layer_idx = 0; layer_idx < config_.n_layer; ++layer_idx) {
-        std::cout << "[TransformerExecutor] Decode: executing layer " << layer_idx << std::endl;
+        LOG_INFO("Decode: executing layer %d", layer_idx);
         try {
             execute_layer(layer_idx, hidden_states, hidden_states);
         } catch (const std::exception& e) {
-            std::cerr << "[TransformerExecutor] ERROR in layer " << layer_idx << ": " << e.what() << std::endl;
+            LOG_ERROR("ERROR in layer %d: %s", layer_idx, e.what());
             throw;
         }
     }
@@ -158,8 +154,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
 
-    std::cout << "[TransformerExecutor] Decode complete. Logits: [1, "
-              << config_.n_vocab << "]" << std::endl;
+    LOG_INFO("Decode complete. Logits: [1, %d]", config_.n_vocab);
     return logits;
 }
 
@@ -198,36 +193,125 @@ std::vector<uint32_t> TransformerExecutor::complete(
 
 // ── Async Execution ──────────────────────────────────────────────────────
 
-AsyncHandle TransformerExecutor::prefill_async(const llama_batch& batch, void* stream) {
-    AsyncHandle handle{false, nullptr, stream};
-    prefill(batch);
-    handle.completed = true;
+std::shared_ptr<AsyncHandle> TransformerExecutor::prefill_async(const llama_batch& batch, void* stream) {
+    auto handle = std::make_shared<AsyncHandle>();
+    handle->stream = stream;
+
+    uint64_t op_id = register_async_op(handle);
+    handle->op_id = op_id;
+
+    // Launch async work in a background thread
+    std::thread([this, batch, handle, op_id]() {
+        try {
+            // Execute prefill synchronously in the async thread
+             Tensor logits = prefill(batch);
+
+             // Store result for later retrieval
+             handle->result = logits;
+
+             complete_async_op(op_id, true, "");
+        } catch (const std::exception& e) {
+            LOG_ERROR("Async prefill failed: %s", e.what());
+            complete_async_op(op_id, false, e.what());
+        }
+    }).detach();
+
     return handle;
 }
 
-AsyncHandle TransformerExecutor::decode_async(const llama_batch& batch, void* stream) {
-    AsyncHandle handle{false, nullptr, stream};
-    decode(batch);
-    handle.completed = true;
+std::shared_ptr<AsyncHandle> TransformerExecutor::decode_async(const llama_batch& batch, void* stream) {
+    auto handle = std::make_shared<AsyncHandle>();
+    handle->stream = stream;
+
+    uint64_t op_id = register_async_op(handle);
+    handle->op_id = op_id;
+
+    // Launch async work in a background thread
+    std::thread([this, batch, handle, op_id]() {
+        try {
+            // Execute decode synchronously in the async thread
+             Tensor logits = decode(batch);
+
+             // Store result for later retrieval
+             handle->result = logits;
+
+             complete_async_op(op_id, true, "");
+        } catch (const std::exception& e) {
+            LOG_ERROR("Async decode failed: %s", e.what());
+            complete_async_op(op_id, false, e.what());
+        }
+    }).detach();
+
     return handle;
 }
 
 void TransformerExecutor::wait(const AsyncHandle& handle) {
-    if (!handle.completed) {
-        std::cerr << "[TransformerExecutor] wait(): Async op not yet completed" << std::endl;
+    // Find the corresponding async op by op_id
+    std::shared_ptr<AsyncHandle> op = find_async_op(handle.op_id);
+    if (!op) {
+        LOG_ERROR("wait(): Async handle not found (op_id=%llu)", (unsigned long long)handle.op_id);
+        return;
     }
+
+    // Wait for the operation to complete
+    while (op->is_in_progress()) {
+        // Spin-wait with a small sleep to avoid busy-waiting
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+
+    // Execute callback if present and not yet executed
+    execute_callback(op);
+}
+
+uint64_t TransformerExecutor::register_async_op(const std::shared_ptr<AsyncHandle>& handle) {
+    std::lock_guard<std::mutex> lock(async_mutex_);
+    uint64_t op_id = async_op_counter_++;
+    active_async_ops_[op_id] = handle;
+    return op_id;
+}
+
+void TransformerExecutor::complete_async_op(uint64_t op_id, bool success,
+                                              const std::string& error_msg) {
+    std::lock_guard<std::mutex> lock(async_mutex_);
+
+    auto it = active_async_ops_.find(op_id);
+    if (it != active_async_ops_.end()) {
+        it->second->state = success ? AsyncHandle::State::COMPLETED : AsyncHandle::State::FAILED;
+        if (!success) {
+            it->second->error_message = error_msg;
+        }
+    }
+}
+
+void TransformerExecutor::execute_callback(const std::shared_ptr<AsyncHandle>& handle) {
+    if (handle && handle->callback && handle->is_complete()) {
+        try {
+            handle->callback();
+        } catch (const std::exception& e) {
+            LOG_ERROR("Async callback threw exception: %s", e.what());
+        }
+    }
+}
+
+std::shared_ptr<AsyncHandle> TransformerExecutor::find_async_op(uint64_t op_id) {
+    std::lock_guard<std::mutex> lock(async_mutex_);
+    auto it = active_async_ops_.find(op_id);
+    if (it != active_async_ops_.end()) {
+        return it->second;
+    }
+    return nullptr;
 }
 
 // ── Tensor Residency Management ──────────────────────────────────────────
 
 void TransformerExecutor::load_weights(const llama_model& model) {
-    std::cout << "[TransformerExecutor] Loading weights via WeightDispatcher..." << std::endl;
+    LOG_INFO("Loading weights via WeightDispatcher...");
     weight_dispatcher_->load_weights(model);
-    std::cout << "[TransformerExecutor] Weight loading complete." << std::endl;
+    LOG_INFO("Weight loading complete.");
 }
 
 void TransformerExecutor::unload_weights() {
-    std::cout << "[TransformerExecutor] Unloading weights from GPU..." << std::endl;
+    LOG_INFO("Unloading weights from GPU...");
     if (weight_dispatcher_) weight_dispatcher_->unload_weights();
     tensor_tracker_.clear();
 }
@@ -237,7 +321,7 @@ void TransformerExecutor::ensure_on_device(Tensor& tensor) {
 }
 
 void TransformerExecutor::sync() {
-    std::cout << "[TransformerExecutor] Sync completed" << std::endl;
+    LOG_INFO("Sync completed");
 }
 
 // ── KV Cache Management ──────────────────────────────────────────────────
@@ -245,14 +329,13 @@ void TransformerExecutor::sync() {
 void TransformerExecutor::init_kv_cache(int32_t ctx_size) {
     if (kv_cache_initialized_) reset_kv_cache();
 
-    std::cout << "[TransformerExecutor] Initializing KV cache: ctx_size=" << ctx_size << std::endl;
+    LOG_INFO("Initializing KV cache: ctx_size=%d", ctx_size);
     kv_cache_ = std::make_unique<llama_kv_cache_view>(
         config_.n_layer, config_.n_head_kv, config_.head_dim, ctx_size, config_.block_size);
     kv_cache_initialized_ = true;
 
-    std::cout << "[TransformerExecutor] KV cache initialized: blocks="
-              << kv_cache_->total_blocks() << ", capacity=" << kv_cache_->capacity_tokens()
-              << " tokens" << std::endl;
+    LOG_INFO("KV cache initialized: blocks=%zu, capacity=%zu tokens",
+             kv_cache_->total_blocks(), kv_cache_->capacity_tokens());
 }
 
 void TransformerExecutor::reset_kv_cache() {
@@ -260,7 +343,7 @@ void TransformerExecutor::reset_kv_cache() {
         kv_cache_->clear();
         kv_cache_.reset();
         kv_cache_initialized_ = false;
-        std::cout << "[TransformerExecutor] KV cache reset" << std::endl;
+        LOG_INFO("KV cache reset");
     }
 }
 
@@ -331,7 +414,7 @@ void TransformerExecutor::execute_layer(
         execute_ffn(layer_idx, output, output);
     }
 
-    std::cout << "[TransformerExecutor] Layer " << layer_idx << " complete" << std::endl;
+    LOG_INFO("Layer %d complete", layer_idx);
 }
 
 /**
@@ -410,13 +493,6 @@ void TransformerExecutor::execute_attention(
     float* k_ptr = static_cast<float*>(k_out.data_ptr());
     float* v_ptr = static_cast<float*>(v_out.data_ptr());
 
-    // Debug: check input
-    std::cout << "[TransformerExecutor] Attention input for " << n_tokens << " tokens:" << std::endl;
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        std::cout << "  token[" << t << "][0]=" << input_ptr[t * n_embd]
-                  << " [1]=" << input_ptr[t * n_embd + 1] << std::endl;
-    }
-
     const float* q_w = static_cast<const float*>(q_proj->gpu_tensor.data_ptr());
     const float* k_w = static_cast<const float*>(k_proj->gpu_tensor.data_ptr());
     const float* v_w = static_cast<const float*>(v_proj->gpu_tensor.data_ptr());
@@ -431,13 +507,6 @@ void TransformerExecutor::execute_attention(
         backend_->dispatch_fused_rms_norm_gemv(token_ptr, q_w, q_token_ptr, n_embd, n_embd);
         backend_->dispatch_fused_rms_norm_gemv(token_ptr, k_w, k_token_ptr, n_embd, n_embd);
         backend_->dispatch_fused_rms_norm_gemv(token_ptr, v_w, v_token_ptr, n_embd, n_embd);
-    }
-
-    // Debug: check K/V after GEMM
-    std::cout << "[TransformerExecutor] After GEMM: k[" << n_tokens << " tokens]:" << std::endl;
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        std::cout << "  token[" << t << "] k[0]=" << k_ptr[t * n_embd]
-                  << " v[0]=" << v_ptr[t * n_embd] << std::endl;
     }
 
     // Step 2: Reshape Q/K/V to attention layout [n_tokens, n_heads, head_dim]
@@ -455,15 +524,6 @@ void TransformerExecutor::execute_attention(
     // Step 3: Apply RoPE to Q and K in attention layout
     const std::vector<int32_t>& positions = current_positions_;
     apply_rope(q_attn, k_attn, positions, n_tokens);
-
-    // Debug: check K/V after RoPE
-    std::cout << "[TransformerExecutor] After RoPE: k_attn[" << n_tokens << " tokens]:" << std::endl;
-    const float* k_attn_ptr = static_cast<const float*>(k_attn.data_ptr());
-    const float* v_attn_ptr = static_cast<const float*>(v_attn.data_ptr());
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        std::cout << "  token[" << t << "] k[0]=" << k_attn_ptr[t * n_kv_heads * head_dim]
-                  << " v[0]=" << v_attn_ptr[t * n_kv_heads * head_dim] << std::endl;
-    }
 
     // Step 4: Store K/V in KV cache
     if (kv_cache_) {
@@ -488,21 +548,20 @@ void TransformerExecutor::execute_attention(
                     throw std::runtime_error("KV cache pointer is null for position " + std::to_string(pos) + " layer " + std::to_string(layer));
                 }
 
-                std::cout << "[TransformerExecutor] Write KV: pos=" << pos << " layer=" << layer
-                          << " k_cache=" << (void*)k_cache << " v_cache=" << (void*)v_cache;
-                for (int64_t h = 0; h < n_kv_heads; ++h) {
-                    const float* k_src = static_cast<float*>(k_attn.data_ptr())
-                        + (t * n_kv_heads + h) * head_dim;
-                    const float* v_src = static_cast<float*>(v_attn.data_ptr())
-                        + (t * n_kv_heads + h) * head_dim;
-                    std::memcpy(k_cache + h * head_dim, k_src, head_dim * sizeof(float));
-                    std::memcpy(v_cache + h * head_dim, v_src, head_dim * sizeof(float));
-                    if (h == 0) {
-                        std::cout << " k[0]=" << k_cache[0] << " k[1]=" << k_cache[1]
-                                  << " v[0]=" << v_cache[0] << " v[1]=" << v_cache[1];
-                    }
+                // Copy K and V for this token into the cache
+                // K/V are in attention layout: [n_tokens, n_kv_heads, head_dim]
+                // Cache stores: [token_in_block * kv_per_token + layer * kv_per_layer + head * head_dim]
+                int32_t kv_per_token = config_.n_layer * config_.n_head_kv * head_dim;
+                int32_t kv_per_layer = config_.n_head_kv * head_dim;
+
+                for (int32_t h = 0; h < config_.n_head_kv; ++h) {
+                    const float* k_head = static_cast<const float*>(k_attn.data_ptr()) + (t * config_.n_head_kv + h) * head_dim;
+                    const float* v_head = static_cast<const float*>(v_attn.data_ptr()) + (t * config_.n_head_kv + h) * head_dim;
+                    float* k_dst = k_cache + h * head_dim;
+                    float* v_dst = v_cache + h * head_dim;
+                    std::memcpy(k_dst, k_head, head_dim * sizeof(float));
+                    std::memcpy(v_dst, v_head, head_dim * sizeof(float));
                 }
-                std::cout << std::endl;
             }
         }
     }
@@ -523,15 +582,7 @@ void TransformerExecutor::execute_attention(
         }
         if (seq_k > config_.ctx_size) seq_k = config_.ctx_size;
 
-        std::cout << "[TransformerExecutor] Decode: seq_k=" << seq_k << ", n_tokens=" << n_tokens << std::endl;
-
-        // Debug: print block table entries
-        std::cout << "[TransformerExecutor] Decode: block_table=[";
-        for (int64_t t = 0; t < seq_k; ++t) {
-            if (t > 0) std::cout << ",";
-            std::cout << kv_cache_->block_table_entry(static_cast<int32_t>(t));
-        }
-        std::cout << "]" << std::endl;
+        // Build full KV cache tensor by concatenating cached K/V with current K/V.
 
         // Build positions array for all cached tokens plus current tokens
         all_positions.reserve(seq_k);
@@ -541,13 +592,6 @@ void TransformerExecutor::execute_attention(
         for (int64_t t = 0; t < n_tokens; ++t) {
             all_positions.push_back(positions[t]);
         }
-
-        std::cout << "[TransformerExecutor] Decode: positions=[";
-        for (size_t i = 0; i < all_positions.size(); ++i) {
-            if (i > 0) std::cout << ",";
-            std::cout << all_positions[i];
-        }
-        std::cout << "]" << std::endl;
 
         // Build full K and V tensors by reading from KV cache
         int64_t full_kv_elems = seq_k * n_kv_heads * head_dim;
@@ -563,16 +607,6 @@ void TransformerExecutor::execute_attention(
             for (int64_t h = 0; h < n_kv_heads; ++h) {
                 const float* k_cache = kv_cache_->key_ptr(pos, layer_idx);
                 const float* v_cache = kv_cache_->value_ptr(pos, layer_idx);
-                std::cout << "[TransformerExecutor] Decode: pos=" << pos
-                          << " h=" << h << " k_cache=" << (void*)k_cache
-                          << " v_cache=" << (void*)v_cache;
-                if (k_cache) {
-                    std::cout << " k[0]=" << k_cache[h * head_dim];
-                }
-                if (v_cache) {
-                    std::cout << " v[0]=" << v_cache[h * head_dim];
-                }
-                std::cout << std::endl;
                 if (k_cache) {
                     std::memcpy(k_full_ptr + (t * n_kv_heads + h) * head_dim,
                                k_cache + h * head_dim, head_dim * sizeof(float));
@@ -590,12 +624,7 @@ void TransformerExecutor::execute_attention(
         std::memcpy(v_full_ptr + (seq_k - n_tokens) * n_kv_heads * head_dim,
                    v_attn.data_ptr(), n_tokens * n_kv_heads * head_dim * sizeof(float));
 
-        std::cout << "[TransformerExecutor] Decode: k_full[0]=" << k_full_ptr[0]
-                  << ", v_full[0]=" << v_full_ptr[0] << std::endl;
-
         // Dispatch flash attention with full KV cache and positions
-        std::cout << "[TransformerExecutor] Before flash_attn: k_full[0]=" << k_full_ptr[0]
-                  << ", v_full[0]=" << v_full_ptr[0] << std::endl;
         backend_->dispatch_flash_attention(
             static_cast<const float*>(q_attn.data_ptr()),
             static_cast<const float*>(k_full.data_ptr()),
@@ -605,9 +634,6 @@ void TransformerExecutor::execute_attention(
             n_tokens, seq_k, head_dim,
             attention_scale(), true,
             all_positions.data());
-        std::cout << "[TransformerExecutor] After flash_attn: attn_output_reshaped[0]="
-                  << static_cast<const float*>(attn_output_reshaped.data_ptr())[0]
-                  << std::endl;
     } else {
         // No KV cache: use current K/V directly
         backend_->dispatch_flash_attention(
@@ -627,14 +653,6 @@ void TransformerExecutor::execute_attention(
         static_cast<float*>(attn_output.data_ptr()),
         n_tokens, n_heads, head_dim);
 
-    // Debug: check attention output
-    std::cout << "[TransformerExecutor] Attention output for " << n_tokens << " tokens:" << std::endl;
-    const float* attn_out_ptr = static_cast<const float*>(attn_output.data_ptr());
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        std::cout << "  attn_out[" << t << "][0]=" << attn_out_ptr[t * n_embd]
-                  << " [1]=" << attn_out_ptr[t * n_embd + 1] << std::endl;
-    }
-
     // Step 7: Output projection
     Tensor attn_proj = allocate_scratch({n_tokens, n_embd});
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());
@@ -647,7 +665,7 @@ void TransformerExecutor::execute_attention(
     float* output_ptr = static_cast<float*>(output.data_ptr());
     backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
 
-    std::cout << "[TransformerExecutor] Attention layer " << layer_idx << " complete" << std::endl;
+    LOG_INFO("Attention layer %d complete", layer_idx);
 }
 
 void TransformerExecutor::execute_ffn(
@@ -655,7 +673,7 @@ void TransformerExecutor::execute_ffn(
     const Tensor& input,
     Tensor& output)
 {
-    std::cout << "[TransformerExecutor] FFN layer " << layer_idx << " start" << std::endl;
+    LOG_INFO("FFN layer %d start", layer_idx);
 
     // Pipeline:
     // 1. RMSNorm of input
@@ -684,7 +702,7 @@ void TransformerExecutor::execute_ffn(
         throw std::runtime_error("n_ff must be > 0 for FFN");
     }
 
-    std::cout << "[TransformerExecutor] FFN: RMSNorm" << std::endl;
+    LOG_INFO("FFN: RMSNorm");
     // Step 1: RMSNorm with learned weights via backend dispatch
     Tensor normed = allocate_scratch(input.shape());
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
@@ -692,7 +710,7 @@ void TransformerExecutor::execute_ffn(
     const float* norm_w = static_cast<const float*>(ffn_norm->gpu_tensor.data_ptr());
     backend_->dispatch_rms_norm_with_weights(input_ptr, norm_w, normed_ptr, n_tokens, n_embd);
 
-    std::cout << "[TransformerExecutor] FFN: gate/up proj" << std::endl;
+    LOG_INFO("FFN: gate/up proj");
     // Step 2-3: gate_proj and up_proj
     Tensor gate_out = allocate_scratch({n_tokens, n_ff});
     Tensor up_out = allocate_scratch({n_tokens, n_ff});
@@ -705,26 +723,26 @@ void TransformerExecutor::execute_ffn(
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate", normed_ptr, gate_ptr, n_tokens, n_embd, n_ff);
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr, n_tokens, n_embd, n_ff);
 
-    std::cout << "[TransformerExecutor] FFN: SwiGLU" << std::endl;
+    LOG_INFO("FFN: SwiGLU");
     // Step 4: SwiGLU(gate, up) → hidden
     Tensor ffn_hidden = allocate_scratch({n_tokens, n_ff});
     float* hidden_ptr = static_cast<float*>(ffn_hidden.data_ptr());
     backend_->dispatch_swiglu(gate_ptr, up_ptr, hidden_ptr, n_ff);
 
-    std::cout << "[TransformerExecutor] FFN: down_proj" << std::endl;
+    LOG_INFO("FFN: down_proj");
     // Step 5: down_proj
     Tensor ffn_output = allocate_scratch({n_tokens, n_embd});
     float* down_ptr = static_cast<float*>(ffn_output.data_ptr());
     const float* down_w = static_cast<const float*>(down_proj->gpu_tensor.data_ptr());
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr, n_tokens, n_ff, n_embd);
 
-    std::cout << "[TransformerExecutor] FFN: residual add" << std::endl;
+    LOG_INFO("FFN: residual add");
     // Step 6: Residual add
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
     float* output_ptr = static_cast<float*>(output.data_ptr());
     backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
 
-    std::cout << "[TransformerExecutor] FFN layer " << layer_idx << " complete" << std::endl;
+    LOG_INFO("FFN layer %d complete", layer_idx);
 }
 
 void TransformerExecutor::apply_rope(
@@ -898,8 +916,8 @@ void TransformerExecutor::lookup_token_embeddings(
         backend_->dispatch_add(token_embed, out_row, out_row, n_embd);
     }
 
-    std::cout << "[TransformerExecutor] Token embeddings: "
-              << n_tokens << " tokens, vocab=" << n_vocab << ", embd=" << n_embd << std::endl;
+    LOG_INFO("Token embeddings: %d tokens, vocab=%d, embd=%d",
+             n_tokens, n_vocab, n_embd);
 }
 
 // ── Positional Embedding Preparation ───────────────────────────────────
@@ -926,7 +944,7 @@ void TransformerExecutor::add_positional_embeddings(Tensor& embeddings,
     float* embed_ptr = static_cast<float*>(embeddings.data_ptr());
     backend_->dispatch_add(embed_ptr, pos_ptr, embed_ptr, n_tokens * n_embd);
 
-    std::cout << "[TransformerExecutor] Positional embeddings: " << n_tokens << " tokens" << std::endl;
+    LOG_INFO("Positional embeddings: %d tokens", n_tokens);
 }
 
 // ── Final RMSNorm ──────────────────────────────────────────────────────
@@ -956,8 +974,7 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
         }
     }
 
-    std::cout << "[TransformerExecutor] Final RMSNorm: "
-              << n_tokens << " tokens, embd=" << n_embd << std::endl;
+    LOG_INFO("Final RMSNorm: %d tokens, embd=%d", n_tokens, n_embd);
 }
 
 // ── LM Head Projection ─────────────────────────────────────────────────
@@ -1004,8 +1021,7 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
         }
     }
 
-    std::cout << "[TransformerExecutor] LM head: "
-              << n_tokens << " tokens, vocab=" << n_vocab << ", embd=" << n_embd << std::endl;
+    LOG_INFO("LM head: %d tokens, vocab=%d, embd=%d", n_tokens, n_vocab, n_embd);
 
     return logits;
 }
@@ -1015,7 +1031,7 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
 void TransformerExecutor::set_scheduler_config(const LayerSchedulerConfig& config) {
     scheduler_config_ = config;
     scheduler_ = create_layer_scheduler(scheduler_config_, backend_, allocator_);
-    std::cout << "[TransformerExecutor] Scheduler config updated." << std::endl;
+    LOG_INFO("Scheduler config updated");
 }
 
 } // namespace tekom

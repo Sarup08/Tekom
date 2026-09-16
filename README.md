@@ -1,199 +1,67 @@
 # Tekom
 
-A high-performance C++ inference engine for LLMs with support for CPU, CUDA, and Metal backends.
+A high-performance C++ inference engine for large language models, with
+pluggable CPU, CUDA, and Metal backends.
 
-## Purpose
-
-Tekom is organized around a single principle:
+Tekom is built around one principle:
 
 > **Every directory has one responsibility.**
 
-## Repository Layout
+Keep that in mind and the layout becomes obvious.
 
-```text
-tekom/
-├── README.md
-├── LICENSE
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-├── SECURITY.md
-│
-├── AI_GUIDE.md
-├── repo_map.md
-├── roadmap.md
-├── implementation_plan.md
-│
-├── CMakeLists.txt
-│
-├── cmake/
-│   ├── CompilerOptions.cmake
-│   ├── Warnings.cmake
-│   ├── Dependencies.cmake
-│   ├── CUDA.cmake
-│   ├── Metal.cmake
-│   ├── Testing.cmake
-│   ├── Packaging.cmake
-│   └── Version.cmake
-│
-├── docs/
-│   ├── architecture/
-│   ├── subsystems/
-│   ├── contracts/
-│   ├── api/
-│   ├── development/
-│   ├── performance/
-│   ├── decisions/
-│   ├── glossary.md
-│   ├── risks.md
-│   └── future_work.md
-│
-├── include/
-│   └── tekom/
-│       ├── core/
-│       ├── backend/
-│       │   ├── cpu/
-│       │   ├── cuda/
-│       │   └── metal/
-│       ├── ir/
-│       ├── parser/
-│       ├── model/
-│       ├── tokenizer/
-│       ├── runtime/
-│       ├── server/
-│       └── util/
-│
-├── src/
-│   ├── CMakeLists.txt
-│   ├── core/
-│   ├── backend/
-│   │   ├── cpu/
-│   │   ├── cuda/
-│   │   └── metal/
-│   ├── ir/
-│   ├── parser/
-│   ├── model/
-│   ├── tokenizer/
-│   ├── runtime/
-│   ├── server/
-│   ├── util/
-│   └── apps/
-│
-├── tests/
-│   ├── core/
-│   ├── backend/
-│   ├── parser/
-│   ├── tokenizer/
-│   ├── runtime/
-│   ├── server/
-│   ├── integration/
-│   └── test_data/
-│
-├── benchmarks/
-│   ├── core/
-│   ├── backend/
-│   ├── runtime/
-│   ├── tokenizer/
-│   ├── model/
-│   ├── end_to_end/
-│   └── results/
-│
-├── examples/
-│   ├── hello_tensor/
-│   ├── load_model/
-│   ├── tokenize/
-│   ├── chat_completion/
-│   ├── streaming/
-│   └── custom_backend/
-│
-├── scripts/
-│   ├── build.sh
-│   ├── configure.sh
-│   ├── clean.sh
-│   ├── format.sh
-│   ├── lint.sh
-│   ├── clang_tidy.sh
-│   ├── run_tests.sh
-│   ├── run_benchmarks.sh
-│   ├── profile_cpu.sh
-│   ├── profile_cuda.sh
-│   ├── generate_docs.py
-│   ├── download_models.py
-│   ├── download_test_data.py
-│   └── package_release.py
-│
-├── standards/
-│   ├── architecture.md
-│   ├── coding.md
-│   ├── naming.md
-│   ├── formatting.md
-│   ├── documentation.md
-│   ├── testing.md
-│   ├── benchmarking.md
-│   ├── commits.md
-│   ├── review.md
-│   └── ai_usage.md
-│
-├── tasks/
-│   ├── backlog/
-│   ├── active/
-│   ├── completed/
-│   └── templates/
-│
-├── prompts/
-│   ├── architecture/
-│   ├── implementation/
-│   ├── testing/
-│   ├── documentation/
-│   └── review/
-│
-├── templates/
-│   ├── adr_template.md
-│   ├── benchmark_template.cpp
-│   ├── example_template.cpp
-│   ├── subsystem_template.md
-│   ├── task_template.md
-│   ├── test_template.cpp
-│   └── cmake_template.txt
-│
-├── progress/
-│   ├── milestones.md
-│   └── daily_log.md
-│
-└── third_party/
-```
+---
+
+## What it does
+
+In one sentence: **Tekom loads a language model and runs it to generate text.**
+
+That simple task splits into a handful of concerns, each living in its own
+subsystem:
+
+| Subsystem | What it does |
+|-----------|--------------|
+| **Core** | Foundation: tensors, memory planning, batching, autograd, quantization. |
+| **IR** | Loads model files (GGUF, Safetensors, ONNX) into an executable graph. |
+| **Tokenizer** | Turns text into tokens (BPE, WordPiece, Unigram). |
+| **Model** | Holds the model's weights and the inference context (KV cache). |
+| **Backend** | The compute engines: CPU, CUDA, and Metal. |
+| **Runtime** | Orchestrates one forward pass — attention, feed-forward, scheduling. |
+| **Server** | Serves the model over HTTP (OpenAI/Anthropic-compatible API) with a web UI. |
+| **Util** | Small shared helpers. |
+
+Each subsystem has a detailed write-up under `docs/subsystems/`.
+
+---
 
 ## Build & Run
 
+Tekom is a CMake C++17 project.
+
 ```bash
 cd build && cmake .. && make
-./demo_phase7       # GPU backend focused
-./demo_phase8       # IR model loading (safetensors/gguf)
-./hello_tensor      # Main demo
 ```
 
-Enable CUDA: `cmake -DENABLE_CUDA=ON ..` (requires CUDA toolkit, nvcc).
-Metal is auto-detected on Apple via `find_library`.
+Then run one of the examples:
 
-## Verification
+```bash
+./hello_tensor   # tensor basics
+./tokenize       # tokenization
+./load_model     # load a model from disk (Safetensors / GGUF)
+./chat_completion# chat with the model
+./streaming      # streaming generation
+```
 
-No test framework. No lint, typecheck, or CI. Verification = rebuild and run the relevant demo. Inline assertions in `main.cpp`, `src/demo_phase6.cpp`, `src/demo_phase7.cpp`, `src/demo_phase8.cpp` are the only tests.
+Enable CUDA with `cmake -DENABLE_CUDA=ON ..` (needs the CUDA toolkit). Metal is
+auto-detected on Apple hardware.
 
-## Architecture (quick reference)
+---
 
-Namespace: `tekom`. See `CLAUDE.md` for full architecture doc.
+## Go deeper
 
-Key patterns:
-- Immutable tensors — operations return new tensors, never modify in place.
-- Lazy evaluation — factory functions (`add`, `mul`, `matmul`, etc.) register ops into a `Program`; call `prog.sync()` to execute.
-- Strategy pattern — `IBackend` interface; swap CPU/CUDA/Metal via constructor injection.
-- Autograd — `GradientTape` records forward ops; `tape.backward(output)` computes gradients. Use `*_tape` factory variants (e.g. `mul_tape`, `sum_tape`) when gradient recording is needed.
+- `repo_map.md` — the full map of what lives where.
+- `PRD.md` — the product requirements and design intent.
+- `docs/` — architecture, per-subsystem guides, decisions, and API docs.
+- `examples/` — runnable programs that show each subsystem in action.
 
-## Gotchas
-
-- **Type casting everywhere**: `static_cast<float*>` on `data_ptr()` is routine — this bypasses type safety for non-FLOAT32 tensors. Be careful when working with quantized data.
-- **Exceptions only**: `throw std::runtime_error(...)`. No try/catch in library code.
-- **Memory**: RAII via `shared_ptr<Buffer>`. Always pass allocator + backend to factory functions.
-- **GPU backends fall back to CPU** for most ops — real GPU kernels are not yet implemented.
-- **IR executor** only handles ADD, MUL, MATMUL.
-- **No structured logging** — uses `std::cout`.
-- **No README** — `CLAUDE.md` is the primary docs file.
+Start with `repo_map.md` and `PRD.md`; they answer most questions before you
+open a single source file.

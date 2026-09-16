@@ -289,6 +289,31 @@ public:
         const std::map<std::string, std::pair<std::vector<int64_t>, std::vector<float>>>& weights);
 
     /**
+     * @brief Override the dequantized weight data for a named tensor (for testing).
+     *
+     * Replaces the stored FP32 weight data for `name`, registering the tensor
+     * with the given shape if it is not known yet. All file-based loaders
+     * (GGUF/safetensors) dequantize eagerly to FP32 and record F32, so tests
+     * use this hook together with set_tensor_quant() to exercise
+     * WeightDispatcher paths for non-F32 quantization types without a GGUF
+     * file.
+     */
+    void set_weight_data(const std::string& name, const std::vector<int64_t>& shape,
+                         const std::vector<float>& data);
+
+    /**
+     * @brief Override the recorded quantization type of a named tensor (for testing).
+     *
+     * llama_model::parse_gguf() currently records F32 for every tensor (the
+     * GgufParser dequantizes eagerly and the raw quantized bytes are not
+     * preserved), so tests use this hook to tag a tensor with its original
+     * GGUF quantization type before handing the model to WeightDispatcher.
+     *
+     * @return true if the tensor was found and updated, false otherwise.
+     */
+    bool set_tensor_quant(const std::string& name, llama_quant_type quant);
+
+    /**
      * @brief Set model metadata (for testing).
      *
      * @param meta The metadata to set

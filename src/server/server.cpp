@@ -50,8 +50,18 @@ void llama_server::init_vocab() {
 }
 
 std::vector<uint32_t> llama_server::tokenize(const std::string& text) {
+    // Model-loaded inference: the model's real tokenizer is the source of truth.
+    const ITokenizer* tok = real_tokenizer();
+    if (tok) {
+        return tok->encode(text);
+    }
+    // A model is loaded but its tokenizer is unavailable: fail explicitly instead
+    // of silently reverting to the identity/hash tokenizer for a real model.
+    if (model_) {
+        throw std::runtime_error("Model loaded but tokenizer unavailable");
+    }
+    // Demo mode (no model): simplified whitespace-split + hash fallback.
     std::vector<uint32_t> tokens;
-    // Simplified tokenizer: split on whitespace and look up
     std::istringstream iss(text);
     std::string word;
     while (iss >> word) {
@@ -71,6 +81,17 @@ std::vector<uint32_t> llama_server::tokenize(const std::string& text) {
 }
 
 std::string llama_server::detokenize(const std::vector<uint32_t>& tokens) {
+    // Model-loaded inference: decode through the model's real tokenizer.
+    const ITokenizer* tok = real_tokenizer();
+    if (tok) {
+        return tok->decode(tokens);
+    }
+    // A model is loaded but its tokenizer is unavailable: fail explicitly instead
+    // of silently reverting to the identity/hash tokenizer for a real model.
+    if (model_) {
+        throw std::runtime_error("Model loaded but tokenizer unavailable");
+    }
+    // Demo mode (no model): simplified identity mapping.
     std::string result;
     for (uint32_t id : tokens) {
         auto it = reverse_vocab_.find(id);
@@ -90,6 +111,14 @@ std::string llama_server::detokenize(const std::vector<uint32_t>& tokens) {
 
 std::string llama_server::tokens_to_text(const std::vector<uint32_t>& tokens) {
     return detokenize(tokens);
+}
+
+void llama_server::set_model(std::shared_ptr<llama_model> model) {
+    model_ = std::move(model);
+    if (model_) {
+        ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size);
+        scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
+    }
 }
 
 void llama_server::start() {
@@ -114,6 +143,24 @@ void llama_server::start_async() {
 
         model_ = std::make_shared<llama_model>(model_config);
         model_->load();
+
+        // Load the model's real tokenizer so server tokenize/detokenize route
+        // through it (source of truth) rather than the demo fallback.
+        if (model_->load_tokenizer(config_.model_path)) {
+            LOG_INFO("Tokenizer loaded (vocab size: %d)", model_->tokenizer_vocab_size());
+        } else {
+            LOG_ERROR("No tokenizer found alongside model: %s — text/token conversion will "
+                      "fall back to the simplified tokenizer until a model with a tokenizer is used",
+                      config_.model_path.c_str());
+        }
+
+        // Detect (and report, not paper over) a tokenizer/model vocab mismatch.
+        if (model_->tokenizer() &&
+            model_->tokenizer_vocab_size() != model_->n_vocab()) {
+            LOG_WARN("Tokenizer vocab size (%d) differs from model n_vocab (%d); prompt IDs may "
+                     "fall outside the model vocabulary",
+                     model_->tokenizer_vocab_size(), model_->n_vocab());
+        }
 
         ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size);
         scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
@@ -611,8 +658,15 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         }
     }
 
-    // Tokenize
-    std::vector<uint32_t> prompt_tokens = tokenize(prompt_text);
+    // Tokenize (real tokenizer for a loaded model; throws if the model lacks one)
+    std::vector<uint32_t> prompt_tokens;
+    try {
+        prompt_tokens = tokenize(prompt_text);
+    } catch (const std::exception& e) {
+        resp.status_code = 500;
+        resp.set_json(error_response(500, std::string("Tokenization error: ") + e.what()));
+        return resp;
+    }
 
     // Sampling params
     llama_sampling_params sampling;
@@ -637,7 +691,9 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
     std::string model_name = model_ ? model_->meta().name : "mlx-engine-model";
 
     std::string text = tokens_to_text(generated);
-    if (text.size() > 5) {
+    // Demo-mode heuristic: the simplified detokenizer produces low-quality output,
+    // so obvious artifacts are replaced. Real-tokenizer output is passed through.
+    if (!real_tokenizer() && text.size() > 5) {
         char first = text[0];
         size_t count = 0;
         for (char c : text) { if (c == first) count++; }
@@ -720,7 +776,14 @@ http_response llama_server::handle_completions(const http_request& req) {
         prompt = chat_req.messages.empty() ? "" : chat_req.messages[0]["content"];
     }
 
-    std::vector<uint32_t> prompt_tokens = tokenize(prompt);
+    std::vector<uint32_t> prompt_tokens;
+    try {
+        prompt_tokens = tokenize(prompt);
+    } catch (const std::exception& e) {
+        resp.status_code = 500;
+        resp.set_json(error_response(500, std::string("Tokenization error: ") + e.what()));
+        return resp;
+    }
 
     llama_sampling_params sampling;
     sampling.temperature = chat_req.temperature;
@@ -770,7 +833,14 @@ http_response llama_server::handle_messages(const http_request& req) {
         }
     }
 
-    std::vector<uint32_t> prompt_tokens = tokenize(prompt_text);
+    std::vector<uint32_t> prompt_tokens;
+    try {
+        prompt_tokens = tokenize(prompt_text);
+    } catch (const std::exception& e) {
+        resp.status_code = 500;
+        resp.set_json(error_response(500, std::string("Tokenization error: ") + e.what()));
+        return resp;
+    }
 
     llama_sampling_params sampling;
     sampling.temperature = anthropic_req.anthropic_temperature;

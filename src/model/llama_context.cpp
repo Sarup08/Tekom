@@ -723,22 +723,19 @@ std::vector<uint32_t> llama_context::complete(
     if (n_vocab <= 0) n_vocab = 32000; // Default vocab size for demo mode
     sampler.init(static_cast<float*>(logits.data_ptr()), n_vocab);
 
-    uint32_t next_token = prompt_tokens.empty() ? 0 : prompt_tokens.back();
-
     for (int32_t i = 0; i < n_predict; ++i) {
-        sampler.accept(next_token);
+        uint32_t next_token = sampler.sample();
+        generated.push_back(next_token);
 
-        // Decode next token
+        if (next_token == 0) break; // EOS
+
+        // Decode this token at its position; init the next sampler pass.
         llama_batch decode_batch = llama_batch::init(1, 1);
         decode_batch.add_token(next_token, static_cast<int32_t>(prompt_tokens.size() + i), 0, true);
 
         Tensor decode_logits = decode(decode_batch);
         sampler.init(static_cast<float*>(decode_logits.data_ptr()), n_vocab);
-
-        next_token = sampler.sample();
-        generated.push_back(next_token);
-
-        if (next_token == 0) break; // EOS
+        sampler.accept(next_token);
     }
 
     return generated;

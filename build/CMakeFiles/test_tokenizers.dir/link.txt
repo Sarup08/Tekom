@@ -1,1 +1,0 @@
-/usr/bin/c++  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/test_tokenizers.dir/tests/tokenizer/test_tokenizers.cpp.o -o tests/test_tokenizers  lib/libtekom.a -framework Metal -framework MetalPerformanceShaders -framework Foundation -lobjc
