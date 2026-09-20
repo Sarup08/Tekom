@@ -234,6 +234,10 @@ kernel void gemv_fp8_e5m2_kernel(
 #define RB 64
 #define D_TILE 64
 
+// One thread per query row. A row is a (batch, head) pair; each thread computes a full
+// attention row: dot products over head_dim, a 3-pass softmax (max, sum, weighted V),
+// and the causal mask on logical positions. Indexing mirrors the CPU reference
+// (cpu_backend.h) so the GPU output equals the CPU output.
 kernel void flash_attention_v2(
     constant const float* Q [[buffer(0)]],
     constant const float* K [[buffer(1)]],
@@ -244,102 +248,80 @@ kernel void flash_attention_v2(
     constant const int& K_dim [[buffer(6)]],
     constant const float& scale [[buffer(7)]],
     constant const bool& is_causal [[buffer(8)]],
-    uint3 gid [[threadgroup_position_in_grid]],
-    uint3 tid [[thread_position_in_threadgroup]],
-    uint3 tpb [[threads_per_threadgroup]]
+    constant const int& n_heads [[buffer(9)]],
+    constant const int& n_kv_heads [[buffer(10)]],
+    constant const int& batch_size [[buffer(11)]],
+    constant const bool& has_positions [[buffer(12)]],
+    constant const int32_t* positions [[buffer(13)]],
+    uint gid [[thread_position_in_grid]]
 ) {
-    int row_idx = gid.y * tpb.y + tid.y;
-    int col_idx = gid.x * tpb.x + tid.x;
+    int64_t row_stride = (int64_t)n_heads * M;
+    int64_t total_rows = (int64_t)batch_size * row_stride;
+    if ((int64_t)gid >= total_rows) return;
 
-    if (row_idx >= M || col_idx >= K_dim) return;
+    int b = (int)(gid / row_stride);
+    int rem = (int)(gid % row_stride);
+    int h = rem / M;
+    int i = rem % M;
+    int kv_head = h * n_kv_heads / n_heads;
 
-    // Threadgroup memory for Q, K, V tiles
-    threadgroup float smem_Q[RA][D_TILE];
-    threadgroup float smem_K[RB][D_TILE];
-    threadgroup float smem_V[RB][D_TILE];
+    constant const float* q_row = Q + (int64_t)(b * n_heads + h) * M * K_dim;
+    constant const float* k_row = K + (int64_t)(b * n_kv_heads + kv_head) * N * K_dim;
+    constant const float* v_row = V + (int64_t)(b * n_kv_heads + kv_head) * N * K_dim;
+    float* out_row = Out + (int64_t)(b * n_heads + h) * M * K_dim;
 
-    // Online softmax state
-    float m_i = -3.4028235e+38f;  // -INFINITY
-    float l_i = 0.0f;
-    float acc = 0.0f;
+    int32_t q_pos = has_positions ? positions[i] : i;
 
-    // Load Q tile into threadgroup memory
-    for (int k = 0; k < K_dim; k += tpb.x) {
-        int k_idx = k + tid.x;
-        if (row_idx < M && k_idx < K_dim) {
-            smem_Q[tid.y][k_idx] = Q[row_idx * K_dim + k_idx];
+    // Local accumulator; the output row is written with '=' below, so this
+    // kernel does not depend on the output buffer being zeroed beforehand.
+    float acc[128];
+    for (int d = 0; d < head_dim; ++d) acc[d] = 0.0f;
+
+    float max_val = -1e30f;
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        for (int d = 0; d < K_dim; ++d) {
+            score += q_row[i * K_dim + d] * k_row[j * K_dim + d];
         }
-    }
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-    // Iterate over K, V tiles
-    for (int t = 0; t < (N + RB - 1) / RB; ++t) {
-        int n_start = t * RB;
-        int n_end = min(n_start + RB, N);
-        int tile_size = n_end - n_start;
-
-        // Load K tile
-        for (int k = 0; k < K_dim; k += tpb.x) {
-            int k_idx = k + tid.x;
-            int n_idx = n_start + tid.y;
-            if (n_idx < N && k_idx < K_dim) {
-                smem_K[tid.y][k_idx] = K[n_idx * K_dim + k_idx];
-            }
+        score *= scale;
+        if (is_causal) {
+            int32_t k_pos = has_positions ? positions[j] : j;
+            if (k_pos > q_pos) continue;
         }
-
-        // Load V tile
-        for (int k = 0; k < K_dim; k += tpb.x) {
-            int k_idx = k + tid.x;
-            int n_idx = n_start + tid.y;
-            if (n_idx < N && k_idx < K_dim) {
-                smem_V[tid.y][k_idx] = V[n_idx * K_dim + k_idx];
-            }
-        }
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-
-        // Compute attention scores
-        for (int j = 0; j < tile_size; ++j) {
-            int n_idx = n_start + j;
-
-            // Causal mask
-            if (is_causal && n_idx > row_idx) {
-                continue;
-            }
-
-            // Dot product
-            float score = 0.0f;
-            for (int k = 0; k < K_dim; k += tpb.x) {
-                int k_idx = k + tid.x;
-                if (k_idx < K_dim) {
-                    score += smem_Q[tid.y][k_idx] * smem_K[j][k_idx];
-                }
-            }
-            score *= scale;
-
-            // Online softmax
-            float m_ij = -3.4028235e+38f;
-            for (int k = 0; k < K_dim; k += tpb.x) {
-                int k_idx = k + tid.x;
-                if (k_idx < K_dim) {
-                    m_ij = max(m_ij, score);
-                }
-            }
-            m_ij = simd_max(m_ij);
-
-            float exp_diff = exp(m_i - m_ij);
-            l_i = l_i * exp_diff + exp(score - m_ij);
-            acc = acc * exp_diff + exp(score - m_ij) * smem_V[j][tid.x];
-
-            m_i = max(m_i, m_ij);
-        }
-
-        threadgroup_barrier(mem_flags::mem_threadgroup);
+        if (score > max_val) max_val = score;
     }
 
-    // Normalize and write output
-    if (row_idx < M && col_idx < K_dim) {
-        float norm = 1.0f / l_i;
-        Out[row_idx * K_dim + col_idx] = acc * norm;
+    float sum = 0.0f;
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        for (int d = 0; d < K_dim; ++d) {
+            score += q_row[i * K_dim + d] * k_row[j * K_dim + d];
+        }
+        score *= scale;
+        if (is_causal) {
+            int32_t k_pos = has_positions ? positions[j] : j;
+            if (k_pos > q_pos) continue;
+        }
+        sum += exp(score - max_val);
+    }
+
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        for (int d = 0; d < K_dim; ++d) {
+            score += q_row[i * K_dim + d] * k_row[j * K_dim + d];
+        }
+        score *= scale;
+        if (is_causal) {
+            int32_t k_pos = has_positions ? positions[j] : j;
+            if (k_pos > q_pos) continue;
+        }
+        float p = exp(score - max_val) / sum;
+        for (int d = 0; d < K_dim; ++d) {
+            acc[d] += p * v_row[j * K_dim + d];
+        }
+    }
+    for (int d = 0; d < head_dim; ++d) {
+        out_row[i * K_dim + d] = acc[d];
     }
 }
 

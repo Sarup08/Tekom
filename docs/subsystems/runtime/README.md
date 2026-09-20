@@ -66,7 +66,10 @@ layer as one op.
 3. RoPE on Q and K (see `apply_rope` below).
 4. Write K/V into the paged KV cache (allocates cache blocks via the block table).
 5. Build a full K/V tensor from cached + current KV and dispatch
-   `dispatch_flash_attention`.
+    `dispatch_flash_attention`. The flash-attention output buffer is **zeroed before
+    dispatch** (`execute_attention` / `compute_attention`) because the CPU flash kernel
+    accumulates `+=` into scratch that `std::malloc` does not zero-initialize; the Metal
+    kernel zeros its own output, so the pre-zero is required for CPU/GPU parity.
 6. Reshape attention output back to `[n_tokens, n_embd]`
    (`attention_to_embd`).
 7. O projection (`weight_dispatcher_->dispatch_gemm`).

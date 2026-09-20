@@ -166,17 +166,19 @@ void WeightDispatcher::dispatch_gemm(
     // produced silently wrong results (the bug was invisible for square
     // weights, which is how production models exercised it). Transpose into
     // a scratch buffer for the matmul.
+    // Weights are stored as [N, K] (rows = outputs). The matmul kernel reads B
+    // as [K, N] (B[k*N + n]), so the weight must be transposed into [K, N]
+    // regardless of shape — a square weight is still stored output-row-major and
+    // would be silently transposed the wrong way if passed raw.
     std::vector<float> wt;
     const float* W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
-    if (K != N) {
-        wt.resize(static_cast<size_t>(K) * N);
-        for (int64_t k = 0; k < K; ++k) {
-            for (int64_t n = 0; n < N; ++n) {
-                wt[static_cast<size_t>(k) * N + n] = W[static_cast<size_t>(n) * K + k];
-            }
+    wt.resize(static_cast<size_t>(K) * N);
+    for (int64_t k = 0; k < K; ++k) {
+        for (int64_t n = 0; n < N; ++n) {
+            wt[static_cast<size_t>(k) * N + n] = W[static_cast<size_t>(n) * K + k];
         }
-        W = wt.data();
     }
+    W = wt.data();
 
     // Select GEMM kernel based on quantization type
     switch (qw.quant_type) {

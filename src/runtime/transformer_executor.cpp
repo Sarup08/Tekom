@@ -431,12 +431,12 @@ ExecutionPlan TransformerExecutor::build_gpu_layer_plan(
 {
     ExecutionPlan plan;
     LayerOp layer_op;
-    layer_op.id = plan.add_op(LayerOp{});
     layer_op.name = "layer" + std::to_string(layer_idx) + ".full";
     layer_op.launch = [this, layer_idx, &input, &output]() {
         execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
     };
+    layer_op.id = plan.add_op(std::move(layer_op));
     return plan;
 }
 
@@ -573,6 +573,13 @@ void TransformerExecutor::execute_attention(
     std::vector<int32_t> all_positions;
     Tensor attn_output_reshaped = allocate_scratch({n_tokens, n_heads * head_dim});
 
+    // Flash attention kernels accumulate (+=), so the caller must hand them a
+    // zeroed output buffer. The Metal kernel also zeros its own output, but the
+    // CPU kernel relies on this being zero, and allocate_scratch returns fresh
+    // (std::malloc) memory that is not zero-initialized.
+    float* attn_out_ptr = static_cast<float*>(attn_output_reshaped.data_ptr());
+    backend_->dispatch_fill(0.0f, attn_out_ptr, n_tokens * n_heads * head_dim);
+
     if (kv_cache_) {
         // Count how many tokens have KV cache entries
         for (int64_t t = 0; t < config_.ctx_size; ++t) {
@@ -622,7 +629,7 @@ void TransformerExecutor::execute_attention(
         std::memcpy(k_full_ptr + (seq_k - n_tokens) * n_kv_heads * head_dim,
                    k_attn.data_ptr(), n_tokens * n_kv_heads * head_dim * sizeof(float));
         std::memcpy(v_full_ptr + (seq_k - n_tokens) * n_kv_heads * head_dim,
-                   v_attn.data_ptr(), n_tokens * n_kv_heads * head_dim * sizeof(float));
+                    v_attn.data_ptr(), n_tokens * n_kv_heads * head_dim * sizeof(float));
 
         // Dispatch flash attention with full KV cache and positions
         backend_->dispatch_flash_attention(
@@ -844,6 +851,11 @@ Tensor TransformerExecutor::compute_attention(
     float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
 
     Tensor output = allocate_scratch({n_tokens, n_heads * head_dim});
+
+    // Flash attention kernels accumulate (+=); provide a zeroed output buffer
+    // as the Metal kernel also does for its output but the CPU kernel requires.
+    float* out_ptr = static_cast<float*>(output.data_ptr());
+    backend_->dispatch_fill(0.0f, out_ptr, n_tokens * n_heads * head_dim);
 
     if (!backend_->capabilities().flash_attention) {
         throw std::runtime_error("compute_attention: no attention kernel available");

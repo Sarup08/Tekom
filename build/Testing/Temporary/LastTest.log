@@ -1,10 +1,10 @@
-Start testing: Sep 16 19:14 IST
+Start testing: Sep 20 16:58 IST
 ----------------------------------------------------------
 1/37 Testing: core_test_bool
 1/37 Test: core_test_bool
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_bool"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_bool" start time: Sep 16 19:14 IST
+"core_test_bool" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -24,7 +24,7 @@ DEBUG:   ARRAY type=7 len=3
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_bool" end time: Sep 16 19:14 IST
+"core_test_bool" end time: Sep 20 16:58 IST
 "core_test_bool" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -32,7 +32,7 @@ Test Passed.
 2/37 Test: core_test_gguf_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_gguf_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_gguf_parser" start time: Sep 16 19:14 IST
+"core_test_gguf_parser" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -135,10 +135,10 @@ DEBUG:   offset=24 computed_size=64
   PASS: full_parse_with_weights
 6/6 passed
 <end of output>
-Test time =   0.01 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_gguf_parser" end time: Sep 16 19:14 IST
+"core_test_gguf_parser" end time: Sep 20 16:58 IST
 "core_test_gguf_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -146,7 +146,7 @@ Test Passed.
 3/37 Test: core_test_gguf_stderr
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_gguf_stderr"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_gguf_stderr" start time: Sep 16 19:14 IST
+"core_test_gguf_stderr" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -167,7 +167,7 @@ Parsedmeta size: 1
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_gguf_stderr" end time: Sep 16 19:14 IST
+"core_test_gguf_stderr" end time: Sep 20 16:58 IST
 "core_test_gguf_stderr" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -175,7 +175,7 @@ Test Passed.
 4/37 Test: core_test_json_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_json_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_json_parser" start time: Sep 16 19:14 IST
+"core_test_json_parser" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -196,7 +196,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_json_parser" end time: Sep 16 19:14 IST
+"core_test_json_parser" end time: Sep 20 16:58 IST
 "core_test_json_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -204,7 +204,7 @@ Test Passed.
 5/37 Test: core_test_normalizer_pretokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_normalizer_pretokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_normalizer_pretokenizer" start time: Sep 16 19:14 IST
+"core_test_normalizer_pretokenizer" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -225,7 +225,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_normalizer_pretokenizer" end time: Sep 16 19:14 IST
+"core_test_normalizer_pretokenizer" end time: Sep 20 16:58 IST
 "core_test_normalizer_pretokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -233,7 +233,7 @@ Test Passed.
 6/37 Test: core_test_rope_asan
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_rope_asan"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_rope_asan" start time: Sep 16 19:14 IST
+"core_test_rope_asan" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -249,10 +249,10 @@ Output:
   PASS: fixed_apply_rope_single_token
 5/5 passed
 <end of output>
-Test time =   0.05 sec
+Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_rope_asan" end time: Sep 16 19:14 IST
+"core_test_rope_asan" end time: Sep 20 16:58 IST
 "core_test_rope_asan" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -260,7 +260,7 @@ Test Passed.
 7/37 Test: core_test_simple
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_simple"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_simple" start time: Sep 16 19:14 IST
+"core_test_simple" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -280,7 +280,7 @@ DEBUG read_string: len=10 pos=54 end=64
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_simple" end time: Sep 16 19:14 IST
+"core_test_simple" end time: Sep 20 16:58 IST
 "core_test_simple" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -288,7 +288,7 @@ Test Passed.
 8/37 Test: core_test_str
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_str"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_str" start time: Sep 16 19:14 IST
+"core_test_str" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -308,7 +308,7 @@ DEBUG:   ARRAY type=8 len=2
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_str" end time: Sep 16 19:14 IST
+"core_test_str" end time: Sep 20 16:58 IST
 "core_test_str" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -316,7 +316,7 @@ Test Passed.
 9/37 Test: core_test_tokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_tokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_tokenizer" start time: Sep 16 19:14 IST
+"core_test_tokenizer" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -345,10 +345,10 @@ Output:
   PASS: unknown_type
 8/8 passed
 <end of output>
-Test time =   0.01 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_tokenizer" end time: Sep 16 19:14 IST
+"core_test_tokenizer" end time: Sep 20 16:58 IST
 "core_test_tokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -356,7 +356,7 @@ Test Passed.
 10/37 Test: core_test_tokenizers
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_tokenizers"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_tokenizers" start time: Sep 16 19:14 IST
+"core_test_tokenizers" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -377,7 +377,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_tokenizers" end time: Sep 16 19:14 IST
+"core_test_tokenizers" end time: Sep 20 16:58 IST
 "core_test_tokenizers" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -385,7 +385,7 @@ Test Passed.
 11/37 Test: core_test_transformer_executor
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_transformer_executor"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_transformer_executor" start time: Sep 16 19:14 IST
+"core_test_transformer_executor" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 17 tests ===
@@ -420,6 +420,30 @@ Output:
 [WeightDispatcher] Loading token_embd: F32 [1000, 64]
 [WeightDispatcher] Loaded 21 weight tensors.
 [INFO] Weight loading complete.
+[INFO] Prefill: 4 tokens
+[INFO] Token embeddings: 4 tokens, vocab=1000, embd=64
+[INFO] Positional embeddings: 4 tokens
+[INFO] Attention layer 0 complete
+[INFO] FFN layer 0 start
+[INFO] FFN: RMSNorm
+[INFO] FFN: gate/up proj
+[INFO] FFN: SwiGLU
+[INFO] FFN: down_proj
+[INFO] FFN: residual add
+[INFO] FFN layer 0 complete
+[INFO] Layer 0 complete
+[INFO] Attention layer 1 complete
+[INFO] FFN layer 1 start
+[INFO] FFN: RMSNorm
+[INFO] FFN: gate/up proj
+[INFO] FFN: SwiGLU
+[INFO] FFN: down_proj
+[INFO] FFN: residual add
+[INFO] FFN layer 1 complete
+[INFO] Layer 1 complete
+[INFO] Final RMSNorm: 4 tokens, embd=64
+[INFO] LM head: 4 tokens, vocab=1000, embd=64
+[INFO] Prefill complete. Logits: [4, 1000]
 [WeightDispatcher] Unloaded all weights.
   PASS: weight_loading
 *prefill_execution
@@ -1517,7 +1541,7 @@ Output:
 Test time =   0.19 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_transformer_executor" end time: Sep 16 19:14 IST
+"core_test_transformer_executor" end time: Sep 20 16:58 IST
 "core_test_transformer_executor" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -1525,7 +1549,7 @@ Test Passed.
 12/37 Test: core_test_trunc
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_trunc"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_trunc" start time: Sep 16 19:14 IST
+"core_test_trunc" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -1543,10 +1567,10 @@ DEBUG ensure_available FAIL: n=1000 pos=56 end=56 diff=0
   PASS: truncated_file_throws_smoke
 1/1 passed
 <end of output>
-Test time =   0.01 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_trunc" end time: Sep 16 19:14 IST
+"core_test_trunc" end time: Sep 20 16:58 IST
 "core_test_trunc" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -1554,7 +1578,7 @@ Test Passed.
 13/37 Test: core_test_unigram
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_unigram"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_unigram" start time: Sep 16 19:14 IST
+"core_test_unigram" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -1573,7 +1597,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_unigram" end time: Sep 16 19:14 IST
+"core_test_unigram" end time: Sep 20 16:58 IST
 "core_test_unigram" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -1581,7 +1605,7 @@ Test Passed.
 14/37 Test: core_test_utf8
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_utf8"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_utf8" start time: Sep 16 19:14 IST
+"core_test_utf8" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 9 tests ===
@@ -1608,7 +1632,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_utf8" end time: Sep 16 19:14 IST
+"core_test_utf8" end time: Sep 20 16:58 IST
 "core_test_utf8" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -1616,7 +1640,7 @@ Test Passed.
 15/37 Test: model_test_inference_e2e
 Command: "/Users/sarup/Projects/AIEF/build/tests/model_test_inference_e2e"
 Directory: /Users/sarup/Projects/AIEF/build
-"model_test_inference_e2e" start time: Sep 16 19:14 IST
+"model_test_inference_e2e" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -2340,7 +2364,7 @@ Output:
 Test time =   0.05 sec
 ----------------------------------------------------------
 Test Passed.
-"model_test_inference_e2e" end time: Sep 16 19:14 IST
+"model_test_inference_e2e" end time: Sep 20 16:58 IST
 "model_test_inference_e2e" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -2348,7 +2372,7 @@ Test Passed.
 16/37 Test: model_test_sampling
 Command: "/Users/sarup/Projects/AIEF/build/tests/model_test_sampling"
 Directory: /Users/sarup/Projects/AIEF/build
-"model_test_sampling" start time: Sep 16 19:14 IST
+"model_test_sampling" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -2370,10 +2394,10 @@ Output:
   PASS: softmax_normalization
 8/8 passed
 <end of output>
-Test time =   0.01 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"model_test_sampling" end time: Sep 16 19:14 IST
+"model_test_sampling" end time: Sep 20 16:58 IST
 "model_test_sampling" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -2381,7 +2405,7 @@ Test Passed.
 17/37 Test: parser_test_gguf_debug
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_debug"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_debug" start time: Sep 16 19:14 IST
+"parser_test_gguf_debug" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -2491,7 +2515,7 @@ layers: 1
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_debug" end time: Sep 16 19:14 IST
+"parser_test_gguf_debug" end time: Sep 20 16:58 IST
 "parser_test_gguf_debug" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -2499,7 +2523,7 @@ Test Passed.
 18/37 Test: parser_test_gguf_min
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_min"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_min" start time: Sep 16 19:14 IST
+"parser_test_gguf_min" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 2 tests ===
@@ -2530,7 +2554,7 @@ DEBUG:   ARRAY type=8 len=2
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_min" end time: Sep 16 19:14 IST
+"parser_test_gguf_min" end time: Sep 20 16:58 IST
 "parser_test_gguf_min" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -2538,7 +2562,7 @@ Test Passed.
 19/37 Test: parser_test_gguf_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_parser" start time: Sep 16 19:14 IST
+"parser_test_gguf_parser" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -2644,7 +2668,7 @@ DEBUG:   offset=24 computed_size=64
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_parser" end time: Sep 16 19:14 IST
+"parser_test_gguf_parser" end time: Sep 20 16:58 IST
 "parser_test_gguf_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -2652,7 +2676,7 @@ Test Passed.
 20/37 Test: parser_test_gguf_simple
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_simple"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_simple" start time: Sep 16 19:14 IST
+"parser_test_gguf_simple" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -2764,7 +2788,7 @@ DEBUG:   offset=24 computed_size=64
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_simple" end time: Sep 16 19:14 IST
+"parser_test_gguf_simple" end time: Sep 20 16:58 IST
 "parser_test_gguf_simple" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -2772,7 +2796,7 @@ Test Passed.
 21/37 Test: parser_test_gguf_stderr
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_stderr"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_stderr" start time: Sep 16 19:14 IST
+"parser_test_gguf_stderr" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -2793,7 +2817,7 @@ meta size: 1
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_stderr" end time: Sep 16 19:14 IST
+"parser_test_gguf_stderr" end time: Sep 20 16:58 IST
 "parser_test_gguf_stderr" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -2801,7 +2825,7 @@ Test Passed.
 22/37 Test: parser_test_json_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_json_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_json_parser" start time: Sep 16 19:14 IST
+"parser_test_json_parser" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -2822,7 +2846,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_json_parser" end time: Sep 16 19:14 IST
+"parser_test_json_parser" end time: Sep 20 16:58 IST
 "parser_test_json_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -2830,7 +2854,7 @@ Test Passed.
 23/37 Test: runtime_test_async_transformer_executor
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_async_transformer_executor"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_async_transformer_executor" start time: Sep 16 19:14 IST
+"runtime_test_async_transformer_executor" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 7 tests ===
@@ -3005,7 +3029,8 @@ Output:
 [INFO] Final RMSNorm: 4 tokens, embd=64
 [INFO] LM head: 4 tokens, vocab=1000, embd=64
 [INFO] Prefill complete. Logits: [4, 1000]
-  Async prefill numerical comparison: passed (async completed)
+  Async vs sync prefill max abs diff: 0
+  Async prefill numerical comparison: passed
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -3265,7 +3290,8 @@ Output:
 [INFO] Final RMSNorm: 1 tokens, embd=64
 [INFO] LM head: 1 tokens, vocab=1000, embd=64
 [INFO] Decode complete. Logits: [1, 1000]
-  Async decode numerical comparison: passed (async completed)
+  Async vs sync decode max abs diff: 0
+  Async decode numerical comparison: passed
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -3585,10 +3611,10 @@ Output:
   PASS: test_async_handle_lifecycle
 7/7 passed
 <end of output>
-Test time =   0.18 sec
+Test time =   0.17 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_async_transformer_executor" end time: Sep 16 19:14 IST
+"runtime_test_async_transformer_executor" end time: Sep 20 16:58 IST
 "runtime_test_async_transformer_executor" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -3596,7 +3622,7 @@ Test Passed.
 24/37 Test: runtime_test_gpu_validation
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_gpu_validation"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_gpu_validation" start time: Sep 16 19:14 IST
+"runtime_test_gpu_validation" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 2 tests ===
@@ -3615,7 +3641,6 @@ Output:
   Device Type: 2
   Available: yes
   Metal: Testing...
-[MetalBackend] Failed to create FlashAttention V2 pipeline: Threadgroup memory size (49152) exceeds the maximum threadgroup memory allowed (32768)
 [MetalBackend] Compiled PagedAttention V1 pipeline.
 [MetalBackend] Compiled Fused RMSNorm+GEMV pipeline.
 [MetalBackend] Compiled Fused Add+SwiGLU pipeline.
@@ -3630,7 +3655,7 @@ Output:
 [MetalBackend] Compiled GEMV Q4_0 pipeline.
 [MetalBackend] Compiled GEMV Q8_0 pipeline.
 [MetalBackend] Compiled GEMV FP8 E5M2 pipeline.
-[MetalBackend] RMSNormWithWeights: Using pipeline 0x618000005080
+[MetalBackend] RMSNormWithWeights: Using pipeline 0x618000005880
 [MetalBackend] RMSNormWithWeights dispatched successfully.
   Metal:
     max_err=0.000000, mean_err=0.000000
@@ -3639,10 +3664,10 @@ Output:
   PASS: metal_backend_validation
 2/2 passed
 <end of output>
-Test time =   0.09 sec
+Test time =   0.04 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_gpu_validation" end time: Sep 16 19:14 IST
+"runtime_test_gpu_validation" end time: Sep 20 16:58 IST
 "runtime_test_gpu_validation" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -3650,7 +3675,7 @@ Test Passed.
 25/37 Test: runtime_test_kvcache
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_kvcache"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_kvcache" start time: Sep 16 19:14 IST
+"runtime_test_kvcache" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -4221,10 +4246,10 @@ Output:
   PASS: batch_behavior
 5/5 passed
 <end of output>
-Test time =   0.13 sec
+Test time =   0.12 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_kvcache" end time: Sep 16 19:14 IST
+"runtime_test_kvcache" end time: Sep 20 16:58 IST
 "runtime_test_kvcache" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -4232,7 +4257,7 @@ Test Passed.
 26/37 Test: runtime_test_memory_planner
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_memory_planner"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_memory_planner" start time: Sep 16 19:14 IST
+"runtime_test_memory_planner" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -4470,10 +4495,10 @@ Output:
   PASS: memory_planner_lifetime_reuse_correctness
 8/8 passed
 <end of output>
-Test time =   0.07 sec
+Test time =   0.06 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_memory_planner" end time: Sep 16 19:14 IST
+"runtime_test_memory_planner" end time: Sep 20 16:58 IST
 "runtime_test_memory_planner" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -4481,7 +4506,7 @@ Test Passed.
 27/37 Test: runtime_test_metal_gemm
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_metal_gemm"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_metal_gemm" start time: Sep 16 19:14 IST
+"runtime_test_metal_gemm" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -4489,10 +4514,10 @@ Output:
   PASS: metal_matmul
 1/1 passed
 <end of output>
-Test time =   0.04 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_metal_gemm" end time: Sep 16 19:14 IST
+"runtime_test_metal_gemm" end time: Sep 20 16:58 IST
 "runtime_test_metal_gemm" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -4500,7 +4525,7 @@ Test Passed.
 28/37 Test: runtime_test_metal_transformer
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_metal_transformer"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_metal_transformer" start time: Sep 16 19:14 IST
+"runtime_test_metal_transformer" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 2 tests ===
@@ -4574,7 +4599,6 @@ Output:
   Device Type: 2
   Available: yes
   Metal: Testing GEMM...
-[MetalBackend] Failed to create FlashAttention V2 pipeline: Threadgroup memory size (49152) exceeds the maximum threadgroup memory allowed (32768)
 [MetalBackend] Compiled PagedAttention V1 pipeline.
 [MetalBackend] Compiled Fused RMSNorm+GEMV pipeline.
 [MetalBackend] Compiled Fused Add+SwiGLU pipeline.
@@ -4651,19 +4675,7 @@ Output:
 [INFO] Token embeddings: 4 tokens, vocab=1000, embd=64
 [MetalBackend] Add dispatched successfully.
 [INFO] Positional embeddings: 4 tokens
-[INFO] Layer 0 complete
-[MetalBackend] RMSNorm dispatched successfully.
-[MetalBackend] RMSNorm dispatched successfully.
-[MetalBackend] RMSNorm dispatched successfully.
-[MetalBackend] RMSNorm dispatched successfully.
-[INFO] Final RMSNorm: 4 tokens, embd=64
-[MetalBackend] Fill dispatched successfully.
-[INFO] LM head: 4 tokens, vocab=1000, embd=64
-[INFO] Prefill complete. Logits: [4, 1000]
-    Logits shape: [4, 1000]
-    NaN=0, Inf=0, zero=0
-    max_val=0.189278
-    finite=1, non_zero=1
+  EXCEPTION: Attention dim mismatch: n_embd=64 != n_heads*head_dim=512
 [WeightDispatcher] Unloaded all weights.
 [MetalLayerScheduler] Destroyed, synchronized all queues.
   Metal: Testing transformer decode...
@@ -4695,41 +4707,16 @@ Output:
 [INFO] Token embeddings: 4 tokens, vocab=1000, embd=64
 [MetalBackend] Add dispatched successfully.
 [INFO] Positional embeddings: 4 tokens
-[INFO] Layer 0 complete
-[MetalBackend] RMSNorm dispatched successfully.
-[MetalBackend] RMSNorm dispatched successfully.
-[MetalBackend] RMSNorm dispatched successfully.
-[MetalBackend] RMSNorm dispatched successfully.
-[INFO] Final RMSNorm: 4 tokens, embd=64
-[MetalBackend] Fill dispatched successfully.
-[INFO] LM head: 4 tokens, vocab=1000, embd=64
-[INFO] Prefill complete. Logits: [4, 1000]
-[INFO] Decode: token 50 at position 4
-[MetalBackend] Fill dispatched successfully.
-[MetalBackend] Add dispatched successfully.
-[INFO] Token embeddings: 1 tokens, vocab=1000, embd=64
-[MetalBackend] Add dispatched successfully.
-[INFO] Positional embeddings: 1 tokens
-[INFO] Decode: about to execute layers
-[INFO] Decode: executing layer 0
-[INFO] Layer 0 complete
-[MetalBackend] RMSNorm dispatched successfully.
-[INFO] Final RMSNorm: 1 tokens, embd=64
-[MetalBackend] Fill dispatched successfully.
-[INFO] LM head: 1 tokens, vocab=1000, embd=64
-[INFO] Decode complete. Logits: [1, 1000]
-    Decode logits shape: [1000]
-    NaN=0, Inf=0
-    finite=1
+  PREFILL EXCEPTION: Attention dim mismatch: n_embd=64 != n_heads*head_dim=512
 [WeightDispatcher] Unloaded all weights.
 [MetalLayerScheduler] Destroyed, synchronized all queues.
   PASS: metal_backend_validation
 2/2 passed
 <end of output>
-Test time =   0.16 sec
+Test time =   0.10 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_metal_transformer" end time: Sep 16 19:14 IST
+"runtime_test_metal_transformer" end time: Sep 20 16:58 IST
 "runtime_test_metal_transformer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -4737,7 +4724,7 @@ Test Passed.
 29/37 Test: runtime_test_quantization
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_quantization"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_quantization" start time: Sep 16 19:14 IST
+"runtime_test_quantization" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === Phase 6.16: Quantized Weight Handling Audit Tests ===
@@ -5147,10 +5134,10 @@ DEBUG:   offset=67 computed_size=18
   Failed: 0
   RESULT: ALL PASS
 <end of output>
-Test time =   0.09 sec
+Test time =   0.08 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_quantization" end time: Sep 16 19:14 IST
+"runtime_test_quantization" end time: Sep 20 16:58 IST
 "runtime_test_quantization" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -5158,7 +5145,7 @@ Test Passed.
 30/37 Test: runtime_test_rms_norm_with_weights
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_rms_norm_with_weights"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_rms_norm_with_weights" start time: Sep 16 19:14 IST
+"runtime_test_rms_norm_with_weights" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 7 tests ===
@@ -5185,10 +5172,10 @@ Output:
   PASS: rms_norm_with_weights_uniform_weights
 7/7 passed
 <end of output>
-Test time =   0.02 sec
+Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_rms_norm_with_weights" end time: Sep 16 19:14 IST
+"runtime_test_rms_norm_with_weights" end time: Sep 20 16:58 IST
 "runtime_test_rms_norm_with_weights" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -5196,7 +5183,7 @@ Test Passed.
 31/37 Test: runtime_test_rope_asan
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_rope_asan"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_rope_asan" start time: Sep 16 19:14 IST
+"runtime_test_rope_asan" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -5215,7 +5202,7 @@ Output:
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_rope_asan" end time: Sep 16 19:14 IST
+"runtime_test_rope_asan" end time: Sep 20 16:58 IST
 "runtime_test_rope_asan" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -5223,7 +5210,7 @@ Test Passed.
 32/37 Test: runtime_test_transformer_executor
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_transformer_executor"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_transformer_executor" start time: Sep 16 19:14 IST
+"runtime_test_transformer_executor" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 17 tests ===
@@ -5262,6 +5249,36 @@ Output:
 [WeightDispatcher] Loading token_embd: F32 [1000, 64]
 [WeightDispatcher] Loaded 21 weight tensors.
 [INFO] Weight loading complete.
+[INFO] Initializing KV cache: ctx_size=256
+[INFO] KV cache initialized: blocks=32, capacity=256 tokens
+[INFO] Prefill: 3 tokens
+[INFO] Token embeddings: 3 tokens, vocab=1000, embd=64
+[INFO] Positional embeddings: 3 tokens
+[INFO] Attention layer 0 complete
+[INFO] FFN layer 0 start
+[INFO] FFN: RMSNorm
+[INFO] FFN: gate/up proj
+[INFO] FFN: SwiGLU
+[INFO] FFN: down_proj
+[INFO] FFN: residual add
+[INFO] FFN layer 0 complete
+[INFO] Layer 0 complete
+[INFO] Attention layer 1 complete
+[INFO] FFN layer 1 start
+[INFO] FFN: RMSNorm
+[INFO] FFN: gate/up proj
+[INFO] FFN: SwiGLU
+[INFO] FFN: down_proj
+[INFO] FFN: residual add
+[INFO] FFN layer 1 complete
+[INFO] Layer 1 complete
+[INFO] Final RMSNorm: 3 tokens, embd=64
+[INFO] LM head: 3 tokens, vocab=1000, embd=64
+[INFO] Prefill complete. Logits: [3, 1000]
+  Weight loading verified via prefill (logits finite, non-zero)
+[INFO] KV cache reset
+[INFO] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
 [WeightDispatcher] Unloaded all weights.
   PASS: test_weight_loading
 *test_prefill
@@ -5321,8 +5338,8 @@ Output:
 [INFO] LM head: 4 tokens, vocab=1000, embd=64
 [INFO] Prefill complete. Logits: [4, 1000]
   Logits shape: [4, 1000]
-  Logits mean: 0.003433
-  Logits max_abs: 0.588494
+  Logits mean: 0.003357
+  Logits max_abs: 0.577645
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -5412,7 +5429,7 @@ Output:
 [INFO] LM head: 1 tokens, vocab=1000, embd=64
 [INFO] Decode complete. Logits: [1, 1000]
   Decode logits shape: [1, 1000]
-  Decode logits[0]=0.070279 logits[100]=0.307790 logits[500]=0.017656 logits[999]=0.287634
+  Decode logits[0]=0.090280 logits[100]=0.306179 logits[500]=-0.010243 logits[999]=0.287381
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -5644,7 +5661,7 @@ Output:
 [INFO] Final RMSNorm: 1 tokens, embd=64
 [INFO] LM head: 1 tokens, vocab=1000, embd=64
 [INFO] Decode complete. Logits: [1, 1000]
-[INFO] Decode: token 443 at position 4
+[INFO] Decode: token 32 at position 4
 [INFO] Token embeddings: 1 tokens, vocab=1000, embd=64
 [INFO] Positional embeddings: 1 tokens
 [INFO] Decode: about to execute layers
@@ -5752,7 +5769,7 @@ Output:
 [INFO] Final RMSNorm: 1 tokens, embd=64
 [INFO] LM head: 1 tokens, vocab=1000, embd=64
 [INFO] Decode complete. Logits: [1, 1000]
-  Generated tokens: [443, 443, 32, 513, 513]
+  Generated tokens: [443, 32, 32, 513, 513]
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -5814,7 +5831,6 @@ Output:
 [INFO] Final RMSNorm: 3 tokens, embd=64
 [INFO] LM head: 3 tokens, vocab=1000, embd=64
 [INFO] Prefill complete. Logits: [3, 1000]
-  CPU prefill: OK (shape [3, 1000])
 [INFO] Decode: token 40 at position 3
 [INFO] Token embeddings: 1 tokens, vocab=1000, embd=64
 [INFO] Positional embeddings: 1 tokens
@@ -5842,14 +5858,362 @@ Output:
 [INFO] Final RMSNorm: 1 tokens, embd=64
 [INFO] LM head: 1 tokens, vocab=1000, embd=64
 [INFO] Decode complete. Logits: [1, 1000]
-  CPU decode: OK
+  CPU prefill/decode: OK (finite, non-zero)
+[INFO] TransformerExecutor initialized for device: cpu:simd
+[INFO] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[INFO] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[INFO] Weight loading complete.
+[INFO] Initializing KV cache: ctx_size=256
+[INFO] KV cache initialized: blocks=32, capacity=256 tokens
+[INFO] Prefill: 3 tokens
+[INFO] Token embeddings: 3 tokens, vocab=1000, embd=64
+[INFO] Positional embeddings: 3 tokens
+[INFO] Attention layer 0 complete
+[INFO] FFN layer 0 start
+[INFO] FFN: RMSNorm
+[INFO] FFN: gate/up proj
+[INFO] FFN: SwiGLU
+[INFO] FFN: down_proj
+[INFO] FFN: residual add
+[INFO] FFN layer 0 complete
+[INFO] Layer 0 complete
+[INFO] Attention layer 1 complete
+[INFO] FFN layer 1 start
+[INFO] FFN: RMSNorm
+[INFO] FFN: gate/up proj
+[INFO] FFN: SwiGLU
+[INFO] FFN: down_proj
+[INFO] FFN: residual add
+[INFO] FFN layer 1 complete
+[INFO] Layer 1 complete
+[INFO] Final RMSNorm: 3 tokens, embd=64
+[INFO] LM head: 3 tokens, vocab=1000, embd=64
+[INFO] Prefill complete. Logits: [3, 1000]
+  CPU deterministic (re-run identical)
+[INFO] KV cache reset
+[INFO] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
 [WeightDispatcher] Unloaded all weights.
-  GPU backends (CUDA/Metal) not available in this environment.
-  When GPU backends are available, they should produce
-  numerically close results to CPU (within floating-point tolerance).
+[WeightDispatcher] Unloaded all weights.
+[MetalBackend] Metal backend ready (device: Apple M5 Pro)
+[MetalLayerScheduler] Created 2 Metal command queues on device: Apple M5 Pro
+[INFO] TransformerExecutor initialized for device: metal:gpu
+[INFO] Config: n_layer=2, n_embd=64, n_head=4, n_head_kv=4, n_ff=128, n_vocab=1000, ctx_size=256
+[INFO] Loading weights via WeightDispatcher...
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading blk.0.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.0.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.0.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.0.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.0.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.attn_k: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.attn_output: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_q: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.attn_v: F32 [64, 64]
+[WeightDispatcher] Loading blk.1.ffn_down: F32 [64, 128]
+[WeightDispatcher] Loading blk.1.ffn_gate: F32 [128, 64]
+[WeightDispatcher] Loading blk.1.ffn_norm: F32 [64]
+[WeightDispatcher] Loading blk.1.ffn_up: F32 [128, 64]
+[WeightDispatcher] Loading norm: F32 [64]
+[WeightDispatcher] Loading output: F32 [1000, 64]
+[WeightDispatcher] Loading token_embd: F32 [1000, 64]
+[WeightDispatcher] Loaded 21 weight tensors.
+[INFO] Weight loading complete.
+[INFO] Initializing KV cache: ctx_size=256
+[INFO] KV cache initialized: blocks=32, capacity=256 tokens
+[INFO] Prefill: 3 tokens
+[MetalBackend] Compiled PagedAttention V1 pipeline.
+[MetalBackend] Compiled Fused RMSNorm+GEMV pipeline.
+[MetalBackend] Compiled Fused Add+SwiGLU pipeline.
+[MetalBackend] Compiled Add pipeline.
+[MetalBackend] Compiled Mul pipeline.
+[MetalBackend] Compiled Fill pipeline.
+[MetalBackend] Compiled MatMul pipeline.
+[MetalBackend] Compiled RMSNorm pipeline.
+[MetalBackend] Compiled RMSNormWithWeights pipeline.
+[MetalBackend] Compiled SwiGLU pipeline.
+[MetalBackend] Compiled YaRN RoPE pipeline.
+[MetalBackend] Compiled GEMV Q4_0 pipeline.
+[MetalBackend] Compiled GEMV Q8_0 pipeline.
+[MetalBackend] Compiled GEMV FP8 E5M2 pipeline.
+[MetalBackend] Fill dispatched successfully.
+[MetalBackend] Add dispatched successfully.
+[MetalBackend] Add dispatched successfully.
+[MetalBackend] Add dispatched successfully.
+[INFO] Token embeddings: 3 tokens, vocab=1000, embd=64
+[MetalBackend] Add dispatched successfully.
+[INFO] Positional embeddings: 3 tokens
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.015344, -0.103864, -0.151320, 0.175387, -0.029697, 0.050263, 0.034276, -0.061685
+[MetalBackend] Fused GEMV: Last 4 output values: -0.173519, 0.020001, -0.078382, 0.102419
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.147073, 0.140324, -0.009886, 0.106146, -0.398403, -0.136693, 0.321363, -0.179975
+[MetalBackend] Fused GEMV: Last 4 output values: -0.038562, 0.210278, 0.018593, 0.010577
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.010993, -0.293578, 0.141276, -0.039896, 0.131222, -0.167109, -0.011779, 0.173853
+[MetalBackend] Fused GEMV: Last 4 output values: 0.002108, 0.034935, -0.021524, -0.069177
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.004437, -0.148896, -0.098223, 0.155311, -0.037453, 0.117865, 0.087070, -0.057058
+[MetalBackend] Fused GEMV: Last 4 output values: -0.222496, 0.014639, -0.019075, 0.112648
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.126779, 0.076769, 0.015179, 0.081668, -0.420610, -0.140929, 0.269300, -0.128694
+[MetalBackend] Fused GEMV: Last 4 output values: -0.005791, 0.227621, 0.080219, 0.026344
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.038236, -0.311286, 0.103247, -0.031741, 0.165727, -0.175049, 0.006827, 0.128405
+[MetalBackend] Fused GEMV: Last 4 output values: -0.007591, -0.010615, -0.054302, -0.035511
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.042230, -0.108926, -0.071103, 0.157603, 0.015000, 0.182681, 0.140018, -0.068364
+[MetalBackend] Fused GEMV: Last 4 output values: -0.277379, 0.036285, 0.041166, 0.139624
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.110539, 0.039724, 0.085592, 0.018770, -0.400124, -0.163773, 0.216701, -0.020307
+[MetalBackend] Fused GEMV: Last 4 output values: 0.049614, 0.230521, 0.150433, 0.041889
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.064502, -0.281314, 0.102704, -0.013306, 0.208620, -0.201609, 0.028242, 0.081404
+[MetalBackend] Fused GEMV: Last 4 output values: -0.016981, -0.045264, -0.032673, 0.030984
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fill dispatched successfully.
+[MetalBackend] FlashAttention dispatched successfully.
+[MetalBackend] MatMul: M=3, K=64, N=64
+[MetalBackend] MatMul: First 4 output values: 0.030675, 0.051083, -0.004165, 0.007007
+[MetalBackend] MatMul dispatched successfully.
+[MetalBackend] Add dispatched successfully.
+[INFO] Attention layer 0 complete
+[INFO] FFN layer 0 start
+[INFO] FFN: RMSNorm
+[MetalBackend] RMSNormWithWeights: Using pipeline 0x618000005880
+[MetalBackend] RMSNormWithWeights dispatched successfully.
+[INFO] FFN: gate/up proj
+[MetalBackend] MatMul: M=3, K=64, N=128
+[MetalBackend] MatMul: First 4 output values: -0.002455, 0.001069, -0.000534, 0.003785
+[MetalBackend] MatMul dispatched successfully.
+[MetalBackend] MatMul: M=3, K=64, N=128
+[MetalBackend] MatMul: First 4 output values: 0.004709, 0.001726, 0.003061, 0.000783
+[MetalBackend] MatMul dispatched successfully.
+[INFO] FFN: SwiGLU
+[MetalBackend] SwiGLU: First 8 output values: -0.000006, 0.000001, -0.000001, 0.000001, -0.000000, 0.000004, 0.000006, -0.000005
+[MetalBackend] SwiGLU dispatched successfully.
+[INFO] FFN: down_proj
+[MetalBackend] MatMul: M=3, K=128, N=64
+[MetalBackend] MatMul: First 4 output values: 0.000001, -0.000002, -0.000003, -0.000001
+[MetalBackend] MatMul dispatched successfully.
+[INFO] FFN: residual add
+[MetalBackend] Add dispatched successfully.
+[INFO] FFN layer 0 complete
+[INFO] Layer 0 complete
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.046566, -0.094930, 0.029341, 0.214743, -0.254408, 0.104202, -0.010202, 0.098035
+[MetalBackend] Fused GEMV: Last 4 output values: -0.095654, 0.152307, 0.083355, -0.031696
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.235820, 0.178306, -0.183543, -0.261837, -0.209843, -0.068739, -0.013933, 0.180049
+[MetalBackend] Fused GEMV: Last 4 output values: 0.096187, 0.059926, -0.166828, 0.240534
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.069793, -0.118520, -0.018879, -0.083672, -0.017031, -0.015880, 0.135391, -0.101294
+[MetalBackend] Fused GEMV: Last 4 output values: 0.136813, 0.368006, -0.212558, -0.007459
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.101517, -0.073741, -0.009910, 0.114855, -0.219627, 0.054536, -0.016956, 0.079241
+[MetalBackend] Fused GEMV: Last 4 output values: -0.047800, 0.165802, 0.139786, -0.051572
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.221040, 0.231463, -0.265902, -0.251771, -0.284973, -0.051452, -0.068081, 0.169429
+[MetalBackend] Fused GEMV: Last 4 output values: 0.132613, 0.058759, -0.221088, 0.192548
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.095350, -0.161923, -0.006590, -0.146289, -0.010782, -0.033901, 0.124610, -0.173559
+[MetalBackend] Fused GEMV: Last 4 output values: 0.116389, 0.431876, -0.240293, 0.048208
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.085185, -0.025171, -0.120550, 0.007373, -0.112401, 0.088695, 0.014119, 0.049396
+[MetalBackend] Fused GEMV: Last 4 output values: -0.000354, 0.148516, 0.150167, -0.070404
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.135146, 0.279858, -0.323590, -0.259384, -0.279778, -0.045945, -0.074312, 0.121851
+[MetalBackend] Fused GEMV: Last 4 output values: 0.179671, 0.097923, -0.267162, 0.148064
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.151406, -0.185451, 0.009254, -0.128068, 0.009076, -0.008979, 0.127838, -0.262108
+[MetalBackend] Fused GEMV: Last 4 output values: 0.100049, 0.489688, -0.209113, 0.078127
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fill dispatched successfully.
+[MetalBackend] FlashAttention dispatched successfully.
+[MetalBackend] MatMul: M=3, K=64, N=64
+[MetalBackend] MatMul: First 4 output values: -0.017400, 0.012215, -0.025642, -0.018643
+[MetalBackend] MatMul dispatched successfully.
+[MetalBackend] Add dispatched successfully.
+[INFO] Attention layer 1 complete
+[INFO] FFN layer 1 start
+[INFO] FFN: RMSNorm
+[MetalBackend] RMSNormWithWeights: Using pipeline 0x618000005880
+[MetalBackend] RMSNormWithWeights dispatched successfully.
+[INFO] FFN: gate/up proj
+[MetalBackend] MatMul: M=3, K=64, N=128
+[MetalBackend] MatMul: First 4 output values: -0.002121, 0.005901, -0.002399, -0.000121
+[MetalBackend] MatMul dispatched successfully.
+[MetalBackend] MatMul: M=3, K=64, N=128
+[MetalBackend] MatMul: First 4 output values: 0.005704, 0.000428, -0.006026, 0.001007
+[MetalBackend] MatMul dispatched successfully.
+[INFO] FFN: SwiGLU
+[MetalBackend] SwiGLU: First 8 output values: -0.000006, 0.000001, 0.000007, -0.000000, 0.000008, 0.000000, -0.000003, -0.000001
+[MetalBackend] SwiGLU dispatched successfully.
+[INFO] FFN: down_proj
+[MetalBackend] MatMul: M=3, K=128, N=64
+[MetalBackend] MatMul: First 4 output values: -0.000001, -0.000001, 0.000001, -0.000001
+[MetalBackend] MatMul dispatched successfully.
+[INFO] FFN: residual add
+[MetalBackend] Add dispatched successfully.
+[INFO] FFN layer 1 complete
+[INFO] Layer 1 complete
+[MetalBackend] RMSNorm dispatched successfully.
+[MetalBackend] RMSNorm dispatched successfully.
+[MetalBackend] RMSNorm dispatched successfully.
+[INFO] Final RMSNorm: 3 tokens, embd=64
+[MetalBackend] Fill dispatched successfully.
+[INFO] LM head: 3 tokens, vocab=1000, embd=64
+[INFO] Prefill complete. Logits: [3, 1000]
+[INFO] Decode: token 40 at position 3
+[MetalBackend] Fill dispatched successfully.
+[MetalBackend] Add dispatched successfully.
+[INFO] Token embeddings: 1 tokens, vocab=1000, embd=64
+[MetalBackend] Add dispatched successfully.
+[INFO] Positional embeddings: 1 tokens
+[INFO] Decode: about to execute layers
+[INFO] Decode: executing layer 0
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.101756, -0.053569, -0.058837, 0.161545, 0.078651, 0.187938, 0.186468, -0.096178
+[MetalBackend] Fused GEMV: Last 4 output values: -0.275829, 0.018581, 0.085197, 0.145830
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.115632, 0.038043, 0.141756, -0.055722, -0.332779, -0.180685, 0.190577, 0.063555
+[MetalBackend] Fused GEMV: Last 4 output values: 0.086235, 0.225949, 0.189934, 0.054027
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: -0.085384, -0.249358, 0.124819, 0.017368, 0.245603, -0.249596, 0.024273, 0.036139
+[MetalBackend] Fused GEMV: Last 4 output values: -0.018706, -0.053857, 0.019228, 0.087597
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fill dispatched successfully.
+[MetalBackend] FlashAttention dispatched successfully.
+[MetalBackend] MatMul: M=1, K=64, N=64
+[MetalBackend] MatMul: First 4 output values: 0.010070, 0.003535, 0.007943, 0.004027
+[MetalBackend] MatMul dispatched successfully.
+[MetalBackend] Add dispatched successfully.
+[INFO] Attention layer 0 complete
+[INFO] FFN layer 0 start
+[INFO] FFN: RMSNorm
+[MetalBackend] RMSNormWithWeights: Using pipeline 0x618000005880
+[MetalBackend] RMSNormWithWeights dispatched successfully.
+[INFO] FFN: gate/up proj
+[MetalBackend] MatMul: M=1, K=64, N=128
+[MetalBackend] MatMul: First 4 output values: -0.002354, 0.006018, 0.007190, 0.000669
+[MetalBackend] MatMul dispatched successfully.
+[MetalBackend] MatMul: M=1, K=64, N=128
+[MetalBackend] MatMul: First 4 output values: 0.004159, -0.000401, 0.004759, 0.003466
+[MetalBackend] MatMul dispatched successfully.
+[INFO] FFN: SwiGLU
+[MetalBackend] SwiGLU: First 8 output values: -0.000005, -0.000001, 0.000017, 0.000001, 0.000001, 0.000002, 0.000005, 0.000000
+[MetalBackend] SwiGLU dispatched successfully.
+[INFO] FFN: down_proj
+[MetalBackend] MatMul: M=1, K=128, N=64
+[MetalBackend] MatMul: First 4 output values: 0.000001, -0.000003, 0.000000, -0.000003
+[MetalBackend] MatMul dispatched successfully.
+[INFO] FFN: residual add
+[MetalBackend] Add dispatched successfully.
+[INFO] FFN layer 0 complete
+[INFO] Layer 0 complete
+[INFO] Decode: executing layer 1
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.018829, 0.017369, -0.183659, -0.031380, -0.025158, 0.163027, 0.039615, 0.007020
+[MetalBackend] Fused GEMV: Last 4 output values: 0.037473, 0.107459, 0.123366, -0.053566
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.025272, 0.282415, -0.309408, -0.299298, -0.221698, -0.045769, -0.032895, 0.061973
+[MetalBackend] Fused GEMV: Last 4 output values: 0.188085, 0.111238, -0.263541, 0.113090
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fused GEMV: hidden_dim=64, out_dim=64
+[MetalBackend] Fused GEMV: First 8 output values: 0.194206, -0.190137, 0.024021, -0.056243, 0.016485, 0.021495, 0.110699, -0.296409
+[MetalBackend] Fused GEMV: Last 4 output values: 0.125066, 0.461923, -0.177154, 0.062018
+[MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
+[MetalBackend] Fill dispatched successfully.
+[MetalBackend] FlashAttention dispatched successfully.
+[MetalBackend] MatMul: M=1, K=64, N=64
+[MetalBackend] MatMul: First 4 output values: 0.035020, 0.010967, -0.010800, -0.006141
+[MetalBackend] MatMul dispatched successfully.
+[MetalBackend] Add dispatched successfully.
+[INFO] Attention layer 1 complete
+[INFO] FFN layer 1 start
+[INFO] FFN: RMSNorm
+[MetalBackend] RMSNormWithWeights: Using pipeline 0x618000005880
+[MetalBackend] RMSNormWithWeights dispatched successfully.
+[INFO] FFN: gate/up proj
+[MetalBackend] MatMul: M=1, K=64, N=128
+[MetalBackend] MatMul: First 4 output values: -0.002364, 0.001844, -0.002557, -0.001121
+[MetalBackend] MatMul dispatched successfully.
+[MetalBackend] MatMul: M=1, K=64, N=128
+[MetalBackend] MatMul: First 4 output values: 0.004090, 0.002395, -0.003005, 0.000288
+[MetalBackend] MatMul dispatched successfully.
+[INFO] FFN: SwiGLU
+[MetalBackend] SwiGLU: First 8 output values: -0.000005, 0.000002, 0.000004, -0.000000, -0.000003, 0.000003, -0.000006, -0.000007
+[MetalBackend] SwiGLU dispatched successfully.
+[INFO] FFN: down_proj
+[MetalBackend] MatMul: M=1, K=128, N=64
+[MetalBackend] MatMul: First 4 output values: 0.000000, -0.000002, 0.000001, 0.000001
+[MetalBackend] MatMul dispatched successfully.
+[INFO] FFN: residual add
+[MetalBackend] Add dispatched successfully.
+[INFO] FFN layer 1 complete
+[INFO] Layer 1 complete
+[MetalBackend] RMSNorm dispatched successfully.
+[INFO] Final RMSNorm: 1 tokens, embd=64
+[MetalBackend] Fill dispatched successfully.
+[INFO] LM head: 1 tokens, vocab=1000, embd=64
+[INFO] Decode complete. Logits: [1, 1000]
+  DBG prefill n=3000 maxd=0.000000 idx=1088 gpu=0.311066 cpu=0.311066
+[INFO] KV cache reset
+[INFO] Unloading weights from GPU...
+[WeightDispatcher] Unloaded all weights.
+[WeightDispatcher] Unloaded all weights.
+[MetalLayerScheduler] Destroyed, synchronized all queues.
+  GPU (Metal) vs CPU max abs diff: 0.000000 (relative 0.000000)
   PASS: test_cpu_gpu_comparison
 *test_attention_not_placeholder
 
@@ -5904,8 +6268,8 @@ Output:
 [INFO] Final RMSNorm: 2 tokens, embd=32
 [INFO] LM head: 2 tokens, vocab=100, embd=32
 [INFO] Prefill complete. Logits: [2, 100]
-  Logits1 mean: -0.002196
-  Logits2 mean: -0.001987
+  Logits1 mean: -0.001131
+  Logits2 mean: -0.000922
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -6386,10 +6750,10 @@ Output:
   PASS: test_rope_numerical
 17/17 passed
 <end of output>
-Test time =   0.31 sec
+Test time =   0.37 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_transformer_executor" end time: Sep 16 19:14 IST
+"runtime_test_transformer_executor" end time: Sep 20 16:58 IST
 "runtime_test_transformer_executor" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -6397,7 +6761,7 @@ Test Passed.
 33/37 Test: server_test_server_tokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/server_test_server_tokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"server_test_server_tokenizer" start time: Sep 16 19:14 IST
+"server_test_server_tokenizer" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 7 tests ===
@@ -6420,7 +6784,7 @@ Output:
 Test time =   0.28 sec
 ----------------------------------------------------------
 Test Passed.
-"server_test_server_tokenizer" end time: Sep 16 19:14 IST
+"server_test_server_tokenizer" end time: Sep 20 16:58 IST
 "server_test_server_tokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -6428,7 +6792,7 @@ Test Passed.
 34/37 Test: tokenizer_test_normalizer_pretokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/tokenizer_test_normalizer_pretokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"tokenizer_test_normalizer_pretokenizer" start time: Sep 16 19:14 IST
+"tokenizer_test_normalizer_pretokenizer" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -6446,10 +6810,10 @@ Output:
   PASS: sequence_pretokenizer
 6/6 passed
 <end of output>
-Test time =   0.01 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"tokenizer_test_normalizer_pretokenizer" end time: Sep 16 19:14 IST
+"tokenizer_test_normalizer_pretokenizer" end time: Sep 20 16:58 IST
 "tokenizer_test_normalizer_pretokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -6457,7 +6821,7 @@ Test Passed.
 35/37 Test: tokenizer_test_tokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/tokenizer_test_tokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"tokenizer_test_tokenizer" start time: Sep 16 19:14 IST
+"tokenizer_test_tokenizer" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -6479,10 +6843,10 @@ Output:
   PASS: unknown_type
 8/8 passed
 <end of output>
-Test time =   0.01 sec
+Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"tokenizer_test_tokenizer" end time: Sep 16 19:14 IST
+"tokenizer_test_tokenizer" end time: Sep 20 16:58 IST
 "tokenizer_test_tokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -6490,7 +6854,7 @@ Test Passed.
 36/37 Test: tokenizer_test_tokenizers
 Command: "/Users/sarup/Projects/AIEF/build/tests/tokenizer_test_tokenizers"
 Directory: /Users/sarup/Projects/AIEF/build
-"tokenizer_test_tokenizers" start time: Sep 16 19:14 IST
+"tokenizer_test_tokenizers" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -6511,7 +6875,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"tokenizer_test_tokenizers" end time: Sep 16 19:14 IST
+"tokenizer_test_tokenizers" end time: Sep 20 16:58 IST
 "tokenizer_test_tokenizers" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -6519,7 +6883,7 @@ Test Passed.
 37/37 Test: tokenizer_test_unigram
 Command: "/Users/sarup/Projects/AIEF/build/tests/tokenizer_test_unigram"
 Directory: /Users/sarup/Projects/AIEF/build
-"tokenizer_test_unigram" start time: Sep 16 19:14 IST
+"tokenizer_test_unigram" start time: Sep 20 16:58 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -6544,8 +6908,8 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"tokenizer_test_unigram" end time: Sep 16 19:14 IST
+"tokenizer_test_unigram" end time: Sep 20 16:58 IST
 "tokenizer_test_unigram" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Sep 16 19:14 IST
+End testing: Sep 20 16:58 IST

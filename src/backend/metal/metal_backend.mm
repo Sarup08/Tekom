@@ -23,105 +23,72 @@ static const char* FLASH_ATTN_V2_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
 
-#define RA 64
-#define RB 64
-#define D_TILE 64
-
+// One thread per query row. A row is a (batch, head) pair; each thread computes a full
+// attention row: dot products over head_dim, a 3-pass softmax (max, sum, weighted V),
+// and the causal mask on logical positions. Indexing mirrors the CPU reference
+// (cpu_backend.h) so the GPU output equals the CPU output.
 kernel void flash_attention_v2(
-    constant const float* Q [[buffer(0)]],
-    constant const float* K [[buffer(1)]],
-    constant const float* V [[buffer(2)]],
+    device const float* Q [[buffer(0)]],
+    device const float* K [[buffer(1)]],
+    device const float* V [[buffer(2)]],
     device float* Out [[buffer(3)]],
     constant const int& M [[buffer(4)]],
     constant const int& N [[buffer(5)]],
     constant const int& K_dim [[buffer(6)]],
     constant const float& scale [[buffer(7)]],
     constant const bool& is_causal [[buffer(8)]],
-    uint3 gid [[threadgroup_position_in_grid]],
-    uint3 tid [[thread_position_in_threadgroup]],
-    uint3 tpb [[threads_per_threadgroup]]
+    constant const int& n_heads [[buffer(9)]],
+    constant const int& n_kv_heads [[buffer(10)]],
+    constant const int& batch_size [[buffer(11)]],
+    constant const bool& has_positions [[buffer(12)]],
+    constant const int32_t* positions [[buffer(13)]],
+    uint gid [[thread_position_in_grid]]
 ) {
-    int row_idx = gid.y * tpb.y + tid.y;
-    int col_idx = gid.x * tpb.x + tid.x;
+    int total = batch_size * n_heads * M;
+    if (gid >= (uint)total) return;
+    int i = gid % M;
+    int h = (gid / M) % n_heads;
+    int b = gid / (M * n_heads);
+    int kvh = h * n_kv_heads / n_heads;
+    int64_t q_off = ((int64_t)b * n_heads + h) * (int64_t)M * K_dim;
+    int64_t kv_off = ((int64_t)b * n_kv_heads + kvh) * (int64_t)N * K_dim;
+    device const float* q_row = Q + q_off + (int64_t)i * K_dim;
+    device const float* k_base = K + kv_off;
+    device const float* v_base = V + kv_off;
+    float* out_row = Out + q_off + (int64_t)i * K_dim;
+    int q_pos = has_positions ? positions[i] : i;
 
-    if (row_idx >= M || col_idx >= K_dim) return;
-
-    threadgroup float smem_Q[RA][D_TILE];
-    threadgroup float smem_K[RB][D_TILE];
-    threadgroup float smem_V[RB][D_TILE];
-
-    float m_i = -3.4028235e+38f;
-    float l_i = 0.0f;
-    float acc = 0.0f;
-
-    for (int k = 0; k < K_dim; k += tpb.x) {
-        int k_idx = k + tid.x;
-        if (row_idx < M && k_idx < K_dim) {
-            smem_Q[tid.y][k_idx] = Q[row_idx * K_dim + k_idx];
-        }
+    for (int d = 0; d < K_dim; ++d) out_row[d] = 0.0f;
+    float max_val = -1e30f;
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        device const float* k_row = k_base + (int64_t)j * K_dim;
+        for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
+        score *= scale;
+        int k_pos = has_positions ? positions[j] : j;
+        if (is_causal && k_pos > q_pos) continue;
+        max_val = (score > max_val) ? score : max_val;
     }
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-    for (int t = 0; t < (N + RB - 1) / RB; ++t) {
-        int n_start = t * RB;
-        int n_end = min(n_start + RB, N);
-        int tile_size = n_end - n_start;
-
-        for (int k = 0; k < K_dim; k += tpb.x) {
-            int k_idx = k + tid.x;
-            int n_idx = n_start + tid.y;
-            if (n_idx < N && k_idx < K_dim) {
-                smem_K[tid.y][k_idx] = K[n_idx * K_dim + k_idx];
-            }
-        }
-
-        for (int k = 0; k < K_dim; k += tpb.x) {
-            int k_idx = k + tid.x;
-            int n_idx = n_start + tid.y;
-            if (n_idx < N && k_idx < K_dim) {
-                smem_V[tid.y][k_idx] = V[n_idx * K_dim + k_idx];
-            }
-        }
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-
-        for (int j = 0; j < tile_size; ++j) {
-            int n_idx = n_start + j;
-
-            if (is_causal && n_idx > row_idx) {
-                continue;
-            }
-
-            float score = 0.0f;
-            for (int k = 0; k < K_dim; k += tpb.x) {
-                int k_idx = k + tid.x;
-                if (k_idx < K_dim) {
-                    score += smem_Q[tid.y][k_idx] * smem_K[j][k_idx];
-                }
-            }
-            score *= scale;
-
-            float m_ij = -3.4028235e+38f;
-            for (int k = 0; k < K_dim; k += tpb.x) {
-                int k_idx = k + tid.x;
-                if (k_idx < K_dim) {
-                    m_ij = max(m_ij, score);
-                }
-            }
-            m_ij = simd_max(m_ij);
-
-            float exp_diff = exp(m_i - m_ij);
-            l_i = l_i * exp_diff + exp(score - m_ij);
-            acc = acc * exp_diff + exp(score - m_ij) * smem_V[j][tid.x];
-
-            m_i = max(m_i, m_ij);
-        }
-
-        threadgroup_barrier(mem_flags::mem_threadgroup);
+    float sum = 0.0f;
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        device const float* k_row = k_base + (int64_t)j * K_dim;
+        for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
+        score *= scale;
+        int k_pos = has_positions ? positions[j] : j;
+        if (is_causal && k_pos > q_pos) continue;
+        sum += exp(score - max_val);
     }
-
-    if (row_idx < M && col_idx < K_dim) {
-        float norm = 1.0f / l_i;
-        Out[row_idx * K_dim + col_idx] = acc * norm;
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        device const float* k_row = k_base + (int64_t)j * K_dim;
+        for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
+        score *= scale;
+        int k_pos = has_positions ? positions[j] : j;
+        if (is_causal && k_pos > q_pos) continue;
+        float w = exp(score - max_val) / sum;
+        device const float* v_row = v_base + (int64_t)j * K_dim;
+        for (int d = 0; d < K_dim; ++d) out_row[d] += w * v_row[d];
     }
 }
 )METAL";
@@ -760,8 +727,7 @@ void MetalBackend::initialize_hardware() {
                     std::lock_guard<std::mutex> lock(pipeline_mutex_);
                     pipeline_cache_["flash_attention_v2"] = (void*)flash_attn_pipeline;
                 }
-                std::cout << "[MetalBackend] Compiled FlashAttention V2 pipeline." << std::endl;
-            }
+             }
         }
     }
 
@@ -1101,9 +1067,9 @@ void MetalBackend::dispatch_flash_attention(
     int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
     int64_t seq_q, int64_t seq_k, int64_t head_dim,
     float scale, bool is_causal,
-    const int32_t* positions)
+     const int32_t* positions)
 {
-    if (!command_queue_ || !allocator_) {
+     if (!command_queue_ || !allocator_) {
         std::cerr << "[MetalBackend] FlashAttention: Backend not initialized." << std::endl;
         return;
     }
@@ -1139,13 +1105,16 @@ void MetalBackend::dispatch_flash_attention(
     size_t q_size = M * n_heads * head_dim * sizeof(float);
     size_t k_size = N * n_kv_heads * head_dim * sizeof(float);
     size_t v_size = N * n_kv_heads * head_dim * sizeof(float);
-    size_t out_size = M * n_heads * head_dim * sizeof(float);
+     size_t out_size = M * n_heads * head_dim * sizeof(float);
 
-    id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> q_buffer = [device newBufferWithBytes:q length:q_size options:MTLResourceStorageModeShared];
-    id<MTLBuffer> k_buffer = [device newBufferWithBytes:k length:k_size options:MTLResourceStorageModeShared];
-    id<MTLBuffer> v_buffer = [device newBufferWithBytes:v length:v_size options:MTLResourceStorageModeShared];
-    id<MTLBuffer> out_buffer = [device newBufferWithBytes:out length:out_size options:MTLResourceStorageModeShared];
+      id<MTLDevice> device = command_queue_->device();
+      id<MTLBuffer> q_buffer = [device newBufferWithBytes:q length:q_size options:MTLResourceStorageModeShared];
+      id<MTLBuffer> k_buffer = [device newBufferWithBytes:k length:k_size options:MTLResourceStorageModeShared];
+      id<MTLBuffer> v_buffer = [device newBufferWithBytes:v length:v_size options:MTLResourceStorageModeShared];
+      // Allocate a fresh (uninitialized) buffer: the kernel writes it from zero, and
+      // contents() reads the GPU memory the kernel wrote. A newBufferWithBytes:out copy
+      // would let contents() return the stale CPU buffer instead.
+      id<MTLBuffer> out_buffer = [device newBufferWithLength:out_size options:MTLResourceStorageModeShared];
 
     // Set pipeline and encode
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
@@ -1160,24 +1129,48 @@ void MetalBackend::dispatch_flash_attention(
     int head_dim_int = (int)head_dim;
     float scale_float = scale;
     bool causal_bool = is_causal;
+    int batch_int = (int)batch_size;
+    int heads_int = (int)n_heads;
+    int kv_heads_int = (int)n_kv_heads;
+    bool has_positions = (positions != nullptr);
 
     [encoder setBytes:&m_int length:sizeof(int) atIndex:4];
     [encoder setBytes:&n_int length:sizeof(int) atIndex:5];
     [encoder setBytes:&head_dim_int length:sizeof(int) atIndex:6];
     [encoder setBytes:&scale_float length:sizeof(float) atIndex:7];
     [encoder setBytes:&causal_bool length:sizeof(bool) atIndex:8];
+    [encoder setBytes:&heads_int length:sizeof(int) atIndex:9];
+    [encoder setBytes:&kv_heads_int length:sizeof(int) atIndex:10];
+    [encoder setBytes:&batch_int length:sizeof(int) atIndex:11];
+    [encoder setBytes:&has_positions length:sizeof(bool) atIndex:12];
 
-    // Threadgroup size
-    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((N + 63) / 64, (M + 63) / 1, 1);
+    // Optional per-position causal mask (null -> logical positions j > i)
+    id<MTLBuffer> pos_buffer = nullptr;
+    if (positions) {
+        size_t pos_size = (size_t)N * sizeof(int32_t);
+        pos_buffer = [device newBufferWithBytes:positions length:pos_size options:MTLResourceStorageModeShared];
+        [encoder setBuffer:pos_buffer offset:0 atIndex:13];
+    } else {
+        [encoder setBuffer:nullptr offset:0 atIndex:13];
+    }
 
-    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+    // Threadgroup size; 1D grid with one thread per (batch, head) query row
+     MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+     int64_t total_rows = (int64_t)batch_size * n_heads * M;
+     MTLSize grid_size = MTLSizeMake((int)total_rows, 1, 1);
+
+     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
 
-    std::cout << "[MetalBackend] FlashAttention dispatched successfully." << std::endl;
+    // Flush the GPU->CPU cache for the written region, then read back: shared
+    // memory is not coherent across the host pointer without an explicit
+    // didModifyRange after the kernel writes it.
+     [out_buffer didModifyRange:NSMakeRange(0, out_size)];
+     memcpy(out, [out_buffer contents], out_size);
+     std::cout << "[MetalBackend] FlashAttention dispatched successfully." << std::endl;
 }
 
 void MetalBackend::dispatch_paged_attention(
@@ -1459,7 +1452,9 @@ void MetalBackend::dispatch_add(const float* a, const float* b, float* c, int64_
     id<MTLDevice> device = command_queue_->device();
     id<MTLBuffer> a_buffer = [device newBufferWithBytes:a length:a_size options:MTLResourceStorageModeShared];
     id<MTLBuffer> b_buffer = [device newBufferWithBytes:b length:b_size options:MTLResourceStorageModeShared];
-    id<MTLBuffer> c_buffer = [device newBufferWithBytes:c length:c_size options:MTLResourceStorageModeShared];
+    // Output allocated fresh so contents() returns the kernel's write, not the
+    // stale CPU bytes copied in via newBufferWithBytes:.
+    id<MTLBuffer> c_buffer = [device newBufferWithLength:c_size options:MTLResourceStorageModeShared];
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -1470,13 +1465,16 @@ void MetalBackend::dispatch_add(const float* a, const float* b, float* c, int64_
     [encoder setBytes:&n_int length:sizeof(int) atIndex:3];
 
     MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((n + 63) / 64, 1, 1);
+    MTLSize grid_size = MTLSizeMake(n, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    [c_buffer didModifyRange:NSMakeRange(0, c_size)];
+    memcpy(c, [c_buffer contents], c_size);
 
     std::cout << "[MetalBackend] Add dispatched successfully." << std::endl;
 }
@@ -1516,7 +1514,9 @@ void MetalBackend::dispatch_mul(const float* a, const float* b, float* c, int64_
     id<MTLDevice> device = command_queue_->device();
     id<MTLBuffer> a_buffer = [device newBufferWithBytes:a length:a_size options:MTLResourceStorageModeShared];
     id<MTLBuffer> b_buffer = [device newBufferWithBytes:b length:b_size options:MTLResourceStorageModeShared];
-    id<MTLBuffer> c_buffer = [device newBufferWithBytes:c length:c_size options:MTLResourceStorageModeShared];
+    // Output allocated fresh so contents() returns the kernel's write, not the
+    // stale CPU bytes copied in via newBufferWithBytes:.
+    id<MTLBuffer> c_buffer = [device newBufferWithLength:c_size options:MTLResourceStorageModeShared];
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -1527,13 +1527,16 @@ void MetalBackend::dispatch_mul(const float* a, const float* b, float* c, int64_
     [encoder setBytes:&n_int length:sizeof(int) atIndex:3];
 
     MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((n + 63) / 64, 1, 1);
+    MTLSize grid_size = MTLSizeMake(n, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    [c_buffer didModifyRange:NSMakeRange(0, c_size)];
+    memcpy(c, [c_buffer contents], c_size);
 
     std::cout << "[MetalBackend] Mul dispatched successfully." << std::endl;
 }
@@ -1568,8 +1571,10 @@ void MetalBackend::dispatch_fill(float value, float* data, int64_t n) {
 
     size_t data_size = n * sizeof(float);
 
+    // Output allocated fresh so contents() returns the kernel's write, not the
+    // stale CPU bytes copied in via newBufferWithBytes:.
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> data_buffer = [device newBufferWithBytes:data length:data_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> data_buffer = [device newBufferWithLength:data_size options:MTLResourceStorageModeShared];
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:data_buffer offset:0 atIndex:0];
@@ -1580,13 +1585,16 @@ void MetalBackend::dispatch_fill(float value, float* data, int64_t n) {
     [encoder setBytes:&n_int length:sizeof(int) atIndex:2];
 
     MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((n + 63) / 64, 1, 1);
+    MTLSize grid_size = MTLSizeMake(n, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    [data_buffer didModifyRange:NSMakeRange(0, data_size)];
+    memcpy(data, [data_buffer contents], data_size);
 
     std::cout << "[MetalBackend] Fill dispatched successfully." << std::endl;
 }
@@ -1695,7 +1703,7 @@ void MetalBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_di
 
     id<MTLDevice> device = command_queue_->device();
     id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
-    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithLength:y_size options:MTLResourceStorageModeShared];
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:x_buffer offset:0 atIndex:0];
@@ -1714,6 +1722,9 @@ void MetalBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_di
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
+
+    const float* y_ptr = (const float*)y_buffer.contents;
+    std::memcpy(y, y_ptr, y_size);
 
     std::cout << "[MetalBackend] RMSNorm dispatched successfully." << std::endl;
 }
