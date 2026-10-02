@@ -78,7 +78,7 @@ test/fast: test
 # Special rule for the target edit_cache
 edit_cache:
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --cyan "Running CMake cache editor..."
-	/Users/sarup/Projects/AIEF/.venv/lib/python3.14/site-packages/cmake/data/bin/ccmake -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR)
+	/opt/homebrew/bin/ccmake -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR)
 .PHONY : edit_cache
 
 # Special rule for the target edit_cache
@@ -699,6 +699,71 @@ runtime_test_metal_transformer/fast:
 .PHONY : runtime_test_metal_transformer/fast
 
 #=============================================================================
+# Target rules for targets named runtime_test_quant_e2e
+
+# Build rule for target.
+runtime_test_quant_e2e: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 runtime_test_quant_e2e
+.PHONY : runtime_test_quant_e2e
+
+# fast build rule for target.
+runtime_test_quant_e2e/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_e2e.dir/build.make CMakeFiles/runtime_test_quant_e2e.dir/build
+.PHONY : runtime_test_quant_e2e/fast
+
+#=============================================================================
+# Target rules for targets named runtime_test_quant_gemv_kernel
+
+# Build rule for target.
+runtime_test_quant_gemv_kernel: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 runtime_test_quant_gemv_kernel
+.PHONY : runtime_test_quant_gemv_kernel
+
+# fast build rule for target.
+runtime_test_quant_gemv_kernel/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel.dir/build
+.PHONY : runtime_test_quant_gemv_kernel/fast
+
+#=============================================================================
+# Target rules for targets named runtime_test_quant_gemv_kernel_k
+
+# Build rule for target.
+runtime_test_quant_gemv_kernel_k: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 runtime_test_quant_gemv_kernel_k
+.PHONY : runtime_test_quant_gemv_kernel_k
+
+# fast build rule for target.
+runtime_test_quant_gemv_kernel_k/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build
+.PHONY : runtime_test_quant_gemv_kernel_k/fast
+
+#=============================================================================
+# Target rules for targets named runtime_test_quant_gemv_kernel_q51
+
+# Build rule for target.
+runtime_test_quant_gemv_kernel_q51: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 runtime_test_quant_gemv_kernel_q51
+.PHONY : runtime_test_quant_gemv_kernel_q51
+
+# fast build rule for target.
+runtime_test_quant_gemv_kernel_q51/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build
+.PHONY : runtime_test_quant_gemv_kernel_q51/fast
+
+#=============================================================================
+# Target rules for targets named runtime_test_quant_golden
+
+# Build rule for target.
+runtime_test_quant_golden: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 runtime_test_quant_golden
+.PHONY : runtime_test_quant_golden
+
+# fast build rule for target.
+runtime_test_quant_golden/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_golden.dir/build.make CMakeFiles/runtime_test_quant_golden.dir/build
+.PHONY : runtime_test_quant_golden/fast
+
+#=============================================================================
 # Target rules for targets named runtime_test_quantization
 
 # Build rule for target.
@@ -814,6 +879,56 @@ tokenizer_test_unigram: cmake_check_build_system
 tokenizer_test_unigram/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tokenizer_test_unigram.dir/build.make CMakeFiles/tokenizer_test_unigram.dir/build
 .PHONY : tokenizer_test_unigram/fast
+
+#=============================================================================
+# Target rules for targets named bench_gemv
+
+# Build rule for target.
+bench_gemv: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 bench_gemv
+.PHONY : bench_gemv
+
+# fast build rule for target.
+bench_gemv/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench_gemv.dir/build.make CMakeFiles/bench_gemv.dir/build
+.PHONY : bench_gemv/fast
+
+#=============================================================================
+# Target rules for targets named bench
+
+# Build rule for target.
+bench: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 bench
+.PHONY : bench
+
+# fast build rule for target.
+bench/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench.dir/build.make CMakeFiles/bench.dir/build
+.PHONY : bench/fast
+
+benchmarks/bench_gemv.o: benchmarks/bench_gemv.cpp.o
+.PHONY : benchmarks/bench_gemv.o
+
+# target to build an object file
+benchmarks/bench_gemv.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench_gemv.dir/build.make CMakeFiles/bench_gemv.dir/benchmarks/bench_gemv.cpp.o
+.PHONY : benchmarks/bench_gemv.cpp.o
+
+benchmarks/bench_gemv.i: benchmarks/bench_gemv.cpp.i
+.PHONY : benchmarks/bench_gemv.i
+
+# target to preprocess a source file
+benchmarks/bench_gemv.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench_gemv.dir/build.make CMakeFiles/bench_gemv.dir/benchmarks/bench_gemv.cpp.i
+.PHONY : benchmarks/bench_gemv.cpp.i
+
+benchmarks/bench_gemv.s: benchmarks/bench_gemv.cpp.s
+.PHONY : benchmarks/bench_gemv.s
+
+# target to generate assembly for a file
+benchmarks/bench_gemv.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench_gemv.dir/build.make CMakeFiles/bench_gemv.dir/benchmarks/bench_gemv.cpp.s
+.PHONY : benchmarks/bench_gemv.cpp.s
 
 examples/chat_completion/main.o: examples/chat_completion/main.cpp.o
 .PHONY : examples/chat_completion/main.o
@@ -1192,6 +1307,33 @@ src/core/observability.mm.o:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/observability.mm.o
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/observability.mm.o
 .PHONY : src/core/observability.mm.o
+
+src/core/quant_block.o: src/core/quant_block.cpp.o
+.PHONY : src/core/quant_block.o
+
+# target to build an object file
+src/core/quant_block.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/quant_block.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/quant_block.cpp.o
+.PHONY : src/core/quant_block.cpp.o
+
+src/core/quant_block.i: src/core/quant_block.cpp.i
+.PHONY : src/core/quant_block.i
+
+# target to preprocess a source file
+src/core/quant_block.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/quant_block.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/quant_block.cpp.i
+.PHONY : src/core/quant_block.cpp.i
+
+src/core/quant_block.s: src/core/quant_block.cpp.s
+.PHONY : src/core/quant_block.s
+
+# target to generate assembly for a file
+src/core/quant_block.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/src/core/quant_block.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/src/core/quant_block.cpp.s
+.PHONY : src/core/quant_block.cpp.s
 
 src/core/quantization.o: src/core/quantization.cpp.o
 .PHONY : src/core/quantization.o
@@ -2512,6 +2654,126 @@ tests/runtime/test_metal_transformer.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_metal_transformer.dir/build.make CMakeFiles/runtime_test_metal_transformer.dir/tests/runtime/test_metal_transformer.cpp.s
 .PHONY : tests/runtime/test_metal_transformer.cpp.s
 
+tests/runtime/test_quant_e2e.o: tests/runtime/test_quant_e2e.cpp.o
+.PHONY : tests/runtime/test_quant_e2e.o
+
+# target to build an object file
+tests/runtime/test_quant_e2e.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_e2e.dir/build.make CMakeFiles/runtime_test_quant_e2e.dir/tests/runtime/test_quant_e2e.cpp.o
+.PHONY : tests/runtime/test_quant_e2e.cpp.o
+
+tests/runtime/test_quant_e2e.i: tests/runtime/test_quant_e2e.cpp.i
+.PHONY : tests/runtime/test_quant_e2e.i
+
+# target to preprocess a source file
+tests/runtime/test_quant_e2e.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_e2e.dir/build.make CMakeFiles/runtime_test_quant_e2e.dir/tests/runtime/test_quant_e2e.cpp.i
+.PHONY : tests/runtime/test_quant_e2e.cpp.i
+
+tests/runtime/test_quant_e2e.s: tests/runtime/test_quant_e2e.cpp.s
+.PHONY : tests/runtime/test_quant_e2e.s
+
+# target to generate assembly for a file
+tests/runtime/test_quant_e2e.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_e2e.dir/build.make CMakeFiles/runtime_test_quant_e2e.dir/tests/runtime/test_quant_e2e.cpp.s
+.PHONY : tests/runtime/test_quant_e2e.cpp.s
+
+tests/runtime/test_quant_gemv_kernel.o: tests/runtime/test_quant_gemv_kernel.cpp.o
+.PHONY : tests/runtime/test_quant_gemv_kernel.o
+
+# target to build an object file
+tests/runtime/test_quant_gemv_kernel.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel.dir/tests/runtime/test_quant_gemv_kernel.cpp.o
+.PHONY : tests/runtime/test_quant_gemv_kernel.cpp.o
+
+tests/runtime/test_quant_gemv_kernel.i: tests/runtime/test_quant_gemv_kernel.cpp.i
+.PHONY : tests/runtime/test_quant_gemv_kernel.i
+
+# target to preprocess a source file
+tests/runtime/test_quant_gemv_kernel.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel.dir/tests/runtime/test_quant_gemv_kernel.cpp.i
+.PHONY : tests/runtime/test_quant_gemv_kernel.cpp.i
+
+tests/runtime/test_quant_gemv_kernel.s: tests/runtime/test_quant_gemv_kernel.cpp.s
+.PHONY : tests/runtime/test_quant_gemv_kernel.s
+
+# target to generate assembly for a file
+tests/runtime/test_quant_gemv_kernel.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel.dir/tests/runtime/test_quant_gemv_kernel.cpp.s
+.PHONY : tests/runtime/test_quant_gemv_kernel.cpp.s
+
+tests/runtime/test_quant_gemv_kernel_k.o: tests/runtime/test_quant_gemv_kernel_k.cpp.o
+.PHONY : tests/runtime/test_quant_gemv_kernel_k.o
+
+# target to build an object file
+tests/runtime/test_quant_gemv_kernel_k.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/tests/runtime/test_quant_gemv_kernel_k.cpp.o
+.PHONY : tests/runtime/test_quant_gemv_kernel_k.cpp.o
+
+tests/runtime/test_quant_gemv_kernel_k.i: tests/runtime/test_quant_gemv_kernel_k.cpp.i
+.PHONY : tests/runtime/test_quant_gemv_kernel_k.i
+
+# target to preprocess a source file
+tests/runtime/test_quant_gemv_kernel_k.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/tests/runtime/test_quant_gemv_kernel_k.cpp.i
+.PHONY : tests/runtime/test_quant_gemv_kernel_k.cpp.i
+
+tests/runtime/test_quant_gemv_kernel_k.s: tests/runtime/test_quant_gemv_kernel_k.cpp.s
+.PHONY : tests/runtime/test_quant_gemv_kernel_k.s
+
+# target to generate assembly for a file
+tests/runtime/test_quant_gemv_kernel_k.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/tests/runtime/test_quant_gemv_kernel_k.cpp.s
+.PHONY : tests/runtime/test_quant_gemv_kernel_k.cpp.s
+
+tests/runtime/test_quant_gemv_kernel_q51.o: tests/runtime/test_quant_gemv_kernel_q51.cpp.o
+.PHONY : tests/runtime/test_quant_gemv_kernel_q51.o
+
+# target to build an object file
+tests/runtime/test_quant_gemv_kernel_q51.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/tests/runtime/test_quant_gemv_kernel_q51.cpp.o
+.PHONY : tests/runtime/test_quant_gemv_kernel_q51.cpp.o
+
+tests/runtime/test_quant_gemv_kernel_q51.i: tests/runtime/test_quant_gemv_kernel_q51.cpp.i
+.PHONY : tests/runtime/test_quant_gemv_kernel_q51.i
+
+# target to preprocess a source file
+tests/runtime/test_quant_gemv_kernel_q51.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/tests/runtime/test_quant_gemv_kernel_q51.cpp.i
+.PHONY : tests/runtime/test_quant_gemv_kernel_q51.cpp.i
+
+tests/runtime/test_quant_gemv_kernel_q51.s: tests/runtime/test_quant_gemv_kernel_q51.cpp.s
+.PHONY : tests/runtime/test_quant_gemv_kernel_q51.s
+
+# target to generate assembly for a file
+tests/runtime/test_quant_gemv_kernel_q51.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/tests/runtime/test_quant_gemv_kernel_q51.cpp.s
+.PHONY : tests/runtime/test_quant_gemv_kernel_q51.cpp.s
+
+tests/runtime/test_quant_golden.o: tests/runtime/test_quant_golden.cpp.o
+.PHONY : tests/runtime/test_quant_golden.o
+
+# target to build an object file
+tests/runtime/test_quant_golden.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_golden.dir/build.make CMakeFiles/runtime_test_quant_golden.dir/tests/runtime/test_quant_golden.cpp.o
+.PHONY : tests/runtime/test_quant_golden.cpp.o
+
+tests/runtime/test_quant_golden.i: tests/runtime/test_quant_golden.cpp.i
+.PHONY : tests/runtime/test_quant_golden.i
+
+# target to preprocess a source file
+tests/runtime/test_quant_golden.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_golden.dir/build.make CMakeFiles/runtime_test_quant_golden.dir/tests/runtime/test_quant_golden.cpp.i
+.PHONY : tests/runtime/test_quant_golden.cpp.i
+
+tests/runtime/test_quant_golden.s: tests/runtime/test_quant_golden.cpp.s
+.PHONY : tests/runtime/test_quant_golden.s
+
+# target to generate assembly for a file
+tests/runtime/test_quant_golden.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_golden.dir/build.make CMakeFiles/runtime_test_quant_golden.dir/tests/runtime/test_quant_golden.cpp.s
+.PHONY : tests/runtime/test_quant_golden.cpp.s
+
 tests/runtime/test_quantization.o: tests/runtime/test_quantization.cpp.o
 .PHONY : tests/runtime/test_quantization.o
 
@@ -2737,6 +2999,8 @@ help:
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
 	@echo "... test"
+	@echo "... bench"
+	@echo "... bench_gemv"
 	@echo "... chat_completion"
 	@echo "... core_test_bool"
 	@echo "... core_test_gguf_parser"
@@ -2770,6 +3034,11 @@ help:
 	@echo "... runtime_test_memory_planner"
 	@echo "... runtime_test_metal_gemm"
 	@echo "... runtime_test_metal_transformer"
+	@echo "... runtime_test_quant_e2e"
+	@echo "... runtime_test_quant_gemv_kernel"
+	@echo "... runtime_test_quant_gemv_kernel_k"
+	@echo "... runtime_test_quant_gemv_kernel_q51"
+	@echo "... runtime_test_quant_golden"
 	@echo "... runtime_test_quantization"
 	@echo "... runtime_test_rms_norm_with_weights"
 	@echo "... runtime_test_rope_asan"
@@ -2790,6 +3059,9 @@ help:
 	@echo "... tokenizer_test_tokenizer"
 	@echo "... tokenizer_test_tokenizers"
 	@echo "... tokenizer_test_unigram"
+	@echo "... benchmarks/bench_gemv.o"
+	@echo "... benchmarks/bench_gemv.i"
+	@echo "... benchmarks/bench_gemv.s"
 	@echo "... examples/chat_completion/main.o"
 	@echo "... examples/chat_completion/main.i"
 	@echo "... examples/chat_completion/main.s"
@@ -2834,6 +3106,9 @@ help:
 	@echo "... src/core/memory_planner.i"
 	@echo "... src/core/memory_planner.s"
 	@echo "... src/core/observability.o"
+	@echo "... src/core/quant_block.o"
+	@echo "... src/core/quant_block.i"
+	@echo "... src/core/quant_block.s"
 	@echo "... src/core/quantization.o"
 	@echo "... src/core/quantization.i"
 	@echo "... src/core/quantization.s"
@@ -2990,6 +3265,21 @@ help:
 	@echo "... tests/runtime/test_metal_transformer.o"
 	@echo "... tests/runtime/test_metal_transformer.i"
 	@echo "... tests/runtime/test_metal_transformer.s"
+	@echo "... tests/runtime/test_quant_e2e.o"
+	@echo "... tests/runtime/test_quant_e2e.i"
+	@echo "... tests/runtime/test_quant_e2e.s"
+	@echo "... tests/runtime/test_quant_gemv_kernel.o"
+	@echo "... tests/runtime/test_quant_gemv_kernel.i"
+	@echo "... tests/runtime/test_quant_gemv_kernel.s"
+	@echo "... tests/runtime/test_quant_gemv_kernel_k.o"
+	@echo "... tests/runtime/test_quant_gemv_kernel_k.i"
+	@echo "... tests/runtime/test_quant_gemv_kernel_k.s"
+	@echo "... tests/runtime/test_quant_gemv_kernel_q51.o"
+	@echo "... tests/runtime/test_quant_gemv_kernel_q51.i"
+	@echo "... tests/runtime/test_quant_gemv_kernel_q51.s"
+	@echo "... tests/runtime/test_quant_golden.o"
+	@echo "... tests/runtime/test_quant_golden.i"
+	@echo "... tests/runtime/test_quant_golden.s"
 	@echo "... tests/runtime/test_quantization.o"
 	@echo "... tests/runtime/test_quantization.i"
 	@echo "... tests/runtime/test_quantization.s"

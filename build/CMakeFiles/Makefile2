@@ -107,6 +107,11 @@ all: CMakeFiles/runtime_test_kvcache.dir/all
 all: CMakeFiles/runtime_test_memory_planner.dir/all
 all: CMakeFiles/runtime_test_metal_gemm.dir/all
 all: CMakeFiles/runtime_test_metal_transformer.dir/all
+all: CMakeFiles/runtime_test_quant_e2e.dir/all
+all: CMakeFiles/runtime_test_quant_gemv_kernel.dir/all
+all: CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/all
+all: CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/all
+all: CMakeFiles/runtime_test_quant_golden.dir/all
 all: CMakeFiles/runtime_test_quantization.dir/all
 all: CMakeFiles/runtime_test_rms_norm_with_weights.dir/all
 all: CMakeFiles/runtime_test_rope_asan.dir/all
@@ -116,6 +121,7 @@ all: CMakeFiles/tokenizer_test_normalizer_pretokenizer.dir/all
 all: CMakeFiles/tokenizer_test_tokenizer.dir/all
 all: CMakeFiles/tokenizer_test_tokenizers.dir/all
 all: CMakeFiles/tokenizer_test_unigram.dir/all
+all: CMakeFiles/bench_gemv.dir/all
 .PHONY : all
 
 # The main recursive "codegen" target.
@@ -163,6 +169,11 @@ codegen: CMakeFiles/runtime_test_kvcache.dir/codegen
 codegen: CMakeFiles/runtime_test_memory_planner.dir/codegen
 codegen: CMakeFiles/runtime_test_metal_gemm.dir/codegen
 codegen: CMakeFiles/runtime_test_metal_transformer.dir/codegen
+codegen: CMakeFiles/runtime_test_quant_e2e.dir/codegen
+codegen: CMakeFiles/runtime_test_quant_gemv_kernel.dir/codegen
+codegen: CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/codegen
+codegen: CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/codegen
+codegen: CMakeFiles/runtime_test_quant_golden.dir/codegen
 codegen: CMakeFiles/runtime_test_quantization.dir/codegen
 codegen: CMakeFiles/runtime_test_rms_norm_with_weights.dir/codegen
 codegen: CMakeFiles/runtime_test_rope_asan.dir/codegen
@@ -172,6 +183,7 @@ codegen: CMakeFiles/tokenizer_test_normalizer_pretokenizer.dir/codegen
 codegen: CMakeFiles/tokenizer_test_tokenizer.dir/codegen
 codegen: CMakeFiles/tokenizer_test_tokenizers.dir/codegen
 codegen: CMakeFiles/tokenizer_test_unigram.dir/codegen
+codegen: CMakeFiles/bench_gemv.dir/codegen
 .PHONY : codegen
 
 # The main recursive "preinstall" target.
@@ -223,6 +235,11 @@ clean: CMakeFiles/runtime_test_kvcache.dir/clean
 clean: CMakeFiles/runtime_test_memory_planner.dir/clean
 clean: CMakeFiles/runtime_test_metal_gemm.dir/clean
 clean: CMakeFiles/runtime_test_metal_transformer.dir/clean
+clean: CMakeFiles/runtime_test_quant_e2e.dir/clean
+clean: CMakeFiles/runtime_test_quant_gemv_kernel.dir/clean
+clean: CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/clean
+clean: CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/clean
+clean: CMakeFiles/runtime_test_quant_golden.dir/clean
 clean: CMakeFiles/runtime_test_quantization.dir/clean
 clean: CMakeFiles/runtime_test_rms_norm_with_weights.dir/clean
 clean: CMakeFiles/runtime_test_rope_asan.dir/clean
@@ -232,6 +249,8 @@ clean: CMakeFiles/tokenizer_test_normalizer_pretokenizer.dir/clean
 clean: CMakeFiles/tokenizer_test_tokenizer.dir/clean
 clean: CMakeFiles/tokenizer_test_tokenizers.dir/clean
 clean: CMakeFiles/tokenizer_test_unigram.dir/clean
+clean: CMakeFiles/bench_gemv.dir/clean
+clean: CMakeFiles/bench.dir/clean
 .PHONY : clean
 
 #=============================================================================
@@ -241,12 +260,12 @@ clean: CMakeFiles/tokenizer_test_unigram.dir/clean
 CMakeFiles/tekom_core.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=72,73,74,75,76 "Built target tekom_core"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=74,75,76,77 "Built target tekom_core"
 .PHONY : CMakeFiles/tekom_core.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tekom_core.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 5
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 4
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tekom_core.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tekom_core.dir/rule
@@ -258,7 +277,7 @@ tekom_core: CMakeFiles/tekom_core.dir/rule
 # codegen rule for target.
 CMakeFiles/tekom_core.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_core.dir/build.make CMakeFiles/tekom_core.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=72,73,74,75,76 "Finished codegen for target tekom_core"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=74,75,76,77 "Finished codegen for target tekom_core"
 .PHONY : CMakeFiles/tekom_core.dir/codegen
 
 # clean rule for target.
@@ -273,12 +292,12 @@ CMakeFiles/tekom_core.dir/clean:
 CMakeFiles/tekom_backend.dir/all: CMakeFiles/tekom_core.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=69,70,71 "Built target tekom_backend"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=71,72,73 "Built target tekom_backend"
 .PHONY : CMakeFiles/tekom_backend.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tekom_backend.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 8
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 7
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tekom_backend.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tekom_backend.dir/rule
@@ -290,7 +309,7 @@ tekom_backend: CMakeFiles/tekom_backend.dir/rule
 # codegen rule for target.
 CMakeFiles/tekom_backend.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_backend.dir/build.make CMakeFiles/tekom_backend.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=69,70,71 "Finished codegen for target tekom_backend"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=71,72,73 "Finished codegen for target tekom_backend"
 .PHONY : CMakeFiles/tekom_backend.dir/codegen
 
 # clean rule for target.
@@ -306,12 +325,12 @@ CMakeFiles/tekom_ir.dir/all: CMakeFiles/tekom_core.dir/all
 CMakeFiles/tekom_ir.dir/all: CMakeFiles/tekom_backend.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=77,78,79,80 "Built target tekom_ir"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=78,79,80,81 "Built target tekom_ir"
 .PHONY : CMakeFiles/tekom_ir.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tekom_ir.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 12
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 11
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tekom_ir.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tekom_ir.dir/rule
@@ -323,7 +342,7 @@ tekom_ir: CMakeFiles/tekom_ir.dir/rule
 # codegen rule for target.
 CMakeFiles/tekom_ir.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_ir.dir/build.make CMakeFiles/tekom_ir.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=77,78,79,80 "Finished codegen for target tekom_ir"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=78,79,80,81 "Finished codegen for target tekom_ir"
 .PHONY : CMakeFiles/tekom_ir.dir/codegen
 
 # clean rule for target.
@@ -340,12 +359,12 @@ CMakeFiles/tekom_model.dir/all: CMakeFiles/tekom_backend.dir/all
 CMakeFiles/tekom_model.dir/all: CMakeFiles/tekom_ir.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=81,82 "Built target tekom_model"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=82,83 "Built target tekom_model"
 .PHONY : CMakeFiles/tekom_model.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tekom_model.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 14
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 13
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tekom_model.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tekom_model.dir/rule
@@ -357,7 +376,7 @@ tekom_model: CMakeFiles/tekom_model.dir/rule
 # codegen rule for target.
 CMakeFiles/tekom_model.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_model.dir/build.make CMakeFiles/tekom_model.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=81,82 "Finished codegen for target tekom_model"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=82,83 "Finished codegen for target tekom_model"
 .PHONY : CMakeFiles/tekom_model.dir/codegen
 
 # clean rule for target.
@@ -372,7 +391,7 @@ CMakeFiles/tekom_model.dir/clean:
 CMakeFiles/tekom_tokenizer.dir/all: CMakeFiles/tekom_core.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=89,90,91,92 "Built target tekom_tokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=89,90,91,92,93 "Built target tekom_tokenizer"
 .PHONY : CMakeFiles/tekom_tokenizer.dir/all
 
 # Build rule for subdir invocation for target.
@@ -389,7 +408,7 @@ tekom_tokenizer: CMakeFiles/tekom_tokenizer.dir/rule
 # codegen rule for target.
 CMakeFiles/tekom_tokenizer.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_tokenizer.dir/build.make CMakeFiles/tekom_tokenizer.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=89,90,91,92 "Finished codegen for target tekom_tokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=89,90,91,92,93 "Finished codegen for target tekom_tokenizer"
 .PHONY : CMakeFiles/tekom_tokenizer.dir/codegen
 
 # clean rule for target.
@@ -408,7 +427,7 @@ CMakeFiles/tekom_runtime.dir/all: CMakeFiles/tekom_model.dir/all
 CMakeFiles/tekom_runtime.dir/all: CMakeFiles/tekom_tokenizer.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=83,84,85 "Built target tekom_runtime"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=84,85,86 "Built target tekom_runtime"
 .PHONY : CMakeFiles/tekom_runtime.dir/all
 
 # Build rule for subdir invocation for target.
@@ -425,7 +444,7 @@ tekom_runtime: CMakeFiles/tekom_runtime.dir/rule
 # codegen rule for target.
 CMakeFiles/tekom_runtime.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_runtime.dir/build.make CMakeFiles/tekom_runtime.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=83,84,85 "Finished codegen for target tekom_runtime"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=84,85,86 "Finished codegen for target tekom_runtime"
 .PHONY : CMakeFiles/tekom_runtime.dir/codegen
 
 # clean rule for target.
@@ -445,12 +464,12 @@ CMakeFiles/tekom_server.dir/all: CMakeFiles/tekom_tokenizer.dir/all
 CMakeFiles/tekom_server.dir/all: CMakeFiles/tekom_runtime.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=86,87,88 "Built target tekom_server"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=87,88 "Built target tekom_server"
 .PHONY : CMakeFiles/tekom_server.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tekom_server.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 24
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tekom_server.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tekom_server.dir/rule
@@ -462,7 +481,7 @@ tekom_server: CMakeFiles/tekom_server.dir/rule
 # codegen rule for target.
 CMakeFiles/tekom_server.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_server.dir/build.make CMakeFiles/tekom_server.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=86,87,88 "Finished codegen for target tekom_server"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=87,88 "Finished codegen for target tekom_server"
 .PHONY : CMakeFiles/tekom_server.dir/codegen
 
 # clean rule for target.
@@ -477,12 +496,12 @@ CMakeFiles/tekom_server.dir/clean:
 CMakeFiles/tekom_util.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_util.dir/build.make CMakeFiles/tekom_util.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_util.dir/build.make CMakeFiles/tekom_util.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=93,94 "Built target tekom_util"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=94 "Built target tekom_util"
 .PHONY : CMakeFiles/tekom_util.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tekom_util.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 2
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 1
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tekom_util.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tekom_util.dir/rule
@@ -494,7 +513,7 @@ tekom_util: CMakeFiles/tekom_util.dir/rule
 # codegen rule for target.
 CMakeFiles/tekom_util.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom_util.dir/build.make CMakeFiles/tekom_util.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=93,94 "Finished codegen for target tekom_util"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=94 "Finished codegen for target tekom_util"
 .PHONY : CMakeFiles/tekom_util.dir/codegen
 
 # clean rule for target.
@@ -509,12 +528,12 @@ CMakeFiles/tekom_util.dir/clean:
 CMakeFiles/tekom.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68 "Built target tekom"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70 "Built target tekom"
 .PHONY : CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tekom.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 21
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tekom.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tekom.dir/rule
@@ -526,7 +545,7 @@ tekom: CMakeFiles/tekom.dir/rule
 # codegen rule for target.
 CMakeFiles/tekom.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tekom.dir/build.make CMakeFiles/tekom.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68 "Finished codegen for target tekom"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70 "Finished codegen for target tekom"
 .PHONY : CMakeFiles/tekom.dir/codegen
 
 # clean rule for target.
@@ -541,12 +560,12 @@ CMakeFiles/tekom.dir/clean:
 CMakeFiles/hello_tensor.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/hello_tensor.dir/build.make CMakeFiles/hello_tensor.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/hello_tensor.dir/build.make CMakeFiles/hello_tensor.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=20 "Built target hello_tensor"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=19 "Built target hello_tensor"
 .PHONY : CMakeFiles/hello_tensor.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/hello_tensor.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/hello_tensor.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/hello_tensor.dir/rule
@@ -558,7 +577,7 @@ hello_tensor: CMakeFiles/hello_tensor.dir/rule
 # codegen rule for target.
 CMakeFiles/hello_tensor.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/hello_tensor.dir/build.make CMakeFiles/hello_tensor.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=20 "Finished codegen for target hello_tensor"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=19 "Finished codegen for target hello_tensor"
 .PHONY : CMakeFiles/hello_tensor.dir/codegen
 
 # clean rule for target.
@@ -578,7 +597,7 @@ CMakeFiles/tokenize.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tokenize.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tokenize.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tokenize.dir/rule
@@ -605,7 +624,7 @@ CMakeFiles/tokenize.dir/clean:
 CMakeFiles/load_model.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/load_model.dir/build.make CMakeFiles/load_model.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/load_model.dir/build.make CMakeFiles/load_model.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=22 "Built target load_model"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=21,22 "Built target load_model"
 .PHONY : CMakeFiles/load_model.dir/all
 
 # Build rule for subdir invocation for target.
@@ -622,7 +641,7 @@ load_model: CMakeFiles/load_model.dir/rule
 # codegen rule for target.
 CMakeFiles/load_model.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/load_model.dir/build.make CMakeFiles/load_model.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=22 "Finished codegen for target load_model"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=21,22 "Finished codegen for target load_model"
 .PHONY : CMakeFiles/load_model.dir/codegen
 
 # clean rule for target.
@@ -637,12 +656,12 @@ CMakeFiles/load_model.dir/clean:
 CMakeFiles/chat_completion.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/chat_completion.dir/build.make CMakeFiles/chat_completion.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/chat_completion.dir/build.make CMakeFiles/chat_completion.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=1 "Built target chat_completion"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=2 "Built target chat_completion"
 .PHONY : CMakeFiles/chat_completion.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/chat_completion.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/chat_completion.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/chat_completion.dir/rule
@@ -654,7 +673,7 @@ chat_completion: CMakeFiles/chat_completion.dir/rule
 # codegen rule for target.
 CMakeFiles/chat_completion.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/chat_completion.dir/build.make CMakeFiles/chat_completion.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=1 "Finished codegen for target chat_completion"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=2 "Finished codegen for target chat_completion"
 .PHONY : CMakeFiles/chat_completion.dir/codegen
 
 # clean rule for target.
@@ -669,12 +688,12 @@ CMakeFiles/chat_completion.dir/clean:
 CMakeFiles/streaming.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/streaming.dir/build.make CMakeFiles/streaming.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/streaming.dir/build.make CMakeFiles/streaming.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=46 "Built target streaming"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=49 "Built target streaming"
 .PHONY : CMakeFiles/streaming.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/streaming.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/streaming.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/streaming.dir/rule
@@ -686,7 +705,7 @@ streaming: CMakeFiles/streaming.dir/rule
 # codegen rule for target.
 CMakeFiles/streaming.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/streaming.dir/build.make CMakeFiles/streaming.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=46 "Finished codegen for target streaming"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=49 "Finished codegen for target streaming"
 .PHONY : CMakeFiles/streaming.dir/codegen
 
 # clean rule for target.
@@ -701,12 +720,12 @@ CMakeFiles/streaming.dir/clean:
 CMakeFiles/custom_backend.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/custom_backend.dir/build.make CMakeFiles/custom_backend.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/custom_backend.dir/build.make CMakeFiles/custom_backend.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=18,19 "Built target custom_backend"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=18 "Built target custom_backend"
 .PHONY : CMakeFiles/custom_backend.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/custom_backend.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 24
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/custom_backend.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/custom_backend.dir/rule
@@ -718,7 +737,7 @@ custom_backend: CMakeFiles/custom_backend.dir/rule
 # codegen rule for target.
 CMakeFiles/custom_backend.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/custom_backend.dir/build.make CMakeFiles/custom_backend.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=18,19 "Finished codegen for target custom_backend"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=18 "Finished codegen for target custom_backend"
 .PHONY : CMakeFiles/custom_backend.dir/codegen
 
 # clean rule for target.
@@ -733,12 +752,12 @@ CMakeFiles/custom_backend.dir/clean:
 CMakeFiles/core_test_bool.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_bool.dir/build.make CMakeFiles/core_test_bool.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_bool.dir/build.make CMakeFiles/core_test_bool.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=2 "Built target core_test_bool"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=3 "Built target core_test_bool"
 .PHONY : CMakeFiles/core_test_bool.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_bool.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_bool.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_bool.dir/rule
@@ -750,7 +769,7 @@ core_test_bool: CMakeFiles/core_test_bool.dir/rule
 # codegen rule for target.
 CMakeFiles/core_test_bool.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_bool.dir/build.make CMakeFiles/core_test_bool.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=2 "Finished codegen for target core_test_bool"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=3 "Finished codegen for target core_test_bool"
 .PHONY : CMakeFiles/core_test_bool.dir/codegen
 
 # clean rule for target.
@@ -765,12 +784,12 @@ CMakeFiles/core_test_bool.dir/clean:
 CMakeFiles/core_test_gguf_parser.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_gguf_parser.dir/build.make CMakeFiles/core_test_gguf_parser.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_gguf_parser.dir/build.make CMakeFiles/core_test_gguf_parser.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=3 "Built target core_test_gguf_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=4 "Built target core_test_gguf_parser"
 .PHONY : CMakeFiles/core_test_gguf_parser.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_gguf_parser.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_gguf_parser.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_gguf_parser.dir/rule
@@ -782,7 +801,7 @@ core_test_gguf_parser: CMakeFiles/core_test_gguf_parser.dir/rule
 # codegen rule for target.
 CMakeFiles/core_test_gguf_parser.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_gguf_parser.dir/build.make CMakeFiles/core_test_gguf_parser.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=3 "Finished codegen for target core_test_gguf_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=4 "Finished codegen for target core_test_gguf_parser"
 .PHONY : CMakeFiles/core_test_gguf_parser.dir/codegen
 
 # clean rule for target.
@@ -797,12 +816,12 @@ CMakeFiles/core_test_gguf_parser.dir/clean:
 CMakeFiles/core_test_gguf_stderr.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_gguf_stderr.dir/build.make CMakeFiles/core_test_gguf_stderr.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_gguf_stderr.dir/build.make CMakeFiles/core_test_gguf_stderr.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=4 "Built target core_test_gguf_stderr"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=5 "Built target core_test_gguf_stderr"
 .PHONY : CMakeFiles/core_test_gguf_stderr.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_gguf_stderr.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_gguf_stderr.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_gguf_stderr.dir/rule
@@ -814,7 +833,7 @@ core_test_gguf_stderr: CMakeFiles/core_test_gguf_stderr.dir/rule
 # codegen rule for target.
 CMakeFiles/core_test_gguf_stderr.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_gguf_stderr.dir/build.make CMakeFiles/core_test_gguf_stderr.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=4 "Finished codegen for target core_test_gguf_stderr"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=5 "Finished codegen for target core_test_gguf_stderr"
 .PHONY : CMakeFiles/core_test_gguf_stderr.dir/codegen
 
 # clean rule for target.
@@ -829,12 +848,12 @@ CMakeFiles/core_test_gguf_stderr.dir/clean:
 CMakeFiles/core_test_json_parser.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_json_parser.dir/build.make CMakeFiles/core_test_json_parser.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_json_parser.dir/build.make CMakeFiles/core_test_json_parser.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=5 "Built target core_test_json_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=6 "Built target core_test_json_parser"
 .PHONY : CMakeFiles/core_test_json_parser.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_json_parser.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_json_parser.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_json_parser.dir/rule
@@ -846,7 +865,7 @@ core_test_json_parser: CMakeFiles/core_test_json_parser.dir/rule
 # codegen rule for target.
 CMakeFiles/core_test_json_parser.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_json_parser.dir/build.make CMakeFiles/core_test_json_parser.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=5 "Finished codegen for target core_test_json_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=6 "Finished codegen for target core_test_json_parser"
 .PHONY : CMakeFiles/core_test_json_parser.dir/codegen
 
 # clean rule for target.
@@ -861,12 +880,12 @@ CMakeFiles/core_test_json_parser.dir/clean:
 CMakeFiles/core_test_normalizer_pretokenizer.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_normalizer_pretokenizer.dir/build.make CMakeFiles/core_test_normalizer_pretokenizer.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_normalizer_pretokenizer.dir/build.make CMakeFiles/core_test_normalizer_pretokenizer.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=6,7 "Built target core_test_normalizer_pretokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=7 "Built target core_test_normalizer_pretokenizer"
 .PHONY : CMakeFiles/core_test_normalizer_pretokenizer.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_normalizer_pretokenizer.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 24
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_normalizer_pretokenizer.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_normalizer_pretokenizer.dir/rule
@@ -878,7 +897,7 @@ core_test_normalizer_pretokenizer: CMakeFiles/core_test_normalizer_pretokenizer.
 # codegen rule for target.
 CMakeFiles/core_test_normalizer_pretokenizer.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_normalizer_pretokenizer.dir/build.make CMakeFiles/core_test_normalizer_pretokenizer.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=6,7 "Finished codegen for target core_test_normalizer_pretokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=7 "Finished codegen for target core_test_normalizer_pretokenizer"
 .PHONY : CMakeFiles/core_test_normalizer_pretokenizer.dir/codegen
 
 # clean rule for target.
@@ -898,7 +917,7 @@ CMakeFiles/core_test_rope_asan.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_rope_asan.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_rope_asan.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_rope_asan.dir/rule
@@ -930,7 +949,7 @@ CMakeFiles/core_test_simple.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_simple.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_simple.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_simple.dir/rule
@@ -957,7 +976,7 @@ CMakeFiles/core_test_simple.dir/clean:
 CMakeFiles/core_test_str.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_str.dir/build.make CMakeFiles/core_test_str.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_str.dir/build.make CMakeFiles/core_test_str.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=10 "Built target core_test_str"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=10,11 "Built target core_test_str"
 .PHONY : CMakeFiles/core_test_str.dir/all
 
 # Build rule for subdir invocation for target.
@@ -974,7 +993,7 @@ core_test_str: CMakeFiles/core_test_str.dir/rule
 # codegen rule for target.
 CMakeFiles/core_test_str.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_str.dir/build.make CMakeFiles/core_test_str.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=10 "Finished codegen for target core_test_str"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=10,11 "Finished codegen for target core_test_str"
 .PHONY : CMakeFiles/core_test_str.dir/codegen
 
 # clean rule for target.
@@ -989,12 +1008,12 @@ CMakeFiles/core_test_str.dir/clean:
 CMakeFiles/core_test_tokenizer.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_tokenizer.dir/build.make CMakeFiles/core_test_tokenizer.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_tokenizer.dir/build.make CMakeFiles/core_test_tokenizer.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=11 "Built target core_test_tokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=12 "Built target core_test_tokenizer"
 .PHONY : CMakeFiles/core_test_tokenizer.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_tokenizer.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_tokenizer.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_tokenizer.dir/rule
@@ -1006,7 +1025,7 @@ core_test_tokenizer: CMakeFiles/core_test_tokenizer.dir/rule
 # codegen rule for target.
 CMakeFiles/core_test_tokenizer.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_tokenizer.dir/build.make CMakeFiles/core_test_tokenizer.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=11 "Finished codegen for target core_test_tokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=12 "Finished codegen for target core_test_tokenizer"
 .PHONY : CMakeFiles/core_test_tokenizer.dir/codegen
 
 # clean rule for target.
@@ -1021,12 +1040,12 @@ CMakeFiles/core_test_tokenizer.dir/clean:
 CMakeFiles/core_test_tokenizers.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_tokenizers.dir/build.make CMakeFiles/core_test_tokenizers.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_tokenizers.dir/build.make CMakeFiles/core_test_tokenizers.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=12,13 "Built target core_test_tokenizers"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=13 "Built target core_test_tokenizers"
 .PHONY : CMakeFiles/core_test_tokenizers.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_tokenizers.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 24
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_tokenizers.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_tokenizers.dir/rule
@@ -1038,7 +1057,7 @@ core_test_tokenizers: CMakeFiles/core_test_tokenizers.dir/rule
 # codegen rule for target.
 CMakeFiles/core_test_tokenizers.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/core_test_tokenizers.dir/build.make CMakeFiles/core_test_tokenizers.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=12,13 "Finished codegen for target core_test_tokenizers"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=13 "Finished codegen for target core_test_tokenizers"
 .PHONY : CMakeFiles/core_test_tokenizers.dir/codegen
 
 # clean rule for target.
@@ -1058,7 +1077,7 @@ CMakeFiles/core_test_transformer_executor.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_transformer_executor.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_transformer_executor.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_transformer_executor.dir/rule
@@ -1090,7 +1109,7 @@ CMakeFiles/core_test_trunc.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_trunc.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_trunc.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_trunc.dir/rule
@@ -1122,7 +1141,7 @@ CMakeFiles/core_test_unigram.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_unigram.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_unigram.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_unigram.dir/rule
@@ -1154,7 +1173,7 @@ CMakeFiles/core_test_utf8.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/core_test_utf8.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/core_test_utf8.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/core_test_utf8.dir/rule
@@ -1181,12 +1200,12 @@ CMakeFiles/core_test_utf8.dir/clean:
 CMakeFiles/integration_test_real_model.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/integration_test_real_model.dir/build.make CMakeFiles/integration_test_real_model.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/integration_test_real_model.dir/build.make CMakeFiles/integration_test_real_model.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=21 "Built target integration_test_real_model"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=20 "Built target integration_test_real_model"
 .PHONY : CMakeFiles/integration_test_real_model.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/integration_test_real_model.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/integration_test_real_model.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/integration_test_real_model.dir/rule
@@ -1198,7 +1217,7 @@ integration_test_real_model: CMakeFiles/integration_test_real_model.dir/rule
 # codegen rule for target.
 CMakeFiles/integration_test_real_model.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/integration_test_real_model.dir/build.make CMakeFiles/integration_test_real_model.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=21 "Finished codegen for target integration_test_real_model"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=20 "Finished codegen for target integration_test_real_model"
 .PHONY : CMakeFiles/integration_test_real_model.dir/codegen
 
 # clean rule for target.
@@ -1218,7 +1237,7 @@ CMakeFiles/model_test_inference_e2e.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/model_test_inference_e2e.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/model_test_inference_e2e.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/model_test_inference_e2e.dir/rule
@@ -1245,12 +1264,12 @@ CMakeFiles/model_test_inference_e2e.dir/clean:
 CMakeFiles/model_test_sampling.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/model_test_sampling.dir/build.make CMakeFiles/model_test_sampling.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/model_test_sampling.dir/build.make CMakeFiles/model_test_sampling.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=24,25 "Built target model_test_sampling"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=24 "Built target model_test_sampling"
 .PHONY : CMakeFiles/model_test_sampling.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/model_test_sampling.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 24
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/model_test_sampling.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/model_test_sampling.dir/rule
@@ -1262,7 +1281,7 @@ model_test_sampling: CMakeFiles/model_test_sampling.dir/rule
 # codegen rule for target.
 CMakeFiles/model_test_sampling.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/model_test_sampling.dir/build.make CMakeFiles/model_test_sampling.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=24,25 "Finished codegen for target model_test_sampling"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=24 "Finished codegen for target model_test_sampling"
 .PHONY : CMakeFiles/model_test_sampling.dir/codegen
 
 # clean rule for target.
@@ -1277,12 +1296,12 @@ CMakeFiles/model_test_sampling.dir/clean:
 CMakeFiles/parser_test_gguf_debug.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_debug.dir/build.make CMakeFiles/parser_test_gguf_debug.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_debug.dir/build.make CMakeFiles/parser_test_gguf_debug.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=26 "Built target parser_test_gguf_debug"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=25 "Built target parser_test_gguf_debug"
 .PHONY : CMakeFiles/parser_test_gguf_debug.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/parser_test_gguf_debug.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/parser_test_gguf_debug.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/parser_test_gguf_debug.dir/rule
@@ -1294,7 +1313,7 @@ parser_test_gguf_debug: CMakeFiles/parser_test_gguf_debug.dir/rule
 # codegen rule for target.
 CMakeFiles/parser_test_gguf_debug.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_debug.dir/build.make CMakeFiles/parser_test_gguf_debug.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=26 "Finished codegen for target parser_test_gguf_debug"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=25 "Finished codegen for target parser_test_gguf_debug"
 .PHONY : CMakeFiles/parser_test_gguf_debug.dir/codegen
 
 # clean rule for target.
@@ -1309,12 +1328,12 @@ CMakeFiles/parser_test_gguf_debug.dir/clean:
 CMakeFiles/parser_test_gguf_min.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_min.dir/build.make CMakeFiles/parser_test_gguf_min.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_min.dir/build.make CMakeFiles/parser_test_gguf_min.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=27 "Built target parser_test_gguf_min"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=26 "Built target parser_test_gguf_min"
 .PHONY : CMakeFiles/parser_test_gguf_min.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/parser_test_gguf_min.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/parser_test_gguf_min.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/parser_test_gguf_min.dir/rule
@@ -1326,7 +1345,7 @@ parser_test_gguf_min: CMakeFiles/parser_test_gguf_min.dir/rule
 # codegen rule for target.
 CMakeFiles/parser_test_gguf_min.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_min.dir/build.make CMakeFiles/parser_test_gguf_min.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=27 "Finished codegen for target parser_test_gguf_min"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=26 "Finished codegen for target parser_test_gguf_min"
 .PHONY : CMakeFiles/parser_test_gguf_min.dir/codegen
 
 # clean rule for target.
@@ -1341,12 +1360,12 @@ CMakeFiles/parser_test_gguf_min.dir/clean:
 CMakeFiles/parser_test_gguf_parser.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_parser.dir/build.make CMakeFiles/parser_test_gguf_parser.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_parser.dir/build.make CMakeFiles/parser_test_gguf_parser.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=28 "Built target parser_test_gguf_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=27 "Built target parser_test_gguf_parser"
 .PHONY : CMakeFiles/parser_test_gguf_parser.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/parser_test_gguf_parser.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/parser_test_gguf_parser.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/parser_test_gguf_parser.dir/rule
@@ -1358,7 +1377,7 @@ parser_test_gguf_parser: CMakeFiles/parser_test_gguf_parser.dir/rule
 # codegen rule for target.
 CMakeFiles/parser_test_gguf_parser.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_parser.dir/build.make CMakeFiles/parser_test_gguf_parser.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=28 "Finished codegen for target parser_test_gguf_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=27 "Finished codegen for target parser_test_gguf_parser"
 .PHONY : CMakeFiles/parser_test_gguf_parser.dir/codegen
 
 # clean rule for target.
@@ -1373,12 +1392,12 @@ CMakeFiles/parser_test_gguf_parser.dir/clean:
 CMakeFiles/parser_test_gguf_simple.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_simple.dir/build.make CMakeFiles/parser_test_gguf_simple.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_simple.dir/build.make CMakeFiles/parser_test_gguf_simple.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=29 "Built target parser_test_gguf_simple"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=28 "Built target parser_test_gguf_simple"
 .PHONY : CMakeFiles/parser_test_gguf_simple.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/parser_test_gguf_simple.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/parser_test_gguf_simple.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/parser_test_gguf_simple.dir/rule
@@ -1390,7 +1409,7 @@ parser_test_gguf_simple: CMakeFiles/parser_test_gguf_simple.dir/rule
 # codegen rule for target.
 CMakeFiles/parser_test_gguf_simple.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_simple.dir/build.make CMakeFiles/parser_test_gguf_simple.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=29 "Finished codegen for target parser_test_gguf_simple"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=28 "Finished codegen for target parser_test_gguf_simple"
 .PHONY : CMakeFiles/parser_test_gguf_simple.dir/codegen
 
 # clean rule for target.
@@ -1405,12 +1424,12 @@ CMakeFiles/parser_test_gguf_simple.dir/clean:
 CMakeFiles/parser_test_gguf_stderr.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_stderr.dir/build.make CMakeFiles/parser_test_gguf_stderr.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_stderr.dir/build.make CMakeFiles/parser_test_gguf_stderr.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=30,31 "Built target parser_test_gguf_stderr"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=29 "Built target parser_test_gguf_stderr"
 .PHONY : CMakeFiles/parser_test_gguf_stderr.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/parser_test_gguf_stderr.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 24
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/parser_test_gguf_stderr.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/parser_test_gguf_stderr.dir/rule
@@ -1422,7 +1441,7 @@ parser_test_gguf_stderr: CMakeFiles/parser_test_gguf_stderr.dir/rule
 # codegen rule for target.
 CMakeFiles/parser_test_gguf_stderr.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_gguf_stderr.dir/build.make CMakeFiles/parser_test_gguf_stderr.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=30,31 "Finished codegen for target parser_test_gguf_stderr"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=29 "Finished codegen for target parser_test_gguf_stderr"
 .PHONY : CMakeFiles/parser_test_gguf_stderr.dir/codegen
 
 # clean rule for target.
@@ -1437,12 +1456,12 @@ CMakeFiles/parser_test_gguf_stderr.dir/clean:
 CMakeFiles/parser_test_json_parser.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_json_parser.dir/build.make CMakeFiles/parser_test_json_parser.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_json_parser.dir/build.make CMakeFiles/parser_test_json_parser.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=32 "Built target parser_test_json_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=30 "Built target parser_test_json_parser"
 .PHONY : CMakeFiles/parser_test_json_parser.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/parser_test_json_parser.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/parser_test_json_parser.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/parser_test_json_parser.dir/rule
@@ -1454,7 +1473,7 @@ parser_test_json_parser: CMakeFiles/parser_test_json_parser.dir/rule
 # codegen rule for target.
 CMakeFiles/parser_test_json_parser.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/parser_test_json_parser.dir/build.make CMakeFiles/parser_test_json_parser.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=32 "Finished codegen for target parser_test_json_parser"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=30 "Finished codegen for target parser_test_json_parser"
 .PHONY : CMakeFiles/parser_test_json_parser.dir/codegen
 
 # clean rule for target.
@@ -1469,7 +1488,7 @@ CMakeFiles/parser_test_json_parser.dir/clean:
 CMakeFiles/runtime_test_async_transformer_executor.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_async_transformer_executor.dir/build.make CMakeFiles/runtime_test_async_transformer_executor.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_async_transformer_executor.dir/build.make CMakeFiles/runtime_test_async_transformer_executor.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=33 "Built target runtime_test_async_transformer_executor"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=31,32 "Built target runtime_test_async_transformer_executor"
 .PHONY : CMakeFiles/runtime_test_async_transformer_executor.dir/all
 
 # Build rule for subdir invocation for target.
@@ -1486,7 +1505,7 @@ runtime_test_async_transformer_executor: CMakeFiles/runtime_test_async_transform
 # codegen rule for target.
 CMakeFiles/runtime_test_async_transformer_executor.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_async_transformer_executor.dir/build.make CMakeFiles/runtime_test_async_transformer_executor.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=33 "Finished codegen for target runtime_test_async_transformer_executor"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=31,32 "Finished codegen for target runtime_test_async_transformer_executor"
 .PHONY : CMakeFiles/runtime_test_async_transformer_executor.dir/codegen
 
 # clean rule for target.
@@ -1501,12 +1520,12 @@ CMakeFiles/runtime_test_async_transformer_executor.dir/clean:
 CMakeFiles/runtime_test_gpu_validation.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_gpu_validation.dir/build.make CMakeFiles/runtime_test_gpu_validation.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_gpu_validation.dir/build.make CMakeFiles/runtime_test_gpu_validation.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=34 "Built target runtime_test_gpu_validation"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=33 "Built target runtime_test_gpu_validation"
 .PHONY : CMakeFiles/runtime_test_gpu_validation.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/runtime_test_gpu_validation.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_gpu_validation.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/runtime_test_gpu_validation.dir/rule
@@ -1518,7 +1537,7 @@ runtime_test_gpu_validation: CMakeFiles/runtime_test_gpu_validation.dir/rule
 # codegen rule for target.
 CMakeFiles/runtime_test_gpu_validation.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_gpu_validation.dir/build.make CMakeFiles/runtime_test_gpu_validation.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=34 "Finished codegen for target runtime_test_gpu_validation"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=33 "Finished codegen for target runtime_test_gpu_validation"
 .PHONY : CMakeFiles/runtime_test_gpu_validation.dir/codegen
 
 # clean rule for target.
@@ -1533,12 +1552,12 @@ CMakeFiles/runtime_test_gpu_validation.dir/clean:
 CMakeFiles/runtime_test_kvcache.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_kvcache.dir/build.make CMakeFiles/runtime_test_kvcache.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_kvcache.dir/build.make CMakeFiles/runtime_test_kvcache.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=35 "Built target runtime_test_kvcache"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=34 "Built target runtime_test_kvcache"
 .PHONY : CMakeFiles/runtime_test_kvcache.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/runtime_test_kvcache.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_kvcache.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/runtime_test_kvcache.dir/rule
@@ -1550,7 +1569,7 @@ runtime_test_kvcache: CMakeFiles/runtime_test_kvcache.dir/rule
 # codegen rule for target.
 CMakeFiles/runtime_test_kvcache.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_kvcache.dir/build.make CMakeFiles/runtime_test_kvcache.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=35 "Finished codegen for target runtime_test_kvcache"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=34 "Finished codegen for target runtime_test_kvcache"
 .PHONY : CMakeFiles/runtime_test_kvcache.dir/codegen
 
 # clean rule for target.
@@ -1565,12 +1584,12 @@ CMakeFiles/runtime_test_kvcache.dir/clean:
 CMakeFiles/runtime_test_memory_planner.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_memory_planner.dir/build.make CMakeFiles/runtime_test_memory_planner.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_memory_planner.dir/build.make CMakeFiles/runtime_test_memory_planner.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=36,37 "Built target runtime_test_memory_planner"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=35 "Built target runtime_test_memory_planner"
 .PHONY : CMakeFiles/runtime_test_memory_planner.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/runtime_test_memory_planner.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 24
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_memory_planner.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/runtime_test_memory_planner.dir/rule
@@ -1582,7 +1601,7 @@ runtime_test_memory_planner: CMakeFiles/runtime_test_memory_planner.dir/rule
 # codegen rule for target.
 CMakeFiles/runtime_test_memory_planner.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_memory_planner.dir/build.make CMakeFiles/runtime_test_memory_planner.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=36,37 "Finished codegen for target runtime_test_memory_planner"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=35 "Finished codegen for target runtime_test_memory_planner"
 .PHONY : CMakeFiles/runtime_test_memory_planner.dir/codegen
 
 # clean rule for target.
@@ -1597,12 +1616,12 @@ CMakeFiles/runtime_test_memory_planner.dir/clean:
 CMakeFiles/runtime_test_metal_gemm.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_metal_gemm.dir/build.make CMakeFiles/runtime_test_metal_gemm.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_metal_gemm.dir/build.make CMakeFiles/runtime_test_metal_gemm.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=38 "Built target runtime_test_metal_gemm"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=36 "Built target runtime_test_metal_gemm"
 .PHONY : CMakeFiles/runtime_test_metal_gemm.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/runtime_test_metal_gemm.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_metal_gemm.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/runtime_test_metal_gemm.dir/rule
@@ -1614,7 +1633,7 @@ runtime_test_metal_gemm: CMakeFiles/runtime_test_metal_gemm.dir/rule
 # codegen rule for target.
 CMakeFiles/runtime_test_metal_gemm.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_metal_gemm.dir/build.make CMakeFiles/runtime_test_metal_gemm.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=38 "Finished codegen for target runtime_test_metal_gemm"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=36 "Finished codegen for target runtime_test_metal_gemm"
 .PHONY : CMakeFiles/runtime_test_metal_gemm.dir/codegen
 
 # clean rule for target.
@@ -1629,12 +1648,12 @@ CMakeFiles/runtime_test_metal_gemm.dir/clean:
 CMakeFiles/runtime_test_metal_transformer.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_metal_transformer.dir/build.make CMakeFiles/runtime_test_metal_transformer.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_metal_transformer.dir/build.make CMakeFiles/runtime_test_metal_transformer.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=39 "Built target runtime_test_metal_transformer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=37 "Built target runtime_test_metal_transformer"
 .PHONY : CMakeFiles/runtime_test_metal_transformer.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/runtime_test_metal_transformer.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_metal_transformer.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/runtime_test_metal_transformer.dir/rule
@@ -1646,7 +1665,7 @@ runtime_test_metal_transformer: CMakeFiles/runtime_test_metal_transformer.dir/ru
 # codegen rule for target.
 CMakeFiles/runtime_test_metal_transformer.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_metal_transformer.dir/build.make CMakeFiles/runtime_test_metal_transformer.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=39 "Finished codegen for target runtime_test_metal_transformer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=37 "Finished codegen for target runtime_test_metal_transformer"
 .PHONY : CMakeFiles/runtime_test_metal_transformer.dir/codegen
 
 # clean rule for target.
@@ -1655,18 +1674,178 @@ CMakeFiles/runtime_test_metal_transformer.dir/clean:
 .PHONY : CMakeFiles/runtime_test_metal_transformer.dir/clean
 
 #=============================================================================
+# Target rules for target CMakeFiles/runtime_test_quant_e2e.dir
+
+# All Build rule for target.
+CMakeFiles/runtime_test_quant_e2e.dir/all: CMakeFiles/tekom.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_e2e.dir/build.make CMakeFiles/runtime_test_quant_e2e.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_e2e.dir/build.make CMakeFiles/runtime_test_quant_e2e.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=38 "Built target runtime_test_quant_e2e"
+.PHONY : CMakeFiles/runtime_test_quant_e2e.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/runtime_test_quant_e2e.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_quant_e2e.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
+.PHONY : CMakeFiles/runtime_test_quant_e2e.dir/rule
+
+# Convenience name for target.
+runtime_test_quant_e2e: CMakeFiles/runtime_test_quant_e2e.dir/rule
+.PHONY : runtime_test_quant_e2e
+
+# codegen rule for target.
+CMakeFiles/runtime_test_quant_e2e.dir/codegen:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_e2e.dir/build.make CMakeFiles/runtime_test_quant_e2e.dir/codegen
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=38 "Finished codegen for target runtime_test_quant_e2e"
+.PHONY : CMakeFiles/runtime_test_quant_e2e.dir/codegen
+
+# clean rule for target.
+CMakeFiles/runtime_test_quant_e2e.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_e2e.dir/build.make CMakeFiles/runtime_test_quant_e2e.dir/clean
+.PHONY : CMakeFiles/runtime_test_quant_e2e.dir/clean
+
+#=============================================================================
+# Target rules for target CMakeFiles/runtime_test_quant_gemv_kernel.dir
+
+# All Build rule for target.
+CMakeFiles/runtime_test_quant_gemv_kernel.dir/all: CMakeFiles/tekom.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=39 "Built target runtime_test_quant_gemv_kernel"
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/runtime_test_quant_gemv_kernel.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_quant_gemv_kernel.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel.dir/rule
+
+# Convenience name for target.
+runtime_test_quant_gemv_kernel: CMakeFiles/runtime_test_quant_gemv_kernel.dir/rule
+.PHONY : runtime_test_quant_gemv_kernel
+
+# codegen rule for target.
+CMakeFiles/runtime_test_quant_gemv_kernel.dir/codegen:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel.dir/codegen
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=39 "Finished codegen for target runtime_test_quant_gemv_kernel"
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel.dir/codegen
+
+# clean rule for target.
+CMakeFiles/runtime_test_quant_gemv_kernel.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel.dir/clean
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel.dir/clean
+
+#=============================================================================
+# Target rules for target CMakeFiles/runtime_test_quant_gemv_kernel_k.dir
+
+# All Build rule for target.
+CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/all: CMakeFiles/tekom.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=40 "Built target runtime_test_quant_gemv_kernel_k"
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/rule
+
+# Convenience name for target.
+runtime_test_quant_gemv_kernel_k: CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/rule
+.PHONY : runtime_test_quant_gemv_kernel_k
+
+# codegen rule for target.
+CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/codegen:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/codegen
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=40 "Finished codegen for target runtime_test_quant_gemv_kernel_k"
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/codegen
+
+# clean rule for target.
+CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/clean
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/clean
+
+#=============================================================================
+# Target rules for target CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir
+
+# All Build rule for target.
+CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/all: CMakeFiles/tekom.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=41 "Built target runtime_test_quant_gemv_kernel_q51"
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/rule
+
+# Convenience name for target.
+runtime_test_quant_gemv_kernel_q51: CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/rule
+.PHONY : runtime_test_quant_gemv_kernel_q51
+
+# codegen rule for target.
+CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/codegen:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/codegen
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=41 "Finished codegen for target runtime_test_quant_gemv_kernel_q51"
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/codegen
+
+# clean rule for target.
+CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/build.make CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/clean
+.PHONY : CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/clean
+
+#=============================================================================
+# Target rules for target CMakeFiles/runtime_test_quant_golden.dir
+
+# All Build rule for target.
+CMakeFiles/runtime_test_quant_golden.dir/all: CMakeFiles/tekom.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_golden.dir/build.make CMakeFiles/runtime_test_quant_golden.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_golden.dir/build.make CMakeFiles/runtime_test_quant_golden.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=42,43 "Built target runtime_test_quant_golden"
+.PHONY : CMakeFiles/runtime_test_quant_golden.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/runtime_test_quant_golden.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_quant_golden.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
+.PHONY : CMakeFiles/runtime_test_quant_golden.dir/rule
+
+# Convenience name for target.
+runtime_test_quant_golden: CMakeFiles/runtime_test_quant_golden.dir/rule
+.PHONY : runtime_test_quant_golden
+
+# codegen rule for target.
+CMakeFiles/runtime_test_quant_golden.dir/codegen:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_golden.dir/build.make CMakeFiles/runtime_test_quant_golden.dir/codegen
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=42,43 "Finished codegen for target runtime_test_quant_golden"
+.PHONY : CMakeFiles/runtime_test_quant_golden.dir/codegen
+
+# clean rule for target.
+CMakeFiles/runtime_test_quant_golden.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quant_golden.dir/build.make CMakeFiles/runtime_test_quant_golden.dir/clean
+.PHONY : CMakeFiles/runtime_test_quant_golden.dir/clean
+
+#=============================================================================
 # Target rules for target CMakeFiles/runtime_test_quantization.dir
 
 # All Build rule for target.
 CMakeFiles/runtime_test_quantization.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quantization.dir/build.make CMakeFiles/runtime_test_quantization.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quantization.dir/build.make CMakeFiles/runtime_test_quantization.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=40 "Built target runtime_test_quantization"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=44 "Built target runtime_test_quantization"
 .PHONY : CMakeFiles/runtime_test_quantization.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/runtime_test_quantization.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_quantization.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/runtime_test_quantization.dir/rule
@@ -1678,7 +1857,7 @@ runtime_test_quantization: CMakeFiles/runtime_test_quantization.dir/rule
 # codegen rule for target.
 CMakeFiles/runtime_test_quantization.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_quantization.dir/build.make CMakeFiles/runtime_test_quantization.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=40 "Finished codegen for target runtime_test_quantization"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=44 "Finished codegen for target runtime_test_quantization"
 .PHONY : CMakeFiles/runtime_test_quantization.dir/codegen
 
 # clean rule for target.
@@ -1693,12 +1872,12 @@ CMakeFiles/runtime_test_quantization.dir/clean:
 CMakeFiles/runtime_test_rms_norm_with_weights.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_rms_norm_with_weights.dir/build.make CMakeFiles/runtime_test_rms_norm_with_weights.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_rms_norm_with_weights.dir/build.make CMakeFiles/runtime_test_rms_norm_with_weights.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=41 "Built target runtime_test_rms_norm_with_weights"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=45 "Built target runtime_test_rms_norm_with_weights"
 .PHONY : CMakeFiles/runtime_test_rms_norm_with_weights.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/runtime_test_rms_norm_with_weights.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_rms_norm_with_weights.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/runtime_test_rms_norm_with_weights.dir/rule
@@ -1710,7 +1889,7 @@ runtime_test_rms_norm_with_weights: CMakeFiles/runtime_test_rms_norm_with_weight
 # codegen rule for target.
 CMakeFiles/runtime_test_rms_norm_with_weights.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_rms_norm_with_weights.dir/build.make CMakeFiles/runtime_test_rms_norm_with_weights.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=41 "Finished codegen for target runtime_test_rms_norm_with_weights"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=45 "Finished codegen for target runtime_test_rms_norm_with_weights"
 .PHONY : CMakeFiles/runtime_test_rms_norm_with_weights.dir/codegen
 
 # clean rule for target.
@@ -1725,12 +1904,12 @@ CMakeFiles/runtime_test_rms_norm_with_weights.dir/clean:
 CMakeFiles/runtime_test_rope_asan.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_rope_asan.dir/build.make CMakeFiles/runtime_test_rope_asan.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_rope_asan.dir/build.make CMakeFiles/runtime_test_rope_asan.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=42,43 "Built target runtime_test_rope_asan"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=46 "Built target runtime_test_rope_asan"
 .PHONY : CMakeFiles/runtime_test_rope_asan.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/runtime_test_rope_asan.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 24
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_rope_asan.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/runtime_test_rope_asan.dir/rule
@@ -1742,7 +1921,7 @@ runtime_test_rope_asan: CMakeFiles/runtime_test_rope_asan.dir/rule
 # codegen rule for target.
 CMakeFiles/runtime_test_rope_asan.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_rope_asan.dir/build.make CMakeFiles/runtime_test_rope_asan.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=42,43 "Finished codegen for target runtime_test_rope_asan"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=46 "Finished codegen for target runtime_test_rope_asan"
 .PHONY : CMakeFiles/runtime_test_rope_asan.dir/codegen
 
 # clean rule for target.
@@ -1757,12 +1936,12 @@ CMakeFiles/runtime_test_rope_asan.dir/clean:
 CMakeFiles/runtime_test_transformer_executor.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_transformer_executor.dir/build.make CMakeFiles/runtime_test_transformer_executor.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_transformer_executor.dir/build.make CMakeFiles/runtime_test_transformer_executor.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=44 "Built target runtime_test_transformer_executor"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=47 "Built target runtime_test_transformer_executor"
 .PHONY : CMakeFiles/runtime_test_transformer_executor.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/runtime_test_transformer_executor.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/runtime_test_transformer_executor.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/runtime_test_transformer_executor.dir/rule
@@ -1774,7 +1953,7 @@ runtime_test_transformer_executor: CMakeFiles/runtime_test_transformer_executor.
 # codegen rule for target.
 CMakeFiles/runtime_test_transformer_executor.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/runtime_test_transformer_executor.dir/build.make CMakeFiles/runtime_test_transformer_executor.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=44 "Finished codegen for target runtime_test_transformer_executor"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=47 "Finished codegen for target runtime_test_transformer_executor"
 .PHONY : CMakeFiles/runtime_test_transformer_executor.dir/codegen
 
 # clean rule for target.
@@ -1796,12 +1975,12 @@ CMakeFiles/server_test_server_tokenizer.dir/all: CMakeFiles/tekom_server.dir/all
 CMakeFiles/server_test_server_tokenizer.dir/all: CMakeFiles/tekom.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/server_test_server_tokenizer.dir/build.make CMakeFiles/server_test_server_tokenizer.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/server_test_server_tokenizer.dir/build.make CMakeFiles/server_test_server_tokenizer.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=45 "Built target server_test_server_tokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=48 "Built target server_test_server_tokenizer"
 .PHONY : CMakeFiles/server_test_server_tokenizer.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/server_test_server_tokenizer.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 47
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 45
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/server_test_server_tokenizer.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/server_test_server_tokenizer.dir/rule
@@ -1813,7 +1992,7 @@ server_test_server_tokenizer: CMakeFiles/server_test_server_tokenizer.dir/rule
 # codegen rule for target.
 CMakeFiles/server_test_server_tokenizer.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/server_test_server_tokenizer.dir/build.make CMakeFiles/server_test_server_tokenizer.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=45 "Finished codegen for target server_test_server_tokenizer"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=48 "Finished codegen for target server_test_server_tokenizer"
 .PHONY : CMakeFiles/server_test_server_tokenizer.dir/codegen
 
 # clean rule for target.
@@ -1833,7 +2012,7 @@ CMakeFiles/tokenizer_test_normalizer_pretokenizer.dir/all: CMakeFiles/tekom.dir/
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tokenizer_test_normalizer_pretokenizer.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tokenizer_test_normalizer_pretokenizer.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tokenizer_test_normalizer_pretokenizer.dir/rule
@@ -1865,7 +2044,7 @@ CMakeFiles/tokenizer_test_tokenizer.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tokenizer_test_tokenizer.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tokenizer_test_tokenizer.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tokenizer_test_tokenizer.dir/rule
@@ -1897,7 +2076,7 @@ CMakeFiles/tokenizer_test_tokenizers.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tokenizer_test_tokenizers.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tokenizer_test_tokenizers.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tokenizer_test_tokenizers.dir/rule
@@ -1929,7 +2108,7 @@ CMakeFiles/tokenizer_test_unigram.dir/all: CMakeFiles/tekom.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/tokenizer_test_unigram.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 24
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 23
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/tokenizer_test_unigram.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
 .PHONY : CMakeFiles/tokenizer_test_unigram.dir/rule
@@ -1948,6 +2127,70 @@ CMakeFiles/tokenizer_test_unigram.dir/codegen:
 CMakeFiles/tokenizer_test_unigram.dir/clean:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tokenizer_test_unigram.dir/build.make CMakeFiles/tokenizer_test_unigram.dir/clean
 .PHONY : CMakeFiles/tokenizer_test_unigram.dir/clean
+
+#=============================================================================
+# Target rules for target CMakeFiles/bench_gemv.dir
+
+# All Build rule for target.
+CMakeFiles/bench_gemv.dir/all: CMakeFiles/tekom.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench_gemv.dir/build.make CMakeFiles/bench_gemv.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench_gemv.dir/build.make CMakeFiles/bench_gemv.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=1 "Built target bench_gemv"
+.PHONY : CMakeFiles/bench_gemv.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/bench_gemv.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/bench_gemv.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
+.PHONY : CMakeFiles/bench_gemv.dir/rule
+
+# Convenience name for target.
+bench_gemv: CMakeFiles/bench_gemv.dir/rule
+.PHONY : bench_gemv
+
+# codegen rule for target.
+CMakeFiles/bench_gemv.dir/codegen:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench_gemv.dir/build.make CMakeFiles/bench_gemv.dir/codegen
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num=1 "Finished codegen for target bench_gemv"
+.PHONY : CMakeFiles/bench_gemv.dir/codegen
+
+# clean rule for target.
+CMakeFiles/bench_gemv.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench_gemv.dir/build.make CMakeFiles/bench_gemv.dir/clean
+.PHONY : CMakeFiles/bench_gemv.dir/clean
+
+#=============================================================================
+# Target rules for target CMakeFiles/bench.dir
+
+# All Build rule for target.
+CMakeFiles/bench.dir/all: CMakeFiles/bench_gemv.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench.dir/build.make CMakeFiles/bench.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench.dir/build.make CMakeFiles/bench.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num= "Built target bench"
+.PHONY : CMakeFiles/bench.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/bench.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 22
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/bench.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/sarup/Projects/AIEF/build/CMakeFiles 0
+.PHONY : CMakeFiles/bench.dir/rule
+
+# Convenience name for target.
+bench: CMakeFiles/bench.dir/rule
+.PHONY : bench
+
+# codegen rule for target.
+CMakeFiles/bench.dir/codegen: CMakeFiles/bench_gemv.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench.dir/build.make CMakeFiles/bench.dir/codegen
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/sarup/Projects/AIEF/build/CMakeFiles --progress-num= "Finished codegen for target bench"
+.PHONY : CMakeFiles/bench.dir/codegen
+
+# clean rule for target.
+CMakeFiles/bench.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bench.dir/build.make CMakeFiles/bench.dir/clean
+.PHONY : CMakeFiles/bench.dir/clean
 
 #=============================================================================
 # Special targets to cleanup operation of make.

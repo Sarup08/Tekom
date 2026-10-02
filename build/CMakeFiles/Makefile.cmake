@@ -103,6 +103,11 @@ set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/runtime_test_memory_planner.dir/DependInfo.cmake"
   "CMakeFiles/runtime_test_metal_gemm.dir/DependInfo.cmake"
   "CMakeFiles/runtime_test_metal_transformer.dir/DependInfo.cmake"
+  "CMakeFiles/runtime_test_quant_e2e.dir/DependInfo.cmake"
+  "CMakeFiles/runtime_test_quant_gemv_kernel.dir/DependInfo.cmake"
+  "CMakeFiles/runtime_test_quant_gemv_kernel_k.dir/DependInfo.cmake"
+  "CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir/DependInfo.cmake"
+  "CMakeFiles/runtime_test_quant_golden.dir/DependInfo.cmake"
   "CMakeFiles/runtime_test_quantization.dir/DependInfo.cmake"
   "CMakeFiles/runtime_test_rms_norm_with_weights.dir/DependInfo.cmake"
   "CMakeFiles/runtime_test_rope_asan.dir/DependInfo.cmake"
@@ -112,4 +117,6 @@ set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/tokenizer_test_tokenizer.dir/DependInfo.cmake"
   "CMakeFiles/tokenizer_test_tokenizers.dir/DependInfo.cmake"
   "CMakeFiles/tokenizer_test_unigram.dir/DependInfo.cmake"
+  "CMakeFiles/bench_gemv.dir/DependInfo.cmake"
+  "CMakeFiles/bench.dir/DependInfo.cmake"
   )

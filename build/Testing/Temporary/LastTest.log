@@ -1,10 +1,10 @@
-Start testing: Sep 20 16:58 IST
+Start testing: Oct 02 19:12 IST
 ----------------------------------------------------------
-1/37 Testing: core_test_bool
-1/37 Test: core_test_bool
+1/42 Testing: core_test_bool
+1/42 Test: core_test_bool
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_bool"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_bool" start time: Sep 20 16:58 IST
+"core_test_bool" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -24,15 +24,15 @@ DEBUG:   ARRAY type=7 len=3
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_bool" end time: Sep 20 16:58 IST
+"core_test_bool" end time: Oct 02 19:12 IST
 "core_test_bool" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-2/37 Testing: core_test_gguf_parser
-2/37 Test: core_test_gguf_parser
+2/42 Testing: core_test_gguf_parser
+2/42 Test: core_test_gguf_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_gguf_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_gguf_parser" start time: Sep 20 16:58 IST
+"core_test_gguf_parser" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -138,15 +138,15 @@ DEBUG:   offset=24 computed_size=64
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_gguf_parser" end time: Sep 20 16:58 IST
+"core_test_gguf_parser" end time: Oct 02 19:12 IST
 "core_test_gguf_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-3/37 Testing: core_test_gguf_stderr
-3/37 Test: core_test_gguf_stderr
+3/42 Testing: core_test_gguf_stderr
+3/42 Test: core_test_gguf_stderr
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_gguf_stderr"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_gguf_stderr" start time: Sep 20 16:58 IST
+"core_test_gguf_stderr" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -167,15 +167,15 @@ Parsedmeta size: 1
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_gguf_stderr" end time: Sep 20 16:58 IST
+"core_test_gguf_stderr" end time: Oct 02 19:12 IST
 "core_test_gguf_stderr" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-4/37 Testing: core_test_json_parser
-4/37 Test: core_test_json_parser
+4/42 Testing: core_test_json_parser
+4/42 Test: core_test_json_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_json_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_json_parser" start time: Sep 20 16:58 IST
+"core_test_json_parser" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -196,15 +196,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_json_parser" end time: Sep 20 16:58 IST
+"core_test_json_parser" end time: Oct 02 19:12 IST
 "core_test_json_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-5/37 Testing: core_test_normalizer_pretokenizer
-5/37 Test: core_test_normalizer_pretokenizer
+5/42 Testing: core_test_normalizer_pretokenizer
+5/42 Test: core_test_normalizer_pretokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_normalizer_pretokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_normalizer_pretokenizer" start time: Sep 20 16:58 IST
+"core_test_normalizer_pretokenizer" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -225,15 +225,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_normalizer_pretokenizer" end time: Sep 20 16:58 IST
+"core_test_normalizer_pretokenizer" end time: Oct 02 19:12 IST
 "core_test_normalizer_pretokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-6/37 Testing: core_test_rope_asan
-6/37 Test: core_test_rope_asan
+6/42 Testing: core_test_rope_asan
+6/42 Test: core_test_rope_asan
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_rope_asan"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_rope_asan" start time: Sep 20 16:58 IST
+"core_test_rope_asan" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -252,15 +252,15 @@ Output:
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_rope_asan" end time: Sep 20 16:58 IST
+"core_test_rope_asan" end time: Oct 02 19:12 IST
 "core_test_rope_asan" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-7/37 Testing: core_test_simple
-7/37 Test: core_test_simple
+7/42 Testing: core_test_simple
+7/42 Test: core_test_simple
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_simple"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_simple" start time: Sep 20 16:58 IST
+"core_test_simple" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -280,15 +280,15 @@ DEBUG read_string: len=10 pos=54 end=64
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_simple" end time: Sep 20 16:58 IST
+"core_test_simple" end time: Oct 02 19:12 IST
 "core_test_simple" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-8/37 Testing: core_test_str
-8/37 Test: core_test_str
+8/42 Testing: core_test_str
+8/42 Test: core_test_str
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_str"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_str" start time: Sep 20 16:58 IST
+"core_test_str" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -308,15 +308,15 @@ DEBUG:   ARRAY type=8 len=2
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_str" end time: Sep 20 16:58 IST
+"core_test_str" end time: Oct 02 19:12 IST
 "core_test_str" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-9/37 Testing: core_test_tokenizer
-9/37 Test: core_test_tokenizer
+9/42 Testing: core_test_tokenizer
+9/42 Test: core_test_tokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_tokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_tokenizer" start time: Sep 20 16:58 IST
+"core_test_tokenizer" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -348,15 +348,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_tokenizer" end time: Sep 20 16:58 IST
+"core_test_tokenizer" end time: Oct 02 19:12 IST
 "core_test_tokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-10/37 Testing: core_test_tokenizers
-10/37 Test: core_test_tokenizers
+10/42 Testing: core_test_tokenizers
+10/42 Test: core_test_tokenizers
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_tokenizers"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_tokenizers" start time: Sep 20 16:58 IST
+"core_test_tokenizers" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -377,15 +377,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_tokenizers" end time: Sep 20 16:58 IST
+"core_test_tokenizers" end time: Oct 02 19:12 IST
 "core_test_tokenizers" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-11/37 Testing: core_test_transformer_executor
-11/37 Test: core_test_transformer_executor
+11/42 Testing: core_test_transformer_executor
+11/42 Test: core_test_transformer_executor
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_transformer_executor"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_transformer_executor" start time: Sep 20 16:58 IST
+"core_test_transformer_executor" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 17 tests ===
@@ -501,8 +501,8 @@ Output:
 [INFO] LM head: 4 tokens, vocab=1000, embd=64
 [INFO] Prefill complete. Logits: [4, 1000]
   Logits shape: [4, 1000]
-  Logits mean: 0.004062
-  Logits max_abs: 0.537861
+  Logits mean: 0.004046
+  Logits max_abs: 0.533957
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -590,7 +590,7 @@ Output:
 [INFO] LM head: 1 tokens, vocab=1000, embd=64
 [INFO] Decode complete. Logits: [1, 1000]
   Decode logits shape: [1, 1000]
-  Decode logits[0]=0.091807 logits[100]=0.304784 logits[500]=-0.019424 logits[999]=0.288804
+  Decode logits[0]=0.090670 logits[100]=0.307484 logits[500]=-0.010210 logits[999]=0.287024
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -899,7 +899,7 @@ Output:
 [INFO] Final RMSNorm: 1 tokens, embd=64
 [INFO] LM head: 1 tokens, vocab=1000, embd=64
 [INFO] Decode complete. Logits: [1, 1000]
-[INFO] Decode: token 440 at position 7
+[INFO] Decode: token 513 at position 7
 [INFO] Token embeddings: 1 tokens, vocab=1000, embd=64
 [INFO] Positional embeddings: 1 tokens
 [INFO] Decode: about to execute layers
@@ -926,7 +926,7 @@ Output:
 [INFO] Final RMSNorm: 1 tokens, embd=64
 [INFO] LM head: 1 tokens, vocab=1000, embd=64
 [INFO] Decode complete. Logits: [1, 1000]
-  Generated tokens: [443, 32, 32, 513, 440]
+  Generated tokens: [443, 32, 32, 513, 513]
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -1074,8 +1074,8 @@ Output:
 [INFO] Final RMSNorm: 2 tokens, embd=32
 [INFO] LM head: 2 tokens, vocab=100, embd=32
 [INFO] Prefill complete. Logits: [2, 100]
-  Logits1 mean: -0.001171
-  Logits2 mean: -0.000954
+  Logits1 mean: -0.001028
+  Logits2 mean: -0.000818
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -1538,18 +1538,18 @@ Output:
   PASS: rope_numerical
 17/17 passed
 <end of output>
-Test time =   0.19 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_transformer_executor" end time: Sep 20 16:58 IST
+"core_test_transformer_executor" end time: Oct 02 19:12 IST
 "core_test_transformer_executor" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-12/37 Testing: core_test_trunc
-12/37 Test: core_test_trunc
+12/42 Testing: core_test_trunc
+12/42 Test: core_test_trunc
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_trunc"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_trunc" start time: Sep 20 16:58 IST
+"core_test_trunc" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -1570,15 +1570,15 @@ DEBUG ensure_available FAIL: n=1000 pos=56 end=56 diff=0
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_trunc" end time: Sep 20 16:58 IST
+"core_test_trunc" end time: Oct 02 19:12 IST
 "core_test_trunc" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-13/37 Testing: core_test_unigram
-13/37 Test: core_test_unigram
+13/42 Testing: core_test_unigram
+13/42 Test: core_test_unigram
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_unigram"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_unigram" start time: Sep 20 16:58 IST
+"core_test_unigram" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -1597,15 +1597,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_unigram" end time: Sep 20 16:58 IST
+"core_test_unigram" end time: Oct 02 19:12 IST
 "core_test_unigram" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-14/37 Testing: core_test_utf8
-14/37 Test: core_test_utf8
+14/42 Testing: core_test_utf8
+14/42 Test: core_test_utf8
 Command: "/Users/sarup/Projects/AIEF/build/tests/core_test_utf8"
 Directory: /Users/sarup/Projects/AIEF/build
-"core_test_utf8" start time: Sep 20 16:58 IST
+"core_test_utf8" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 9 tests ===
@@ -1632,15 +1632,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"core_test_utf8" end time: Sep 20 16:58 IST
+"core_test_utf8" end time: Oct 02 19:12 IST
 "core_test_utf8" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-15/37 Testing: model_test_inference_e2e
-15/37 Test: model_test_inference_e2e
+15/42 Testing: model_test_inference_e2e
+15/42 Test: model_test_inference_e2e
 Command: "/Users/sarup/Projects/AIEF/build/tests/model_test_inference_e2e"
 Directory: /Users/sarup/Projects/AIEF/build
-"model_test_inference_e2e" start time: Sep 20 16:58 IST
+"model_test_inference_e2e" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -1730,7 +1730,7 @@ Output:
 [INFO] Final RMSNorm: 1 tokens, embd=32
 [INFO] LM head: 1 tokens, vocab=1000, embd=32
 [INFO] Decode complete. Logits: [1, 1000]
-[INFO] Decode: token 770 at position 4
+[INFO] Decode: token 667 at position 4
 [INFO] Token embeddings: 1 tokens, vocab=1000, embd=32
 [INFO] Positional embeddings: 1 tokens
 [INFO] Decode: about to execute layers
@@ -2000,7 +2000,7 @@ Output:
 [INFO] Final RMSNorm: 1 tokens, embd=32
 [INFO] LM head: 1 tokens, vocab=1000, embd=32
 [INFO] Decode complete. Logits: [1, 1000]
-[INFO] Decode: token 770 at position 4
+[INFO] Decode: token 667 at position 4
 [INFO] Token embeddings: 1 tokens, vocab=1000, embd=32
 [INFO] Positional embeddings: 1 tokens
 [INFO] Decode: about to execute layers
@@ -2361,18 +2361,18 @@ Output:
   PASS: maxtoken_stopping
 5/5 passed
 <end of output>
-Test time =   0.05 sec
+Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"model_test_inference_e2e" end time: Sep 20 16:58 IST
+"model_test_inference_e2e" end time: Oct 02 19:12 IST
 "model_test_inference_e2e" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-16/37 Testing: model_test_sampling
-16/37 Test: model_test_sampling
+16/42 Testing: model_test_sampling
+16/42 Test: model_test_sampling
 Command: "/Users/sarup/Projects/AIEF/build/tests/model_test_sampling"
 Directory: /Users/sarup/Projects/AIEF/build
-"model_test_sampling" start time: Sep 20 16:58 IST
+"model_test_sampling" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -2397,15 +2397,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"model_test_sampling" end time: Sep 20 16:58 IST
+"model_test_sampling" end time: Oct 02 19:12 IST
 "model_test_sampling" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-17/37 Testing: parser_test_gguf_debug
-17/37 Test: parser_test_gguf_debug
+17/42 Testing: parser_test_gguf_debug
+17/42 Test: parser_test_gguf_debug
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_debug"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_debug" start time: Sep 20 16:58 IST
+"parser_test_gguf_debug" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -2515,15 +2515,15 @@ layers: 1
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_debug" end time: Sep 20 16:58 IST
+"parser_test_gguf_debug" end time: Oct 02 19:12 IST
 "parser_test_gguf_debug" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-18/37 Testing: parser_test_gguf_min
-18/37 Test: parser_test_gguf_min
+18/42 Testing: parser_test_gguf_min
+18/42 Test: parser_test_gguf_min
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_min"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_min" start time: Sep 20 16:58 IST
+"parser_test_gguf_min" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 2 tests ===
@@ -2554,15 +2554,15 @@ DEBUG:   ARRAY type=8 len=2
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_min" end time: Sep 20 16:58 IST
+"parser_test_gguf_min" end time: Oct 02 19:12 IST
 "parser_test_gguf_min" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-19/37 Testing: parser_test_gguf_parser
-19/37 Test: parser_test_gguf_parser
+19/42 Testing: parser_test_gguf_parser
+19/42 Test: parser_test_gguf_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_parser" start time: Sep 20 16:58 IST
+"parser_test_gguf_parser" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -2668,15 +2668,15 @@ DEBUG:   offset=24 computed_size=64
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_parser" end time: Sep 20 16:58 IST
+"parser_test_gguf_parser" end time: Oct 02 19:12 IST
 "parser_test_gguf_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-20/37 Testing: parser_test_gguf_simple
-20/37 Test: parser_test_gguf_simple
+20/42 Testing: parser_test_gguf_simple
+20/42 Test: parser_test_gguf_simple
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_simple"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_simple" start time: Sep 20 16:58 IST
+"parser_test_gguf_simple" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -2788,15 +2788,15 @@ DEBUG:   offset=24 computed_size=64
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_simple" end time: Sep 20 16:58 IST
+"parser_test_gguf_simple" end time: Oct 02 19:12 IST
 "parser_test_gguf_simple" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-21/37 Testing: parser_test_gguf_stderr
-21/37 Test: parser_test_gguf_stderr
+21/42 Testing: parser_test_gguf_stderr
+21/42 Test: parser_test_gguf_stderr
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_gguf_stderr"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_gguf_stderr" start time: Sep 20 16:58 IST
+"parser_test_gguf_stderr" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -2817,15 +2817,15 @@ meta size: 1
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_gguf_stderr" end time: Sep 20 16:58 IST
+"parser_test_gguf_stderr" end time: Oct 02 19:12 IST
 "parser_test_gguf_stderr" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-22/37 Testing: parser_test_json_parser
-22/37 Test: parser_test_json_parser
+22/42 Testing: parser_test_json_parser
+22/42 Test: parser_test_json_parser
 Command: "/Users/sarup/Projects/AIEF/build/tests/parser_test_json_parser"
 Directory: /Users/sarup/Projects/AIEF/build
-"parser_test_json_parser" start time: Sep 20 16:58 IST
+"parser_test_json_parser" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -2846,15 +2846,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_test_json_parser" end time: Sep 20 16:58 IST
+"parser_test_json_parser" end time: Oct 02 19:12 IST
 "parser_test_json_parser" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-23/37 Testing: runtime_test_async_transformer_executor
-23/37 Test: runtime_test_async_transformer_executor
+23/42 Testing: runtime_test_async_transformer_executor
+23/42 Test: runtime_test_async_transformer_executor
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_async_transformer_executor"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_async_transformer_executor" start time: Sep 20 16:58 IST
+"runtime_test_async_transformer_executor" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 7 tests ===
@@ -3611,18 +3611,18 @@ Output:
   PASS: test_async_handle_lifecycle
 7/7 passed
 <end of output>
-Test time =   0.17 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_async_transformer_executor" end time: Sep 20 16:58 IST
+"runtime_test_async_transformer_executor" end time: Oct 02 19:12 IST
 "runtime_test_async_transformer_executor" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-24/37 Testing: runtime_test_gpu_validation
-24/37 Test: runtime_test_gpu_validation
+24/42 Testing: runtime_test_gpu_validation
+24/42 Test: runtime_test_gpu_validation
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_gpu_validation"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_gpu_validation" start time: Sep 20 16:58 IST
+"runtime_test_gpu_validation" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 2 tests ===
@@ -3667,15 +3667,15 @@ Output:
 Test time =   0.04 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_gpu_validation" end time: Sep 20 16:58 IST
+"runtime_test_gpu_validation" end time: Oct 02 19:12 IST
 "runtime_test_gpu_validation" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-25/37 Testing: runtime_test_kvcache
-25/37 Test: runtime_test_kvcache
+25/42 Testing: runtime_test_kvcache
+25/42 Test: runtime_test_kvcache
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_kvcache"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_kvcache" start time: Sep 20 16:58 IST
+"runtime_test_kvcache" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -4246,18 +4246,18 @@ Output:
   PASS: batch_behavior
 5/5 passed
 <end of output>
-Test time =   0.12 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_kvcache" end time: Sep 20 16:58 IST
+"runtime_test_kvcache" end time: Oct 02 19:12 IST
 "runtime_test_kvcache" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-26/37 Testing: runtime_test_memory_planner
-26/37 Test: runtime_test_memory_planner
+26/42 Testing: runtime_test_memory_planner
+26/42 Test: runtime_test_memory_planner
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_memory_planner"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_memory_planner" start time: Sep 20 16:58 IST
+"runtime_test_memory_planner" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -4495,18 +4495,18 @@ Output:
   PASS: memory_planner_lifetime_reuse_correctness
 8/8 passed
 <end of output>
-Test time =   0.06 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_memory_planner" end time: Sep 20 16:58 IST
+"runtime_test_memory_planner" end time: Oct 02 19:12 IST
 "runtime_test_memory_planner" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-27/37 Testing: runtime_test_metal_gemm
-27/37 Test: runtime_test_metal_gemm
+27/42 Testing: runtime_test_metal_gemm
+27/42 Test: runtime_test_metal_gemm
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_metal_gemm"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_metal_gemm" start time: Sep 20 16:58 IST
+"runtime_test_metal_gemm" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 1 tests ===
@@ -4517,15 +4517,15 @@ Output:
 Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_metal_gemm" end time: Sep 20 16:58 IST
+"runtime_test_metal_gemm" end time: Oct 02 19:12 IST
 "runtime_test_metal_gemm" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-28/37 Testing: runtime_test_metal_transformer
-28/37 Test: runtime_test_metal_transformer
+28/42 Testing: runtime_test_metal_transformer
+28/42 Test: runtime_test_metal_transformer
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_metal_transformer"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_metal_transformer" start time: Sep 20 16:58 IST
+"runtime_test_metal_transformer" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 2 tests ===
@@ -4638,7 +4638,7 @@ Output:
 [MetalBackend] Fused GEMV: First 8 output values: 3.52243, 4.39107, 7.74652, 1.74837, -0.00900518, 4.73496, -4.09882, 3.4352
 [MetalBackend] Fused GEMV: Last 4 output values: 12.3565, 2.02358, -7.1197, -3.00015
 [MetalBackend] Fused RMSNorm+GEMV dispatched successfully.
-    max_err=0 PASS
+    max_err=2.86102e-06 PASS
   Metal: Testing SwiGLU...
 [MetalBackend] SwiGLU: First 8 output values: -0.224481, -1.95985, 0.744031, 0.091331, 0.0601202, 0.443985, 0.0420199, -0.791353
 [MetalBackend] SwiGLU dispatched successfully.
@@ -4713,23 +4713,181 @@ Output:
   PASS: metal_backend_validation
 2/2 passed
 <end of output>
-Test time =   0.10 sec
+Test time =   0.05 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_metal_transformer" end time: Sep 20 16:58 IST
+"runtime_test_metal_transformer" end time: Oct 02 19:12 IST
 "runtime_test_metal_transformer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-29/37 Testing: runtime_test_quantization
-29/37 Test: runtime_test_quantization
-Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_quantization"
+29/42 Testing: runtime_test_quant_e2e
+29/42 Test: runtime_test_quant_e2e
+Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_quant_e2e"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_quantization" start time: Sep 20 16:58 IST
+"runtime_test_quant_e2e" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
-=== Phase 6.16: Quantized Weight Handling Audit Tests ===
+=== 1 tests ===
+*quant_e2e_all_types
+  FP32  qk=1  block=4  (pattern)  OK
+  F16  qk=1  block=2  (pattern)  OK
+  Q4_0  qk=32  block=18  (golden)  OK
+  Q4_1  qk=32  block=20  (golden)  OK
+  Q5_0  qk=32  block=22  (golden)  OK
+  Q5_1  qk=32  block=24  (golden)  OK
+  Q8_0  qk=32  block=34  (golden)  OK
+  Q8_1  qk=32  block=36  (pattern)  OK
+  Q2_K  qk=256  block=84  (golden)  OK
+  Q3_K  qk=256  block=110  (golden)  OK
+  Q4_K  qk=256  block=144  (golden)  OK
+  Q5_K  qk=256  block=176  (golden)  OK
+  Q6_K  qk=256  block=210  (golden)  OK
+  Q8_K  qk=256  block=292  (golden)  OK
+  IQ2_XXS  qk=256  block=66  (golden)  OK
+  IQ2_XS  qk=256  block=74  (golden)  OK
+  IQ3_XXS  qk=256  block=98  (golden)  OK
+  IQ1_S  qk=256  block=50  (golden)  OK
+  IQ4_NL  qk=32  block=18  (golden)  OK
+  IQ3_S  qk=256  block=110  (golden)  OK
+  IQ2_S  qk=256  block=82  (golden)  OK
+  IQ4_XS  qk=256  block=136  (golden)  OK
+  IQ1_M  qk=256  block=56  (golden)  OK
+  BF16  qk=1  block=2  (pattern)  OK
+  Q1_0  qk=32  block=18  (pattern)  OK
+  Q2_0  qk=64  block=18  (pattern)  OK
+  Q2_1  qk=32  block=20  (pattern)  OK
+  Q3_0  qk=32  block=18  (pattern)  OK
+  Q3_1  qk=32  block=20  (pattern)  OK
+  Q6_0  qk=32  block=18  (pattern)  OK
+  IQ8_S  qk=256  block=385  (pattern)  OK
+  FP8_E4M3  qk=1  block=1  (pattern)  OK
+  FP8_E5M2  qk=1  block=1  (pattern)  OK
+  e2e: 33/33 types produced finite outputs
+  PASS: quant_e2e_all_types
+1/1 passed
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"runtime_test_quant_e2e" end time: Oct 02 19:12 IST
+"runtime_test_quant_e2e" time elapsed: 00:00:00
+----------------------------------------------------------
 
-=== GGUF Size Formulas (Phase 6.16) ===
+30/42 Testing: runtime_test_quant_gemv_kernel
+30/42 Test: runtime_test_quant_gemv_kernel
+Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_quant_gemv_kernel"
+Directory: /Users/sarup/Projects/AIEF/build
+"runtime_test_quant_gemv_kernel" start time: Oct 02 19:12 IST
+Output:
+----------------------------------------------------------
+=== 2 tests ===
+*gemv_hoisted_bitidentical
+  PASS: gemv_hoisted_bitidentical
+*gemv_dispatch_wiring_bitidentical
+  PASS: gemv_dispatch_wiring_bitidentical
+2/2 passed
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"runtime_test_quant_gemv_kernel" end time: Oct 02 19:12 IST
+"runtime_test_quant_gemv_kernel" time elapsed: 00:00:00
+----------------------------------------------------------
+
+31/42 Testing: runtime_test_quant_gemv_kernel_k
+31/42 Test: runtime_test_quant_gemv_kernel_k
+Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_quant_gemv_kernel_k"
+Directory: /Users/sarup/Projects/AIEF/build
+"runtime_test_quant_gemv_kernel_k" start time: Oct 02 19:12 IST
+Output:
+----------------------------------------------------------
+=== 2 tests ===
+*gemv_hoisted_k_bitidentical
+  PASS: gemv_hoisted_k_bitidentical
+*gemv_dispatch_wiring_k_bitidentical
+  PASS: gemv_dispatch_wiring_k_bitidentical
+2/2 passed
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"runtime_test_quant_gemv_kernel_k" end time: Oct 02 19:12 IST
+"runtime_test_quant_gemv_kernel_k" time elapsed: 00:00:00
+----------------------------------------------------------
+
+32/42 Testing: runtime_test_quant_gemv_kernel_q51
+32/42 Test: runtime_test_quant_gemv_kernel_q51
+Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_quant_gemv_kernel_q51"
+Directory: /Users/sarup/Projects/AIEF/build
+"runtime_test_quant_gemv_kernel_q51" start time: Oct 02 19:12 IST
+Output:
+----------------------------------------------------------
+=== 2 tests ===
+*gemv_hoisted_q51_bitidentical
+  PASS: gemv_hoisted_q51_bitidentical
+*gemv_dispatch_wiring_q51_bitidentical
+  PASS: gemv_dispatch_wiring_q51_bitidentical
+2/2 passed
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"runtime_test_quant_gemv_kernel_q51" end time: Oct 02 19:12 IST
+"runtime_test_quant_gemv_kernel_q51" time elapsed: 00:00:00
+----------------------------------------------------------
+
+33/42 Testing: runtime_test_quant_golden
+33/42 Test: runtime_test_quant_golden
+Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_quant_golden"
+Directory: /Users/sarup/Projects/AIEF/build
+"runtime_test_quant_golden" start time: Oct 02 19:12 IST
+Output:
+----------------------------------------------------------
+=== 2 tests ===
+*quant_golden_byte_exact
+  Q4_0 qk=32  OK
+  Q8_0 qk=32  OK
+  Q4_1 qk=32  OK
+  Q5_0 qk=32  OK
+  Q5_1 qk=32  OK
+  Q2_K qk=256  OK
+  Q3_K qk=256  OK
+  Q4_K qk=256  OK
+  Q5_K qk=256  OK
+  Q6_K qk=256  OK
+  Q8_K qk=256  OK
+  IQ1_S qk=256  OK
+  IQ1_M qk=256  OK
+  IQ4_NL qk=32  OK
+  IQ4_XS qk=256  OK
+  IQ2_S qk=256  OK
+  IQ2_XS qk=256  OK
+  IQ2_XXS qk=256  OK
+  IQ3_S qk=256  OK
+  IQ3_XXS qk=256  OK
+  golden: 20/20 types bit-exact, 3776/3776 values
+  PASS: quant_golden_byte_exact
+*q8_1_layout_self_check
+  Q8_1 layout: 32/32 elements match qs[i]*d
+  PASS: q8_1_layout_self_check
+2/2 passed
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"runtime_test_quant_golden" end time: Oct 02 19:12 IST
+"runtime_test_quant_golden" time elapsed: 00:00:00
+----------------------------------------------------------
+
+34/42 Testing: runtime_test_quantization
+34/42 Test: runtime_test_quantization
+Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_quantization"
+Directory: /Users/sarup/Projects/AIEF/build
+"runtime_test_quantization" start time: Oct 02 19:12 IST
+Output:
+----------------------------------------------------------
+=== 18 tests ===
+*gguf_size_formulas
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4741,7 +4899,6 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=32
 DEBUG:   quant=2
 DEBUG:   offset=67 computed_size=18
-  PASS: Q4_0: 18 bytes per 32 elements (parse OK)
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4753,7 +4910,28 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=32
 DEBUG:   quant=3
 DEBUG:   offset=67 computed_size=20
-  PASS: Q4_1: 20 bytes per 32 elements (explicit unsupported error)
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=11 pos=32 end=85
+DEBUG:   name='test_tensor'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=100
+DEBUG:   offset=67 computed_size=18
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=11 pos=32 end=85
+DEBUG:   name='test_tensor'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=64
+DEBUG:   quant=101
+DEBUG:   offset=67 computed_size=18
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4765,7 +4943,6 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=32
 DEBUG:   quant=6
 DEBUG:   offset=67 computed_size=22
-  PASS: Q5_0: 22 bytes per 32 elements (explicit unsupported error)
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4777,7 +4954,6 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=32
 DEBUG:   quant=7
 DEBUG:   offset=67 computed_size=24
-  PASS: Q5_1: 24 bytes per 32 elements (explicit unsupported error)
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4789,7 +4965,6 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=32
 DEBUG:   quant=8
 DEBUG:   offset=67 computed_size=34
-  PASS: Q8_0: 34 bytes per 32 elements (parse OK)
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4801,7 +4976,6 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=32
 DEBUG:   quant=9
 DEBUG:   offset=67 computed_size=36
-  PASS: Q8_1: 36 bytes per 32 elements (explicit unsupported error)
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4813,7 +4987,50 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=256
 DEBUG:   quant=12
 DEBUG:   offset=67 computed_size=144
-  PASS: Q4_K: 144 bytes per 256 elements (explicit unsupported error)
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=11 pos=32 end=87
+DEBUG:   name='test_tensor'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=102
+DEBUG:   offset=67 computed_size=20
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=11 pos=32 end=85
+DEBUG:   name='test_tensor'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=103
+DEBUG:   offset=67 computed_size=18
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=11 pos=32 end=87
+DEBUG:   name='test_tensor'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=104
+DEBUG:   offset=67 computed_size=20
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=11 pos=32 end=85
+DEBUG:   name='test_tensor'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=105
+DEBUG:   offset=67 computed_size=18
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4825,7 +5042,6 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=4
 DEBUG:   quant=1
 DEBUG:   offset=67 computed_size=8
-  PASS: F16: 2 bytes per element (parse OK)
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4837,9 +5053,30 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=4
 DEBUG:   quant=30
 DEBUG:   offset=67 computed_size=8
-  PASS: BF16: 2 bytes per element (parse OK)
-
-=== Q4_0 Dequantization Correctness (Phase 6.16) ===
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=11 pos=32 end=75
+DEBUG:   name='test_tensor'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=8
+DEBUG:   quant=107
+DEBUG:   offset=67 computed_size=8
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=11 pos=32 end=452
+DEBUG:   name='test_tensor'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=256
+DEBUG:   quant=106
+DEBUG:   offset=67 computed_size=385
+  PASS: gguf_size_formulas
+*q4_0_dequant
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4851,16 +5088,8 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=64
 DEBUG:   quant=2
 DEBUG:   offset=57 computed_size=36
-  PASS: Q4_0: one layer parsed
-  PASS: Q4_0: output size = 64
-  PASS: Q4_0: matches reference (max_err=0.000000)
-  PASS: Q4_0: elem[0] = -8.0
-  PASS: Q4_0: elem[15] = 7.0
-  PASS: Q4_0: elem[16] = 7.0 (high nibble)
-  PASS: Q4_0: elem[32] = 0.0
-  PASS: Q4_0: elem[1] = -7.0 (split layout, not sequential)
-
-=== Q8_0 Dequantization Correctness (Phase 6.16) ===
+  PASS: q4_0_dequant
+*q8_0_dequant
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4872,14 +5101,8 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=64
 DEBUG:   quant=8
 DEBUG:   offset=57 computed_size=68
-  PASS: Q8_0: one layer parsed
-  PASS: Q8_0: output size = 64
-  PASS: Q8_0: matches reference (max_err=0.000000)
-  PASS: Q8_0: elem[0] = -8.0
-  PASS: Q8_0: elem[15] = -0.5
-  PASS: Q8_0: elem[32] = -1.0
-
-=== F16 / BF16 Dequantization Correctness (Phase 6.16) ===
+  PASS: q8_0_dequant
+*f16_bf16_dequant
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4891,9 +5114,6 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=5
 DEBUG:   quant=1
 DEBUG:   offset=57 computed_size=10
-  PASS: F16: one layer parsed
-  PASS: F16: normal + subnormal values decode correctly (max_err=0.000000)
-  PASS: F16: 0x3C00 decodes to 1.0 (not bf16-shifted)
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -4905,80 +5125,22 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=5
 DEBUG:   quant=30
 DEBUG:   offset=57 computed_size=10
-  PASS: BF16: one layer parsed
-  PASS: BF16: values decode correctly (max_err=0.000000)
-  PASS: BF16: 1.0 round-trips
-  PASS: BF16: -2.0 round-trips
-  PASS: BF16: 3.14159 truncates to 3.140625
-
-=== Unsupported GGUF Types Fail Explicitly (Phase 6.16) ===
+  PASS: f16_bf16_dequant
+*unsupported_types_explicit
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
 DEBUG: metadata_count=0
 DEBUG: tensor[0] pos=24
-DEBUG read_string: len=1 pos=32 end=77
+DEBUG read_string: len=1 pos=32 end=89
 DEBUG:   name='w'
 DEBUG:   ndim=1
-DEBUG:     dim[0]=32
-DEBUG:   quant=3
-DEBUG:   offset=57 computed_size=20
-  PASS: Q4_1: explicit unsupported error
-  PASS: Q4_1: no size-overflow error (size formula correct)
-DEBUG: magic=0x46554747
-DEBUG: version=2
-DEBUG: tensors=1 metadata=0
-DEBUG: metadata_count=0
-DEBUG: tensor[0] pos=24
-DEBUG read_string: len=1 pos=32 end=79
-DEBUG:   name='w'
-DEBUG:   ndim=1
-DEBUG:     dim[0]=32
-DEBUG:   quant=6
-DEBUG:   offset=57 computed_size=22
-  PASS: Q5_0: explicit unsupported error
-  PASS: Q5_0: no size-overflow error (size formula correct)
-DEBUG: magic=0x46554747
-DEBUG: version=2
-DEBUG: tensors=1 metadata=0
-DEBUG: metadata_count=0
-DEBUG: tensor[0] pos=24
-DEBUG read_string: len=1 pos=32 end=81
-DEBUG:   name='w'
-DEBUG:   ndim=1
-DEBUG:     dim[0]=32
-DEBUG:   quant=7
-DEBUG:   offset=57 computed_size=24
-  PASS: Q5_1: explicit unsupported error
-  PASS: Q5_1: no size-overflow error (size formula correct)
-DEBUG: magic=0x46554747
-DEBUG: version=2
-DEBUG: tensors=1 metadata=0
-DEBUG: metadata_count=0
-DEBUG: tensor[0] pos=24
-DEBUG read_string: len=1 pos=32 end=93
-DEBUG:   name='w'
-DEBUG:   ndim=1
-DEBUG:     dim[0]=32
-DEBUG:   quant=9
-DEBUG:   offset=57 computed_size=36
-  PASS: Q8_1: explicit unsupported error
-  PASS: Q8_1: no size-overflow error (size formula correct)
-DEBUG: magic=0x46554747
-DEBUG: version=2
-DEBUG: tensors=1 metadata=0
-DEBUG: metadata_count=0
-DEBUG: tensor[0] pos=24
-DEBUG read_string: len=1 pos=32 end=201
-DEBUG:   name='w'
-DEBUG:   ndim=1
-DEBUG:     dim[0]=256
-DEBUG:   quant=12
-DEBUG:   offset=57 computed_size=144
-  PASS: Q4_K: explicit unsupported error
-  PASS: Q4_K: no size-overflow error (size formula correct)
-
-=== WeightDispatcher Path Selection (Phase 6.16) ===
+DEBUG:     dim[0]=8
+DEBUG:   quant=24
+[gguf] tensor 'w' has unimplemented quant dtype 24 (QuantType 24); falling back to FP32
+DEBUG:   offset=57 computed_size=32
+  PASS: unsupported_types_explicit
+*dispatcher_path_selection
 [WeightDispatcher] Loading weights with quantization awareness...
 [WeightDispatcher] Loading blk.0.attn_k: Q8_0 [32, 32]
 [WeightDispatcher] Loading blk.0.attn_norm: F32 [32]
@@ -4993,57 +5155,267 @@ DEBUG:   offset=57 computed_size=144
 [WeightDispatcher] Loading output: F32 [100, 32]
 [WeightDispatcher] Loading token_embd: F32 [100, 32]
 [WeightDispatcher] Loaded 12 weight tensors.
-  PASS: Q4_0 weight loaded
-  PASS: Q4_0: quant_type recorded
-  PASS: Q8_0 weight loaded
-  PASS: Q8_0: quant_type recorded
-  PASS: FP8_E5M2 weight loaded
-  PASS: FP8: quant_type recorded
-  PASS: Q4_K weight loaded
-  PASS: Q4_K: quant_type recorded
-  PASS: F32 weight loaded
-  PASS: F32: quant_type recorded
-  PASS: Q4_0: raw_data empty (documented limitation)
-  PASS: Q4_0: scales empty (documented limitation)
 [WeightDispatcher] Unloaded all weights.
-
-=== Native vs Dequantized-Fallback in dispatch_gemm (Phase 6.16) ===
+  PASS: dispatcher_path_selection
+*native_vs_fallback
 [WeightDispatcher] Loading weights with quantization awareness...
 [WeightDispatcher] Loading w: F32 [4, 8]
 [WeightDispatcher] Loaded 1 weight tensors.
-  PASS: F32: dispatch_gemm matches FP32 reference (max_err=0.000000)
 [WeightDispatcher] Loading weights with quantization awareness...
 [WeightDispatcher] Loading w: Q4_0 [4, 8]
 [WeightDispatcher] Loaded 1 weight tensors.
-  PASS: Q4_0: dispatch_gemm matches FP32 reference (max_err=0.000000)
 [WeightDispatcher] Loading weights with quantization awareness...
 [WeightDispatcher] Loading w: Q8_0 [4, 8]
 [WeightDispatcher] Loaded 1 weight tensors.
-  PASS: Q8_0: dispatch_gemm matches FP32 reference (max_err=0.000000)
 [WeightDispatcher] Loading weights with quantization awareness...
 [WeightDispatcher] Loading w: FP8_E5M2 [4, 8]
 [WeightDispatcher] Loaded 1 weight tensors.
-  PASS: FP8_E5M2: dispatch_gemm matches FP32 reference (max_err=0.000000)
 [WeightDispatcher] Loading weights with quantization awareness...
 [WeightDispatcher] Loading w: Unknown [4, 8]
 [WeightDispatcher] Loaded 1 weight tensors.
 [WeightDispatcher] Unsupported quantization type for w, using FP32 fallback
-  PASS: Q4_K (unsupported -> fallback): dispatch_gemm matches FP32 reference (max_err=0.000000)
-
-=== FP8 E5M2 Subnormal Decode (Phase 6.16) ===
-  PASS: FP8 E5M2: subnormal sum correct (got=1.000092 expected=1.000092 err=0.000000)
-  PASS: FP8 E5M2: negative subnormal correct (got=-0.000015)
-  PASS: FP8 E5M2: zero decodes to 0.0
-
-=== Q4_0 / Q8_0 GEMV Kernel Correctness (Phase 6.16) ===
-  PASS: Q4_0 GEMV: row 0 matches dequantized reference (got=-528.000000 ref=-528.000000)
-  PASS: Q4_0 GEMV: row 1 (all-zero quants) = 0 (got=0.000000)
-  PASS: Q8_0 GEMV: row 0 matches reference (got=8.500000 ref=8.500000)
-  PASS: Q8_0 GEMV: row 1 matches reference (got=34.000000 ref=34.000000)
-
-=== Metal GEMV Kernel Correctness (Phase 6.16) ===
+  PASS: native_vs_fallback
+*dispatch_gemv_routing
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=101
+DEBUG:   name='w'
+DEBUG:   ndim=2
+DEBUG:     dim[0]=2
+DEBUG:     dim[1]=32
+DEBUG:   quant=2
+DEBUG:   offset=65 computed_size=36
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=101
+DEBUG:   name='w'
+DEBUG:   ndim=2
+DEBUG:     dim[0]=2
+DEBUG:     dim[1]=32
+DEBUG:   quant=2
+DEBUG:   offset=65 computed_size=36
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=101
+DEBUG:   name='w'
+DEBUG:   ndim=2
+DEBUG:     dim[0]=2
+DEBUG:     dim[1]=32
+DEBUG:   quant=2
+DEBUG:   offset=65 computed_size=36
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading w: Q4_0 [2, 32]
+[WeightDispatcher] Loaded 1 weight tensors.
+[WeightDispatcher] Unloaded all weights.
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=133
+DEBUG:   name='w'
+DEBUG:   ndim=2
+DEBUG:     dim[0]=2
+DEBUG:     dim[1]=32
+DEBUG:   quant=8
+DEBUG:   offset=65 computed_size=68
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=133
+DEBUG:   name='w'
+DEBUG:   ndim=2
+DEBUG:     dim[0]=2
+DEBUG:     dim[1]=32
+DEBUG:   quant=8
+DEBUG:   offset=65 computed_size=68
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=133
+DEBUG:   name='w'
+DEBUG:   ndim=2
+DEBUG:     dim[0]=2
+DEBUG:     dim[1]=32
+DEBUG:   quant=8
+DEBUG:   offset=65 computed_size=68
+[WeightDispatcher] Loading weights with quantization awareness...
+[WeightDispatcher] Loading w: Q8_0 [2, 32]
+[WeightDispatcher] Loaded 1 weight tensors.
+[WeightDispatcher] Unloaded all weights.
+  PASS: dispatch_gemv_routing
+*fp8_e5m2_subnormal
+  PASS: fp8_e5m2_subnormal
+*gemv_kernels
+  PASS: gemv_kernels
+*gemv_kernels_tier1
+  PASS: gemv_kernels_tier1
+*tier1_dequant_roundtrip
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=77
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=3
+DEBUG:   offset=57 computed_size=20
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=79
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=6
+DEBUG:   offset=57 computed_size=22
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=81
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=7
+DEBUG:   offset=57 computed_size=24
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=93
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=9
+DEBUG:   offset=57 computed_size=36
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=75
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=100
+DEBUG:   offset=57 computed_size=18
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=75
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=64
+DEBUG:   quant=101
+DEBUG:   offset=57 computed_size=18
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=77
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=102
+DEBUG:   offset=57 computed_size=20
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=75
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=103
+DEBUG:   offset=57 computed_size=18
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=77
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=104
+DEBUG:   offset=57 computed_size=20
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=75
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=32
+DEBUG:   quant=105
+DEBUG:   offset=57 computed_size=18
+  PASS: tier1_dequant_roundtrip
+*fp8_e4m3_decode
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=65
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=8
+DEBUG:   quant=107
+DEBUG:   offset=57 computed_size=8
+  PASS: fp8_e4m3_decode
+*fp8_e5m2_decode
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=65
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=8
+DEBUG:   quant=108
+DEBUG:   offset=57 computed_size=8
+  PASS: fp8_e5m2_decode
+*iq8_s_roundtrip
+DEBUG: magic=0x46554747
+DEBUG: version=2
+DEBUG: tensors=1 metadata=0
+DEBUG: metadata_count=0
+DEBUG: tensor[0] pos=24
+DEBUG read_string: len=1 pos=32 end=442
+DEBUG:   name='w'
+DEBUG:   ndim=1
+DEBUG:     dim[0]=256
+DEBUG:   quant=106
+DEBUG:   offset=57 computed_size=385
+  PASS: iq8_s_roundtrip
+*metal_gemv_kernels
 [MetalBackend] Metal backend ready (device: Apple M5 Pro)
-[MetalBackend] Failed to create FlashAttention V2 pipeline: Threadgroup memory size (49152) exceeds the maximum threadgroup memory allowed (32768)
 [MetalBackend] Compiled PagedAttention V1 pipeline.
 [MetalBackend] Compiled Fused RMSNorm+GEMV pipeline.
 [MetalBackend] Compiled Fused Add+SwiGLU pipeline.
@@ -5059,15 +5431,10 @@ DEBUG:   offset=57 computed_size=144
 [MetalBackend] Compiled GEMV Q8_0 pipeline.
 [MetalBackend] Compiled GEMV FP8 E5M2 pipeline.
 [MetalBackend] GEMV Q4_0 dispatched successfully.
-  PASS: Metal Q4_0 GEMV: row 0 matches split-layout reference (got=-528.000000 ref=-528.000000)
-  PASS: Metal Q4_0 GEMV: row 1 (all-zero quants) = 0 (got=0.000000)
 [MetalBackend] GEMV Q8_0 dispatched successfully.
-  PASS: Metal Q8_0 GEMV: row 0 matches reference (got=8.500000 ref=8.500000)
-  PASS: Metal Q8_0 GEMV: row 1 matches reference (got=34.000000 ref=34.000000)
 [MetalBackend] GEMV FP8 E5M2 dispatched successfully.
-  PASS: Metal FP8 E5M2: subnormal sum correct (got=1.000092 expected=1.000092)
-
-=== TransformerExecutor Integration with Quant Tags (Phase 6.16) ===
+  PASS: metal_gemv_kernels
+*executor_quant_integration
 [INFO] TransformerExecutor initialized for device: cpu:simd
 [INFO] Config: n_layer=1, n_embd=32, n_head=4, n_head_kv=4, n_ff=64, n_vocab=100, ctx_size=64
 [INFO] Loading weights via WeightDispatcher...
@@ -5103,16 +5470,13 @@ DEBUG:   offset=57 computed_size=144
 [INFO] Final RMSNorm: 4 tokens, embd=32
 [INFO] LM head: 4 tokens, vocab=100, embd=32
 [INFO] Prefill complete. Logits: [4, 100]
-  Logits max_abs: 0.303243
-  PASS: Prefill completes with quant-tagged weights
-  PASS: No NaN in logits
-  PASS: Logits are non-zero
+  Logits max_abs: 0.297531
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
 [WeightDispatcher] Unloaded all weights.
-
-=== Eager Dequantization Architecture Finding (Phase 6.16) ===
+  PASS: executor_quant_integration
+*eager_dequant_finding
 DEBUG: magic=0x46554747
 DEBUG: version=2
 DEBUG: tensors=1 metadata=0
@@ -5124,28 +5488,22 @@ DEBUG:   ndim=1
 DEBUG:     dim[0]=32
 DEBUG:   quant=2
 DEBUG:   offset=67 computed_size=18
-  PASS: Eager dequant: one layer
-  PASS: Eager dequant: FP32 data size = 32
-  PASS: Eager dequant: Q4_0 all-8 quants -> all zeros (max=0.000000)
   CONFIRMED: GgufParser dequantizes eagerly to FP32. llama_model::parse_gguf records F32 for every tensor. WeightDispatcher quantized GEMV branches are unreachable in normal transformer execution.
-
-=== Summary ===
-  Passed: 76
-  Failed: 0
-  RESULT: ALL PASS
+  PASS: eager_dequant_finding
+18/18 passed
 <end of output>
-Test time =   0.08 sec
+Test time =   0.04 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_quantization" end time: Sep 20 16:58 IST
+"runtime_test_quantization" end time: Oct 02 19:12 IST
 "runtime_test_quantization" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-30/37 Testing: runtime_test_rms_norm_with_weights
-30/37 Test: runtime_test_rms_norm_with_weights
+35/42 Testing: runtime_test_rms_norm_with_weights
+35/42 Test: runtime_test_rms_norm_with_weights
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_rms_norm_with_weights"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_rms_norm_with_weights" start time: Sep 20 16:58 IST
+"runtime_test_rms_norm_with_weights" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 7 tests ===
@@ -5175,15 +5533,15 @@ Output:
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_rms_norm_with_weights" end time: Sep 20 16:58 IST
+"runtime_test_rms_norm_with_weights" end time: Oct 02 19:12 IST
 "runtime_test_rms_norm_with_weights" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-31/37 Testing: runtime_test_rope_asan
-31/37 Test: runtime_test_rope_asan
+36/42 Testing: runtime_test_rope_asan
+36/42 Test: runtime_test_rope_asan
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_rope_asan"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_rope_asan" start time: Sep 20 16:58 IST
+"runtime_test_rope_asan" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 5 tests ===
@@ -5202,15 +5560,15 @@ Output:
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_rope_asan" end time: Sep 20 16:58 IST
+"runtime_test_rope_asan" end time: Oct 02 19:12 IST
 "runtime_test_rope_asan" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-32/37 Testing: runtime_test_transformer_executor
-32/37 Test: runtime_test_transformer_executor
+37/42 Testing: runtime_test_transformer_executor
+37/42 Test: runtime_test_transformer_executor
 Command: "/Users/sarup/Projects/AIEF/build/tests/runtime_test_transformer_executor"
 Directory: /Users/sarup/Projects/AIEF/build
-"runtime_test_transformer_executor" start time: Sep 20 16:58 IST
+"runtime_test_transformer_executor" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 17 tests ===
@@ -6207,7 +6565,7 @@ Output:
 [MetalBackend] Fill dispatched successfully.
 [INFO] LM head: 1 tokens, vocab=1000, embd=64
 [INFO] Decode complete. Logits: [1, 1000]
-  DBG prefill n=3000 maxd=0.000000 idx=1088 gpu=0.311066 cpu=0.311066
+  DBG prefill n=3000 maxd=0.000000 idx=1443 gpu=0.575893 cpu=0.575893
 [INFO] KV cache reset
 [INFO] Unloading weights from GPU...
 [WeightDispatcher] Unloaded all weights.
@@ -6750,18 +7108,18 @@ Output:
   PASS: test_rope_numerical
 17/17 passed
 <end of output>
-Test time =   0.37 sec
+Test time =   0.11 sec
 ----------------------------------------------------------
 Test Passed.
-"runtime_test_transformer_executor" end time: Sep 20 16:58 IST
+"runtime_test_transformer_executor" end time: Oct 02 19:12 IST
 "runtime_test_transformer_executor" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-33/37 Testing: server_test_server_tokenizer
-33/37 Test: server_test_server_tokenizer
+38/42 Testing: server_test_server_tokenizer
+38/42 Test: server_test_server_tokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/server_test_server_tokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"server_test_server_tokenizer" start time: Sep 20 16:58 IST
+"server_test_server_tokenizer" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 7 tests ===
@@ -6781,18 +7139,18 @@ Output:
   PASS: auth_required
 7/7 passed
 <end of output>
-Test time =   0.28 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"server_test_server_tokenizer" end time: Sep 20 16:58 IST
+"server_test_server_tokenizer" end time: Oct 02 19:12 IST
 "server_test_server_tokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-34/37 Testing: tokenizer_test_normalizer_pretokenizer
-34/37 Test: tokenizer_test_normalizer_pretokenizer
+39/42 Testing: tokenizer_test_normalizer_pretokenizer
+39/42 Test: tokenizer_test_normalizer_pretokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/tokenizer_test_normalizer_pretokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"tokenizer_test_normalizer_pretokenizer" start time: Sep 20 16:58 IST
+"tokenizer_test_normalizer_pretokenizer" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -6813,15 +7171,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"tokenizer_test_normalizer_pretokenizer" end time: Sep 20 16:58 IST
+"tokenizer_test_normalizer_pretokenizer" end time: Oct 02 19:12 IST
 "tokenizer_test_normalizer_pretokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-35/37 Testing: tokenizer_test_tokenizer
-35/37 Test: tokenizer_test_tokenizer
+40/42 Testing: tokenizer_test_tokenizer
+40/42 Test: tokenizer_test_tokenizer
 Command: "/Users/sarup/Projects/AIEF/build/tests/tokenizer_test_tokenizer"
 Directory: /Users/sarup/Projects/AIEF/build
-"tokenizer_test_tokenizer" start time: Sep 20 16:58 IST
+"tokenizer_test_tokenizer" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -6846,15 +7204,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"tokenizer_test_tokenizer" end time: Sep 20 16:58 IST
+"tokenizer_test_tokenizer" end time: Oct 02 19:12 IST
 "tokenizer_test_tokenizer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-36/37 Testing: tokenizer_test_tokenizers
-36/37 Test: tokenizer_test_tokenizers
+41/42 Testing: tokenizer_test_tokenizers
+41/42 Test: tokenizer_test_tokenizers
 Command: "/Users/sarup/Projects/AIEF/build/tests/tokenizer_test_tokenizers"
 Directory: /Users/sarup/Projects/AIEF/build
-"tokenizer_test_tokenizers" start time: Sep 20 16:58 IST
+"tokenizer_test_tokenizers" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 6 tests ===
@@ -6875,15 +7233,15 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"tokenizer_test_tokenizers" end time: Sep 20 16:58 IST
+"tokenizer_test_tokenizers" end time: Oct 02 19:12 IST
 "tokenizer_test_tokenizers" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-37/37 Testing: tokenizer_test_unigram
-37/37 Test: tokenizer_test_unigram
+42/42 Testing: tokenizer_test_unigram
+42/42 Test: tokenizer_test_unigram
 Command: "/Users/sarup/Projects/AIEF/build/tests/tokenizer_test_unigram"
 Directory: /Users/sarup/Projects/AIEF/build
-"tokenizer_test_unigram" start time: Sep 20 16:58 IST
+"tokenizer_test_unigram" start time: Oct 02 19:12 IST
 Output:
 ----------------------------------------------------------
 === 8 tests ===
@@ -6908,8 +7266,8 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"tokenizer_test_unigram" end time: Sep 20 16:58 IST
+"tokenizer_test_unigram" end time: Oct 02 19:12 IST
 "tokenizer_test_unigram" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Sep 20 16:58 IST
+End testing: Oct 02 19:12 IST

@@ -42,6 +42,11 @@
 /Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_memory_planner.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_metal_gemm.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_metal_transformer.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_quant_e2e.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_quant_gemv_kernel.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_quant_gemv_kernel_k.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_quant_gemv_kernel_q51.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_quant_golden.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_quantization.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_rms_norm_with_weights.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/runtime_test_rope_asan.dir
@@ -51,6 +56,8 @@
 /Users/sarup/Projects/AIEF/build/CMakeFiles/tokenizer_test_tokenizer.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/tokenizer_test_tokenizers.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/tokenizer_test_unigram.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/bench_gemv.dir
+/Users/sarup/Projects/AIEF/build/CMakeFiles/bench.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/test.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/edit_cache.dir
 /Users/sarup/Projects/AIEF/build/CMakeFiles/rebuild_cache.dir
