@@ -38,6 +38,9 @@ struct QuantizedWeight {
     // GPU-resident tensor (populated after load_weights)
     Tensor gpu_tensor;
     Tensor gpu_scales;  // For quantized weights
+
+    // Device-resident copy of raw_data for GEMV kernels (empty until loaded).
+    std::shared_ptr<Tensor> raw_gpu_tensor;
 };
 
 /**

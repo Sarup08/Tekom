@@ -35,6 +35,7 @@ add_library(tekom_core STATIC
     src/core/memory_planner.cpp
     src/core/observability.mm
     src/core/quantization.cpp
+    src/core/quant_block.cpp
 )
 
 # ============================================================
@@ -170,6 +171,7 @@ add_library(tekom STATIC
     src/core/memory_planner.cpp
     src/core/observability.mm
     src/core/quantization.cpp
+    src/core/quant_block.cpp
     src/backend/cpu/cpu_allocator.cpp
     src/backend/cpu/cpu_backend.cpp
     src/backend/cuda/cuda_backend.cpp
@@ -272,3 +274,24 @@ endforeach()
 
 # test_real_model needs a GGUF file arg; intentionally not registered in CTest.
 # Manual run: ./tests_integration --real_model <path/to/model.gguf>
+
+# ============================================================
+# Benchmarks
+# ============================================================
+# Benchmarks are buildable but intentionally NOT registered in CTest: they are
+# timing measurements, not pass/fail gates, so they must not gate the CI suite.
+# Each mirrors the test pattern (link tekom, same include dirs) but adds -O2 so
+# the numbers reflect an optimized build regardless of the global build type.
+set(BENCH_OUTPUT_DIR ${CMAKE_BINARY_DIR}/benchmarks)
+
+add_executable(bench_gemv benchmarks/bench_gemv.cpp)
+target_link_libraries(bench_gemv PRIVATE tekom)
+target_compile_options(bench_gemv PRIVATE -O2)
+set_target_properties(bench_gemv PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BENCH_OUTPUT_DIR})
+
+# `make bench` builds every benchmark executable (DEPENDS) then runs each one.
+# Not a CTest entry: benchmarks are timing measurements, not pass/fail gates.
+add_custom_target(bench
+    COMMAND ${BENCH_OUTPUT_DIR}/bench_gemv
+    DEPENDS bench_gemv
+)

@@ -14,6 +14,7 @@ know about any specific device.
 | `src/core/memory_planner.cpp` | `MemoryPlanner` — scratch buffers, lifetime-based buffer reuse, staging buffers. |
 | `src/core/gradient_tape.cpp` | `GradientTape` — reverse-mode autograd for a fixed set of ops. |
 | `src/core/quantization.cpp` | `quantize_tensor` / `dequantize_tensor` — BF16 / INT8 / INT4. |
+| `src/core/quant_block.cpp` | `quant_layout` / `dequant_element` / `can_dequant` / `bf16_to_float` / `f16_to_float` — per-block GGUF quant byte geometry + decode, shared by the parser and the CPU GEMV kernel. |
 | `src/core/batching.cpp` | `ContinuousBatchScheduler` — priority batch queue. |
 | `src/core/observability.mm` | `Metrics`, `TraceSpan`/`TraceCollector`, `GPUProfiler` (Objective-C++, CUDA/Metal timing). |
 | `src/core/log.cpp` | Link glue for the header-only logging macros in `log.h`. |
@@ -97,9 +98,59 @@ Three cooperating pieces:
 - `TraceSpan` / `TraceCollector` — stack-based named timing spans with attributes.
 - `GPUProfiler` — a singleton that records layer-level and kernel-level profiles
   using CUDA events or Metal GPU timestamps (wall-clock on CPU), computes
-  bandwidth/throughput/occupancy, queries VRAM, and integrates with `Metrics` and
-  `TraceCollector`. Toggle at runtime with `set_enabled()`; when disabled the
-  `GPU_PROFILE_*` macros are a no-op.
+   bandwidth/throughput/occupancy, queries VRAM, and integrates with `Metrics` and
+   `TraceCollector`. Toggle at runtime with `set_enabled()`; when disabled the
+   `GPU_PROFILE_*` macros are a no-op.
+
+### 6. Quant decode module (`quant_block`)
+
+The one place that knows GGUF quant byte geometry and decode. Shared by the GGUF parser
+(`ir/gguf_parser.cpp`) and the CPU GEMV kernel (`backend/cpu/cpu_backend.cpp`). See
+ADR 0001 (`docs/decisions/0001-quant-decode-module.md`).
+
+**API** (`include/tekom/core/quant_block.h`):
+
+- `QuantLayout quant_layout(QuantType)` → `{qk, block_bytes}` (block size, bytes/block).
+- `bool can_dequant(QuantType)` → whether the type has a decode path.
+- `float dequant_element(QuantType, const uint8_t* block, int i)` → decode element `i`.
+- `bf16_to_float` / `f16_to_float` — inline half-precision decoders.
+
+**33 dequant-capable types**, grouped by scale format (`qk`, bytes/block):
+
+| Scale | Types |
+|-------|-------|
+| none (qk=1) | FP32 (4B), F16 (2B), BF16 (2B), FP8_E4M3 (1B), FP8_E5M2 (1B) |
+| f16 | Q4_0 (32,18), Q8_0 (32,34), Q4_1 (32,20), Q5_0 (32,22), Q5_1 (32,24), Q8_1 (32,36), Q2_K (256,84), Q3_K (256,110), Q4_K (256,144), Q5_K (256,176), Q6_K (256,210), IQ2_XXS (256,66), IQ2_XS (256,74), IQ2_S (256,82), IQ3_XXS (256,98), IQ3_S (256,110), IQ1_S (256,50), IQ1_M (256,56), IQ4_NL (32,18), IQ4_XS (256,136) |
+| f32 | Q8_K (256,292) |
+| i8 | IQ8_S (256,385) |
+| bf16 | Q1_0 (32,18), Q2_0 (64,18), Q2_1 (32,20), Q3_0 (32,18), Q3_1 (32,20), Q6_0 (32,18) |
+
+**Real ggml vs tekom-specific:** 24 ggml-range types (enum 0–30, non-gap) use the
+canonical ggml layout. 9 tekom-specific types sit in the 100+ enum range: Q1_0, Q2_0,
+Q2_1, Q3_0, Q3_1, Q6_0 (bf16 scale), IQ8_S, FP8_E4M3, FP8_E5M2.
+
+**Scale-format rule:** the 6 legacy types Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0 read their
+scale as **bf16**; every other dequant-capable type reads **f16** (or i8/f32 for the
+special cases). Mixing the two is a silent bit-level error.
+
+**Q8_1 / Q6_0 / Q2_0 specifics:**
+
+- **Q8_1** (enum 9, real ggml): `{f16 d; f16 s; i8 qs[32]}` = 36B/32. `s` is a
+  precomputed sum (`d * sum(qs)`), unused by tekom's dequant (`qs*d`). ggml provides no
+  `to_float` for q8_1 (only a vec_dot), so tekom's dequant is a tekom addition and Q8_1
+  is excluded from the golden byte-exact test.
+- **Q6_0** (enum 105, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/32, 4-bit. The name
+  predates the classic 6-bit ggml Q6_0 (which ggml removed; real byte 42 is Q2_0).
+- **Q2_0** (enum 101, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/64, 2-bit. Shares
+  QK=64/18B geometry with real ggml q2_0 (enum 42) but differs in scale format (bf16 vs
+  f16) and enum value, so it is not byte-compatible with real ggml q2_0.
+
+**GEMV:** the CPU GEMV runs hoisted per-type kernels for Q4_0, Q8_0, Q4_K, Q6_K, Q5_K,
+Q8_K, Q5_1 (decode each element once per block); all other types use the uniform
+`dequant_element` loop. Bit-identity to the dequant path is locked by
+`tests/runtime/test_quant_gemv_kernel.cpp` (Q4_0/Q8_0/Q4_K/Q6_K),
+`tests/runtime/test_quant_gemv_kernel_k.cpp` (Q5_K/Q8_K) and
+`tests/runtime/test_quant_gemv_kernel_q51.cpp` (Q5_1).
 
 ## How a computation flows
 
@@ -139,6 +190,18 @@ quantize_tensor(w, INT8, allocator)     # → QuantizedTensor
   stride by 17 bytes, so the allocated size undershoots the touched footprint.
 - Staging buffers fall back to the regular allocator instead of real pinned/shared
   memory.
+- `dequant_element` scale-header decode is **not uniform across types**: 20 types read
+  their scale as f16 (what ggml `ggml_half` writes) — byte-exact vs `libggml-base`
+  (maxrel=0); Q8_K uses f32 and IQ8_S uses i8. Only the 6 tekom-proprietary legacy types
+  (Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0) still use `bf16_to_float`; they are
+  self-consistent (roundtrip passes) and no real file maps to them. See §6 and ADR 0001.
+- **Off-CPU quantized GEMV is not wired.** `KernelCapability.gemv` defaults to `false`;
+  Metal and CUDA do not set it and their `dispatch_gemv` is a stub/throw, so on those
+  backends all quant types fall back to the FP32 matmul (weights are already dequantized
+  to FP32 by the parser). Quantized weights are only memory-efficient on CPU.
+- **Q8_1 has no reference dequant.** ggml provides no `to_float` for q8_1 (only a
+  vec_dot), so tekom's `qs*d` dequant is a tekom addition and Q8_1 is excluded from the
+  golden byte-exact test (only finite-output E2E covers it).
 
 ## Integration
 

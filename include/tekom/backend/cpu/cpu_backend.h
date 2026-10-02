@@ -1,7 +1,9 @@
 #pragma once
 #include <string>
 #include <iostream>
+#include <stdexcept>
 #include "tekom/backend/backend.h"
+#include "tekom/core/quant_block.h"
 
 namespace tekom {
 
@@ -35,6 +37,7 @@ public:
         caps.gemv_q4_0 = true;
         caps.gemv_q8_0 = true;
         caps.gemv_fp8_e5m2 = true;
+        caps.gemv = true;  // Phase 6.20: generic dispatch_gemv implemented
         caps.flash_attention = true;   // naive O(N^2) CPU fallback
         caps.paged_attention = false;  // not implemented on CPU
         caps.paged_attention_fp8 = false;
@@ -177,6 +180,307 @@ public:
                 sum += a_val * x[i];
             }
             y[r] = sum;
+        }
+    }
+
+    // ── Phase 6.20: Dedicated hoisted GEMV kernels (CPU, real ggml layouts) ──
+    //
+    // Per-type GEMV kernels over the packed ggml buffer. Each decodes the block's
+    // scale(s) ONCE, then applies the pre-decoded scale to every element in the
+    // block. Bit-identical to the uniform per-element loop (which calls
+    // dequant_element, re-decoding the scale per element) — only the scale decode
+    // moves out of the inner element loop. These are the packed-buffer variants,
+    // distinct from the separate-scales dispatch_gemv_q4_0/dispatch_gemv_q8_0
+      // IBackend methods above. dispatch_gemv routes Q4_0/Q8_0/Q4_K/Q6_K/Q5_K/Q8_K/Q5_1 here.
+
+    // Q4_0: {f16 d; u8 qs[16]} 32 elems / 18 B. Scale = f16 d.
+    static void gemv_q4_0_hoisted(const uint8_t* A, const float* x, float* y,
+                                  int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 32, bb = 18;
+        for (int64_t r = 0; r < n_rows; ++r) {
+            int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + r * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + b * bb;
+                const float scale = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+                for (int64_t i = 0; i < qk && b * qk + i < n_cols; ++i) {
+                    const int idx = (i < 16) ? static_cast<int>(i) : static_cast<int>(i) - 16;
+                    const uint8_t byte = blk[2 + idx];
+                    const int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+                    sum += static_cast<float>(val - 8) * scale * x[b * qk + i];
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
+    // Q8_0: {f16 d; i8 qs[32]} 32 elems / 34 B. Scale = f16 d.
+    static void gemv_q8_0_hoisted(const uint8_t* A, const float* x, float* y,
+                                  int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 32, bb = 34;
+        for (int64_t r = 0; r < n_rows; ++r) {
+            int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + r * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + b * bb;
+                const float scale = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+                const int8_t* qs = reinterpret_cast<const int8_t*>(blk + 2);
+                for (int64_t i = 0; i < qk && b * qk + i < n_cols; ++i) {
+                    sum += static_cast<float>(qs[i]) * scale * x[b * qk + i];
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
+    // Q4_K: {f16 d, dmin; u8 scales[12]; u8 qs[128]} 256 elems / 144 B.
+    // d/dmin are f16 super-block scales; scales[] packs 8 six-bit (scale,min)
+    // pairs (one per 32-elem half of each 64-elem group). Hoist d/dmin once and
+    // pre-expand the 8 pairs into pre-scaled ds/dm arrays.
+    static void gemv_q4_k_hoisted(const uint8_t* A, const float* x, float* y,
+                                  int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 256, bb = 144;
+        for (int64_t r = 0; r < n_rows; ++r) {
+            int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + r * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + b * bb;
+                const uint8_t* scales = blk + 4;
+                const uint8_t* qs = blk + 16;
+                const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 0));
+                const float dmin = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 2));
+                float ds[8], dm[8];
+                for (int h = 0; h < 8; ++h) {
+                    uint8_t sc, m;
+                    if (h < 4) {
+                        sc = scales[h] & 63;
+                        m = scales[h + 4] & 63;
+                    } else {
+                        sc = static_cast<uint8_t>((scales[h + 4] & 0xF) | ((scales[h - 4] >> 6) << 4));
+                        m = static_cast<uint8_t>((scales[h + 4] >> 4) | ((scales[h - 0] >> 6) << 4));
+                    }
+                    ds[h] = d * static_cast<float>(sc);
+                    dm[h] = dmin * static_cast<float>(m);
+                }
+                for (int64_t i = 0; i < qk && b * qk + i < n_cols; ++i) {
+                    const int group = static_cast<int>(i) / 64;
+                    const int sub = (static_cast<int>(i) % 64) / 32;
+                    const int l = static_cast<int>(i) % 32;
+                    const uint8_t q4 = sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF);
+                    const int h = group * 2 + sub;
+                    sum += (static_cast<float>(q4) * ds[h] - dm[h]) * x[b * qk + i];
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
+    // Q6_K: {u8 ql[128]; u8 qh[64]; i8 scales[16]; f16 d} 256 elems / 210 B.
+    // Only the f16 d is an expensive re-decode; the 16 i8 sub-scales are cheap
+    // byte reads, so d is hoisted and the i8 scale stays per element.
+    static void gemv_q6_k_hoisted(const uint8_t* A, const float* x, float* y,
+                                  int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 256, bb = 210;
+        for (int64_t r = 0; r < n_rows; ++r) {
+            int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + r * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + b * bb;
+                const uint8_t* ql = blk;
+                const uint8_t* qh = blk + 128;
+                const int8_t* scales = reinterpret_cast<const int8_t*>(blk + 192);
+                const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 208));
+                for (int64_t i = 0; i < qk && b * qk + i < n_cols; ++i) {
+                    const int super = static_cast<int>(i) / 128;
+                    const int pos = static_cast<int>(i) % 128;
+                    const int group = pos / 32;
+                    const int l = pos % 32;
+                    const int is = l / 16;
+                    const uint8_t qlb = ql[super * 64 + l + ((group & 1) ? 32 : 0)];
+                    const uint8_t lo = (group < 2) ? (qlb & 0xF) : (qlb >> 4);
+                    const uint8_t hi = (qh[super * 32 + l] >> (group * 2)) & 3;
+                    const int q6 = static_cast<int>(lo | (hi << 4)) - 32;
+                    sum += d * static_cast<float>(scales[super * 8 + group * 2 + is]) *
+                           static_cast<float>(q6) * x[b * qk + i];
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
+    // Q5_K: {f16 d, dmin; u8 scales[12]; u8 qh[32]; u8 qs[128]} 256 elems / 176 B.
+    // Like Q4_K, d/dmin are f16 super-block scales and scales[] packs 8 six-bit
+    // (scale,min) pairs; qh adds one high bit per 32-elem half. Hoist d/dmin once
+    // and pre-expand the 8 pairs into pre-scaled ds/dm arrays (bit-identical to
+    // dequant_element's d*sc*q5 - dmin*m).
+    static void gemv_q5_k_hoisted(const uint8_t* A, const float* x, float* y,
+                                  int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 256, bb = 176;
+        for (int64_t r = 0; r < n_rows; ++r) {
+            int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + r * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + b * bb;
+                const uint8_t* scales = blk + 4;
+                const uint8_t* qh = blk + 16;
+                const uint8_t* qs = blk + 48;
+                const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 0));
+                const float dmin = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 2));
+                float ds[8], dm[8];
+                for (int h = 0; h < 8; ++h) {
+                    uint8_t sc, m;
+                    if (h < 4) {
+                        sc = scales[h] & 63;
+                        m = scales[h + 4] & 63;
+                    } else {
+                        sc = static_cast<uint8_t>((scales[h + 4] & 0xF) | ((scales[h - 4] >> 6) << 4));
+                        m = static_cast<uint8_t>((scales[h + 4] >> 4) | ((scales[h - 0] >> 6) << 4));
+                    }
+                    ds[h] = d * static_cast<float>(sc);
+                    dm[h] = dmin * static_cast<float>(m);
+                }
+                for (int64_t i = 0; i < qk && b * qk + i < n_cols; ++i) {
+                    const int group = static_cast<int>(i) / 64;
+                    const int sub = (static_cast<int>(i) % 64) / 32;
+                    const int l = static_cast<int>(i) % 32;
+                    const uint8_t u = static_cast<uint8_t>(sub ? (2 << (2 * group)) : (1 << (2 * group)));
+                    const uint8_t q5 = static_cast<uint8_t>(
+                        (sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF))
+                        + ((qh[l] & u) ? 16 : 0));
+                    const int h = group * 2 + sub;
+                    sum += (static_cast<float>(q5) * ds[h] - dm[h]) * x[b * qk + i];
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
+    // Q8_K: {f32 d; i8 qs[256]; i16 bsums[16]} 256 elems / 292 B. d is an f32
+    // super-block scale (not f16); qs[i] is a plain i8. Hoist the f32 d read once
+    // per block (bit-identical to dequant_element's d * qs[i]).
+    static void gemv_q8_k_hoisted(const uint8_t* A, const float* x, float* y,
+                                  int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 256, bb = 292;
+        for (int64_t r = 0; r < n_rows; ++r) {
+            int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + r * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + b * bb;
+                float d;
+                std::memcpy(&d, blk, 4);  // f32 super-block scale
+                const int8_t* qs = reinterpret_cast<const int8_t*>(blk + 4);
+                for (int64_t i = 0; i < qk && b * qk + i < n_cols; ++i) {
+                    sum += d * static_cast<float>(qs[i]) * x[b * qk + i];
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
+    // Q5_1: {f16 d; f16 m; u32 qh; u8 qs[16]} 32 elems / 24 B.
+    // Hoist the f16 d/m decodes and the u32 qh read once per block; per element
+    // assemble the 5-bit value exactly as dequant_element does (qs nibble | qh
+    // high bit) and apply val*scale + minv (bit-identical to the uniform loop).
+    static void gemv_q5_1_hoisted(const uint8_t* A, const float* x, float* y,
+                                  int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 32, bb = 24;
+        for (int64_t r = 0; r < n_rows; ++r) {
+            int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + r * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + b * bb;
+                uint16_t d16, m16;
+                std::memcpy(&d16, blk + 0, 2);
+                std::memcpy(&m16, blk + 2, 2);
+                const float scale = f16_to_float(d16);
+                const float minv  = f16_to_float(m16);
+                uint32_t qh;
+                std::memcpy(&qh, blk + 4, 4);
+                for (int64_t i = 0; i < qk && b * qk + i < n_cols; ++i) {
+                    const int idx = (i < 16) ? static_cast<int>(i) : static_cast<int>(i) - 16;
+                    const uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+                    const uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
+                    const int x0 = (blk[8 + idx] & 0x0F) | xh0;
+                    const int x1 = (blk[8 + idx] >> 4) | xh1;
+                    const int val = (i < 16) ? x0 : x1;
+                    sum += (static_cast<float>(val) * scale + minv) * x[b * qk + i];
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
+    // ── Phase 6.20: Generic Quantized GEMV (CPU, real ggml layouts) ────
+    void dispatch_gemv(QuantType quant, const uint8_t* A,
+                       const float* x, float* y,
+                       int64_t n_rows, int64_t n_cols) override {
+        switch (quant) {
+            case QuantType::FP32:
+                // y = W * x with row-major W [n_rows, n_cols], N=1 column of x.
+                dispatch_matmul(reinterpret_cast<const float*>(A), x, y,
+                                n_rows, n_cols, 1);
+                break;
+
+            case QuantType::FP8_E5M2:
+                dispatch_gemv_fp8_e5m2(A, x, y, n_rows, n_cols);
+                break;
+
+            // Dedicated hoisted kernels (scale decoded once per block).
+            case QuantType::Q4_0:
+                gemv_q4_0_hoisted(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::Q8_0:
+                gemv_q8_0_hoisted(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::Q4_K:
+                gemv_q4_k_hoisted(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::Q6_K:
+                gemv_q6_k_hoisted(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::Q5_K:
+                gemv_q5_k_hoisted(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::Q8_K:
+                gemv_q8_k_hoisted(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::Q5_1:
+                gemv_q5_1_hoisted(A, x, y, n_rows, n_cols);
+                break;
+
+            default: {
+                if (!can_dequant(quant)) {
+                    throw std::runtime_error("dispatch_gemv: unimplemented "
+                        "quantization type on CPU");
+                }
+                QuantLayout L = quant_layout(quant);
+                // Uniform per-element GEMV: y[r] = sum over columns of
+                // dequant_element(block, i) * x[col].
+                for (int64_t r = 0; r < n_rows; ++r) {
+                    int64_t blocks = (n_cols + L.qk - 1) / L.qk;
+                    const uint8_t* row = A + r * blocks * L.block_bytes;
+                    float sum = 0.0f;
+                    for (int64_t b = 0; b < blocks; ++b) {
+                        const uint8_t* blk = row + b * L.block_bytes;
+                        for (int64_t i = 0; i < L.qk && b * L.qk + i < n_cols; ++i) {
+                            // ponytail: dequant_element re-reads the block scale per
+                            // element; hoist it per block if a profiler shows a GEMV
+                            // throughput regression.
+                            sum += dequant_element(quant, blk, static_cast<int>(i)) *
+                                   x[b * L.qk + i];
+                        }
+                    }
+                    y[r] = sum;
+                }
+                break;
+            }
         }
     }
 

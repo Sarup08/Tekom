@@ -1,0 +1,478 @@
+#include "tekom/core/quant_block.h"
+#include "tekom/core/quant_tables.h"
+#include <cmath>
+#include <cstring>
+#include <stdexcept>
+#include <string>
+
+namespace tekom {
+namespace {
+
+// (f16_to_float now lives in quant_block.h as inline tekom::f16_to_float, so the
+// test's reference decoders can reuse the same f16 scale decode. A copy in this
+// anonymous namespace would create an ambiguous unqualified name in
+// dequant_element, so it was moved to the header.)
+
+// Unpack one 6-bit scale (d) and 6-bit min (m) from the shared 12-byte k-scale
+// array (Q4_K / Q5_K). Transcribed verbatim from ggml's get_scale_min_k4.
+void get_scale_min_k4(int j, const uint8_t* s, uint8_t* d, uint8_t* m) {
+    if (j < 4) {
+        *d = s[j] & 63;
+        *m = s[j + 4] & 63;
+    } else {
+        *d = (uint8_t)((s[j + 4] & 0xF) | ((s[j - 4] >> 6) << 4));  // 6 bits, fits in u8
+        *m = (uint8_t)((s[j + 4] >>  4) | ((s[j - 0] >> 6) << 4));  // 6 bits, fits in u8
+    }
+}
+
+// 1.5625-bpw grid delta; shared by IQ1_S and IQ1_M (both use ggml's IQ1S_DELTA).
+constexpr float IQ1S_DELTA = 0.125f;
+
+// OCP E4M3 (FN = finite, no inf/nan): [sign:1][exp:4][mant:3], bias 7.
+//   normal:    (-1)^s * 2^(e-7) * (1 + m/8),  e in 1..15
+//   subnormal: (-1)^s * m * 2^-9,             e == 0
+float fp8_e4m3_to_float(uint8_t b) {
+    const uint32_t sign = (b >> 7) & 1u;
+    const uint32_t exp  = (b >> 3) & 0xF;
+    const uint32_t mant = b & 0x7;
+    float v = (exp == 0) ? std::ldexpf(static_cast<float>(mant), -9)
+                         : std::ldexpf(1.0f + static_cast<float>(mant) / 8.0f, static_cast<int>(exp) - 7);
+    return sign ? -v : v;
+}
+
+// OCP E5M2 (no inf/nan variant used here): [sign:1][exp:5][mant:2], bias 5.
+//   normal:    (-1)^s * 2^(e-5) * (1 + m/4),  e in 1..30
+//   subnormal: (-1)^s * m * 2^-6,             e == 0
+float fp8_e5m2_to_float(uint8_t b) {
+    const uint32_t sign = (b >> 7) & 1u;
+    const uint32_t exp  = (b >> 2) & 0x1F;
+    const uint32_t mant = b & 0x3;
+    float v = (exp == 0) ? std::ldexpf(static_cast<float>(mant), -6)
+                         : std::ldexpf(1.0f + static_cast<float>(mant) / 4.0f, static_cast<int>(exp) - 5);
+    return sign ? -v : v;
+}
+
+}  // namespace
+
+QuantLayout quant_layout(QuantType q) {
+    switch (q) {
+        case QuantType::FP32:     return {1, 4};
+        case QuantType::F16:      return {1, 2};
+        case QuantType::BF16:     return {1, 2};
+        case QuantType::FP8_E5M2: return {1, 1};
+        case QuantType::FP8_E4M3: return {1, 1};
+        case QuantType::IQ8_S:    return {256, 385};  // {i8 min[128]; i8 d; u8 qs[256]}
+        case QuantType::Q4_0:     return {32, 18};
+        case QuantType::Q8_0:     return {32, 34};
+        case QuantType::Q4_1:     return {32, 20};
+        case QuantType::Q5_0:     return {32, 22};
+        case QuantType::Q5_1:     return {32, 24};
+        case QuantType::Q8_1:     return {32, 36};
+        case QuantType::Q1_0:     return {32, 18};
+        case QuantType::Q2_0:     return {64, 18};
+        case QuantType::Q2_1:     return {32, 20};
+        case QuantType::Q3_0:     return {32, 18};
+        case QuantType::Q3_1:     return {32, 20};
+        case QuantType::Q6_0:     return {32, 18};
+        case QuantType::Q2_K:     return {256, 84};   // {u8 scales[16]; u8 qs[64]; f16 d, dmin}
+        case QuantType::Q3_K:     return {256, 110};  // {u8 hmask[32]; u8 qs[64]; u8 scales[12]; f16 d}
+        case QuantType::Q4_K:     return {256, 144};  // {f16 d, dmin; u8 scales[12]; u8 qs[128]}
+        case QuantType::Q5_K:     return {256, 176};  // {f16 d, dmin; u8 scales[12]; u8 qh[32]; u8 qs[128]}
+        case QuantType::Q6_K:     return {256, 210};  // {u8 ql[128]; u8 qh[64]; i8 scales[16]; f16 d}
+        case QuantType::Q8_K:     return {256, 292};  // {f32 d; i8 qs[256]; i16 bsums[16]}
+        case QuantType::IQ2_XXS:  return {256,  66};  // {f16 d; u16 qs[32]}
+        case QuantType::IQ2_XS:   return {256,  74};  // {f16 d; u16 qs[32]; u8 scales[8]}
+        case QuantType::IQ2_S:    return {256,  82};  // {f16 d; u8 qs[64]; u8 qh[8]; u8 scales[8]}
+        case QuantType::IQ3_XXS:  return {256,  98};  // {f16 d; u8 qs[96]}
+        case QuantType::IQ3_S:    return {256, 110};  // {f16 d; u8 qs[64]; u8 qh[8]; u8 signs[32]; u8 scales[4]}
+        case QuantType::IQ1_S:    return {256,  50};  // {f16 d; u8 qs[32]; u16 qh[8]}
+        case QuantType::IQ1_M:    return {256,  56};  // {u8 qs[32]; u8 qh[16]; u8 scales[8]}
+        case QuantType::IQ4_NL:   return { 32,  18};  // {f16 d; u8 qs[16]}  (QK4_NL=32)
+        case QuantType::IQ4_XS:   return {256, 136};  // {f16 d; u16 scales_h; u8 scales_l[4]; u8 qs[128]}
+        default:                  return {0, 0};  // no known block layout
+    }
+}
+
+float dequant_element(QuantType q, const uint8_t* blk, int i) {
+    switch (q) {
+        case QuantType::FP32: {
+            float f;
+            std::memcpy(&f, blk, 4);
+            return f;
+        }
+        case QuantType::F16: {
+            uint16_t h;
+            std::memcpy(&h, blk, 2);
+            return f16_to_float(h);
+        }
+        case QuantType::BF16:
+            return bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+
+        case QuantType::Q4_0: {  // {f16 d; u8 qs[16]} 18B/32 (ggml: ggml_half d)
+            float scale = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t byte = blk[2 + idx];
+            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+            return static_cast<float>(val - 8) * scale;
+        }
+        case QuantType::Q8_0: {  // {f16 d; i8 qs[32]} 34B/32 (ggml: ggml_half d)
+            float scale = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            return static_cast<float>(reinterpret_cast<const int8_t*>(blk + 2)[i]) * scale;
+        }
+        case QuantType::Q4_1: {  // {f16 d; f16 m; u8 qs[16]} 20B/32 (ggml: ggml_half d,m)
+            uint16_t d16, m16;
+            std::memcpy(&d16, blk + 0, 2);
+            std::memcpy(&m16, blk + 2, 2);
+            float scale = f16_to_float(d16);
+            float minv  = f16_to_float(m16);
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t byte = blk[4 + idx];
+            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+            return static_cast<float>(val) * scale + minv;
+        }
+        case QuantType::Q5_0: {  // {f16 d; u32 qh; u8 qs[16]} 22B/32 (ggml: ggml_half d)
+            uint16_t d16;
+            std::memcpy(&d16, blk + 0, 2);
+            float scale = f16_to_float(d16);
+            uint32_t qh;
+            std::memcpy(&qh, blk + 2, 4);
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+            uint8_t xh1 = ((qh >> (idx + 12))) & 0x10;
+            int x0 = ((blk[6 + idx] & 0x0F) | xh0) - 16;
+            int x1 = ((blk[6 + idx] >> 4) | xh1) - 16;
+            int val = (i < 16) ? x0 : x1;
+            return static_cast<float>(val) * scale;
+        }
+        case QuantType::Q5_1: {  // {f16 d; f16 m; u32 qh; u8 qs[16]} 24B/32 (ggml: ggml_half d,m)
+            uint16_t d16, m16;
+            std::memcpy(&d16, blk + 0, 2);
+            std::memcpy(&m16, blk + 2, 2);
+            float scale = f16_to_float(d16);
+            float minv  = f16_to_float(m16);
+            uint32_t qh;
+            std::memcpy(&qh, blk + 4, 4);
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+            uint8_t xh1 = ((qh >> (idx + 12))) & 0x10;
+            int x0 = (blk[8 + idx] & 0x0F) | xh0;
+            int x1 = (blk[8 + idx] >> 4) | xh1;
+            int val = (i < 16) ? x0 : x1;
+            return static_cast<float>(val) * scale + minv;
+        }
+        case QuantType::Q8_1: {  // {f16 d; f16 s; i8 qs[32]} 36B/32 (ggml layout; s = precomputed sum, unused here)
+            uint16_t d16;
+            std::memcpy(&d16, blk + 0, 2);  // f16 d (bytes 0-1); f16 s (bytes 2-3) skipped
+            float scale = f16_to_float(d16);
+            return static_cast<float>(reinterpret_cast<const int8_t*>(blk + 4)[i]) * scale;  // qs @ byte 4
+        }
+        case QuantType::Q1_0: {  // {bf16 d; u8 qs[16]} 18B/32, 1-bit
+            float scale = bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            int bit = (blk[2 + (i >> 3)] >> (i & 7)) & 1;
+            return bit ? scale : -scale;
+        }
+        case QuantType::Q2_0: {  // {bf16 d; u8 qs[16]} 18B/64, 2-bit
+            float scale = bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            int q = (blk[2 + (i >> 2)] >> ((i & 3) << 1)) & 3;
+            return static_cast<float>(q - 1) * scale;
+        }
+        case QuantType::Q2_1: {  // {bf16 d; bf16 h; u8 qs[16]} 20B/32, 2-bit lo/hi
+            uint16_t d16, h16;
+            std::memcpy(&d16, blk + 0, 2);
+            std::memcpy(&h16, blk + 2, 2);
+            float scale = bf16_to_float(d16);
+            float high  = bf16_to_float(h16);
+            int idx = (i < 16) ? i : i - 16;
+            int xl = (blk[4 + idx] & 0x03) - 1;
+            int xh = ((blk[4 + idx] >> 2) & 0x03) - 1;
+            int val = (i < 16) ? xl : xh;
+            return static_cast<float>(val) * scale - high;
+        }
+        case QuantType::Q3_0: {  // {bf16 d; u32 qh; u8 qs[12]} 18B/32, 3-bit stream + 1-bit qh
+            uint16_t d16;
+            std::memcpy(&d16, blk + 0, 2);
+            float scale = bf16_to_float(d16);
+            uint32_t qh;
+            std::memcpy(&qh, blk + 2, 4);
+            int bit_pos = 3 * i;
+            int byte = bit_pos / 8;
+            int off  = bit_pos % 8;
+            uint16_t tmp = blk[6 + byte];
+            if (off + 3 > 8) tmp |= (static_cast<uint16_t>(blk[6 + byte + 1]) << 8);
+            int q3 = (tmp >> off) & 0x7;
+            int qh_bit = (qh >> i) & 1;
+            int val = ((qh_bit << 3) | q3) - 32;
+            return static_cast<float>(val) * scale;
+        }
+        case QuantType::Q3_1: {  // {bf16 d; bf16 h; u8 qs[16]} 20B/32, 2-bit lo/hi
+            uint16_t d16, h16;
+            std::memcpy(&d16, blk + 0, 2);
+            std::memcpy(&h16, blk + 2, 2);
+            float scale = bf16_to_float(d16);
+            float high  = bf16_to_float(h16);
+            int idx = (i < 16) ? i : i - 16;
+            int xl = (blk[4 + idx] & 0x03) - 1;
+            int xh = ((blk[4 + idx] >> 2) & 0x03) - 1;
+            int val = (i < 16) ? xl : xh;
+            return static_cast<float>(val) * scale - high;
+        }
+        case QuantType::Q6_0: {  // {bf16 d; u8 qs[16]} 18B/32, 4-bit
+            // ponytail: 16B/32 = 4-bit, self-consistent only (not real ggml 6-bit Q6_0)
+            float scale = bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            int val = (blk[2 + (i >> 1)] >> ((i & 1) << 2)) & 0x0F;
+            return static_cast<float>(val) * scale;
+        }
+
+        case QuantType::FP8_E4M3:   // 1 byte = E4M3FN, no per-block scale (QK=1)
+            return fp8_e4m3_to_float(*blk);
+
+        case QuantType::FP8_E5M2:   // 1 byte = E5M2, no per-block scale (QK=1)
+            return fp8_e5m2_to_float(*blk);
+
+        case QuantType::IQ8_S: {  // {i8 min[128]; i8 d; u8 qs[256]} 385B/256
+            const int8_t* min = reinterpret_cast<const int8_t*>(blk);
+            const float d   = static_cast<float>(reinterpret_cast<const int8_t*>(blk + 128)[0]);
+            const float q   = static_cast<float>(blk[129 + i]);
+            return q * (0.5f * (static_cast<float>(min[i / 2]) - d));
+        }
+
+        case QuantType::Q8_K: {  // {f32 d; i8 qs[256]; i16 bsums[16]} 292B/256 (no min/scale split)
+            float d;
+            std::memcpy(&d, blk, 4);
+            return d * static_cast<float>(reinterpret_cast<const int8_t*>(blk + 4)[i]);
+        }
+
+        case QuantType::Q2_K: {  // {u8 scales[16]; u8 qs[64]; f16 d, dmin} 84B/256
+            const uint8_t* scales = blk;            // 0..15
+            const uint8_t* qs     = blk + 16;       // 16..79
+            const float d    = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 80));
+            const float dmin = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 82));
+            const int super = i / 128;              // 2 super-blocks of 128
+            const int pos   = i % 128;
+            const int j     = pos / 32;             // 4 sub-blocks of 32
+            const int half  = (pos % 32) / 16;     // two 16-elem halves
+            const int l     = pos % 16;
+            const uint8_t sc = scales[super * 8 + j * 2 + half];
+            const float dl   = d    * static_cast<float>(sc & 0xF);
+            const float ml   = dmin * static_cast<float>(sc >> 4);
+            const int q2     = (qs[super * 32 + half * 16 + l] >> (j * 2)) & 3;
+            return dl * static_cast<float>(q2) - ml;
+        }
+
+        case QuantType::Q3_K: {  // {u8 hmask[32]; u8 qs[64]; u8 scales[12]; f16 d} 110B/256
+            const uint8_t* hm   = blk;             // 0..31
+            const uint8_t* qs   = blk + 32;        // 32..95
+            const uint8_t* s12  = blk + 96;        // 96..107
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 108));
+            const int super = i / 128;
+            const int pos   = i % 128;
+            const int j     = pos / 32;
+            const int half  = (pos % 32) / 16;
+            const int l     = pos % 16;
+            // Unpack 16 six-bit scales from the 12 packed bytes (ggml aux trick).
+            uint32_t aux[4];
+            std::memcpy(aux, s12, 12);
+            const uint32_t kmask1 = 0x03030303, kmask2 = 0x0F0F0F0F;
+            const uint32_t tmp = aux[2];
+            aux[2] = ((aux[0] >> 4) & kmask2) | (((tmp >> 4) & kmask1) << 4);
+            aux[3] = ((aux[1] >> 4) & kmask2) | (((tmp >> 6) & kmask1) << 4);
+            aux[0] = (aux[0] & kmask2) | (((tmp >> 0) & kmask1) << 4);
+            aux[1] = (aux[1] & kmask2) | (((tmp >> 2) & kmask1) << 4);
+            const int8_t* sc = reinterpret_cast<const int8_t*>(aux);
+            const float dl = d * static_cast<float>(static_cast<uint8_t>(sc[super * 8 + j * 2 + half]) - 32);
+            const int q2   = (qs[super * 32 + half * 16 + l] >> (j * 2)) & 3;
+            const int hbit = (hm[half * 16 + l] >> (super * 4 + j)) & 1;
+            return dl * static_cast<float>(q2 - (hbit ? 0 : 4));
+        }
+
+        case QuantType::Q4_K: {  // {f16 d, dmin; u8 scales[12]; u8 qs[128]} 144B/256
+            const float d    = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 0));
+            const float dmin = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 2));
+            const uint8_t* scales = blk + 4;       // 4..15
+            const uint8_t* qs     = blk + 16;      // 16..143
+            const int group = i / 64;              // 4 groups of 64
+            const int sub   = (i % 64) / 32;      // two 32-elem halves
+            const int l     = i % 32;
+            uint8_t sc, m;
+            get_scale_min_k4(group * 2 + sub, scales, &sc, &m);
+            const uint8_t q4 = sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF);
+            return d * static_cast<float>(sc) * static_cast<float>(q4) - dmin * static_cast<float>(m);
+        }
+
+        case QuantType::Q5_K: {  // {f16 d, dmin; u8 scales[12]; u8 qh[32]; u8 qs[128]} 176B/256
+            const float d    = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 0));
+            const float dmin = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 2));
+            const uint8_t* scales = blk + 4;       // 4..15
+            const uint8_t* qh     = blk + 16;      // 16..47
+            const uint8_t* qs     = blk + 48;      // 48..175
+            const int group = i / 64;              // 4 groups of 64
+            const int sub   = (i % 64) / 32;
+            const int l     = i % 32;
+            uint8_t sc, m;
+            get_scale_min_k4(group * 2 + sub, scales, &sc, &m);
+            const uint8_t u   = static_cast<uint8_t>(sub ? (2 << (2 * group)) : (1 << (2 * group)));
+            const uint8_t q5  = static_cast<uint8_t>(
+                (sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF))
+                + ((qh[l] & u) ? 16 : 0));
+            return d * static_cast<float>(sc) * static_cast<float>(q5) - dmin * static_cast<float>(m);
+        }
+
+        case QuantType::Q6_K: {  // {u8 ql[128]; u8 qh[64]; i8 scales[16]; f16 d} 210B/256
+            const uint8_t* ql     = blk;           // 0..127
+            const uint8_t* qh     = blk + 128;     // 128..191
+            const int8_t* scales  = reinterpret_cast<const int8_t*>(blk + 192);  // 192..207
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 208));
+            const int super = i / 128;             // 2 super-blocks of 128
+            const int pos   = i % 128;
+            const int group = pos / 32;            // 4 groups of 32 (q1..q4)
+            const int l     = pos % 32;
+            const int is    = l / 16;
+            const uint8_t ql_byte = ql[super * 64 + l + ((group & 1) ? 32 : 0)];
+            const uint8_t lo      = (group < 2) ? (ql_byte & 0xF) : (ql_byte >> 4);
+            const uint8_t hi      = (qh[super * 32 + l] >> (group * 2)) & 3;
+            const int q6          = (int)(lo | (hi << 4)) - 32;   // 6-bit signed, -32..31
+            return d * static_cast<float>(scales[super * 8 + group * 2 + is]) * static_cast<float>(q6);
+        }
+
+        case QuantType::IQ2_XXS: {  // {f16 d; u16 qs[32]} 66B/256
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            const int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            const int base = 2 + 8 * ib32;
+            const uint32_t a1 = (uint32_t)blk[base + 4] | ((uint32_t)blk[base + 5] << 8)
+                              | ((uint32_t)blk[base + 6] << 16) | ((uint32_t)blk[base + 7] << 24);
+            const float db = d * (0.5f + static_cast<float>(a1 >> 28)) * 0.25f;
+            const uint8_t* g = reinterpret_cast<const uint8_t*>(&iq2xxs_grid[blk[base + l]]);
+            const uint8_t signs = ksigns_iq2xs[(a1 >> (7 * l)) & 127];
+            return db * static_cast<float>(g[j]) * (signs & kmask_iq2xs[j] ? -1.f : 1.f);
+        }
+
+        case QuantType::IQ2_XS: {  // {f16 d; u16 qs[32]; u8 scales[8]} 74B/256
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            const int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            const uint8_t sc = blk[66 + ib32];
+            const float db = d * (0.5f + static_cast<float>(l / 2 ? (sc >> 4) : (sc & 0xF))) * 0.25f;
+            const uint16_t u = static_cast<uint16_t>(
+                blk[2 + 8 * ib32 + 2 * l] | (blk[2 + 8 * ib32 + 2 * l + 1] << 8));
+            const uint8_t* g = reinterpret_cast<const uint8_t*>(&iq2xs_grid[u & 511]);
+            const uint8_t signs = ksigns_iq2xs[u >> 9];
+            return db * static_cast<float>(g[j]) * (signs & kmask_iq2xs[j] ? -1.f : 1.f);
+        }
+
+        case QuantType::IQ2_S: {  // {f16 d; u8 qs[64]; u8 qh[8]; u8 scales[8]} 82B/256
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            const int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            const uint8_t sc = blk[74 + ib32];
+            const float dl = d * (0.5f + static_cast<float>(l / 2 ? (sc >> 4) : (sc & 0xF))) * 0.25f;
+            const uint8_t qsb = blk[2 + 4 * ib32 + l];
+            const uint8_t qhb = blk[66 + ib32];
+            const uint16_t grid_idx = (uint16_t)(qsb | ((qhb << (8 - 2 * l)) & 0x300));
+            const uint8_t* g = reinterpret_cast<const uint8_t*>(&iq2s_grid[grid_idx]);
+            const uint8_t signs = blk[34 + 4 * ib32 + l];
+            return dl * static_cast<float>(g[j]) * (signs & kmask_iq2xs[j] ? -1.f : 1.f);
+        }
+
+        case QuantType::IQ3_XXS: {  // {f16 d; u8 qs[96]} 98B/256
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            const int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            const uint32_t aux = (uint32_t)blk[66 + 4 * ib32] | ((uint32_t)blk[67 + 4 * ib32] << 8)
+                               | ((uint32_t)blk[68 + 4 * ib32] << 16) | ((uint32_t)blk[69 + 4 * ib32] << 24);
+            const float db = d * (0.5f + static_cast<float>(aux >> 28)) * 0.5f;
+            const uint8_t* qs = blk + 2;
+            const uint8_t sel = qs[8 * ib32 + 2 * l + (j >= 4 ? 1 : 0)];
+            const uint8_t* g = reinterpret_cast<const uint8_t*>(&iq3xxs_grid[sel]);
+            const uint8_t signs = ksigns_iq2xs[(aux >> (7 * l)) & 127];
+            return db * static_cast<float>(g[j & 3]) * (signs & kmask_iq2xs[j] ? -1.f : 1.f);
+        }
+
+        case QuantType::IQ3_S: {  // {f16 d; u8 qs[64]; u8 qh[8]; u8 signs[32]; u8 scales[4]} 110B/256
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            const int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            const uint8_t sc = blk[106 + ib32 / 2];
+            const float db = d * (1.f + 2.f * static_cast<float>(ib32 % 2 ? (sc >> 4) : (sc & 0xF)));
+            const uint8_t qh = blk[66 + ib32];
+            const uint8_t qsb = blk[2 + 8 * ib32 + 2 * l + (j >= 4 ? 1 : 0)];
+            const int shift = (j >= 4) ? (7 - 2 * l) : (8 - 2 * l);
+            const uint16_t grid_idx = (uint16_t)(qsb | ((qh << shift) & 0x100));
+            const uint8_t* g = reinterpret_cast<const uint8_t*>(&iq3s_grid[grid_idx]);
+            const uint8_t signs = blk[74 + 4 * ib32 + l];
+            return db * static_cast<float>(g[j & 3]) * (signs & kmask_iq2xs[j] ? -1.f : 1.f);
+        }
+
+        case QuantType::IQ1_S: {  // {f16 d; u8 qs[32]; u16 qh[8]} 50B/256
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            const int ib = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            const uint16_t qh = static_cast<uint16_t>(blk[34 + 2 * ib] | (blk[35 + 2 * ib] << 8));
+            const float dl = d * (2.f * static_cast<float>((qh >> 12) & 7) + 1.f);
+            const float delta = (qh & 0x8000) ? -IQ1S_DELTA : IQ1S_DELTA;
+            const int idx = (int)blk[2 + 4 * ib + l] | (((qh >> (3 * l)) & 7) << 8);
+            const int8_t* g = reinterpret_cast<const int8_t*>(&iq1s_grid[idx]);
+            return dl * (static_cast<float>(g[j]) + delta);
+        }
+
+        case QuantType::IQ1_M: {  // {u8 qs[32]; u8 qh[16]; u8 scales[8]=u16[4]} 56B/256
+            const uint8_t* qs = blk;                 // 0..31
+            const uint8_t* qh = blk + 32;            // 32..47
+            const uint16_t* sc = reinterpret_cast<const uint16_t*>(blk + 48);  // 48..55 (4 x u16)
+            const int ib = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            const uint16_t s0 = sc[0], s1 = sc[1], s2 = sc[2], s3 = sc[3];
+            const uint16_t scale_u16 = (uint16_t)((s0 >> 12) | ((s1 >> 8) & 0xF0)
+                                                | ((s2 >> 4) & 0xF00) | (s3 & 0xF000));
+            const float d = f16_to_float(scale_u16);
+            const uint16_t scv = sc[ib / 2];
+            const uint8_t s6 = (scv >> (6 * (ib % 2) + (l >= 2 ? 3 : 0))) & 7;
+            const float dl = d * (2.f * static_cast<float>(s6) + 1.f);
+            const uint8_t qhb = qh[2 * ib + (l >= 2 ? 1 : 0)];
+            const int idx = (int)qs[4 * ib + l] | ((qhb << ((l % 2) ? 4 : 8)) & 0x700);
+            const int8_t* g = reinterpret_cast<const int8_t*>(&iq1s_grid[idx]);
+            const float delta = (qhb & ((l % 2) ? 0x80 : 0x08)) ? -IQ1S_DELTA : IQ1S_DELTA;
+            return dl * (static_cast<float>(g[j]) + delta);
+        }
+
+        case QuantType::IQ4_NL: {  // {f16 d; u8 qs[16]} 18B/32 (QK4_NL=32)
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            // qs[j] low nibble -> elem j, high nibble -> elem j+16 (j = 0..15)
+            const int j = (i < 16) ? i : i - 16;
+            const uint8_t q = blk[2 + j];
+            const int idx = (i < 16) ? (q & 0xF) : (q >> 4);
+            return d * static_cast<float>(kvalues_iq4nl[idx]);
+        }
+
+        case QuantType::IQ4_XS: {  // {f16 d; u16 scales_h; u8 scales_l[4]; u8 qs[128]} 136B/256
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            const uint16_t scales_h = static_cast<uint16_t>(blk[2] | (blk[3] << 8));
+            const int ib = i / 32, pos = i % 32;
+            const uint8_t sl = blk[4 + ib / 2];
+            const int ls = ((sl >> (4 * (ib % 2))) & 0xF) | (((scales_h >> (2 * ib)) & 3) << 4);
+            const float dl = d * static_cast<float>(ls - 32);
+            const int j = pos < 16 ? pos : pos - 16;
+            const uint8_t q = blk[8 + 16 * ib + j];
+            const int idx = (pos < 16) ? (q & 0xF) : (q >> 4);
+            return dl * static_cast<float>(kvalues_iq4nl[idx]);
+        }
+
+        default:
+            throw std::runtime_error(
+                "dequant_element: unsupported quant type " + std::to_string(static_cast<int>(q)));
+    }
+}
+
+bool can_dequant(QuantType q) {
+    switch (q) {
+        case QuantType::FP32: case QuantType::F16: case QuantType::BF16:
+        case QuantType::Q4_0: case QuantType::Q8_0: case QuantType::Q4_1:
+        case QuantType::Q5_0: case QuantType::Q5_1: case QuantType::Q8_1:
+        case QuantType::Q1_0: case QuantType::Q2_0: case QuantType::Q2_1:
+        case QuantType::Q3_0: case QuantType::Q3_1: case QuantType::Q6_0:
+        case QuantType::FP8_E4M3: case QuantType::FP8_E5M2: case QuantType::IQ8_S:
+        case QuantType::Q2_K: case QuantType::Q3_K: case QuantType::Q4_K:
+        case QuantType::Q5_K: case QuantType::Q6_K: case QuantType::Q8_K:
+        case QuantType::IQ2_XXS: case QuantType::IQ2_XS: case QuantType::IQ2_S:
+        case QuantType::IQ3_XXS: case QuantType::IQ3_S: case QuantType::IQ1_S:
+        case QuantType::IQ1_M: case QuantType::IQ4_NL: case QuantType::IQ4_XS:
+            return true;
+        default:
+            return false;  // size may be known (quant_layout) but decode is not
+    }
+}
+
+}  // namespace tekom

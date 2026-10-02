@@ -39,10 +39,21 @@ enum class llama_quant_type : uint8_t {
     IQ3_S   = 21,
     IQ2_S   = 22,
     IQ4_XS  = 23,
-    IQ1_M   = 24,
-    IQ8_S   = 25,
-    FP8_E4M3 = 26,
-    FP8_E5M2 = 27,
+    IQ1_M   = 29,
+    BF16    = 30,
+    // tekom-specific types that are NOT real current ggml types. Isolated in
+    // 100+ so they never collide with a real ggml type byte (this enum mirrors
+    // QuantType in tekom/core/types.h and is cast to/from it by numeric value,
+    // so the two must stay identical).
+    Q1_0     = 100,  // legacy, QK=32
+    Q2_0     = 101,  // legacy, QK=64
+    Q2_1     = 102,  // legacy
+    Q3_0     = 103,  // legacy
+    Q3_1     = 104,  // legacy
+    Q6_0     = 105,  // 4-bit-proprietary; NOT the classic 6-bit Q6_0 (ggml byte 42 = Q2_0)
+    IQ8_S    = 106,  // not a ggml type
+    FP8_E4M3 = 107,  // tekom-specific fp8
+    FP8_E5M2 = 108,  // tekom-specific fp8
 };
 
 /**
@@ -110,6 +121,8 @@ struct llama_tensor_info {
     DType dequantized_dtype = DType::FLOAT32;
     size_t offset = 0;
     size_t size = 0;
+    // Raw quantized bytes as stored in the gguf file, preserved verbatim.
+    std::vector<uint8_t> raw_data;
 };
 
 /**

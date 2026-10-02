@@ -146,6 +146,8 @@ public:
                             int64_t n_rows, int64_t n_cols) override;
     void dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
                                 int64_t n_rows, int64_t n_cols) override;
+    void dispatch_gemv(QuantType quant, const uint8_t* A, const float* x,
+                       float* y, int64_t n_rows, int64_t n_cols) override;
 
     // ── Phase 4/5: PagedAttention (stub) ───────────────────────────────
     void dispatch_paged_attention_fp8(

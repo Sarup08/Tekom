@@ -45,13 +45,13 @@ private:
     static constexpr uint32_t GGUF_VERSION_2 = 2;
     static constexpr uint32_t GGUF_VERSION_3 = 3;
 
-    // Quantization types (subset). Values MUST match ggml.h GGML_TYPE_*
-    // exactly (verified against ggml-org/llama.cpp master, ggml/include/ggml.h),
-    // NOT be renumbered: the raw uint32 read from a tensor's "type" field is
-    // cast directly to this enum. (Phase 6.16 audit found the previous values
-    // were misaligned: Q8_0 was 7, Q5_0 was 8, Q5_1 was 9, BF16 was 12 — so a
-    // real Q4_K tensor (byte 12) was silently decoded as BF16, and real
-    // Q8_0/Q5_0/Q5_1/BF16 tensors were misidentified or crashed.)
+    // Quantization types (subset). Real ggml types MUST match ggml.h GGML_TYPE_*
+    // exactly (verified against ggml-org/llama.cpp master): the raw uint32 read
+    // from a tensor's "type" field is cast directly to this enum, then to
+    // QuantType. (Phase 6.16 audit found the previous values were misaligned:
+    // Q8_0 was 7, Q5_0 was 8, Q5_1 was 9, BF16 was 12 — so a real Q4_K tensor
+    // (byte 12) was silently decoded as BF16.) tekom-specific legacy types are
+    // isolated in 100+ to mirror QuantType and never collide with real ggml.
     enum class GgufQuant : uint8_t {
         F32 = 0,
         F16 = 1,
@@ -63,6 +63,14 @@ private:
         Q8_1 = 9,
         Q4_K = 12,
         BF16 = 30,
+        // tekom-specific legacy types (not real ggml types); values mirror
+        // QuantType so a cast from GgufQuant to QuantType stays value-correct.
+        Q1_0 = 100,
+        Q2_0 = 101,
+        Q2_1 = 102,
+        Q3_0 = 103,
+        Q3_1 = 104,
+        Q6_0 = 105,   // 4-bit-proprietary; NOT the classic 6-bit Q6_0 (ggml byte 42 = Q2_0)
     };
 
     // Parse GGUF header and metadata
@@ -75,6 +83,9 @@ private:
             GgufQuant quant;
             size_t offset;
             size_t size;
+            // Raw bytes as stored in the gguf file, preserved verbatim so the
+            // backend can run a matching GEMV kernel instead of dequantizing.
+            std::vector<uint8_t> raw_data;
         };
         std::vector<TensorInfo> tensors;
     };

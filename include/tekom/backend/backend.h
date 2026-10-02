@@ -32,10 +32,15 @@ struct KernelCapability {
     bool swiglu = true;
     bool yarn_rope = true;
 
-    // Phase 2: Quantized GEMV
+    // Phase 2: Quantized GEMV (individual quantization kernels)
     bool gemv_q4_0 = false;
     bool gemv_q8_0 = false;
     bool gemv_fp8_e5m2 = false;
+
+    // Generic quantized-GEMV entry point (dispatch_gemv by QuantType). Advertised
+    // once a backend implements the type-switched entry point; CPU in Phase 0,
+    // GPU backends as their kernels land.
+    bool gemv = false;
 
     // Phase 3: FlashAttention
     bool flash_attention = false;
@@ -63,6 +68,7 @@ struct KernelCapability {
         if (op_name == "gemv_q4_0") return gemv_q4_0;
         if (op_name == "gemv_q8_0") return gemv_q8_0;
         if (op_name == "gemv_fp8_e5m2") return gemv_fp8_e5m2;
+        if (op_name == "gemv") return gemv;
         if (op_name == "flash_attention") return flash_attention;
         if (op_name == "paged_attention") return paged_attention;
         if (op_name == "paged_attention_fp8") return paged_attention_fp8;
@@ -86,6 +92,7 @@ struct KernelCapability {
         gemv_q4_0 = gemv_q4_0 || other.gemv_q4_0;
         gemv_q8_0 = gemv_q8_0 || other.gemv_q8_0;
         gemv_fp8_e5m2 = gemv_fp8_e5m2 || other.gemv_fp8_e5m2;
+        gemv = gemv || other.gemv;
         flash_attention = flash_attention || other.flash_attention;
         paged_attention = paged_attention || other.paged_attention;
         paged_attention_fp8 = paged_attention_fp8 || other.paged_attention_fp8;
@@ -340,6 +347,23 @@ public:
      */
     virtual void dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
                                         int64_t n_rows, int64_t n_cols) = 0;
+
+    // ── Phase 6.20: Generic Quantized GEMV ──────────────────────────────
+
+    /**
+     * @brief Generic quantized GEMV entry point.
+     *
+     * Single dispatch surface that switches on the quantization type. This is the
+     * extensible entry point — adding a new quantization requires one new switch
+     * case rather than a new virtual method.
+     *
+     * A points to the raw quantized weight bytes in the layout of the given
+     * QuantType (n_rows rows, n_cols elements each), as stored in the gguf file
+     * and preserved verbatim by the loader. x has n_cols elements; y has n_rows.
+     */
+    virtual void dispatch_gemv(QuantType quant, const uint8_t* A,
+                               const float* x, float* y,
+                               int64_t n_rows, int64_t n_cols) = 0;
 
     // ── Phase 3: FlashAttention Kernels ────────────────────────────────
 

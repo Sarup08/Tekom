@@ -39,6 +39,12 @@ struct IRLayer {
     // Materialized weight data (populated by parsers, consumed by executor)
     std::vector<float> weight_data;
     std::vector<int64_t> weight_shape;
+
+    // Raw quantized bytes as stored in the gguf file, preserved verbatim so the
+    // backend can run a matching GEMV kernel instead of dequantizing to FP32.
+    // Empty for non-quantized weights.
+    std::vector<uint8_t> raw_data;
+    QuantType quant = QuantType::FP32;
 };
 
 /**

@@ -78,6 +78,7 @@ void WeightDispatcher::load_single_weight(
     qw.quant_type = tensor_info.quant;
     qw.dequantized_dtype = tensor_info.dequantized_dtype;
     qw.fp32_data = weight_data;
+    qw.raw_data = tensor_info.raw_data;
 
     std::cout << "[WeightDispatcher] Loading " << name << ": "
               << quant_type_to_string(qw.quant_type)
@@ -140,6 +141,34 @@ void WeightDispatcher::load_single_weight(
     );
 
     qw.gpu_tensor = Tensor(qw.shape, DType::FLOAT32, buffer);
+
+    // Phase 6.20: preserve the raw quantized bytes on-device so the per-quant
+    // GEMV kernels can consume them directly, without an FP32 dequantize round
+    // trip. Follows the same allocator/buffer pattern as gpu_tensor above so
+    // raw_gpu_tensor->data_ptr() is the correct device pointer for CPU (host)
+    // and, in Phase 1, CUDA/Metal. Only allocated when raw bytes are present
+    // (real quantized tensors from the GGUF loader); the eager-FP32 test path
+    // leaves raw_data empty and therefore raw_gpu_tensor null.
+    if (!qw.raw_data.empty()) {
+        void* raw_gpu_ptr = allocator_->allocate(qw.raw_data.size());
+        if (raw_gpu_ptr) {
+            std::memcpy(raw_gpu_ptr, qw.raw_data.data(), qw.raw_data.size());
+            auto raw_buffer = std::make_shared<Buffer>(
+                raw_gpu_ptr, qw.raw_data.size(),
+                device_id,
+                allocator_,
+                dt,
+                ResidencyState::ON_DEVICE,
+                false, false, false
+            );
+            // Shape is informational for GEMV (dims are passed explicitly);
+            // report the byte length so nbytes()/memory accounting is sane.
+            qw.raw_gpu_tensor = std::make_shared<Tensor>(
+                Shape({1, static_cast<int64_t>(qw.raw_data.size())}),
+                DType::UINT8, raw_buffer);
+        }
+    }
+
     weights_[name] = std::move(qw);
 }
 
@@ -159,6 +188,52 @@ void WeightDispatcher::dispatch_gemm(
     }
 
     const QuantizedWeight& qw = it->second;
+
+    // Phase 6.20: route single-token (M == 1) GEMV calls to per-quantization
+    // GEMV kernels that consume the preserved raw bytes directly, avoiding the
+    // eager FP32 dequantize. Gated on the backend's gemv capability (CPU has
+    // real kernels in Phase 0; CUDA/Metal in Phase 1) plus raw data being
+    // present, so any call that lacks a matching kernel keeps the FP32 matmul
+    // fallback below.
+    bool has_gemv_kernel = (qw.quant_type == llama_quant_type::Q4_0 ||
+                            qw.quant_type == llama_quant_type::Q8_0 ||
+                            qw.quant_type == llama_quant_type::FP8_E5M2 ||
+                            qw.quant_type == llama_quant_type::Q1_0 ||
+                            qw.quant_type == llama_quant_type::Q2_0 ||
+                            qw.quant_type == llama_quant_type::Q2_1 ||
+                            qw.quant_type == llama_quant_type::Q3_0 ||
+                            qw.quant_type == llama_quant_type::Q3_1 ||
+                            qw.quant_type == llama_quant_type::Q4_1 ||
+                            qw.quant_type == llama_quant_type::Q5_0 ||
+                            qw.quant_type == llama_quant_type::Q5_1 ||
+                            qw.quant_type == llama_quant_type::Q6_0 ||
+                            qw.quant_type == llama_quant_type::Q8_1 ||
+                            qw.quant_type == llama_quant_type::FP8_E4M3 ||
+                            qw.quant_type == llama_quant_type::IQ8_S ||
+                            qw.quant_type == llama_quant_type::Q2_K ||
+                            qw.quant_type == llama_quant_type::Q3_K ||
+                            qw.quant_type == llama_quant_type::Q4_K ||
+                            qw.quant_type == llama_quant_type::Q5_K ||
+                            qw.quant_type == llama_quant_type::Q6_K ||
+                            qw.quant_type == llama_quant_type::Q8_K ||
+                            qw.quant_type == llama_quant_type::IQ2_XXS ||
+                            qw.quant_type == llama_quant_type::IQ2_XS ||
+                            qw.quant_type == llama_quant_type::IQ2_S ||
+                            qw.quant_type == llama_quant_type::IQ3_XXS ||
+                            qw.quant_type == llama_quant_type::IQ3_S ||
+                            qw.quant_type == llama_quant_type::IQ1_S ||
+                            qw.quant_type == llama_quant_type::IQ1_M ||
+                            qw.quant_type == llama_quant_type::IQ4_NL ||
+                            qw.quant_type == llama_quant_type::IQ4_XS);
+    if (M == 1 && backend_->capabilities().gemv &&
+        has_gemv_kernel && !qw.raw_data.empty() &&
+        qw.raw_gpu_tensor != nullptr) {
+        backend_->dispatch_gemv(
+            static_cast<QuantType>(static_cast<uint8_t>(qw.quant_type)),
+            static_cast<const uint8_t*>(qw.raw_gpu_tensor->data_ptr()),
+            x, y, N, K);
+        return;
+    }
 
     // Phase 6.16 bug fix: backend dispatch_matmul(A, B, C, M, K, N) computes
     // C = A @ B with B laid out as [K, N]. Weights are stored as [N, K]

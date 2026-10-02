@@ -1,0 +1,67 @@
+#pragma once
+#include <cstdint>
+#include <cstddef>
+#include <cstring>
+#include <cmath>
+#include "tekom/core/types.h"
+
+namespace tekom {
+
+// Geometry of one quantization block: number of elements per block (qk) and the
+// raw byte size of that block. F32/F16/BF16 are treated as 1-element blocks
+// (qk=1) so a single "iterate blocks" loop covers every type. qk==0 means the
+// type has no known block layout (size falls back to nelem*4; dequant throws).
+struct QuantLayout {
+    int qk;           // elements per block (1, 32, 64, 256; 0 = unknown)
+    int block_bytes;  // raw bytes per block (0 = unknown)
+};
+
+// Block geometry for a quant type. The single source of truth for "how big is a
+// block of type q" — shared by the GGUF size formula, the GGUF dequantizer, and
+// the CPU GEMV kernel.
+QuantLayout quant_layout(QuantType q);
+
+// Decode element i (0..qk-1) of one raw block of `q` bytes to its float value,
+// with the block's scale/offset already applied. `block` points at the block's
+// first byte. Throws for types without a decode. This is the single source of
+// truth for the per-element dequant math.
+float dequant_element(QuantType q, const uint8_t* block, int i);
+
+// True iff dequant_element can actually decode type q. Distinct from
+// quant_layout (which only describes byte geometry): a type may have a known
+// block size (so a tensor can be located/read in a file) yet lack a decode
+// (e.g. Q4_K) — callers that must produce values gate on this, not on qk>0.
+bool can_dequant(QuantType q);
+
+// bfloat16 -> float. The 16-bit value is the high half of a 32-bit float word.
+inline float bf16_to_float(uint16_t d16) {
+    uint32_t bits = static_cast<uint32_t>(d16) << 16;
+    float f;
+    std::memcpy(&f, &bits, sizeof(float));
+    return f;
+}
+
+// IEEE 754 binary16 (f16) -> float. All branches are exact in float32:
+//   normal:    (1 + m/1024) * 2^(e-15)
+//   subnormal: m * 2^-24
+//   inf/nan:   handled explicitly.
+// NOT the bfloat16 `bits << 16` conversion. The real ggml block types (Q4_0/
+// Q8_0/Q4_1/Q5_0/Q5_1/Q8_1) store their scale as f16, so this is the decode they
+// use; the 6 proprietary Q1_0..Q6_0 keep bf16 (see quant_block.cpp).
+inline float f16_to_float(uint16_t h) {
+    const uint32_t sign = (h >> 15) & 1u;
+    const uint32_t exp  = (h >> 10) & 0x1F;
+    const uint32_t mant = h & 0x3FF;
+    float v;
+    if (exp == 0) {
+        v = (mant == 0) ? (sign ? -0.0f : 0.0f) : std::ldexpf(static_cast<float>(mant), -24);
+    } else if (exp == 31) {
+        v = mant ? std::nanf("f16") : (sign ? -INFINITY : INFINITY);
+    } else {
+        v = std::ldexpf(1.0f + static_cast<float>(mant) / 1024.0f, static_cast<int>(exp) - 15);
+    }
+    if (sign && !std::isnan(v)) v = -v;
+    return v;
+}
+
+}  // namespace tekom

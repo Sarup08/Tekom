@@ -2142,6 +2142,14 @@ void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, floa
     std::cout << "[MetalBackend] GEMV FP8 E5M2 dispatched successfully." << std::endl;
 }
 
+void MetalBackend::dispatch_gemv(QuantType quant, const uint8_t* A, const float* x,
+                                 float* y, int64_t n_rows, int64_t n_cols) {
+    // Phase 6.20: generic entry point. Per-quantization Metal kernels are added
+    // here in Phase 1; real kernels run once capabilities().gemv is advertised.
+    (void)quant; (void)A; (void)x; (void)y; (void)n_rows; (void)n_cols;
+    throw std::runtime_error("[MetalBackend] dispatch_gemv not yet implemented");
+}
+
 bool MetalBackend::is_available() {
     return MTLCreateSystemDefaultDevice() != nil;
 }
