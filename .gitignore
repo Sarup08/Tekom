@@ -1,0 +1,21 @@
+# CMake build tree
+build/
+Testing/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.o
+*.a
+*.so
+*.dylib
+
+# Language-server / tooling caches
+.cache/
+
+# OS cruft
+.DS_Store
+
+# Team-only live notes (see AGENTS.md §6) and local reference work (the golden-data
+# generator + perf probes that read the reference implementation) — never committed.
+AGENTS_ref.md
+goldenref/
