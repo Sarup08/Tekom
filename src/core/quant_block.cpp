@@ -471,6 +471,13 @@ bool can_dequant(QuantType q) {
         case QuantType::IQ1_M: case QuantType::IQ4_NL: case QuantType::IQ4_XS:
             return true;
         default:
+            // Not dequant-capable: genuinely undefined type bytes (e.g. 4, 5, 31..99).
+            // The tekom-internal types 100..108 (Q1_0..Q6_0, IQ8_S, FP8) ARE
+            // dequant-capable — they're self-consistently verified against independent
+            // reference decoders and are unreachable by real GGUF files (type IDs < 31).
+            // As tekom grows its own quant formats (which have no comparable external
+            // source to verify against), self-consistency is the verification bar, so
+            // they stay enabled here rather than refused.
             return false;  // size may be known (quant_layout) but decode is not
     }
 }

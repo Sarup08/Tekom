@@ -439,7 +439,7 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
             uint8_t byte = static_cast<uint8_t>(info.quant);
             if (!warned[byte]) {
                 warned[byte] = true;
-                fprintf(stderr, "[gguf] tensor '%s' has unimplemented quant dtype %d (QuantType %d); falling back to FP32\n",
+                fprintf(stderr, "[gguf] tensor '%s' has quant dtype %d (QuantType %d) with no verified dequant; load will fail\n",
                         info.name.c_str(), static_cast<int>(byte), static_cast<int>(qt));
             }
         }
