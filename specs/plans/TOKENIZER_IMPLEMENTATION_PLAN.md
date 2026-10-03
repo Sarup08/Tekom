@@ -22,7 +22,7 @@ This document describes the step-by-step implementation of a production-quality 
 - **No real tokenizer exists.** The server has a demo stub (`server.cpp:33-93`) that splits on whitespace and hashes unknown words.
 - **Zero external dependencies.** No JSON library, no tokenizer library.
 - **Hand-rolled JSON parser** exists in `safetensors_parser.cpp` but is extremely limited (returns everything as strings, no type distinction).
-- **GGUF metadata** already extracts `tokenizer.ggml.model` and `tokenizer.ggml.pre` but doesn't use them.
+- **GGUF metadata** already extracts `tokenizer.model` and `tokenizer.pre` but doesn't use them.
 - **`llama_context::encode/decode`** take pre-tokenized `uint32_t` IDs, not raw text.
 
 ### Architecture Decision
@@ -1582,8 +1582,8 @@ std::map<std::string, uint32_t> GGUFParser::extract_tokenizer_vocab(
     
     auto meta = get_metadata(filepath);
     
-    // Check for tokenizer.ggml.tokens
-    auto it = meta.find("tokenizer.ggml.tokens");
+    // Check for tokenizer.tokens
+    auto it = meta.find("tokenizer.tokens");
     if (it == meta.end()) return {};
     
     // Parse comma-separated tokens
@@ -1598,7 +1598,7 @@ std::map<std::string, uint32_t> GGUFParser::extract_tokenizer_vocab(
 
 bool GGUFParser::has_embedded_tokenizer(const std::string& filepath) {
     auto meta = get_metadata(filepath);
-    return meta.find("tokenizer.ggml.tokens") != meta.end();
+    return meta.find("tokenizer.tokens") != meta.end();
 }
 ```
 

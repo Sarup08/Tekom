@@ -11,7 +11,7 @@ namespace tekom {
 /**
  * @brief Legacy quantization schemes for the quantize/dequantize helpers.
  *
- * Distinct from the canonical ggml QuantType in core/types.h (used by the
+ * Distinct from the canonical QuantType in core/types.h (used by the
  * backend dispatch layer): this is a small, simplified set for the legacy
  * per-tensor/block quantize_tensor + dequantize_tensor paths.
  */

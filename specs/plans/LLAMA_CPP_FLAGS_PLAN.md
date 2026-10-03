@@ -1,13 +1,13 @@
-# Llama.cpp CLI Flags Implementation Plan
+# Reference-implementation CLI Flags Implementation Plan
 
-This document provides a comprehensive plan to align `mlx_engine`'s server and model configuration with standard `llama.cpp` (`llama-server`) command-line arguments and flags.
+This document provides a comprehensive plan to align `mlx_engine`'s server and model configuration with standard reference-implementation (`llama-server`) command-line arguments and flags.
 
 ---
 
 ## 1. Flag Taxonomy & Mapping
 
 ### A. Model & Path Flags
-| Llama.cpp Flag | Engine Config Property | Description |
+| Reference Flag | Engine Config Property | Description |
 |----------------|------------------------|-------------|
 | `-m`, `--model <path>` | `model_path` | Path to GGUF/Safetensors model file |
 | `--model-alias <name>` | `model_alias` | Display name for the model in API responses |
@@ -15,7 +15,7 @@ This document provides a comprehensive plan to align `mlx_engine`'s server and m
 | `--lora-scaled <path,scale>` | `lora_scales` | Apply scaled LoRA adapters |
 
 ### B. Hardware, Context & Memory Flags
-| Llama.cpp Flag | Engine Config Property | Description |
+| Reference Flag | Engine Config Property | Description |
 |----------------|------------------------|-------------|
 | `-c`, `--ctx-size <n>` | `ctx_size` | Text context size (tokens, default: 4096) |
 | `-ngl`, `--n-gpu-layers <n>` | `n_gpu_layers` | Number of layers to offload to GPU (CUDA/Metal) |
@@ -29,7 +29,7 @@ This document provides a comprehensive plan to align `mlx_engine`'s server and m
 | `--mlock` | `mlock` | Lock model in RAM, preventing OS swapping |
 
 ### C. Server Network & Security Flags
-| Llama.cpp Flag | Engine Config Property | Description |
+| Reference Flag | Engine Config Property | Description |
 |----------------|------------------------|-------------|
 | `--host <ip>` | `host` | IP address to listen on (default: `127.0.0.1`) |
 | `--port <port>` | `port` | Port number to listen on (default: `8080`) |
@@ -39,7 +39,7 @@ This document provides a comprehensive plan to align `mlx_engine`'s server and m
 | `--threads-http <n>` | `n_http_threads` | Number of background worker threads for HTTP handling |
 
 ### D. Sampling & Generation Default Flags
-| Llama.cpp Flag | Engine Config Property | Description |
+| Reference Flag | Engine Config Property | Description |
 |----------------|------------------------|-------------|
 | `--temp <f>` | `temperature` | Default sampling temperature (default: 0.8) |
 | `--top-k <n>` | `top_k` | Default top-k sampling (default: 40) |

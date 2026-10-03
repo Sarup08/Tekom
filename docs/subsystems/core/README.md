@@ -125,8 +125,8 @@ ADR 0001 (`docs/decisions/0001-quant-decode-module.md`).
 | i8 | IQ8_S (256,385) |
 | bf16 | Q1_0 (32,18), Q2_0 (64,18), Q2_1 (32,20), Q3_0 (32,18), Q3_1 (32,20), Q6_0 (32,18) |
 
-**Real ggml vs tekom-specific:** 24 ggml-range types (enum 0–30, non-gap) use the
-canonical ggml layout. 9 tekom-specific types sit in the 100+ enum range: Q1_0, Q2_0,
+**Real reference vs tekom-specific:** 24 reference-range types (enum 0–30, non-gap) use the
+canonical reference layout. 9 tekom-specific types sit in the 100+ enum range: Q1_0, Q2_0,
 Q2_1, Q3_0, Q3_1, Q6_0 (bf16 scale), IQ8_S, FP8_E4M3, FP8_E5M2.
 
 **Scale-format rule:** the 6 legacy types Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0 read their
@@ -135,15 +135,17 @@ special cases). Mixing the two is a silent bit-level error.
 
 **Q8_1 / Q6_0 / Q2_0 specifics:**
 
-- **Q8_1** (enum 9, real ggml): `{f16 d; f16 s; i8 qs[32]}` = 36B/32. `s` is a
-  precomputed sum (`d * sum(qs)`), unused by tekom's dequant (`qs*d`). ggml provides no
-  `to_float` for q8_1 (only a vec_dot), so tekom's dequant is a tekom addition and Q8_1
-  is excluded from the golden byte-exact test.
+- **Q8_1** (enum 9, real reference): `{f16 d; f16 s; i8 qs[32]}` = 36B/32. `s` is a
+  precomputed sum (`d * sum(qs)`), unused by tekom's dequant (`qs*d`). The reference implementation provides no
+  scalar `to_float` for q8_1 (only a vec_dot), so tekom's `qs*d` dequant is a tekom addition.
+  Q8_1 **is** in the golden byte-exact test: the generator runs the reference *quantizer* to
+  build a real block, then decodes `qs[i]*d` with an independent f16→f32 (no reference
+  dequant to call).
 - **Q6_0** (enum 105, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/32, 4-bit. The name
-  predates the classic 6-bit ggml Q6_0 (which ggml removed; real byte 42 is Q2_0).
+  predates the classic 6-bit Q6_0 (which the reference implementation removed; real byte 42 is Q2_0).
 - **Q2_0** (enum 101, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/64, 2-bit. Shares
-  QK=64/18B geometry with real ggml q2_0 (enum 42) but differs in scale format (bf16 vs
-  f16) and enum value, so it is not byte-compatible with real ggml q2_0.
+  QK=64/18B geometry with real reference q2_0 (enum 42) but differs in scale format (bf16 vs
+  f16) and enum value, so it is not byte-compatible with real reference q2_0.
 
 **GEMV:** the CPU GEMV runs hoisted per-type kernels for Q4_0, Q8_0, Q4_K, Q6_K, Q5_K,
 Q8_K, Q5_1 (decode each element once per block); all other types use the uniform
@@ -185,13 +187,14 @@ quantize_tensor(w, INT8, allocator)     # → QuantizedTensor
 - `MemoryPlanner` scratch sizes are hardcoded defaults (4/16 MiB); production would
   size them per model.
 - INT4 packing is a non-standard, self-consistent layout: one scale byte plus the
-  32 nibbles packed two-per-byte per 32-element block (quantize/dequantize agree on
-  the layout). Note the allocation is `block_size/2 + 1` bytes per block while writes
-  stride by 17 bytes, so the allocated size undershoots the touched footprint.
+  32 nibbles packed two-per-byte (16 data bytes) per 32-element block = 17 bytes;
+  quantize and dequantize agree on the layout. The 1-byte scale caps the block
+  range at ±7.0 (scale*255 must fit a byte); roundtrip is covered by
+  `tests/runtime/test_quantization.cpp` (`legacy_int4_roundtrip`, ASan).
 - Staging buffers fall back to the regular allocator instead of real pinned/shared
   memory.
 - `dequant_element` scale-header decode is **not uniform across types**: 20 types read
-  their scale as f16 (what ggml `ggml_half` writes) — byte-exact vs `libggml-base`
+  their scale as f16 (what a half writes) — byte-exact vs the reference library
   (maxrel=0); Q8_K uses f32 and IQ8_S uses i8. Only the 6 tekom-proprietary legacy types
   (Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0) still use `bf16_to_float`; they are
   self-consistent (roundtrip passes) and no real file maps to them. See §6 and ADR 0001.
@@ -199,9 +202,10 @@ quantize_tensor(w, INT8, allocator)     # → QuantizedTensor
   Metal and CUDA do not set it and their `dispatch_gemv` is a stub/throw, so on those
   backends all quant types fall back to the FP32 matmul (weights are already dequantized
   to FP32 by the parser). Quantized weights are only memory-efficient on CPU.
-- **Q8_1 has no reference dequant.** ggml provides no `to_float` for q8_1 (only a
-  vec_dot), so tekom's `qs*d` dequant is a tekom addition and Q8_1 is excluded from the
-  golden byte-exact test (only finite-output E2E covers it).
+- **Q8_1 has no reference dequant.** The reference implementation provides no scalar `to_float` for q8_1 (only a
+  vec_dot), so tekom's `qs*d` dequant is a tekom addition. Q8_1 **is** covered by the
+  golden byte-exact test: the generator builds a real block via the reference *quantizer*,
+  then decodes `qs[i]*d` with an independent f16→f32 (no reference dequant to call).
 
 ## Integration
 

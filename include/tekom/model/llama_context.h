@@ -64,7 +64,7 @@ struct llama_sampling_ctx {
 /**
  * @brief Sampler with temperature, top-p, top-k, min-p, and GBNF grammar.
  *
- * Corresponds to llama_sampler in llama.cpp. Applies sampling strategies
+ * Corresponds to the reference implementation's llama_sampler. Applies sampling strategies
  * to logits to select the next token. Supports constrained decoding via
  * GBNF grammar state machines.
  */
@@ -338,7 +338,7 @@ private:
 /**
  * @brief Batch container for token arrays, sequence IDs, and logits request flags.
  *
- * Corresponds to llama_batch in llama.cpp. Holds the input tokens for a single
+ * Corresponds to the reference implementation's llama_batch. Holds the input tokens for a single
  * forward pass, along with per-token metadata (sequence IDs, positions, logit flags).
  */
 struct llama_batch {
@@ -371,7 +371,7 @@ struct llama_seq_stats {
 /**
  * @brief Manages KV cache state, active prompt sessions, and PagedAttention memory tables.
  *
- * Corresponds to llama_context in llama.cpp. Owns the KV cache, tracks active
+ * Corresponds to the reference implementation's llama_context. Owns the KV cache, tracks active
  * sequences, and coordinates chunked prefill + decode scheduling.
  */
 class llama_context {

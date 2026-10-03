@@ -60,7 +60,7 @@ src/
 
 **IR/Parsers**:
 - ONNX parser for importing models
-- GGUF parser for loading quantized models (llama.cpp format)
+- GGUF parser for loading quantized models (reference-implementation format)
 
 ## Conventions (Observed)
 

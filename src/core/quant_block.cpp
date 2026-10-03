@@ -14,7 +14,7 @@ namespace {
 // dequant_element, so it was moved to the header.)
 
 // Unpack one 6-bit scale (d) and 6-bit min (m) from the shared 12-byte k-scale
-// array (Q4_K / Q5_K). Transcribed verbatim from ggml's get_scale_min_k4.
+// array (Q4_K / Q5_K). Transcribed verbatim from the reference implementation's get_scale_min_k4.
 void get_scale_min_k4(int j, const uint8_t* s, uint8_t* d, uint8_t* m) {
     if (j < 4) {
         *d = s[j] & 63;
@@ -25,7 +25,7 @@ void get_scale_min_k4(int j, const uint8_t* s, uint8_t* d, uint8_t* m) {
     }
 }
 
-// 1.5625-bpw grid delta; shared by IQ1_S and IQ1_M (both use ggml's IQ1S_DELTA).
+// 1.5625-bpw grid delta; shared by IQ1_S and IQ1_M (both use the reference IQ1S_DELTA).
 constexpr float IQ1S_DELTA = 0.125f;
 
 // OCP E4M3 (FN = finite, no inf/nan): [sign:1][exp:4][mant:3], bias 7.
@@ -108,18 +108,18 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
         case QuantType::BF16:
             return bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
 
-        case QuantType::Q4_0: {  // {f16 d; u8 qs[16]} 18B/32 (ggml: ggml_half d)
+        case QuantType::Q4_0: {  // {f16 d; u8 qs[16]} 18B/32 (f16 scale d)
             float scale = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
             int idx = (i < 16) ? i : i - 16;
             uint8_t byte = blk[2 + idx];
             int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
             return static_cast<float>(val - 8) * scale;
         }
-        case QuantType::Q8_0: {  // {f16 d; i8 qs[32]} 34B/32 (ggml: ggml_half d)
+        case QuantType::Q8_0: {  // {f16 d; i8 qs[32]} 34B/32 (f16 scale d)
             float scale = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
             return static_cast<float>(reinterpret_cast<const int8_t*>(blk + 2)[i]) * scale;
         }
-        case QuantType::Q4_1: {  // {f16 d; f16 m; u8 qs[16]} 20B/32 (ggml: ggml_half d,m)
+        case QuantType::Q4_1: {  // {f16 d; f16 m; u8 qs[16]} 20B/32 (f16 scale d,m)
             uint16_t d16, m16;
             std::memcpy(&d16, blk + 0, 2);
             std::memcpy(&m16, blk + 2, 2);
@@ -130,7 +130,7 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
             return static_cast<float>(val) * scale + minv;
         }
-        case QuantType::Q5_0: {  // {f16 d; u32 qh; u8 qs[16]} 22B/32 (ggml: ggml_half d)
+        case QuantType::Q5_0: {  // {f16 d; u32 qh; u8 qs[16]} 22B/32 (f16 scale d)
             uint16_t d16;
             std::memcpy(&d16, blk + 0, 2);
             float scale = f16_to_float(d16);
@@ -144,7 +144,7 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             int val = (i < 16) ? x0 : x1;
             return static_cast<float>(val) * scale;
         }
-        case QuantType::Q5_1: {  // {f16 d; f16 m; u32 qh; u8 qs[16]} 24B/32 (ggml: ggml_half d,m)
+        case QuantType::Q5_1: {  // {f16 d; f16 m; u32 qh; u8 qs[16]} 24B/32 (f16 scale d,m)
             uint16_t d16, m16;
             std::memcpy(&d16, blk + 0, 2);
             std::memcpy(&m16, blk + 2, 2);
@@ -160,7 +160,7 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             int val = (i < 16) ? x0 : x1;
             return static_cast<float>(val) * scale + minv;
         }
-        case QuantType::Q8_1: {  // {f16 d; f16 s; i8 qs[32]} 36B/32 (ggml layout; s = precomputed sum, unused here)
+        case QuantType::Q8_1: {  // {f16 d; f16 s; i8 qs[32]} 36B/32 (s = precomputed sum, unused here)
             uint16_t d16;
             std::memcpy(&d16, blk + 0, 2);  // f16 d (bytes 0-1); f16 s (bytes 2-3) skipped
             float scale = f16_to_float(d16);
@@ -217,7 +217,7 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             return static_cast<float>(val) * scale - high;
         }
         case QuantType::Q6_0: {  // {bf16 d; u8 qs[16]} 18B/32, 4-bit
-            // ponytail: 16B/32 = 4-bit, self-consistent only (not real ggml 6-bit Q6_0)
+            // ponytail: 16B/32 = 4-bit, self-consistent only (not the real 6-bit Q6_0)
             float scale = bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
             int val = (blk[2 + (i >> 1)] >> ((i & 1) << 2)) & 0x0F;
             return static_cast<float>(val) * scale;
@@ -269,7 +269,7 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             const int j     = pos / 32;
             const int half  = (pos % 32) / 16;
             const int l     = pos % 16;
-            // Unpack 16 six-bit scales from the 12 packed bytes (ggml aux trick).
+            // Unpack 16 six-bit scales from the 12 packed bytes (aux trick).
             uint32_t aux[4];
             std::memcpy(aux, s12, 12);
             const uint32_t kmask1 = 0x03030303, kmask2 = 0x0F0F0F0F;

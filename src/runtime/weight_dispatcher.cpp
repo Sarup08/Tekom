@@ -89,23 +89,12 @@ void WeightDispatcher::load_single_weight(
     }
     std::cout << "]" << std::endl;
 
-    // Phase 6.16 audit (source-backed): the quantized GEMV branches in
-    // dispatch_gemm() are currently UNREACHABLE in normal transformer
-    // execution. The real loading path (llama_model::parse_gguf ->
-    // GgufParser) dequantizes every tensor to FP32 eagerly and records
-    // llama_quant_type::F32 for every tensor, so:
-    //   - qw.quant_type is always F32 for file-loaded models;
-    //   - qw.raw_data and qw.scales are never populated by this loader;
-    //   - the FP8/Q4/Q8 kernel paths in the backends exist and are
-    //     unit-tested directly, but production execution always takes the
-    //     FP32 path (or the dequantized-fallback path when a quantized
-    //     kernel is unavailable).
-    // This is a documented architectural limitation, not a bug: the
-    // quantized branches are exercised by tests via
-    // llama_model::set_weight_data()/set_tensor_quant(), and they remain
-    // correct for when raw quantized bytes are preserved in a future phase.
-    // Do not treat the "For now, all weights are FP32" behavior as a
-    // silent fallback: it is the only path the loader currently produces.
+    // Loading path (llama_model::parse_gguf -> GgufParser) preserves the
+    // file's quant type + raw bytes for every GGUF tensor. This dispatcher
+    // then decides per-tensor placement:
+    //   - GPU-resident: dequantized to F32 (qw.data = f32, qw.quant_type = F32);
+    //   - CPU-offload:  quant type + raw_data preserved (qw.quant_type = Q8_0 etc),
+    //     so the CPU backend's quantized GEMV kernels are reachable in production.
 
     // Allocate GPU memory for FP32 weights
     int64_t n_rows = qw.shape.dims[0];

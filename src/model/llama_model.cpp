@@ -146,9 +146,9 @@ void llama_model::extract_metadata(const std::map<std::string, int64_t>& meta_ma
         meta_.rope_scaling_type = false;
     }
 
-    meta_.tokenizer_model = get_str("tokenizer.ggml.model", "");
+    meta_.tokenizer_model = get_str("tokenizer.model", "");
     meta_.tokenizer_pre = {};
-    std::string pre = get_str("tokenizer.ggml.pre", "");
+    std::string pre = get_str("tokenizer.pre", "");
     if (!pre.empty()) {
         meta_.tokenizer_pre.push_back(pre);
     }

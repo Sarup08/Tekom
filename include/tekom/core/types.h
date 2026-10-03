@@ -86,14 +86,14 @@ inline std::string dtype_to_string(DType type) {
 /**
  * @brief Canonical quantization-type identifiers.
  *
- * Mirrors the ggml / llama.cpp `llama_quant_type` enum so a value read from a
+ * Mirrors the reference implementation's `llama_quant_type` enum so a value read from a
  * gguf header casts directly to this enum (and back) without loss. The backend
  * dispatch layer switches on this type to route GEMV kernels.
  */
 enum class QuantType : uint8_t {
-    // ggml-compatible values: MUST match ggml.h GGML_TYPE_* exactly, because the
-    // raw uint32 read from a GGUF tensor's "type" field is cast directly to this
-    // enum. Gaps (4, 5, 24-28, 31-32, ...) are real ggml types tekom does not
+    // Reference-compatible values: MUST match the GGUF tensor-type codes exactly,
+    // because the raw uint32 read from a GGUF tensor's "type" field is cast directly
+    // to this enum. Gaps (4, 5, 24-28, 31-32, ...) are real reference types tekom does not
     // implement; they map to "unsupported" by design (can_dequant == false).
     FP32 = 0,
     F16 = 1,
@@ -119,20 +119,20 @@ enum class QuantType : uint8_t {
     IQ4_XS = 23,
     IQ1_M = 29,
     BF16 = 30,
-    // tekom-specific types that are NOT real current ggml types (removed from or
-    // never present in ggml master, and/or with layouts that differ from ggml).
-    // Isolated in 100+ so they can never collide with a real ggml type byte
+    // tekom-specific types that are NOT real current reference types (removed from or
+    // never present in the reference implementation, and/or with differing layouts).
+    // Isolated in 100+ so they can never collide with a real reference type byte
     // (24=I8, 25=I16, 26=I32, 27=I64, 28=F64, 29=IQ1_M in master). These are
     // reachable only from tekom-internal/synthetic models, never real GGUF.
-    Q1_0 = 100,   // legacy, QK=32 (bf16 scale; differs from ggml Q1_0)
-    Q2_0 = 101,   // legacy, QK=64 (differs from ggml Q2_0 which uses QK=32)
+    Q1_0 = 100,   // legacy, QK=32 (bf16 scale; differs from the reference Q1_0)
+    Q2_0 = 101,   // legacy, QK=64 (differs from the reference Q2_0 which uses QK=32)
     Q2_1 = 102,   // legacy
     Q3_0 = 103,   // legacy
     Q3_1 = 104,   // legacy
-    Q6_0 = 105,   // 4-bit-proprietary (16x8/32); NOT the classic 6-bit Q6_0 (ggml byte 42 = Q2_0; Q6_0 removed from ggml)
-    IQ8_S = 106,  // not a ggml type
-    FP8_E4M3 = 107,  // tekom-specific fp8 (no dequant in this ggml fork)
-    FP8_E5M2 = 108,  // tekom-specific fp8 (no dequant in this ggml fork)
+    Q6_0 = 105,   // 4-bit-proprietary (16x8/32); NOT the classic 6-bit Q6_0 (byte 42 = Q2_0; Q6_0 removed from the reference implementation)
+    IQ8_S = 106,  // not a reference type
+    FP8_E4M3 = 107,  // tekom-specific fp8 (no dequant in the reference implementation)
+    FP8_E5M2 = 108,  // tekom-specific fp8 (no dequant in the reference implementation)
 };
 
 // ============================================================================

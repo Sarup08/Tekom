@@ -67,11 +67,14 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantScheme type,
             float scale = max_abs / 7.0f;
             params.scale = scale;
 
-            size_t nbytes = num_blocks * (block_size / 2 + 1); // 16 bytes per block (1 scale + 16 half-bytes)
+            size_t nbytes = num_blocks * (block_size / 2 + 1); // 17 bytes per block: 1 scale + 16 data (2 elems/byte)
             auto buf = std::make_shared<Buffer>(
                 allocator->allocate(nbytes), nbytes,
                 allocator->get_device_id(), allocator);
             auto* out = static_cast<uint8_t*>(buf->data);
+            // Zero the data region: a partial block's last byte may only get its low
+            // nibble written, and the allocator does not zero memory.
+            std::memset(out, 0, nbytes);
 
             for (int64_t b = 0; b < num_blocks; ++b) {
                 float block_max = 0;
@@ -81,6 +84,9 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantScheme type,
                     block_max = std::max(block_max, std::abs(data[i]));
                 }
                 float block_scale = block_max / 7.0f;
+                if (block_scale == 0.0f) block_scale = 1.0f;  // all-zero block: avoid div-by-zero
+                // ponytail: 1-byte scale caps block_max at 7.0 (scale*255 must fit); fine for
+                // normalized weights, silently wrong for larger ranges. Upgrade: f16 scale.
                 out[b * 17] = static_cast<uint8_t>(block_scale * 255);
 
                 for (int64_t i = start; i < end; ++i) {
@@ -89,9 +95,9 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantScheme type,
                     int idx = (i - start) / 2;
                     int offset = (i - start) % 2;
                     if (offset == 0) {
-                        out[b * 17 + 1 + idx * 2] = static_cast<uint8_t>((val & 0xF) | ((val >> 4) & 0xF0));
+                        out[b * 17 + 1 + idx] = static_cast<uint8_t>(val & 0xF);
                     } else {
-                        out[b * 17 + 1 + idx * 2] |= static_cast<uint8_t>(((val & 0xF) << 4));
+                        out[b * 17 + 1 + idx] |= static_cast<uint8_t>((val & 0xF) << 4);
                     }
                 }
             }
@@ -161,10 +167,10 @@ Tensor dequantize_tensor(const QuantizedTensor& input, QuantScheme type,
                     int offset = (i - start) % 2;
                     int8_t val;
                     if (offset == 0) {
-                        val = static_cast<int8_t>(data[b * 17 + 1 + idx * 2] & 0x0F);
+                        val = static_cast<int8_t>(data[b * 17 + 1 + idx] & 0x0F);
                         if (val & 0x08) val |= 0xF0; // Sign extend
                     } else {
-                        val = static_cast<int8_t>((data[b * 17 + 1 + idx * 2] >> 4) & 0x0F);
+                        val = static_cast<int8_t>((data[b * 17 + 1 + idx] >> 4) & 0x0F);
                         if (val & 0x08) val |= 0xF0; // Sign extend
                     }
                     out[i] = val * block_scale;

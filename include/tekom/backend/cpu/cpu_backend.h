@@ -119,7 +119,7 @@ public:
     void dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
                             const float* x, float* y,
                             int64_t n_rows, int64_t n_cols) override {
-        // Phase 6.16 bug fix: ggml Q4_0 packs qs[j] low nibble -> element j,
+        // Phase 6.16 bug fix: Q4_0 packs qs[j] low nibble -> element j,
         // high nibble -> element j + n_cols/2 (split layout, requires
         // n_cols % 32 == 0). The old code paired nibbles sequentially
         // (x[i*2], x[i*2+1]), which is wrong for real Q4_0 data.
@@ -183,9 +183,9 @@ public:
         }
     }
 
-    // ── Phase 6.20: Dedicated hoisted GEMV kernels (CPU, real ggml layouts) ──
+    // ── Phase 6.20: Dedicated hoisted GEMV kernels (CPU, real reference layouts) ──
     //
-    // Per-type GEMV kernels over the packed ggml buffer. Each decodes the block's
+    // Per-type GEMV kernels over the packed buffer. Each decodes the block's
     // scale(s) ONCE, then applies the pre-decoded scale to every element in the
     // block. Bit-identical to the uniform per-element loop (which calls
     // dequant_element, re-decoding the scale per element) — only the scale decode
@@ -417,7 +417,7 @@ public:
         }
     }
 
-    // ── Phase 6.20: Generic Quantized GEMV (CPU, real ggml layouts) ────
+    // ── Phase 6.20: Generic Quantized GEMV (CPU, real reference layouts) ────
     void dispatch_gemv(QuantType quant, const uint8_t* A,
                        const float* x, float* y,
                        int64_t n_rows, int64_t n_cols) override {

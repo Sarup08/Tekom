@@ -4,7 +4,7 @@
 //   per-element path (dequant_element per element) for Q4_0/Q8_0/Q4_K/Q6_K.
 //
 // Why this exists: the golden test (test_quant_golden) locks byte-exact dequant
-// against real ggml, but it cannot catch a scale-hoisting bug in the GEMV kernels
+// against the reference, but it cannot catch a scale-hoisting bug in the GEMV kernels
 // (e.g. a wrong scale application, a dropped dmin, or a nibble/scale-index slip)
 // because both the kernel and a naive reference would share the same dequant math.
 // This test instead feeds a deterministic byte pattern, computes the GEMV two ways

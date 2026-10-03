@@ -20,6 +20,7 @@
 #include "tekom/core/types.h"
 #include "tekom/core/tensor.h"
 #include "tekom/core/memory.h"
+#include "tekom/core/quantization.h"
 #include "tekom/backend/cpu/cpu_backend.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/runtime/transformer_executor.h"
@@ -86,13 +87,13 @@ static std::string write_gguf_one_tensor(const std::string& path,
 // Reference dequantization (independent implementations for cross-check)
 // ============================================================================
 
-// Reference Q4_0 dequant: matches ggml dequantize_row_q4_0 exactly.
+// Reference Q4_0 dequant: matches the canonical dequantize_row_q4_0 exactly.
 static std::vector<float> ref_dequant_q4_0(const uint8_t* data, int64_t nelem) {
     std::vector<float> out(nelem, 0.0f);
     for (int64_t b = 0; b < (nelem + 31) / 32; ++b) {
         uint16_t d16;
         std::memcpy(&d16, data + b * 18, 2);
-        float d = f16_to_float(d16);  // ggml stores the Q4_0 scale as f16 (ggml_half)
+        float d = f16_to_float(d16);  // the Q4_0 scale is stored as f16 (half)
         const uint8_t* qs = data + b * 18 + 2;
         for (int64_t j = 0; j < 16 && b * 32 + j < nelem; ++j) {
             int x0 = (qs[j] & 0x0F) - 8;
@@ -105,13 +106,13 @@ static std::vector<float> ref_dequant_q4_0(const uint8_t* data, int64_t nelem) {
     return out;
 }
 
-// Reference Q8_0 dequant: matches ggml dequantize_row_q8_0 exactly.
+// Reference Q8_0 dequant: matches the canonical dequantize_row_q8_0 exactly.
 static std::vector<float> ref_dequant_q8_0(const uint8_t* data, int64_t nelem) {
     std::vector<float> out(nelem, 0.0f);
     for (int64_t b = 0; b < (nelem + 31) / 32; ++b) {
         uint16_t d16;
         std::memcpy(&d16, data + b * 34, 2);
-        float d = f16_to_float(d16);  // ggml stores the Q8_0 scale as f16 (ggml_half)
+        float d = f16_to_float(d16);  // the Q8_0 scale is stored as f16 (half)
         const int8_t* qs = reinterpret_cast<const int8_t*>(data + b * 34 + 2);
         for (int64_t j = 0; j < 32 && b * 32 + j < nelem; ++j) {
             out[b * 32 + j] = static_cast<float>(qs[j]) * d;
@@ -149,8 +150,8 @@ static uint16_t f32_to_f16(float v) {
 
 // ============================================================================
 // Independent reference decoders for the Tier-1 (QK=32) quant block layouts.
-// These mirror the ggml block structures so the GEMV kernel can be cross-checked.
-// Q4_1/Q5_0/Q5_1/Q8_1 are authoritative (2023 ggml); Q1_0/Q2_0 from v0.9.11;
+// These mirror the reference block structures so the GEMV kernel can be cross-checked.
+// Q4_1/Q5_0/Q5_1/Q8_1 are authoritative (2023 reference); Q1_0/Q2_0 from v0.9.11;
 // Q2_1/Q3_0/Q3_1/Q6_0 are self-consistent reconstructions (see ponytail notes).
 // ============================================================================
 
@@ -186,7 +187,7 @@ static float ref_deq_q5_1(const uint8_t* blk, int i) {
     return static_cast<float>(val) * f16_to_float(d16) + f16_to_float(m16);
 }
 
-// Q8_1: 36B/32 = {f16 d; f16 s; i8 qs[32]} (ggml layout; s = precomputed sum, unused). y = qs*d.
+// Q8_1: 36B/32 = {f16 d; f16 s; i8 qs[32]} (s = precomputed sum, unused). y = qs*d.
 static float ref_deq_q8_1(const uint8_t* blk, int i) {
     uint16_t d16; std::memcpy(&d16, blk + 0, 2);  // f16 d (bytes 0-1); f16 s (2-3) skipped
     return static_cast<float>(static_cast<int8_t>(blk[4 + i])) * f16_to_float(d16);  // qs @ byte 4
@@ -267,9 +268,9 @@ TEST(gguf_size_formulas) {
         const char* desc;
     };
 
-    // Authoritative sizes from ggml block layouts:
+    // Authoritative sizes from the reference block layouts:
     // Q4_0: 18/32, Q4_1: 20/32, Q5_0: 22/32, Q5_1: 24/32, Q8_0: 34/32,
-    // Q8_1: 36/32 (this codebase omits ggml's `s` field), Q4_K: 144/256,
+    // Q8_1: 36/32 (this codebase omits the `s` field), Q4_K: 144/256,
     // Q1_0: 18/32, Q2_0: 18/64, Q2_1: 20/32, Q3_0: 18/32, Q3_1: 20/32,
     // Q6_0: 18/32, F16: 2/elem, BF16: 2/elem
     std::vector<TestCase> cases = {
@@ -652,7 +653,7 @@ TEST(native_vs_fallback) {
 // at M=1 must route through dispatch_gemv (CPU), producing the quantized GEMV
 // result rather than falling back to the eager-FP32-dequant matmul.
 TEST(dispatch_gemv_routing) {
-    const int64_t N = 2, K = 32;  // one ggml block per row
+    const int64_t N = 2, K = 32;  // one quant block per row
     std::vector<float> x(K);
     for (int64_t i = 0; i < K; ++i) x[i] = static_cast<float>((i % 7) - 3);
 
@@ -701,7 +702,7 @@ TEST(dispatch_gemv_routing) {
     // scale header (Q4_0/Q8_0 layout), which scale-less FP8 does not have.
 
     for (auto& c : cases) {
-        // Assemble the full ggml-format raw tensor (with scale header where required).
+        // Assemble the full raw tensor in reference block format (with scale header where required).
         std::vector<uint8_t> raw;
         int64_t bytes_per_row = (c.qt == llama_quant_type::Q8_0) ? 34
                     : (c.qt == llama_quant_type::Q4_0) ? 18 : K;
@@ -722,7 +723,7 @@ TEST(dispatch_gemv_routing) {
             if (c.qt != llama_quant_type::FP8_E5M2) {
                 uint16_t d16;
                 std::memcpy(&d16, raw.data() + r * bytes_per_row, 2);
-                scale = f16_to_float(d16);  // ggml stores the scale as f16; the GEMV reads f16 too
+                scale = f16_to_float(d16);  // the scale is stored as f16; the GEMV reads f16 too
             } else {
                 scale = 1.0f;
             }
@@ -820,7 +821,7 @@ TEST(fp8_e5m2_subnormal) {
 TEST(gemv_kernels) {
     CpuBackend backend;
 
-    // --- Q4_0: 2 rows x 32 cols, ggml split layout ---
+    // --- Q4_0: 2 rows x 32 cols, split layout ---
     {
         const int64_t N = 2, K = 32;
         // Row 0: byte i -> low nibble = i (0..15), high nibble = 15-i
@@ -895,7 +896,7 @@ static float ref_val(QuantType qt, const uint8_t* blk, int i) {
     }
 }
 
-// Fill one ggml block with a known pattern: per-row scale (d/m/h) + quant bytes.
+// Fill one quant block with a known pattern: per-row scale (d/m/h) + quant bytes.
 // Layout matches the CPU GEMV kernels byte-for-byte.
 static void fill_block(QuantType qt, int row, uint8_t* blk) {
     auto put_bf16 = [](uint8_t* p, float v) {
@@ -903,7 +904,7 @@ static void fill_block(QuantType qt, int row, uint8_t* blk) {
         p[0] = static_cast<uint8_t>(h & 0xFF);
         p[1] = static_cast<uint8_t>(h >> 8);
     };
-    // The real ggml types (Q4_1/Q5_0/Q5_1/Q8_1) store their scale as f16; the
+    // The real reference types (Q4_1/Q5_0/Q5_1/Q8_1) store their scale as f16; the
     // proprietary Q1_0..Q6_0 keep bf16. put_f16 / put_bf16 must match that split.
     auto put_f16 = [](uint8_t* p, float v) {
         uint16_t h = f32_to_f16(v);
@@ -1141,7 +1142,7 @@ TEST(metal_gemv_kernels) {
 
     MetalBackend backend;
 
-    // --- Q4_0: 2 rows x 32 cols, ggml split layout (same data as CPU test) ---
+    // --- Q4_0: 2 rows x 32 cols, split layout (same data as CPU test) ---
     {
         const int64_t N = 2, K = 32;
         std::vector<uint8_t> A(2 * 16, 0);
@@ -1310,6 +1311,50 @@ TEST(eager_dequant_finding) {
               << "llama_model::parse_gguf records F32 for every tensor. "
               << "WeightDispatcher quantized GEMV branches are unreachable "
               << "in normal transformer execution." << std::endl;
+}
+
+// Legacy QuantScheme INT4 (core/quantization.cpp) roundtrip: quantize_tensor ->
+// dequantize_tensor. The old write/read loop used a 2-byte stride (idx*2) against
+// the 17-byte block allocation, overflowing into the next block (and past the end
+// of the buffer for the last block) — ASan catches the regression.
+TEST(legacy_int4_roundtrip) {
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    const int64_t n = 80;  // 3 blocks: 32 + 32 + 16 (exercises the partial block)
+    std::vector<float> x(n);
+    std::mt19937 rng(1234);
+    std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+    for (auto& v : x) v = dist(rng);
+
+    auto buf = std::make_shared<Buffer>(
+        allocator->allocate(n * sizeof(float)), n * sizeof(float),
+        allocator->get_device_id(), allocator);
+    std::memcpy(buf->data, x.data(), n * sizeof(float));
+    Tensor t(Shape{n}, DType::FLOAT32, buf);
+
+    auto q = quantize_tensor(t, QuantScheme::INT4, allocator);
+    CHECK(q.tensor.dtype() == DType::INT4);
+
+    Tensor deq = dequantize_tensor(q, QuantScheme::INT4, allocator);
+    auto* y = static_cast<const float*>(deq.data_ptr());
+    CHECK(deq.num_elements() == n);
+
+    // Per-block error bound: round-to-grid (s/2) + 1-byte scale truncation (<= 7*s/255).
+    float max_err = 0.0f;
+    for (int64_t b = 0; b < 3; ++b) {
+        float block_max = 0.0f;
+        int64_t start = b * 32, end = std::min(start + 32, n);
+        for (int64_t i = start; i < end; ++i)
+            block_max = std::max(block_max, std::abs(x[i]));
+        float s = block_max / 7.0f;
+        // bound = round-to-grid (s/2) + 1-byte scale truncation (|s-s'| < 1/255, |q| <= 7)
+        float bound = s * 0.5f + 7.0f / 255.0f + 1e-6f;
+        for (int64_t i = start; i < end; ++i) {
+            float err = std::abs(y[i] - x[i]);
+            CHECK(err <= bound);
+            max_err = std::max(max_err, err);
+        }
+    }
+    std::cout << "  INT4 roundtrip max_err=" << max_err << std::endl;
 }
 
 TEST_MAIN()

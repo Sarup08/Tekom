@@ -4,7 +4,7 @@
 //   uses: hoisted kernels for Q4_0/Q8_0/Q4_K/Q6_K, the fp8_e5m2 kernel, the FP32
 //   matmul path, and the uniform per-element dequant path for the rest).
 //
-// Why this exists: the golden test locks byte-exact dequant against real ggml and
+// Why this exists: the golden test locks byte-exact dequant against the reference and
 // the gemv_kernel test locks bit-identity of the hoisted kernels, but neither runs
 // the full dispatch_gemv switch across all 33 dequant-capable types at once. This
 // test feeds each type a deterministic tensor (the matching golden block bytes where

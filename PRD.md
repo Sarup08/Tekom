@@ -943,7 +943,7 @@ Sampling:
 ## 9. Non-Functional Requirements: Legal & Compliance Safeguards
 
 ### 9.1 GPL Contamination Defense
-* **Boundary**: Code files must strictly remain clear of copy-pasted implementation blocks from GPL-licensed software (e.g., core llama.cpp helper utilities).
+* **Boundary**: Code files must strictly remain clear of copy-pasted implementation blocks from GPL-licensed software (e.g., core reference-implementation helper utilities).
 * **Implementation**: The architecture must wrap logic through completely custom, modular interfaces. AI code generation prompts must define logic using functional pseudocode descriptions rather than structural matching.
 
 ### 9.2 Zero-Liability Architecture

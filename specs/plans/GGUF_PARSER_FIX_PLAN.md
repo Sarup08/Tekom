@@ -265,7 +265,7 @@ std::string read_string() {
 
 2. **Secondary tests:** Load other cached models
    - `unsloth/Llama-3-8B-Instruct-GGUF`
-   - `ggml-org/models`
+   - `a community model repo`
    - Any other GGUF files in `~/.cache/huggingface/hub/`
 
 3. **Edge case tests:**
@@ -342,8 +342,8 @@ If issues arise during implementation:
 
 ## References
 
-- [GGUF Format Specification](https://github.com/ggerganov/ggml/blob/master/docs/gguf.md)
-- [llama.cpp GGUF Parser](https://github.com/ggerganov/llama.cpp/blob/master/common/gguf.cpp) (reference implementation)
+- GGUF Format Specification (see the GGUF format documentation)
+- Reference-implementation GGUF parser (see the reference implementation's source)
 - [Current Implementation](src/ir/gguf_parser.cpp)
 
 ---
