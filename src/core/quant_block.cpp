@@ -40,16 +40,26 @@ float fp8_e4m3_to_float(uint8_t b) {
     return sign ? -v : v;
 }
 
-// OCP E5M2 (no inf/nan variant used here): [sign:1][exp:5][mant:2], bias 5.
-//   normal:    (-1)^s * 2^(e-5) * (1 + m/4),  e in 1..30
-//   subnormal: (-1)^s * m * 2^-6,             e == 0
+// OCP E5M2: [sign:1][exp:5][mant:2], bias 15. Matches every tekom kernel that
+// decodes E5M2 (CPU/Metal/CUDA GEMV, paged attention) and the committed
+// fp8_e5m2_subnormal test (0x3C == 1.0).
+//   normal:    (-1)^s * 2^(e-15) * (1 + m/4),  e in 1..30
+//   subnormal: (-1)^s * m * 2^-16,             e == 0
+//   inf/nan:   e == 31 (inf when m == 0, nan otherwise)
 float fp8_e5m2_to_float(uint8_t b) {
     const uint32_t sign = (b >> 7) & 1u;
     const uint32_t exp  = (b >> 2) & 0x1F;
     const uint32_t mant = b & 0x3;
-    float v = (exp == 0) ? std::ldexpf(static_cast<float>(mant), -6)
-                         : std::ldexpf(1.0f + static_cast<float>(mant) / 4.0f, static_cast<int>(exp) - 5);
-    return sign ? -v : v;
+    float v;
+    if (exp == 0) {
+        v = (mant == 0) ? (sign ? -0.0f : 0.0f) : std::ldexpf(static_cast<float>(mant), -16);
+    } else if (exp == 31) {
+        v = mant ? std::nanf("e5m2") : (sign ? -INFINITY : INFINITY);
+    } else {
+        v = std::ldexpf(1.0f + static_cast<float>(mant) / 4.0f, static_cast<int>(exp) - 15);
+    }
+    if (sign && !std::isnan(v)) v = -v;
+    return v;
 }
 
 }  // namespace

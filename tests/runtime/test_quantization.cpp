@@ -1061,20 +1061,21 @@ TEST(fp8_e4m3_decode) {
     std::remove(path.c_str());
 }
 
-// FP8 E5M2: single-byte decode (QK=1), checked against the E5M2 bit layout
-// (5 exp bits, bias 5; subnormal 2^-6). Known byte->value pairs — a real
+// FP8 E5M2: single-byte decode (QK=1), checked against the standard OCP E5M2
+// bit layout (5 exp bits, bias 15; subnormal 2^-16) — the same convention every
+// tekom kernel uses (see fp8_e5m2_subnormal). Known byte->value pairs — a real
 // formula check, not a self-consistent roundtrip.
 TEST(fp8_e5m2_decode) {
     uint8_t bytes[8] = {0x00, 0x04, 0x05, 0x07, 0x40, 0x45, 0xC0, 0x81};
     float expected[8] = {
         0.0f,                           // 0x00: zero
-        0.0625f,                        // 0x04: 2^1 * (1 + 0/4) * 2^-5
-        0.078125f,                      // 0x05: 2^-4 * (1 + 1/4)
-        0.109375f,                      // 0x07: 2^-4 * (1 + 3/4)
-        2048.0f,                        // 0x40: 2^16 * (1 + 0/4) * 2^-5 = 2^11
-        5120.0f,                        // 0x45: 2^17 * (1 + 1/4) * 2^-5 = 2^12 * 1.25
-        -2048.0f,                       // 0xC0: -2^11
-        -0.015625f,                     // 0x81: subnormal, -1 * 2^-6
+        std::ldexpf(1.0f, -14),         // 0x04: 2^1 * (1 + 0/4), e=1 -> 2^-14
+        std::ldexpf(1.25f, -14),        // 0x05: 2^1 * (1 + 1/4)
+        std::ldexpf(1.75f, -14),        // 0x07: 2^1 * (1 + 3/4)
+        2.0f,                           // 0x40: e=16 -> 2^(16-15) * 1 = 2.0
+        5.0f,                           // 0x45: e=17 -> 2^2 * (1 + 1/4)
+        -2.0f,                          // 0xC0: -2.0
+        -std::ldexpf(1.0f, -16),        // 0x81: subnormal, -1 * 2^-16
     };
     std::string path = "/tmp/p622_fp8e5m2.gguf";
     write_gguf_one_tensor(path, "w", {8}, 108, /*FP8_E5M2*/ std::vector<uint8_t>(bytes, bytes + 8));
