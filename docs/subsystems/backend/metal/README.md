@@ -56,7 +56,8 @@ The main entry point. Responsibilities:
 - **`copy_to_device` / `copy_from_device` — no-ops.** With `StorageModeShared` the
   host and device pointers are already the same memory, so copying is unnecessary.
 - **`synchronize()`** — drains pending work.
-- **`capabilities()`** — advertises every op for which an MSL kernel exists.
+- **`capabilities()`** — advertises every op for which an MSL kernel exists,
+  including `gemv` (see "Quantized GEMV dispatch" below).
 - **Pipeline management** — see "Shader compilation" below.
 
 ## Shader compilation
@@ -67,8 +68,11 @@ runtime with `[device newLibraryWithSource:options:error:]` and the resulting
 `MTLComputePipelineState` is cached in `pipeline_cache_`.
 
 - `initialize_hardware()` compiles every pipeline once (add, mul, fill, matmul,
-  rms_norm, rms_norm_with_weights, swiglu, yarn_rope, gemv_q4_0/q8_0/fp8,
-  flash_attention_v2, paged_attention_v1, fused_rms_norm_gemv, fused_add_swiglu).
+   rms_norm, rms_norm_with_weights, swiglu, yarn_rope, gemv_q4_0/q8_0/fp8,
+   gemv_q4_0_raw/gemv_q8_0_raw, gemv_q4_k/q5_k/q6_k/q8_k,
+   gemv_q4_1/q5_0/q5_1/q8_1, gemv_iq2xxs/iq2xs/iq2s/iq3xxs/iq3s/iq1s/iq1m/iq4nl/iq4xs,
+   flash_attention_v2,
+   paged_attention_v1, fused_rms_norm_gemv, fused_add_swiglu).
 - `get_or_create_pipeline(name)` returns the cached pipeline or recreates it if the
   cache is empty.
 
@@ -104,6 +108,30 @@ missing they log "Backend not initialized" and return; if the pipeline cache is
 empty they call `initialize_hardware()`. Every kernel runs to completion before the
 method returns (`waitUntilCompleted`), so callers get valid results immediately.
 
+## Quantized GEMV dispatch
+
+`dispatch_gemv(quant, A, x, y, n_rows, n_cols)` is the generic entry the runtime
+dispatcher calls for single-token decode (`M==1`). It is a real type switch:
+
+| Type | Path |
+| --- | --- |
+| FP32 | `dispatch_matmul` (N=1) |
+| FP8_E5M2 | `gemv_fp8_e5m2_kernel` (raw bytes, no per-block scale) |
+| Q4_0 / Q8_0 | `gemv_q4_0_raw_kernel` / `gemv_q8_0_raw_kernel` — read the real GGUF block layouts (`{f16 d; u8 qs[16]}` / `{f16 d; i8 qs[32]}`) directly, f16 scale hoisted per 32-element block; 1:1 MSL port of the CPU `_hoisted` kernels |
+| Q4_K / Q5_K / Q6_K / Q8_K | `gemv_q4_k_raw_kernel` etc. — 256-elem K super-blocks (`{f16 d,dmin; scales; qs[,qh]}` / `{ql; qh; i8 scales; f16 d}` / `{f32 d; qs}`); 1:1 MSL port of the CPU `_hoisted` K kernels |
+| Q4_1 / Q5_0 / Q5_1 / Q8_1 | `gemv_q4_1_raw_kernel` etc. — 32-elem simple blocks (`{f16 d[,m]; [u32 qh] u8 qs[16]}` / `{f16 d; f16 s; i8 qs[32]}`); Q5_0/Q5_1 decode the u32 `qh` high bit + 5-bit value; 1:1 MSL port of the CPU `dequant_element` cases |
+| IQ4_XS / IQ4_NL / IQ3_S / IQ3_XXS / IQ2_XS / IQ2_XXS / IQ2_S / IQ1_S / IQ1_M | `gemv_iq4xs_raw_kernel` etc. — 256-elem IQ super-blocks (IQ4_NL is 32-elem); affine super-block scales + min, sign nibbles, and per-type value grids read from one shared lookup-tables buffer; 1:1 MSL port of the CPU `dequant_element` cases |
+| anything else decodable (`can_dequant`) | CPU `dequant_element` loop into a temp FP32 buffer + `dispatch_matmul` (N=1), with one warning per type |
+| not decodable | throws |
+
+`capabilities()` advertises `gemv = true`, so the `WeightDispatcher` routes
+single-token quantized GEMV here instead of falling back to FP32 matmul. The
+separate-scales `dispatch_gemv_q4_0`/`dispatch_gemv_q8_0` IBackend methods remain
+for direct callers; `dispatch_gemv` uses the raw-A paths.
+
+Covered by `tests/runtime/test_metal_quant_gemv.cpp` (raw bytes of each layout vs
+the CPU `dequant_element` reference, float tolerance; auto-skips without Metal).
+
 ## Kernels in the shader source
 
 Each shader is a `kernel void` entry point, indexed into Metal buffers
@@ -116,9 +144,14 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 | RMS norm + weights | `rms_norm_with_weights_kernel` |
 | SiLU / SwiGLU | `swiglu_kernel` |
 | YaRN RoPE | `yarn_rope_kernel` |
-| GEMV (4-bit) | `gemv_q4_0_kernel` |
-| GEMV (int8) | `gemv_q8_0_kernel` |
+| GEMV (4-bit, separate scales) | `gemv_q4_0_kernel` |
+| GEMV (int8, separate scales) | `gemv_q8_0_kernel` |
 | GEMV (FP8 E5M2) | `gemv_fp8_e5m2_kernel` |
+| GEMV Q4_0 raw-A | `gemv_q4_0_raw_kernel` |
+| GEMV Q8_0 raw-A | `gemv_q8_0_raw_kernel` |
+| GEMV Q4_K / Q5_K / Q6_K / Q8_K raw-A | `gemv_q4_k_raw_kernel` / `gemv_q5_k_raw_kernel` / `gemv_q6_k_raw_kernel` / `gemv_q8_k_raw_kernel` |
+| GEMV Q4_1 / Q5_0 / Q5_1 / Q8_1 raw-A | `gemv_q4_1_raw_kernel` / `gemv_q5_0_raw_kernel` / `gemv_q5_1_raw_kernel` / `gemv_q8_1_raw_kernel` |
+| GEMV IQ (9 types) raw-A | `gemv_iq4xs_raw_kernel` / `gemv_iq4nl_raw_kernel` / `gemv_iq3s_raw_kernel` / `gemv_iq3xxs_raw_kernel` / `gemv_iq2xs_raw_kernel` / `gemv_iq2xxs_raw_kernel` / `gemv_iq2s_raw_kernel` / `gemv_iq1s_raw_kernel` / `gemv_iq1m_raw_kernel` |
 | FlashAttention-2 | `flash_attention_v2` |
 | Paged Attention | `paged_attention_v1` |
 | Fused RMS-Norm + GEMV | `fused_rms_norm_gemv` |
@@ -136,7 +169,11 @@ Not present in the Metal backend; dispatch methods only log a success message.
   stubs that log "not yet implemented".
 - Memory allocation is unbounded per call: every dispatch wraps its raw pointers in
   fresh `MTLBuffer`s rather than reusing allocator-backed buffers, so small ops
-  allocate on the hot path.
+  allocate on the hot path. The `dispatch_gemv` dequant fallback additionally
+  allocates a full `n_rows × n_cols` FP32 temp per call — correct, but 4× the
+   weight's raw size.    The Q/K/simple-Q/IQ families (Q4_0/Q8_0, the K super-blocks,
+   Q4_1/Q5_0/Q5_1/Q8_1, and the 9 IQ types) now have dedicated kernels; the
+   fallback remains only for the niche Q2_K/Q3_K (Phase 6).
 - `matmul_kernel` and the attention kernels are reference implementations; production
   would use `MPSMatrixMultiply` / MPS attention for performance.
 

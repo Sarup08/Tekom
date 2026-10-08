@@ -193,7 +193,7 @@ float fp8_e5m2_to_float(uchar val) {
         float_bits = (sign << 31) | ((exp + (127 - 15)) << 23) | (mant << 21);
     }
 
-    return as_float(float_bits);
+    return as_type<float>(float_bits);
 }
 
 kernel void gemv_fp8_e5m2_kernel(
@@ -223,6 +223,684 @@ kernel void gemv_fp8_e5m2_kernel(
     if (tid.x == 0) {
         y[row_idx] = sum;
     }
+}
+
+// ============================================================================
+// Phase 1: raw-A Q8_0 / Q4_0 GEMV — real GGUF block layouts, f16 scale hoisted
+// per 32-elem block. 1:1 MSL port of the CPU _hoisted kernels (cpu_backend.h).
+// Mirrors the embedded GEMV_Q8_0_RAW / GEMV_Q4_0_RAW sources in
+// metal_backend.mm (which are the compiled ones).
+// ============================================================================
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q8_0_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 34;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 34;
+        uint16_t d16 = (uint16_t)blk[0] | ((uint16_t)blk[1] << 8);
+        float scale = f16_to_float(d16);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            sum += (float)((int8_t)blk[2 + i]) * scale * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+kernel void gemv_q4_0_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 18;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 18;
+        uint16_t d16 = (uint16_t)blk[0] | ((uint16_t)blk[1] << 8);
+        float scale = f16_to_float(d16);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t byte = blk[2 + idx];
+            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+            sum += (float)(val - 8) * scale * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+// ============================================================================
+// Phase 2–3: raw-A K-family GEMV — 256-elem super-blocks. 1:1 MSL port of the
+// CPU _hoisted kernels (cpu_backend.h); mirrors the embedded GEMV_Q4_K /
+// GEMV_Q5_K / GEMV_Q6_K / GEMV_Q8_K sources in metal_backend.mm.
+// ============================================================================
+
+kernel void gemv_q4_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 144;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 144;
+        constant const uint8_t* scales = blk + 4;
+        constant const uint8_t* qs = blk + 16;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float dmin = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        float ds[8];
+        float dm[8];
+        for (int h = 0; h < 8; ++h) {
+            uint8_t sc, m;
+            if (h < 4) {
+                sc = scales[h] & 63;
+                m = scales[h + 4] & 63;
+            } else {
+                sc = (uint8_t)((scales[h + 4] & 0xF) | ((scales[h - 4] >> 6) << 4));
+                m = (uint8_t)((scales[h + 4] >> 4) | ((scales[h] >> 6) << 4));
+            }
+            ds[h] = d * (float)sc;
+            dm[h] = dmin * (float)m;
+        }
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int group = i / 64;
+            int sub = (i % 64) / 32;
+            int l = i % 32;
+            uint8_t q4 = sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF);
+            int h = group * 2 + sub;
+            sum += ((float)q4 * ds[h] - dm[h]) * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+kernel void gemv_q5_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 176;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 176;
+        constant const uint8_t* scales = blk + 4;
+        constant const uint8_t* qh = blk + 16;
+        constant const uint8_t* qs = blk + 48;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float dmin = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        float ds[8];
+        float dm[8];
+        for (int h = 0; h < 8; ++h) {
+            uint8_t sc, m;
+            if (h < 4) {
+                sc = scales[h] & 63;
+                m = scales[h + 4] & 63;
+            } else {
+                sc = (uint8_t)((scales[h + 4] & 0xF) | ((scales[h - 4] >> 6) << 4));
+                m = (uint8_t)((scales[h + 4] >> 4) | ((scales[h] >> 6) << 4));
+            }
+            ds[h] = d * (float)sc;
+            dm[h] = dmin * (float)m;
+        }
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int group = i / 64;
+            int sub = (i % 64) / 32;
+            int l = i % 32;
+            uint8_t u = sub ? (2 << (2 * group)) : (1 << (2 * group));
+            uint8_t q5 = (sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF))
+                       + ((qh[l] & u) ? 16 : 0);
+            int h = group * 2 + sub;
+            sum += ((float)q5 * ds[h] - dm[h]) * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+kernel void gemv_q6_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 210;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 210;
+        constant const uint8_t* ql = blk;
+        constant const uint8_t* qh = blk + 128;
+        constant const int8_t* scales = (constant const int8_t*)(blk + 192);
+        float d = f16_to_float((uint16_t)blk[208] | ((uint16_t)blk[209] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int super = i / 128;
+            int pos = i % 128;
+            int group = pos / 32;
+            int l = pos % 32;
+            int is = l / 16;
+            uint8_t qlb = ql[super * 64 + l + ((group & 1) ? 32 : 0)];
+            uint8_t lo = (group < 2) ? (qlb & 0xF) : (qlb >> 4);
+            uint8_t hi = (qh[super * 32 + l] >> (group * 2)) & 3;
+            int q6 = (int)(lo | (hi << 4)) - 32;
+            sum += d * (float)scales[super * 8 + group * 2 + is] * (float)q6 * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+kernel void gemv_q8_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 292;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 292;
+        uint32_t dbits = (uint32_t)blk[0] | ((uint32_t)blk[1] << 8)
+                       | ((uint32_t)blk[2] << 16) | ((uint32_t)blk[3] << 24);
+        float d = as_type<float>(dbits);
+        constant const int8_t* qs = (constant const int8_t*)(blk + 4);
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            sum += d * (float)qs[i] * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+// Phase 4: Q4_1 {f16 d; f16 m; u8 qs[16]} 20B/32 (4-bit, nibble in [0,15])
+kernel void gemv_q4_1_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 20;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 20;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t byte = blk[4 + idx];
+            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+            sum += ((float)val * scale + minv) * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+// Phase 4: Q5_0 {f16 d; u32 qh; u8 qs[16]} 22B/32 (5-bit, qh high bits, val-16)
+kernel void gemv_q5_0_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 22;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 22;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        uint32_t qh = (uint32_t)blk[2] | ((uint32_t)blk[3] << 8)
+                    | ((uint32_t)blk[4] << 16) | ((uint32_t)blk[5] << 24);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+            uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
+            int x0 = ((blk[6 + idx] & 0x0F) | xh0) - 16;
+            int x1 = ((blk[6 + idx] >> 4) | xh1) - 16;
+            int val = (i < 16) ? x0 : x1;
+            sum += (float)val * scale * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+// Phase 4: Q5_1 {f16 d; f16 m; u32 qh; u8 qs[16]} 24B/32 (5-bit, val*scale+m)
+kernel void gemv_q5_1_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 24;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 24;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        uint32_t qh = (uint32_t)blk[4] | ((uint32_t)blk[5] << 8)
+                    | ((uint32_t)blk[6] << 16) | ((uint32_t)blk[7] << 24);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+            uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
+            int x0 = (blk[8 + idx] & 0x0F) | xh0;
+            int x1 = (blk[8 + idx] >> 4) | xh1;
+            int val = (i < 16) ? x0 : x1;
+            sum += ((float)val * scale + minv) * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+// Phase 4: Q8_1 {f16 d; f16 s; i8 qs[32]} 36B/32 (s unused, int8 * scale)
+kernel void gemv_q8_1_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 36;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 36;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        constant const int8_t* qs = (constant const int8_t*)(blk + 4);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            sum += (float)qs[i] * scale * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+// ============================================================================
+// Phase 5: raw-A IQ-family GEMV — the 9 IQ types. Each block reads a single
+// shared lookup-tables buffer (buffer 3): kmask/ksigns + the per-type value
+// grids. The OFF_* u64/u32/byte offsets below mirror the host IQ_T_* constexprs
+// in metal_backend.mm, so the .metal reference and the embedded sources agree.
+// 1:1 MSL port of dequant_element (quant_block.cpp); reuses the shared
+// f16_to_float above. 256-elem super-blocks (IQ4_NL uses 32-elem blocks).
+// ============================================================================
+#define OFF_KMASK_U8   0
+#define OFF_KSIGNS_U8  8
+#define OFF_IQ2XXS_U64 17
+#define OFF_IQ2XS_U64  273
+#define OFF_IQ2S_U64   785
+#define OFF_IQ3XXS_U32 3618
+#define OFF_IQ3S_U32   3874
+#define OFF_IQ4NL_I8   17544
+#define OFF_IQ1S_U64   2195
+
+kernel void gemv_iq2xxs_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 66;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 66;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            int base = 2 + 8 * ib32;
+            uint32_t a1 = (uint32_t)blk[base + 4] | ((uint32_t)blk[base + 5] << 8)
+                        | ((uint32_t)blk[base + 6] << 16) | ((uint32_t)blk[base + 7] << 24);
+            float db = d * (0.5f + (float)(a1 >> 28)) * 0.25f;
+            uint8_t gv = (uint8_t)((g64[OFF_IQ2XXS_U64 + blk[base + l]] >> (8u * (uint)j)) & 0xFFu);
+            uint8_t signs = grids[OFF_KSIGNS_U8 + ((a1 >> (7 * l)) & 127)];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += db * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+
+kernel void gemv_iq2xs_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 74;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 74;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint8_t sc = blk[66 + ib32];
+            float db = d * (0.5f + (float)(l / 2 ? (sc >> 4) : (sc & 0xF))) * 0.25f;
+            uint16_t u = (uint16_t)(blk[2 + 8 * ib32 + 2 * l] | (blk[2 + 8 * ib32 + 2 * l + 1] << 8));
+            uint8_t gv = (uint8_t)((g64[OFF_IQ2XS_U64 + (u & 511)] >> (8u * (uint)j)) & 0xFFu);
+            uint8_t signs = grids[OFF_KSIGNS_U8 + (u >> 9)];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += db * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+
+kernel void gemv_iq2s_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 82;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 82;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint8_t sc = blk[74 + ib32];
+            float dl = d * (0.5f + (float)(l / 2 ? (sc >> 4) : (sc & 0xF))) * 0.25f;
+            uint8_t qsb = blk[2 + 4 * ib32 + l];
+            uint8_t qhb = blk[66 + ib32];
+            uint16_t grid_idx = (uint16_t)(qsb | (((uint32_t)qhb << (8 - 2 * l)) & 0x300u));
+            uint8_t gv = grids[OFF_IQ2S_U64 * 8u + 8u * (uint)grid_idx + (uint)j];
+            uint8_t signs = blk[34 + 4 * ib32 + l];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += dl * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+
+kernel void gemv_iq3xxs_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint32_t* g32 = (constant const uint32_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 98;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 98;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint32_t aux = (uint32_t)blk[66 + 4 * ib32] | ((uint32_t)blk[67 + 4 * ib32] << 8)
+                          | ((uint32_t)blk[68 + 4 * ib32] << 16) | ((uint32_t)blk[69 + 4 * ib32] << 24);
+            float db = d * (0.5f + (float)(aux >> 28)) * 0.5f;
+            uint8_t sel = blk[2 + 8 * ib32 + 2 * l + (j >= 4 ? 1 : 0)];
+            uint8_t gv = (uint8_t)((g32[OFF_IQ3XXS_U32 + sel] >> (8u * (uint)(j & 3))) & 0xFFu);
+            uint8_t signs = grids[OFF_KSIGNS_U8 + ((aux >> (7 * l)) & 127)];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += db * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+
+kernel void gemv_iq3s_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint32_t* g32 = (constant const uint32_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 110;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 110;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint8_t sc = blk[106 + ib32 / 2];
+            float db = d * (1.0f + 2.0f * (float)(ib32 % 2 ? (sc >> 4) : (sc & 0xF)));
+            uint8_t qh = blk[66 + ib32];
+            uint8_t qsb = blk[2 + 8 * ib32 + 2 * l + (j >= 4 ? 1 : 0)];
+            int shift = (j >= 4) ? (7 - 2 * l) : (8 - 2 * l);
+            uint16_t grid_idx = (uint16_t)(qsb | ((qh << shift) & 0x100));
+            uint8_t gv = (uint8_t)((g32[OFF_IQ3S_U32 + grid_idx] >> (8u * (uint)(j & 3))) & 0xFFu);
+            uint8_t signs = blk[74 + 4 * ib32 + l];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += db * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+
+kernel void gemv_iq1s_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 50;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 50;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint16_t qh = (uint16_t)blk[34 + 2 * ib] | ((uint16_t)blk[35 + 2 * ib] << 8);
+            float dl = d * (2.0f * (float)((qh >> 12) & 7) + 1.0f);
+            float delta = (qh & 0x8000) ? -0.125f : 0.125f;
+            int idx = (int)blk[2 + 4 * ib + l] | (((qh >> (3 * l)) & 7) << 8);
+            int8_t gv = (int8_t)((g64[OFF_IQ1S_U64 + idx] >> (8u * (uint)j)) & 0xFFu);
+            sum += dl * ((float)gv + delta) * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+
+kernel void gemv_iq1m_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 56;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 56;
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint16_t s0 = (uint16_t)blk[48] | ((uint16_t)blk[49] << 8);
+            uint16_t s1 = (uint16_t)blk[50] | ((uint16_t)blk[51] << 8);
+            uint16_t s2 = (uint16_t)blk[52] | ((uint16_t)blk[53] << 8);
+            uint16_t s3 = (uint16_t)blk[54] | ((uint16_t)blk[55] << 8);
+            uint16_t scale_u16 = (uint16_t)((s0 >> 12) | ((s1 >> 8) & 0xF0)
+                                           | ((s2 >> 4) & 0xF00) | (s3 & 0xF000));
+            float d = f16_to_float(scale_u16);
+            uint16_t scv = (uint16_t)blk[48 + 2 * (ib / 2)] | ((uint16_t)blk[49 + 2 * (ib / 2)] << 8);
+            uint8_t s6 = (scv >> (6 * (ib % 2) + (l >= 2 ? 3 : 0))) & 7;
+            float dl = d * (2.0f * (float)s6 + 1.0f);
+            uint8_t qhb = blk[32 + 2 * ib + (l >= 2 ? 1 : 0)];
+            int idx = (int)blk[4 * ib + l] | (((uint16_t)qhb << ((l % 2) ? 4 : 8)) & 0x700);
+            int8_t gv = (int8_t)((g64[OFF_IQ1S_U64 + idx] >> (8u * (uint)j)) & 0xFFu);
+            float delta = (qhb & ((l % 2) ? 0x80 : 0x08)) ? -0.125f : 0.125f;
+            sum += dl * ((float)gv + delta) * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+
+kernel void gemv_iq4nl_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 18;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 18;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int j = (i < 16) ? i : i - 16;
+            uint8_t q = blk[2 + j];
+            int idx = (i < 16) ? (q & 0xF) : (q >> 4);
+            float gv = (float)((int8_t)grids[OFF_IQ4NL_I8 + idx]);
+            sum += d * gv * x[b * 32 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+
+kernel void gemv_iq4xs_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 136;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 136;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        uint16_t scales_h = (uint16_t)blk[2] | ((uint16_t)blk[3] << 8);
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib = i / 32, pos = i % 32;
+            uint8_t sl = blk[4 + ib / 2];
+            int ls = ((sl >> (4 * (ib % 2))) & 0xF) | (((scales_h >> (2 * ib)) & 3) << 4);
+            float dl = d * (float)(ls - 32);
+            int j = pos < 16 ? pos : pos - 16;
+            uint8_t q = blk[8 + 16 * ib + j];
+            int idx = (pos < 16) ? (q & 0xF) : (q >> 4);
+            float gv = (float)((int8_t)grids[OFF_IQ4NL_I8 + idx]);
+            sum += dl * gv * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
 }
 
 // ============================================================================
@@ -478,7 +1156,7 @@ float fp8_e5m2_to_float(uchar val) {
         float_bits = (sign << 31) | ((exp + (127 - 15)) << 23) | (mant << 21);
     }
 
-    return as_float(float_bits);
+    return as_type<float>(float_bits);
 }
 
 /**
