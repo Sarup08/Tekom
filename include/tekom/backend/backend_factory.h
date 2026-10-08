@@ -118,6 +118,19 @@ public:
     }
 
     /**
+     * @brief Select the best available backend overall (no per-op/device info).
+     *
+     * Priority: CUDA > Metal > CPU. Returns the first available backend.
+     * CPU is always registered, so this never returns nullptr.
+     */
+    IBackend* best_backend() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (IBackend* b = cuda_backend()) return b;
+        if (IBackend* b = metal_backend()) return b;
+        return cpu_backend();
+    }
+
+    /**
      * @brief Get the CPU backend (always available).
      */
     IBackend* cpu_backend() const {

@@ -1,7 +1,7 @@
 #include "tekom/model/llama_context.h"
 #include "tekom/model/llama_scheduler.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
-#include "tekom/backend/cpu/cpu_backend.h"
+#include "tekom/backend/backend_factory.h"
 #include "tekom/runtime/transformer_executor.h"
 #include <algorithm>
 #include <cmath>
@@ -488,8 +488,8 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
     // ── Initialize the TransformerExecutor for real inference ──
     // The executor loads model weights and executes the full forward pass:
     //   Embedding → Transformer Layers → Final RMSNorm → LM Head → Logits
-    // We use the CPU backend as the universal fallback. GPU backends (CUDA/Metal)
-    // can be plugged in by replacing the backend pointer.
+    // The backend is selected from the BackendFactory based on available
+    // hardware (CUDA > Metal > CPU); CPU is the universal fallback.
     try {
         executor_allocator_ = std::make_shared<CpuMemoryAllocator>();
         TransformerExecutorConfig exec_config;
@@ -513,11 +513,13 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
             exec_config.rope_orig_ctx = model->rope_orig_ctx();
         }
 
-        // Use the member cpu_backend_ instead of a local variable.
         // The executor stores a raw pointer to the backend, so the backend
-        // must outlive the executor. A member variable guarantees this.
+        // must outlive the executor. The BackendFactory is a process-lifetime
+        // singleton, which guarantees this.
+        IBackend* backend = BackendFactory::instance().best_backend();
+        std::cout << "[llama_context] Selected backend: " << backend->backend_id() << std::endl;
         executor_ = std::make_unique<TransformerExecutor>(
-            exec_config, &cpu_backend_, executor_allocator_);
+            exec_config, backend, executor_allocator_);
 
         // Load model weights into the executor.
         // The WeightDispatcher maps GGUF tensor names (e.g., "tok_embeddings.weight")

@@ -223,6 +223,10 @@ private:
 
     // Helper to get or compile a pipeline state
     void* get_or_create_pipeline(const std::string& kernel_name);
+
+    // Compile a single-function kernel into pipeline_cache_; logs the MSL
+    // compiler message to stderr on any failure (no throws).
+    void compile_pipeline(const char* source, const char* function_name, const char* cache_key);
 };
 
 } // namespace tekom

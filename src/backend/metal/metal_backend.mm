@@ -1766,705 +1766,94 @@ void MetalBackend::initialize_hardware() {
         return;
     }
 
+    // Compile all kernels. Each compiles independently: a failure logs the
+    // MSL compiler message to stderr and leaves the key out of
+    // pipeline_cache_, so the affected dispatch warns per call and the rest
+    // of the kernels still work.
+    struct KernelDef { const char* source; const char* function_name; const char* cache_key; };
+    const KernelDef kernels[] = {
+        {FLASH_ATTN_V2_SHADER_SOURCE, "flash_attention_v2", "flash_attention_v2"},
+        {PAGED_ATTN_V1_SHADER_SOURCE, "paged_attention_v1", "paged_attention_v1"},
+        {FUSED_RMS_NORM_GEMV_SHADER_SOURCE, "fused_rms_norm_gemv", "fused_rms_norm_gemv"},
+        {FUSED_ADD_SWIGLU_SHADER_SOURCE, "fused_add_swiglu", "fused_add_swiglu"},
+        {ADD_SHADER_SOURCE, "add_kernel", "add"},
+        {MUL_SHADER_SOURCE, "mul_kernel", "mul"},
+        {FILL_SHADER_SOURCE, "fill_kernel", "fill"},
+        {MATMUL_SHADER_SOURCE, "matmul_kernel", "matmul"},
+        {RMS_NORM_SHADER_SOURCE, "rms_norm_kernel", "rms_norm"},
+        {RMS_NORM_WITH_WEIGHTS_SHADER_SOURCE, "rms_norm_with_weights_kernel", "rms_norm_with_weights"},
+        {SWIGLU_SHADER_SOURCE, "swiglu_kernel", "swiglu"},
+        {YARN_ROPE_SHADER_SOURCE, "yarn_rope_kernel", "yarn_rope"},
+        {GEMV_Q4_0_SHADER_SOURCE, "gemv_q4_0_kernel", "gemv_q4_0"},
+        {GEMV_Q8_0_SHADER_SOURCE, "gemv_q8_0_kernel", "gemv_q8_0"},
+        {GEMV_FP8_E5M2_SHADER_SOURCE, "gemv_fp8_e5m2_kernel", "gemv_fp8_e5m2"},
+        {GEMV_Q8_0_RAW_SHADER_SOURCE, "gemv_q8_0_raw_kernel", "gemv_q8_0_raw"},
+        {GEMV_Q4_0_RAW_SHADER_SOURCE, "gemv_q4_0_raw_kernel", "gemv_q4_0_raw"},
+        {GEMV_Q4_K_SHADER_SOURCE, "gemv_q4_k_raw_kernel", "gemv_q4_k"},
+        {GEMV_Q5_K_SHADER_SOURCE, "gemv_q5_k_raw_kernel", "gemv_q5_k"},
+        {GEMV_Q6_K_SHADER_SOURCE, "gemv_q6_k_raw_kernel", "gemv_q6_k"},
+        {GEMV_Q8_K_SHADER_SOURCE, "gemv_q8_k_raw_kernel", "gemv_q8_k"},
+        {GEMV_Q2_K_SHADER_SOURCE, "gemv_q2_k_raw_kernel", "gemv_q2_k"},
+        {GEMV_Q3_K_SHADER_SOURCE, "gemv_q3_k_raw_kernel", "gemv_q3_k"},
+        {GEMV_Q4_1_SHADER_SOURCE, "gemv_q4_1_raw_kernel", "gemv_q4_1"},
+        {GEMV_Q5_0_SHADER_SOURCE, "gemv_q5_0_raw_kernel", "gemv_q5_0"},
+        {GEMV_Q5_1_SHADER_SOURCE, "gemv_q5_1_raw_kernel", "gemv_q5_1"},
+        {GEMV_Q8_1_SHADER_SOURCE, "gemv_q8_1_raw_kernel", "gemv_q8_1"},
+        {GEMV_IQ2_XXS_SHADER_SOURCE.c_str(), "gemv_iq2xxs_raw_kernel", "gemv_iq2xxs"},
+        {GEMV_IQ2_XS_SHADER_SOURCE.c_str(), "gemv_iq2xs_raw_kernel", "gemv_iq2xs"},
+        {GEMV_IQ2_S_SHADER_SOURCE.c_str(), "gemv_iq2s_raw_kernel", "gemv_iq2s"},
+        {GEMV_IQ3_XXS_SHADER_SOURCE.c_str(), "gemv_iq3xxs_raw_kernel", "gemv_iq3xxs"},
+        {GEMV_IQ3_S_SHADER_SOURCE.c_str(), "gemv_iq3s_raw_kernel", "gemv_iq3s"},
+        {GEMV_IQ1_S_SHADER_SOURCE.c_str(), "gemv_iq1s_raw_kernel", "gemv_iq1s"},
+        {GEMV_IQ1_M_SHADER_SOURCE.c_str(), "gemv_iq1m_raw_kernel", "gemv_iq1m"},
+        {GEMV_IQ4_NL_SHADER_SOURCE.c_str(), "gemv_iq4nl_raw_kernel", "gemv_iq4nl"},
+        {GEMV_IQ4_XS_SHADER_SOURCE.c_str(), "gemv_iq4xs_raw_kernel", "gemv_iq4xs"},
+    };
+    for (const auto& k : kernels) {
+        compile_pipeline(k.source, k.function_name, k.cache_key);
+    }
+}
+
+void MetalBackend::compile_pipeline(const char* source, const char* function_name,
+                                    const char* cache_key) {
+    if (!command_queue_) {
+        return;
+    }
     id<MTLDevice> device = command_queue_->device();
+
     NSError* error = nil;
+    id<MTLLibrary> library = [device newLibraryWithSource:[NSString stringWithUTF8String:source]
+                                                    options:nil
+                                                      error:&error];
+    if (!library) {
+        std::cerr << "[MetalBackend] Failed to compile '" << cache_key << "' shader: "
+                  << error.localizedDescription.UTF8String << std::endl;
+        return;
+    }
+
+    id<MTLFunction> function = [library newFunctionWithName:[NSString stringWithUTF8String:function_name]];
+    if (!function) {
+        std::cerr << "[MetalBackend] Failed to get '" << function_name
+                  << "' function for '" << cache_key << "' shader." << std::endl;
+        return;
+    }
+
     NSError* pipeline_error = nil;
-
-    // Compile FlashAttention V2 shader
-    id<MTLLibrary> flash_attn_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FLASH_ATTN_V2_SHADER_SOURCE]
-                                                             options:nil
-                                                               error:&error];
-    if (!flash_attn_library) {
-        std::cerr << "[MetalBackend] Failed to compile FlashAttention V2 shader: "
-                  << error.localizedDescription.UTF8String << std::endl;
-    } else {
-        id<MTLFunction> flash_attn_function = [flash_attn_library newFunctionWithName:@"flash_attention_v2"];
-        if (!flash_attn_function) {
-            std::cerr << "[MetalBackend] Failed to get FlashAttention V2 function." << std::endl;
-        } else {
-            NSError* pipeline_error = nil;
-            id<MTLComputePipelineState> flash_attn_pipeline = [device newComputePipelineStateWithFunction:flash_attn_function
-                                                                                                  error:&pipeline_error];
-            if (!flash_attn_pipeline) {
-                std::cerr << "[MetalBackend] Failed to create FlashAttention V2 pipeline: "
-                          << pipeline_error.localizedDescription.UTF8String << std::endl;
-            } else {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["flash_attention_v2"] = (void*)flash_attn_pipeline;
-                }
-             }
-        }
-    }
-
-    // Compile PagedAttention V1 shader
-    id<MTLLibrary> paged_attn_library = [device newLibraryWithSource:[NSString stringWithUTF8String:PAGED_ATTN_V1_SHADER_SOURCE]
-                                                            options:nil
-                                                              error:&error];
-    if (!paged_attn_library) {
-        std::cerr << "[MetalBackend] Failed to compile PagedAttention V1 shader: "
-                  << error.localizedDescription.UTF8String << std::endl;
-        return;
-    }
-
-    id<MTLFunction> paged_attn_function = [paged_attn_library newFunctionWithName:@"paged_attention_v1"];
-    if (!paged_attn_function) {
-        std::cerr << "[MetalBackend] Failed to get PagedAttention V1 function." << std::endl;
-        return;
-    }
-
-    pipeline_error = nil;
-    id<MTLComputePipelineState> paged_attn_pipeline = [device newComputePipelineStateWithFunction:paged_attn_function
-                                                                                         error:&pipeline_error];
-    if (!paged_attn_pipeline) {
-        std::cerr << "[MetalBackend] Failed to create PagedAttention V1 pipeline: "
+    id<MTLComputePipelineState> pipeline = [device newComputePipelineStateWithFunction:function
+                                                                                  error:&pipeline_error];
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] Failed to create '" << cache_key << "' pipeline: "
                   << pipeline_error.localizedDescription.UTF8String << std::endl;
         return;
     }
 
     {
         std::lock_guard<std::mutex> lock(pipeline_mutex_);
-        pipeline_cache_["paged_attention_v1"] = (void*)paged_attn_pipeline;
+        pipeline_cache_[cache_key] = (void*)pipeline;
     }
-    std::cout << "[MetalBackend] Compiled PagedAttention V1 pipeline." << std::endl;
-
-    // Compile Fused RMSNorm + GEMV shader
-    id<MTLLibrary> fused_rms_gemv_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FUSED_RMS_NORM_GEMV_SHADER_SOURCE]
-                                                                options:nil
-                                                                  error:&error];
-    if (fused_rms_gemv_library) {
-        id<MTLFunction> fused_rms_gemv_function = [fused_rms_gemv_library newFunctionWithName:@"fused_rms_norm_gemv"];
-        if (fused_rms_gemv_function) {
-            id<MTLComputePipelineState> fused_rms_gemv_pipeline = [device newComputePipelineStateWithFunction:fused_rms_gemv_function
-                                                                                                    error:&pipeline_error];
-            if (fused_rms_gemv_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["fused_rms_norm_gemv"] = (void*)fused_rms_gemv_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Fused RMSNorm+GEMV pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile Fused Add + SwiGLU shader
-    id<MTLLibrary> fused_swiglu_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FUSED_ADD_SWIGLU_SHADER_SOURCE]
-                                                             options:nil
-                                                               error:&error];
-    if (fused_swiglu_library) {
-        id<MTLFunction> fused_swiglu_function = [fused_swiglu_library newFunctionWithName:@"fused_add_swiglu"];
-        if (fused_swiglu_function) {
-            id<MTLComputePipelineState> fused_swiglu_pipeline = [device newComputePipelineStateWithFunction:fused_swiglu_function
-                                                                                                 error:&pipeline_error];
-            if (fused_swiglu_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["fused_add_swiglu"] = (void*)fused_swiglu_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Fused Add+SwiGLU pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile Add shader
-    id<MTLLibrary> add_library = [device newLibraryWithSource:[NSString stringWithUTF8String:ADD_SHADER_SOURCE]
-                                                     options:nil
-                                                       error:&error];
-    if (add_library) {
-        id<MTLFunction> add_function = [add_library newFunctionWithName:@"add_kernel"];
-        if (add_function) {
-            id<MTLComputePipelineState> add_pipeline = [device newComputePipelineStateWithFunction:add_function
-                                                                                          error:&pipeline_error];
-            if (add_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["add"] = (void*)add_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Add pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile Mul shader
-    id<MTLLibrary> mul_library = [device newLibraryWithSource:[NSString stringWithUTF8String:MUL_SHADER_SOURCE]
-                                                     options:nil
-                                                       error:&error];
-    if (mul_library) {
-        id<MTLFunction> mul_function = [mul_library newFunctionWithName:@"mul_kernel"];
-        if (mul_function) {
-            id<MTLComputePipelineState> mul_pipeline = [device newComputePipelineStateWithFunction:mul_function
-                                                                                          error:&pipeline_error];
-            if (mul_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["mul"] = (void*)mul_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Mul pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile Fill shader
-    id<MTLLibrary> fill_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FILL_SHADER_SOURCE]
-                                                      options:nil
-                                                        error:&error];
-    if (fill_library) {
-        id<MTLFunction> fill_function = [fill_library newFunctionWithName:@"fill_kernel"];
-        if (fill_function) {
-            id<MTLComputePipelineState> fill_pipeline = [device newComputePipelineStateWithFunction:fill_function
-                                                                                             error:&pipeline_error];
-            if (fill_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["fill"] = (void*)fill_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Fill pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile MatMul shader
-    id<MTLLibrary> matmul_library = [device newLibraryWithSource:[NSString stringWithUTF8String:MATMUL_SHADER_SOURCE]
-                                                      options:nil
-                                                        error:&error];
-    if (matmul_library) {
-        id<MTLFunction> matmul_function = [matmul_library newFunctionWithName:@"matmul_kernel"];
-        if (matmul_function) {
-            id<MTLComputePipelineState> matmul_pipeline = [device newComputePipelineStateWithFunction:matmul_function
-                                                                                               error:&pipeline_error];
-            if (matmul_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["matmul"] = (void*)matmul_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled MatMul pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile RMSNorm shader
-    id<MTLLibrary> rms_norm_library = [device newLibraryWithSource:[NSString stringWithUTF8String:RMS_NORM_SHADER_SOURCE]
-                                                      options:nil
-                                                        error:&error];
-    if (rms_norm_library) {
-        id<MTLFunction> rms_norm_function = [rms_norm_library newFunctionWithName:@"rms_norm_kernel"];
-        if (rms_norm_function) {
-            id<MTLComputePipelineState> rms_norm_pipeline = [device newComputePipelineStateWithFunction:rms_norm_function
-                                                                                               error:&pipeline_error];
-            if (rms_norm_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["rms_norm"] = (void*)rms_norm_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled RMSNorm pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile RMSNorm with weights shader
-    id<MTLLibrary> rms_norm_weights_library = [device newLibraryWithSource:[NSString stringWithUTF8String:RMS_NORM_WITH_WEIGHTS_SHADER_SOURCE]
-                                                               options:nil
-                                                                 error:&error];
-    if (!rms_norm_weights_library) {
-        std::cerr << "[MetalBackend] Failed to compile RMSNormWithWeights shader: "
-                  << error.localizedDescription.UTF8String << std::endl;
-    } else {
-        id<MTLFunction> rms_norm_weights_function = [rms_norm_weights_library newFunctionWithName:@"rms_norm_with_weights_kernel"];
-        if (!rms_norm_weights_function) {
-            std::cerr << "[MetalBackend] Failed to get RMSNormWithWeights function." << std::endl;
-        } else {
-            pipeline_error = nil;
-            id<MTLComputePipelineState> rms_norm_weights_pipeline = [device newComputePipelineStateWithFunction:rms_norm_weights_function
-                                                                                                    error:&pipeline_error];
-            if (!rms_norm_weights_pipeline) {
-                std::cerr << "[MetalBackend] Failed to create RMSNormWithWeights pipeline: "
-                          << pipeline_error.localizedDescription.UTF8String << std::endl;
-            } else {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["rms_norm_with_weights"] = (void*)rms_norm_weights_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled RMSNormWithWeights pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile SwiGLU shader
-    id<MTLLibrary> swiglu_library = [device newLibraryWithSource:[NSString stringWithUTF8String:SWIGLU_SHADER_SOURCE]
-                                                      options:nil
-                                                        error:&error];
-    if (swiglu_library) {
-        id<MTLFunction> swiglu_function = [swiglu_library newFunctionWithName:@"swiglu_kernel"];
-        if (swiglu_function) {
-            id<MTLComputePipelineState> swiglu_pipeline = [device newComputePipelineStateWithFunction:swiglu_function
-                                                                                               error:&pipeline_error];
-            if (swiglu_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["swiglu"] = (void*)swiglu_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled SwiGLU pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile YaRN RoPE shader
-    id<MTLLibrary> yarn_rope_library = [device newLibraryWithSource:[NSString stringWithUTF8String:YARN_ROPE_SHADER_SOURCE]
-                                                         options:nil
-                                                           error:&error];
-    if (yarn_rope_library) {
-        id<MTLFunction> yarn_rope_function = [yarn_rope_library newFunctionWithName:@"yarn_rope_kernel"];
-        if (yarn_rope_function) {
-            id<MTLComputePipelineState> yarn_rope_pipeline = [device newComputePipelineStateWithFunction:yarn_rope_function
-                                                                                                 error:&pipeline_error];
-            if (yarn_rope_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["yarn_rope"] = (void*)yarn_rope_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled YaRN RoPE pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile GEMV Q4_0 shader
-    id<MTLLibrary> gemv_q4_0_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q4_0_SHADER_SOURCE]
-                                                         options:nil
-                                                           error:&error];
-    if (gemv_q4_0_library) {
-        id<MTLFunction> gemv_q4_0_function = [gemv_q4_0_library newFunctionWithName:@"gemv_q4_0_kernel"];
-        if (gemv_q4_0_function) {
-            id<MTLComputePipelineState> gemv_q4_0_pipeline = [device newComputePipelineStateWithFunction:gemv_q4_0_function
-                                                                                                  error:&pipeline_error];
-            if (gemv_q4_0_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q4_0"] = (void*)gemv_q4_0_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q4_0 pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile GEMV Q8_0 shader
-    id<MTLLibrary> gemv_q8_0_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q8_0_SHADER_SOURCE]
-                                                         options:nil
-                                                           error:&error];
-    if (gemv_q8_0_library) {
-        id<MTLFunction> gemv_q8_0_function = [gemv_q8_0_library newFunctionWithName:@"gemv_q8_0_kernel"];
-        if (gemv_q8_0_function) {
-            id<MTLComputePipelineState> gemv_q8_0_pipeline = [device newComputePipelineStateWithFunction:gemv_q8_0_function
-                                                                                                  error:&pipeline_error];
-            if (gemv_q8_0_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q8_0"] = (void*)gemv_q8_0_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q8_0 pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile GEMV FP8 E5M2 shader
-    id<MTLLibrary> gemv_fp8_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_FP8_E5M2_SHADER_SOURCE]
-                                                        options:nil
-                                                          error:&error];
-    if (!gemv_fp8_library) {
-        std::cerr << "[MetalBackend] FP8 shader compilation failed: "
-                  << [[error localizedDescription] UTF8String] << std::endl;
-    } else {
-        id<MTLFunction> gemv_fp8_function = [gemv_fp8_library newFunctionWithName:@"gemv_fp8_e5m2_kernel"];
-        if (!gemv_fp8_function) {
-            std::cerr << "[MetalBackend] FP8 kernel function not found" << std::endl;
-        } else {
-            id<MTLComputePipelineState> gemv_fp8_pipeline = [device newComputePipelineStateWithFunction:gemv_fp8_function
-                                                                                                 error:&pipeline_error];
-            if (!gemv_fp8_pipeline) {
-                std::cerr << "[MetalBackend] FP8 pipeline creation failed: "
-                          << [[pipeline_error localizedDescription] UTF8String] << std::endl;
-            } else {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_fp8_e5m2"] = (void*)gemv_fp8_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV FP8 E5M2 pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile GEMV Q8_0 raw-A shader (Phase 1)
-    id<MTLLibrary> gemv_q8_0_raw_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q8_0_RAW_SHADER_SOURCE]
-                                                         options:nil
-                                                           error:&error];
-    if (gemv_q8_0_raw_library) {
-        id<MTLFunction> gemv_q8_0_raw_function = [gemv_q8_0_raw_library newFunctionWithName:@"gemv_q8_0_raw_kernel"];
-        if (gemv_q8_0_raw_function) {
-            id<MTLComputePipelineState> gemv_q8_0_raw_pipeline = [device newComputePipelineStateWithFunction:gemv_q8_0_raw_function
-                                                                                                    error:&pipeline_error];
-            if (gemv_q8_0_raw_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q8_0_raw"] = (void*)gemv_q8_0_raw_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q8_0 raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile GEMV Q4_0 raw-A shader (Phase 1)
-    id<MTLLibrary> gemv_q4_0_raw_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q4_0_RAW_SHADER_SOURCE]
-                                                         options:nil
-                                                           error:&error];
-    if (gemv_q4_0_raw_library) {
-        id<MTLFunction> gemv_q4_0_raw_function = [gemv_q4_0_raw_library newFunctionWithName:@"gemv_q4_0_raw_kernel"];
-        if (gemv_q4_0_raw_function) {
-            id<MTLComputePipelineState> gemv_q4_0_raw_pipeline = [device newComputePipelineStateWithFunction:gemv_q4_0_raw_function
-                                                                                                    error:&pipeline_error];
-            if (gemv_q4_0_raw_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q4_0_raw"] = (void*)gemv_q4_0_raw_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q4_0 raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q4_k_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q4_K_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q4_k_library) {
-        id<MTLFunction> gemv_q4_k_function = [gemv_q4_k_library newFunctionWithName:@"gemv_q4_k_raw_kernel"];
-        if (gemv_q4_k_function) {
-            id<MTLComputePipelineState> gemv_q4_k_pipeline = [device newComputePipelineStateWithFunction:gemv_q4_k_function
-                                                                                                 error:&pipeline_error];
-            if (gemv_q4_k_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q4_k"] = (void*)gemv_q4_k_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q4_K raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q5_k_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q5_K_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q5_k_library) {
-        id<MTLFunction> gemv_q5_k_function = [gemv_q5_k_library newFunctionWithName:@"gemv_q5_k_raw_kernel"];
-        if (gemv_q5_k_function) {
-            id<MTLComputePipelineState> gemv_q5_k_pipeline = [device newComputePipelineStateWithFunction:gemv_q5_k_function
-                                                                                                 error:&pipeline_error];
-            if (gemv_q5_k_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q5_k"] = (void*)gemv_q5_k_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q5_K raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q6_k_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q6_K_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q6_k_library) {
-        id<MTLFunction> gemv_q6_k_function = [gemv_q6_k_library newFunctionWithName:@"gemv_q6_k_raw_kernel"];
-        if (gemv_q6_k_function) {
-            id<MTLComputePipelineState> gemv_q6_k_pipeline = [device newComputePipelineStateWithFunction:gemv_q6_k_function
-                                                                                                 error:&pipeline_error];
-            if (gemv_q6_k_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q6_k"] = (void*)gemv_q6_k_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q6_K raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q8_k_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q8_K_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q8_k_library) {
-        id<MTLFunction> gemv_q8_k_function = [gemv_q8_k_library newFunctionWithName:@"gemv_q8_k_raw_kernel"];
-        if (gemv_q8_k_function) {
-            id<MTLComputePipelineState> gemv_q8_k_pipeline = [device newComputePipelineStateWithFunction:gemv_q8_k_function
-                                                                                                  error:&pipeline_error];
-            if (gemv_q8_k_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q8_k"] = (void*)gemv_q8_k_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q8_K raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q2_k_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q2_K_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q2_k_library) {
-        id<MTLFunction> gemv_q2_k_function = [gemv_q2_k_library newFunctionWithName:@"gemv_q2_k_raw_kernel"];
-        if (gemv_q2_k_function) {
-            id<MTLComputePipelineState> gemv_q2_k_pipeline = [device newComputePipelineStateWithFunction:gemv_q2_k_function
-                                                                                                 error:&pipeline_error];
-            if (gemv_q2_k_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q2_k"] = (void*)gemv_q2_k_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q2_K raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q3_k_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q3_K_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q3_k_library) {
-        id<MTLFunction> gemv_q3_k_function = [gemv_q3_k_library newFunctionWithName:@"gemv_q3_k_raw_kernel"];
-        if (gemv_q3_k_function) {
-            id<MTLComputePipelineState> gemv_q3_k_pipeline = [device newComputePipelineStateWithFunction:gemv_q3_k_function
-                                                                                                 error:&pipeline_error];
-            if (gemv_q3_k_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q3_k"] = (void*)gemv_q3_k_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q3_K raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q4_1_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q4_1_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q4_1_library) {
-        id<MTLFunction> gemv_q4_1_function = [gemv_q4_1_library newFunctionWithName:@"gemv_q4_1_raw_kernel"];
-        if (gemv_q4_1_function) {
-            id<MTLComputePipelineState> gemv_q4_1_pipeline = [device newComputePipelineStateWithFunction:gemv_q4_1_function
-                                                                                                 error:&pipeline_error];
-            if (gemv_q4_1_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q4_1"] = (void*)gemv_q4_1_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q4_1 raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q5_0_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q5_0_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q5_0_library) {
-        id<MTLFunction> gemv_q5_0_function = [gemv_q5_0_library newFunctionWithName:@"gemv_q5_0_raw_kernel"];
-        if (gemv_q5_0_function) {
-            id<MTLComputePipelineState> gemv_q5_0_pipeline = [device newComputePipelineStateWithFunction:gemv_q5_0_function
-                                                                                                 error:&pipeline_error];
-            if (gemv_q5_0_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q5_0"] = (void*)gemv_q5_0_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q5_0 raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q5_1_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q5_1_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q5_1_library) {
-        id<MTLFunction> gemv_q5_1_function = [gemv_q5_1_library newFunctionWithName:@"gemv_q5_1_raw_kernel"];
-        if (gemv_q5_1_function) {
-            id<MTLComputePipelineState> gemv_q5_1_pipeline = [device newComputePipelineStateWithFunction:gemv_q5_1_function
-                                                                                                 error:&pipeline_error];
-            if (gemv_q5_1_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q5_1"] = (void*)gemv_q5_1_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q5_1 raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_q8_1_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q8_1_SHADER_SOURCE]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_q8_1_library) {
-        id<MTLFunction> gemv_q8_1_function = [gemv_q8_1_library newFunctionWithName:@"gemv_q8_1_raw_kernel"];
-        if (gemv_q8_1_function) {
-            id<MTLComputePipelineState> gemv_q8_1_pipeline = [device newComputePipelineStateWithFunction:gemv_q8_1_function
-                                                                                                 error:&pipeline_error];
-            if (gemv_q8_1_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q8_1"] = (void*)gemv_q8_1_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q8_1 raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Phase 5: 9 IQ raw-A GEMV pipelines, sharing the generated IQ_PROLOG source
-    // prefix and a per-call concatenated lookup-tables buffer.
-    id<MTLLibrary> gemv_iq2xxs_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_IQ2_XXS_SHADER_SOURCE.c_str()]
-                                                            options:nil
-                                                              error:&error];
-    if (gemv_iq2xxs_library) {
-        id<MTLFunction> gemv_iq2xxs_function = [gemv_iq2xxs_library newFunctionWithName:@"gemv_iq2xxs_raw_kernel"];
-        if (gemv_iq2xxs_function) {
-            id<MTLComputePipelineState> gemv_iq2xxs_pipeline = [device newComputePipelineStateWithFunction:gemv_iq2xxs_function error:&pipeline_error];
-            if (gemv_iq2xxs_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_iq2xxs"] = (void*)gemv_iq2xxs_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV IQ2_XXS raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_iq2xs_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_IQ2_XS_SHADER_SOURCE.c_str()]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_iq2xs_library) {
-        id<MTLFunction> gemv_iq2xs_function = [gemv_iq2xs_library newFunctionWithName:@"gemv_iq2xs_raw_kernel"];
-        if (gemv_iq2xs_function) {
-            id<MTLComputePipelineState> gemv_iq2xs_pipeline = [device newComputePipelineStateWithFunction:gemv_iq2xs_function error:&pipeline_error];
-            if (gemv_iq2xs_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_iq2xs"] = (void*)gemv_iq2xs_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV IQ2_XS raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_iq2s_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_IQ2_S_SHADER_SOURCE.c_str()]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_iq2s_library) {
-        id<MTLFunction> gemv_iq2s_function = [gemv_iq2s_library newFunctionWithName:@"gemv_iq2s_raw_kernel"];
-        if (gemv_iq2s_function) {
-            id<MTLComputePipelineState> gemv_iq2s_pipeline = [device newComputePipelineStateWithFunction:gemv_iq2s_function error:&pipeline_error];
-            if (gemv_iq2s_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_iq2s"] = (void*)gemv_iq2s_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV IQ2_S raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_iq3xxs_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_IQ3_XXS_SHADER_SOURCE.c_str()]
-                                                            options:nil
-                                                              error:&error];
-    if (gemv_iq3xxs_library) {
-        id<MTLFunction> gemv_iq3xxs_function = [gemv_iq3xxs_library newFunctionWithName:@"gemv_iq3xxs_raw_kernel"];
-        if (gemv_iq3xxs_function) {
-            id<MTLComputePipelineState> gemv_iq3xxs_pipeline = [device newComputePipelineStateWithFunction:gemv_iq3xxs_function error:&pipeline_error];
-            if (gemv_iq3xxs_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_iq3xxs"] = (void*)gemv_iq3xxs_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV IQ3_XXS raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_iq3s_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_IQ3_S_SHADER_SOURCE.c_str()]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_iq3s_library) {
-        id<MTLFunction> gemv_iq3s_function = [gemv_iq3s_library newFunctionWithName:@"gemv_iq3s_raw_kernel"];
-        if (gemv_iq3s_function) {
-            id<MTLComputePipelineState> gemv_iq3s_pipeline = [device newComputePipelineStateWithFunction:gemv_iq3s_function error:&pipeline_error];
-            if (gemv_iq3s_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_iq3s"] = (void*)gemv_iq3s_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV IQ3_S raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_iq1s_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_IQ1_S_SHADER_SOURCE.c_str()]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_iq1s_library) {
-        id<MTLFunction> gemv_iq1s_function = [gemv_iq1s_library newFunctionWithName:@"gemv_iq1s_raw_kernel"];
-        if (gemv_iq1s_function) {
-            id<MTLComputePipelineState> gemv_iq1s_pipeline = [device newComputePipelineStateWithFunction:gemv_iq1s_function error:&pipeline_error];
-            if (gemv_iq1s_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_iq1s"] = (void*)gemv_iq1s_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV IQ1_S raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_iq1m_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_IQ1_M_SHADER_SOURCE.c_str()]
-                                                          options:nil
-                                                            error:&error];
-    if (gemv_iq1m_library) {
-        id<MTLFunction> gemv_iq1m_function = [gemv_iq1m_library newFunctionWithName:@"gemv_iq1m_raw_kernel"];
-        if (gemv_iq1m_function) {
-            id<MTLComputePipelineState> gemv_iq1m_pipeline = [device newComputePipelineStateWithFunction:gemv_iq1m_function error:&pipeline_error];
-            if (gemv_iq1m_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_iq1m"] = (void*)gemv_iq1m_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV IQ1_M raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_iq4nl_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_IQ4_NL_SHADER_SOURCE.c_str()]
-                                                           options:nil
-                                                             error:&error];
-    if (gemv_iq4nl_library) {
-        id<MTLFunction> gemv_iq4nl_function = [gemv_iq4nl_library newFunctionWithName:@"gemv_iq4nl_raw_kernel"];
-        if (gemv_iq4nl_function) {
-            id<MTLComputePipelineState> gemv_iq4nl_pipeline = [device newComputePipelineStateWithFunction:gemv_iq4nl_function error:&pipeline_error];
-            if (gemv_iq4nl_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_iq4nl"] = (void*)gemv_iq4nl_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV IQ4_NL raw-A pipeline." << std::endl;
-            }
-        }
-    }
-
-    id<MTLLibrary> gemv_iq4xs_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_IQ4_XS_SHADER_SOURCE.c_str()]
-                                                           options:nil
-                                                             error:&error];
-    if (gemv_iq4xs_library) {
-        id<MTLFunction> gemv_iq4xs_function = [gemv_iq4xs_library newFunctionWithName:@"gemv_iq4xs_raw_kernel"];
-        if (gemv_iq4xs_function) {
-            id<MTLComputePipelineState> gemv_iq4xs_pipeline = [device newComputePipelineStateWithFunction:gemv_iq4xs_function error:&pipeline_error];
-            if (gemv_iq4xs_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_iq4xs"] = (void*)gemv_iq4xs_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV IQ4_XS raw-A pipeline." << std::endl;
-            }
-        }
-    }
+    std::cout << "[MetalBackend] Compiled '" << cache_key << "' pipeline." << std::endl;
 }
+
 
 void* MetalBackend::get_or_create_pipeline(const std::string& kernel_name) {
     std::lock_guard<std::mutex> lock(pipeline_mutex_);

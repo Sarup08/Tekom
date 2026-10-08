@@ -35,8 +35,10 @@ Model loading, the KV cache + inference context, token sampling, and the batched
                                           ▼
   llama_context ──────────────────────────────────────────────┐
   │  ctor: kv_cache_ = llama_kv_cache_view(...)                │
+  │       backend = BackendFactory::instance().best_backend()  │
+  │         (CUDA > Metal > CPU; logs the chosen backend_id)   │
   │       executor_ = TransformerExecutor(exec_config,         │
-  │           &cpu_backend_, CpuMemoryAllocator)               │
+  │           backend, CpuMemoryAllocator)                     │
   │       executor_->load_weights(*model); init_kv_cache()     │
   │                                                            │
   │  complete(prompt, n, params)                               │

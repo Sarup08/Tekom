@@ -127,7 +127,7 @@ transposed into a scratch buffer first.
 
 ```
 llama_context::forward_pass
-      │  builds TransformerExecutorConfig, wires cpu_backend_ + CpuMemoryAllocator
+      │  builds TransformerExecutorConfig, wires factory backend + CpuMemoryAllocator
       ▼
 load_weights  →  WeightDispatcher (GGUF names → executor names, FP32 to device)
 init_kv_cache → paged block table
@@ -168,9 +168,11 @@ project_lm_head (dispatch_gemm) → logits
 ## Integration
 
 `llama_context` (`src/model/llama_context.cpp`) is the sole wiring point. On init it
-creates a `CpuMemoryAllocator` and `cpu_backend_`, fills a `TransformerExecutorConfig`
-from the model (dim sizes, RoPE params, `block_size`), constructs the executor with a
-raw `&cpu_backend_` pointer (the backend must outlive the executor), calls
-`load_weights` + `init_kv_cache`, and routes `encode`/`decode`/`chunked_prefill`
-through the executor. CUDA/Metal backends can be swapped in by replacing the backend
-pointer; the executor is device-agnostic through `IBackend`.
+creates a `CpuMemoryAllocator`, selects the compute backend via
+`BackendFactory::instance().best_backend()` (CUDA > Metal > CPU, logs the chosen
+`backend_id`), fills a `TransformerExecutorConfig` from the model (dim sizes, RoPE
+params, `block_size`), and constructs the executor with a raw pointer to that backend
+(the factory is a process-wide singleton, so the backend outlives the executor). It
+then calls `load_weights` + `init_kv_cache` and routes `encode`/`decode`/
+`chunked_prefill` through the executor; the executor is device-agnostic through
+`IBackend`.

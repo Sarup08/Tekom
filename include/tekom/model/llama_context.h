@@ -8,7 +8,7 @@
 #include "tekom/core/types.h"
 #include "tekom/core/tensor.h"
 #include "tekom/core/memory.h"
-#include "tekom/backend/cpu/cpu_backend.h"
+
 #include "tekom/model/llama_model.h"
 
 namespace tekom {
@@ -467,9 +467,9 @@ private:
     std::unique_ptr<TransformerExecutor> executor_;
     std::shared_ptr<IMemoryAllocator> executor_allocator_;
 
-    // CPU backend — must outlive the executor (executor stores a raw pointer to it).
-    // Using a member ensures the backend's lifetime matches the context's lifetime.
-    CpuBackend cpu_backend_;
+    // The executor's backend comes from the BackendFactory singleton (CUDA >
+    // Metal > CPU, per available hardware). The singleton outlives every
+    // context, so the raw pointer the executor stores stays valid.
 
     // Compute logits from a forward pass through the model
     Tensor forward_pass(const llama_batch& batch, int32_t position);

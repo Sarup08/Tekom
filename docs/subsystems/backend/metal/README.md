@@ -9,8 +9,7 @@ available.
 
 | File | Role |
 | --- | --- |
-| `src/backend/metal/metal_backend.mm` | The `MetalBackend` class (Objective-C++): device setup, pipeline compilation, memory allocation, and the dispatch methods that launch compute kernels. |
-| `src/backend/metal/metal_kernels.metal` | The Metal Shading Language (MSL) kernels. **Not** compiled into the build — see "Shader compilation" below. |
+| `src/backend/metal/metal_backend.mm` | The `MetalBackend` class (Objective-C++): device setup, pipeline compilation, memory allocation, and the dispatch methods that launch compute kernels. Also holds the MSL shader sources as embedded raw-string literals. |
 | `include/tekom/backend/metal/metal_backend.h` | Public `MetalBackend` declaration. |
 
 ## Build
@@ -63,21 +62,21 @@ The main entry point. Responsibilities:
 ## Shader compilation
 
 The shaders are **embedded as C++ raw-string literals** (`R"METAL(...)"`) at the top
-of `metal_backend.mm`, not loaded from `metal_kernels.metal`. Each is compiled at
-runtime with `[device newLibraryWithSource:options:error:]` and the resulting
-`MTLComputePipelineState` is cached in `pipeline_cache_`.
+of `metal_backend.mm` (the IQ-family sources prepend a shared `IQ_PROLOG`). Each is
+compiled at runtime with `[device newLibraryWithSource:options:error:]` and the
+resulting `MTLComputePipelineState` is cached in `pipeline_cache_`.
 
-- `initialize_hardware()` compiles every pipeline once (add, mul, fill, matmul,
-    rms_norm, rms_norm_with_weights, swiglu, yarn_rope, gemv_q4_0/q8_0/fp8,
-    gemv_q4_0_raw/gemv_q8_0_raw, gemv_q2_k/q3_k/q4_k/q5_k/q6_k/q8_k,
-    gemv_q4_1/q5_0/q5_1/q8_1, gemv_iq2xxs/iq2xs/iq2s/iq3xxs/iq3s/iq1s/iq1m/iq4nl/iq4xs,
-   flash_attention_v2,
-   paged_attention_v1, fused_rms_norm_gemv, fused_add_swiglu).
+- `initialize_hardware()` iterates a table of all 36 kernels
+  (add, mul, fill, matmul, rms_norm, rms_norm_with_weights, swiglu, yarn_rope,
+  gemv_q4_0/q8_0/fp8, gemv_q4_0_raw/gemv_q8_0_raw, gemv_q2_k/q3_k/q4_k/q5_k/q6_k/q8_k,
+  gemv_q4_1/q5_0/q5_1/q8_1, gemv_iq2xxs/iq2xs/iq2s/iq3xxs/iq3s/iq1s/iq1m/iq4nl/iq4xs,
+  flash_attention_v2, paged_attention_v1, fused_rms_norm_gemv, fused_add_swiglu)
+  and calls `compile_pipeline(source, function, key)` for each. Compilation is
+  independent per kernel: a failure logs the MSL compiler message to stderr and
+  leaves the key out of `pipeline_cache_`, so the affected dispatch warns per call
+  and the remaining kernels still work (no throw, no early-terminate).
 - `get_or_create_pipeline(name)` returns the cached pipeline or recreates it if the
   cache is empty.
-
-> `metal_kernels.metal` holds the same kernels as a standalone file but is **not
-> referenced by the build** — the compiled shaders come from the embedded strings.
 
 ## How a computation flows
 
