@@ -180,6 +180,10 @@ private:
     // Phases 2–3: raw-A GEMV over the 256-elem K super-blocks
     // ({f16 d[,dmin]; scales; qs} / {ql; qh; i8 scales; f16 d} / {f32 d; qs}).
     // Internal — routed by dispatch_gemv.
+    void dispatch_gemv_q2_k_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q3_k_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
     void dispatch_gemv_q4_k_raw(const uint8_t* A, const float* x, float* y,
                                 int64_t n_rows, int64_t n_cols);
     void dispatch_gemv_q5_k_raw(const uint8_t* A, const float* x, float* y,

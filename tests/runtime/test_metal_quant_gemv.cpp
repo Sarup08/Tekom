@@ -1,6 +1,6 @@
 // Coverage:
-//   Metal raw-A GEMV kernels (Q8_0, Q4_0, Q4_K, Q5_K, Q6_K, Q8_K, Q4_1,
-//   Q5_0, Q5_1, Q8_1) + the dispatch_gemv type switch (FP32 -> matmul,
+//   Metal raw-A GEMV kernels (Q8_0, Q4_0, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, Q8_K,
+//   Q4_1, Q5_0, Q5_1, Q8_1) + the dispatch_gemv type switch (FP32 -> matmul,
 //   FP8_E5M2 -> dedicated kernel, FP8_E4M3 -> dequant+matmul fallback,
 //   undecodable type -> throw, caps.gemv advertised) compared against the
 //   CPU dequant_element reference with a float tolerance.
@@ -119,6 +119,41 @@ static std::vector<uint8_t> make_q4_1(int n_rows, int n_cols) {
                 buf[base + 4 + i] = static_cast<uint8_t>(rng() % 16) |
                                     (static_cast<uint8_t>(rng() % 16) << 4);
             }
+        }
+    }
+    return buf;
+}
+
+// Q2_K: {u8 scales[16]; u8 qs[64]; f16 d, dmin} 84 B / 256 elems. Each scale
+// byte carries a 4-bit scale (low) + 4-bit min (high); qs holds 2-bit values.
+static std::vector<uint8_t> make_q2_k(int n_rows, int n_cols) {
+    const int blocks = (n_cols + 255) / 256;
+    std::vector<uint8_t> buf(static_cast<size_t>(n_rows) * blocks * 84);
+    for (int r = 0; r < n_rows; ++r) {
+        for (int b = 0; b < blocks; ++b) {
+            size_t base = (static_cast<size_t>(r) * blocks + b) * 84;
+            for (int i = 0; i < 16; ++i) buf[base + i] = static_cast<uint8_t>(rng());
+            for (int i = 0; i < 64; ++i) buf[base + 16 + i] = static_cast<uint8_t>(rng());
+            put_f16(buf, base + 80, 0.1f + 0.1f * static_cast<float>((r + b) % 3));
+            put_f16(buf, base + 82, -0.2f + 0.1f * static_cast<float>((r * b) % 4));
+        }
+    }
+    return buf;
+}
+
+// Q3_K: {u8 hmask[32]; u8 qs[64]; u8 scales[12]; f16 d} 110 B / 256 elems. The
+// 12 scale bytes unpack to 16 six-bit scales; qs (2-bit) + hmask (1-bit) form
+// the 3-bit value.
+static std::vector<uint8_t> make_q3_k(int n_rows, int n_cols) {
+    const int blocks = (n_cols + 255) / 256;
+    std::vector<uint8_t> buf(static_cast<size_t>(n_rows) * blocks * 110);
+    for (int r = 0; r < n_rows; ++r) {
+        for (int b = 0; b < blocks; ++b) {
+            size_t base = (static_cast<size_t>(r) * blocks + b) * 110;
+            for (int i = 0; i < 32; ++i) buf[base + i] = static_cast<uint8_t>(rng());
+            for (int i = 0; i < 64; ++i) buf[base + 32 + i] = static_cast<uint8_t>(rng());
+            for (int i = 0; i < 12; ++i) buf[base + 96 + i] = static_cast<uint8_t>(rng());
+            put_f16(buf, base + 108, 0.1f + 0.1f * static_cast<float>((r + b) % 3));
         }
     }
     return buf;
@@ -484,8 +519,9 @@ TEST(metal_gemv_q4_0_raw) {
     REQUIRE(err < 1e-2);
 }
 
-// Q4_K / Q5_K / Q6_K / Q8_K: the K super-block family (256-elem blocks).
-// n_cols=300 exercises both a full super-block and a partial one.
+// Q2_K / Q3_K / Q4_K / Q5_K / Q6_K / Q8_K: the K super-block family
+// (256-elem blocks). n_cols=300 exercises both a full super-block and a
+// partial one.
 TEST(metal_gemv_k_family) {
     if (!MetalBackend::is_available()) {
         std::cout << "  SKIP: Metal not available on this machine" << std::endl;
@@ -497,6 +533,8 @@ TEST(metal_gemv_k_family) {
         std::vector<uint8_t> (*make)(int, int);
     };
     const Spec specs[] = {
+        {QuantType::Q2_K, "Q2_K", make_q2_k},
+        {QuantType::Q3_K, "Q3_K", make_q3_k},
         {QuantType::Q4_K, "Q4_K", make_q4_k},
         {QuantType::Q5_K, "Q5_K", make_q5_k},
         {QuantType::Q6_K, "Q6_K", make_q6_k},

@@ -303,10 +303,98 @@ kernel void gemv_q4_0_raw_kernel(
 }
 
 // ============================================================================
-// Phase 2–3: raw-A K-family GEMV — 256-elem super-blocks. 1:1 MSL port of the
-// CPU _hoisted kernels (cpu_backend.h); mirrors the embedded GEMV_Q4_K /
-// GEMV_Q5_K / GEMV_Q6_K / GEMV_Q8_K sources in metal_backend.mm.
+// Phase 2–6: raw-A K-family GEMV — 256-elem super-blocks. 1:1 MSL port of the
+// CPU K math (cpu_backend.h _hoisted / dequant_element); mirrors the embedded GEMV_Q2_K /
+// GEMV_Q3_K / GEMV_Q4_K / GEMV_Q5_K / GEMV_Q6_K / GEMV_Q8_K sources in
+// metal_backend.mm. (This file is a readable reference; the .mm compiles its
+// own embedded copies via newLibraryWithSource.)
 // ============================================================================
+
+kernel void gemv_q2_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 84;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 84;
+        constant const uint8_t* scales = blk;           // 0..15
+        constant const uint8_t* qs = blk + 16;         // 16..79
+        float d    = f16_to_float((uint16_t)blk[80] | ((uint16_t)blk[81] << 8));
+        float dmin = f16_to_float((uint16_t)blk[82] | ((uint16_t)blk[83] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int super = i / 128;
+            int pos   = i % 128;
+            int j     = pos / 32;
+            int hf    = (pos % 32) / 16;
+            int ll    = pos % 16;
+            uint8_t sc = scales[super * 8 + j * 2 + hf];
+            float dl = d * (float)(sc & 0xF);
+            float ml = dmin * (float)(sc >> 4);
+            int q2 = (qs[super * 32 + hf * 16 + ll] >> (j * 2)) & 3;
+            sum += (dl * (float)q2 - ml) * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+
+kernel void gemv_q3_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 110;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 110;
+        constant const uint8_t* hm = blk;             // 0..31
+        constant const uint8_t* qs = blk + 32;       // 32..95
+        constant const uint8_t* s12 = blk + 96;      // 96..107
+        float d = f16_to_float((uint16_t)blk[108] | ((uint16_t)blk[109] << 8));
+        // Assemble the three little-endian u32s byte-wise (110-B block is not
+        // 4-byte aligned, so a raw u32 load would be misaligned).
+        uint32_t a0 = s12[0] | (s12[1] << 8) | (s12[2] << 16) | (s12[3] << 24);
+        uint32_t a1 = s12[4] | (s12[5] << 8) | (s12[6] << 16) | (s12[7] << 24);
+        uint32_t a2 = s12[8] | (s12[9] << 8) | (s12[10] << 16) | (s12[11] << 24);
+        uint32_t kmask1 = 0x03030303u, kmask2 = 0x0F0F0F0Fu;
+        uint32_t o0 = (a0 & kmask2) | (((a2 >> 0) & kmask1) << 4);
+        uint32_t o1 = (a1 & kmask2) | (((a2 >> 2) & kmask1) << 4);
+        uint32_t o2 = ((a0 >> 4) & kmask2) | (((a2 >> 4) & kmask1) << 4);
+        uint32_t o3 = ((a1 >> 4) & kmask2) | (((a2 >> 6) & kmask1) << 4);
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int super = i / 128;
+            int pos   = i % 128;
+            int j     = pos / 32;
+            int hf    = (pos % 32) / 16;
+            int ll    = pos % 16;
+            int sidx = super * 8 + j * 2 + hf;
+            uint32_t packed = (sidx < 4) ? o0 : (sidx < 8) ? o1 : (sidx < 12) ? o2 : o3;
+            uint8_t sval = (packed >> ((sidx % 4) * 8)) & 0x3Fu;
+            float dl = d * (float)((int)sval - 32);
+            int q2 = (qs[super * 32 + hf * 16 + ll] >> (j * 2)) & 3;
+            int hbit = (hm[hf * 16 + ll] >> (super * 4 + j)) & 1;
+            sum += dl * (float)(q2 - (hbit ? 0 : 4)) * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
 
 kernel void gemv_q4_k_raw_kernel(
     constant const uint8_t* A [[buffer(0)]],
