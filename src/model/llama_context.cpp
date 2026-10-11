@@ -491,7 +491,27 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
     // The backend is selected from the BackendFactory based on available
     // hardware (CUDA > Metal > CPU); CPU is the universal fallback.
     try {
-        executor_allocator_ = std::make_shared<CpuMemoryAllocator>();
+        // The executor stores a raw pointer to the backend, so the backend
+        // must outlive the executor. The BackendFactory is a process-lifetime
+        // singleton, which guarantees this.
+        IBackend* backend = BackendFactory::instance().best_backend();
+        std::cout << "[llama_context] Selected backend: " << backend->backend_id() << std::endl;
+
+        // Weights and the prefill scratch must land on the backend's own
+        // device, so use the backend's allocator. It is non-owning: the
+        // factory backend is a process-lifetime singleton, so a shared_ptr
+        // with a no-op deleter keeps Buffer's shared_ptr<IMemoryAllocator>
+        // working without taking ownership. If the backend reports no device
+        // allocator (e.g. Metal unavailable), fall back to a local host
+        // allocator.
+        IMemoryAllocator* backend_alloc = backend->allocator();
+        if (backend_alloc) {
+            executor_allocator_ = std::shared_ptr<IMemoryAllocator>(
+                backend_alloc, [](IMemoryAllocator*) {});
+        } else {
+            executor_allocator_ = std::make_shared<CpuMemoryAllocator>();
+        }
+
         TransformerExecutorConfig exec_config;
         exec_config.n_layer = n_layer;
         exec_config.n_embd = n_embd;
@@ -513,11 +533,6 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
             exec_config.rope_orig_ctx = model->rope_orig_ctx();
         }
 
-        // The executor stores a raw pointer to the backend, so the backend
-        // must outlive the executor. The BackendFactory is a process-lifetime
-        // singleton, which guarantees this.
-        IBackend* backend = BackendFactory::instance().best_backend();
-        std::cout << "[llama_context] Selected backend: " << backend->backend_id() << std::endl;
         executor_ = std::make_unique<TransformerExecutor>(
             exec_config, backend, executor_allocator_);
 

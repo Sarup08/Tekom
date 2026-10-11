@@ -365,7 +365,17 @@ TEST(q4_0_dequant) {
     CHECK(graph.layers.size() == 1);
     if (graph.layers.empty()) return;
 
-    auto& result = graph.layers[0].weight_data;
+    auto& layer = graph.layers[0];
+
+    // 4x-memory fix: quantized tensors keep only their raw bytes at parse
+    // time — no eager FP32 copy (that is what made a 9 GB Q8_0 model
+    // balloon to ~40 GB).
+    CHECK(layer.weight_data.empty());
+    CHECK(layer.raw_data == data);
+
+    // On-demand dequant reproduces the reference values.
+    auto result = GgufParser::dequantize(layer.raw_data.data(), layer.raw_data.size(),
+                                         QuantType::Q4_0, nelem);
     auto ref = ref_dequant_q4_0(data.data(), nelem);
 
     CHECK(result.size() == nelem);
@@ -418,7 +428,15 @@ TEST(q8_0_dequant) {
     CHECK(graph.layers.size() == 1);
     if (graph.layers.empty()) return;
 
-    auto& result = graph.layers[0].weight_data;
+    auto& layer = graph.layers[0];
+
+    // 4x-memory fix: raw bytes only at parse time, no eager FP32 copy.
+    CHECK(layer.weight_data.empty());
+    CHECK(layer.raw_data == data);
+
+    // On-demand dequant reproduces the reference values.
+    auto result = GgufParser::dequantize(layer.raw_data.data(), layer.raw_data.size(),
+                                         QuantType::Q8_0, nelem);
     auto ref = ref_dequant_q8_0(data.data(), nelem);
 
     CHECK(result.size() == nelem);
@@ -585,9 +603,12 @@ TEST(dispatcher_path_selection) {
     CHECK(f32 != nullptr);
     if (f32) CHECK(f32->quant_type == llama_quant_type::F32);
 
-    // Verify raw_data and scales are empty (documented: not populated by loader)
+    // Test-hook weights carry F32 data without raw bytes, so they take the
+    // FP32-view fallback (no raw device tensor). Scales stay empty (not
+    // populated by the loader).
     if (q4) {
-        CHECK(q4->raw_data.empty());
+        CHECK(q4->raw_gpu_tensor == nullptr);
+        CHECK(q4->gpu_tensor.device_type() != DeviceType::UNKNOWN);
         CHECK(q4->scales.empty());
     }
 
@@ -1020,7 +1041,13 @@ TEST(tier1_dequant_roundtrip) {
         auto graph = GgufParser::parse(path);
         CHECK(graph.layers.size() == 1);
         if (graph.layers.empty()) continue;
-        auto& r = graph.layers[0].weight_data;
+        auto& layer = graph.layers[0];
+        // 4x-memory fix: quantized tensors parse to raw bytes only; dequant
+        // on demand (the very path under test).
+        CHECK(layer.weight_data.empty());
+        CHECK(layer.raw_data == data);
+        auto r = GgufParser::dequantize(layer.raw_data.data(), layer.raw_data.size(),
+                                        s.qt, s.k);
         CHECK(r.size() == static_cast<size_t>(s.k));
         if (r.size() != static_cast<size_t>(s.k)) continue;
 
@@ -1053,7 +1080,13 @@ TEST(fp8_e4m3_decode) {
     auto graph = GgufParser::parse(path);
     CHECK(graph.layers.size() == 1);
     if (graph.layers.size() == 1) {
-        auto& r = graph.layers[0].weight_data;
+        auto& layer = graph.layers[0];
+        // 4x-memory fix: quantized tensors parse to raw bytes only; dequant
+        // on demand (the very path under test).
+        CHECK(layer.weight_data.empty());
+        CHECK(layer.raw_data.size() == 8);
+        auto r = GgufParser::dequantize(layer.raw_data.data(), layer.raw_data.size(),
+                                        QuantType::FP8_E4M3, 8);
         CHECK(r.size() == 8);
         for (int i = 0; i < 8; ++i)
             CHECK(std::abs(r[i] - expected[i]) < 1e-4f * (1.0f + std::abs(expected[i])));
@@ -1082,7 +1115,13 @@ TEST(fp8_e5m2_decode) {
     auto graph = GgufParser::parse(path);
     CHECK(graph.layers.size() == 1);
     if (graph.layers.size() == 1) {
-        auto& r = graph.layers[0].weight_data;
+        auto& layer = graph.layers[0];
+        // 4x-memory fix: quantized tensors parse to raw bytes only; dequant
+        // on demand (the very path under test).
+        CHECK(layer.weight_data.empty());
+        CHECK(layer.raw_data.size() == 8);
+        auto r = GgufParser::dequantize(layer.raw_data.data(), layer.raw_data.size(),
+                                        QuantType::FP8_E5M2, 8);
         CHECK(r.size() == 8);
         for (int i = 0; i < 8; ++i)
             CHECK(std::abs(r[i] - expected[i]) < 1e-4f * (1.0f + std::abs(expected[i])));
@@ -1106,7 +1145,13 @@ TEST(iq8_s_roundtrip) {
     auto graph = GgufParser::parse(path);
     CHECK(graph.layers.size() == 1);
     if (graph.layers.size() != 1) return;
-    auto& r = graph.layers[0].weight_data;
+    auto& layer = graph.layers[0];
+    // 4x-memory fix: quantized tensors parse to raw bytes only; dequant
+    // on demand (the very path under test).
+    CHECK(layer.weight_data.empty());
+    CHECK(layer.raw_data == blk);
+    auto r = GgufParser::dequantize(layer.raw_data.data(), layer.raw_data.size(),
+                                    QuantType::IQ8_S, QK);
     CHECK(r.size() == static_cast<size_t>(QK));
 
     const int8_t* min = reinterpret_cast<const int8_t*>(blk.data());
@@ -1280,10 +1325,11 @@ TEST(executor_quant_integration) {
     executor.unload_weights();
 }
 
-TEST(eager_dequant_finding) {
-    // Verify that the real loading path (parse_gguf) records F32 for every
-    // tensor, confirming the quantized GEMV branches are unreachable in
-    // normal transformer execution.
+TEST(raw_only_dequant) {
+    // Regression test for the 4x-FP32-memory fix: the real loading path
+    // (GgufParser::parse, used by llama_model::parse_gguf) must NOT eagerly
+    // dequantize quantized tensors to FP32 (that made a 9 GB Q8_0 model
+    // balloon to ~40 GB). It keeps the raw bytes and dequantizes on demand.
 
     // Write a GGUF with a Q4_0 tensor
     int64_t nelem = 32;
@@ -1291,7 +1337,7 @@ TEST(eager_dequant_finding) {
     data[0] = 0x00; data[1] = 0x3C;  // f16 1.0
     for (int j = 0; j < 16; ++j) data[2 + j] = 0x88;  // both nibbles = 8 -> 0.0
 
-    std::string path = "/tmp/p616_eager_dequant.gguf";
+    std::string path = "/tmp/p616_raw_only_dequant.gguf";
     write_gguf_one_tensor(path, "test.weight", {nelem}, 2 /*Q4_0*/, data);
 
     // Parse via GgufParser (the path used by llama_model::parse_gguf)
@@ -1299,19 +1345,21 @@ TEST(eager_dequant_finding) {
     CHECK(graph.layers.size() == 1);
     if (graph.layers.empty()) return;
 
-    // The weight data should be FP32 (dequantized), and the layer should
-    // have no quantization tag (IRLayer doesn't carry quant info).
-    auto& wd = graph.layers[0].weight_data;
-    CHECK(wd.size() == nelem);
-    // All quants were 8, so all values should be 0.0
+    auto& layer = graph.layers[0];
+    // No eager FP32 copy; raw bytes preserved verbatim.
+    CHECK(layer.weight_data.empty());
+    CHECK(layer.raw_data == data);
+
+    // On-demand dequant: all quants were 8, so all values should be 0.0.
+    auto wd = GgufParser::dequantize(layer.raw_data.data(), layer.raw_data.size(),
+                                     QuantType::Q4_0, nelem);
+    CHECK(wd.size() == static_cast<size_t>(nelem));
     float max_val = 0.0f;
     for (auto v : wd) max_val = std::max(max_val, std::abs(v));
     CHECK(max_val < 1e-6f);
 
-    std::cout << "  CONFIRMED: GgufParser dequantizes eagerly to FP32. "
-              << "llama_model::parse_gguf records F32 for every tensor. "
-              << "WeightDispatcher quantized GEMV branches are unreachable "
-              << "in normal transformer execution." << std::endl;
+    std::cout << "  CONFIRMED: GgufParser keeps quantized tensors raw-only; "
+              << "dequantize() reproduces the values on demand." << std::endl;
 }
 
 // Legacy QuantScheme INT4 (core/quantization.cpp) roundtrip: quantize_tensor ->

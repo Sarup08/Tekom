@@ -3,6 +3,7 @@
 #include <iostream>
 #include <stdexcept>
 #include "tekom/backend/backend.h"
+#include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/core/quant_block.h"
 
 namespace tekom {
@@ -592,6 +593,17 @@ public:
     {
         Backend::dispatch_fused_add_swiglu(x, bias, gate, out, hidden_dim);
     }
+
+    // ── Memory Allocation ────────────────────────────────────────────────
+
+    /**
+     * @brief The CPU backend's own host allocator (process-lifetime, owned
+     *        by this backend).
+     */
+    IMemoryAllocator* allocator() override { return &cpu_allocator_; }
+
+private:
+    CpuMemoryAllocator cpu_allocator_;
 };
 
 } // namespace tekom

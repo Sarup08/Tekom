@@ -16,9 +16,11 @@ namespace tekom {
 /**
  * @brief Quantization-aware weight metadata.
  *
- * Stores the raw quantized weight data, per-row scale factors (for Q4/Q8),
- * and the quantization type. This allows the WeightDispatcher to select
- * the appropriate GEMV kernel without dequantizing on the host.
+ * Stores the quantization type and the device-resident weight representation.
+ * Per the "4x FP32 memory" fix, a quantized tensor keeps only its raw bytes
+ * on device (raw_gpu_tensor) — no per-tensor FP32 copy. decode (M==1) runs
+ * the native GEMV kernel on the raw bytes; prefill (M>1) dequantizes into a
+ * single shared scratch buffer (see WeightDispatcher) and matmuls.
  */
 struct QuantizedWeight {
     std::string name;
@@ -26,20 +28,19 @@ struct QuantizedWeight {
     llama_quant_type quant_type;
     DType dequantized_dtype;
 
-    // Raw quantized data (if quantized)
-    std::vector<uint8_t> raw_data;
-
     // Per-row scale factors (for Q4_0, Q8_0)
     std::vector<float> scales;
 
-    // Dequantized FP32 data (fallback for unsupported quant types)
-    std::vector<float> fp32_data;
-
-    // GPU-resident tensor (populated after load_weights)
+    // FP32-resident tensor. Populated for float types (F32/F16/BF16), for the
+    // token_embd exception (row-gathered, no quantized gather kernel), and for
+    // quantized weights loaded without raw bytes (test-hook path). Empty for
+    // raw-only quantized weights — those dequantize on demand.
     Tensor gpu_tensor;
     Tensor gpu_scales;  // For quantized weights
 
-    // Device-resident copy of raw_data for GEMV kernels (empty until loaded).
+    // Device-resident copy of the raw quant bytes for GEMV kernels.
+    // Populated only for quantized tensors that carry raw bytes; nullptr for
+    // everything else.
     std::shared_ptr<Tensor> raw_gpu_tensor;
 };
 
@@ -48,30 +49,30 @@ struct QuantizedWeight {
  *
  * Responsibilities:
  *   - Load model weights with quantization awareness
- *   - Store quantization metadata (type, scales, raw data)
+ *   - Store quantization metadata (type, scales)
  *   - Select appropriate GEMV kernel based on quantization type
- *   - Manage GPU-resident weight tensors
+ *   - Manage device-resident weight tensors
  *
- * Design:
- *   - Preserves quantization info from GGUF/Safetensors
- *   - Stores raw quantized data when possible (Q4/Q8/FP8)
- *   - Falls back to FP32 dequantization for unsupported types
- *   - Provides dispatch_gemm() that selects kernel automatically
+ * Placement rule (per tensor, decided at load):
+ *   - float types (F32/F16/BF16)      -> FP32 gpu_tensor
+ *   - quantized + raw bytes present   -> raw_gpu_tensor only (no FP32 copy)
+ *   - quantized + no raw bytes        -> FP32 gpu_tensor (test-hook fallback)
+ *   - "token_embd" (embedding table)  -> always FP32 gpu_tensor (row-gathered
+ *     on every token; a quantized embedding is dequantized once at load)
  *
  * Quantization support:
- *   - FP32: Direct GEMV with float weights
- *   - FP16/BF16: Dequantize to FP32 (or use dedicated kernels in future)
- *   - Q4_0: dispatch_gemv_q4_0 with per-row scales
- *   - Q8_0: dispatch_gemv_q8_0 with per-row scales
- *   - FP8 E5M2: dispatch_gemv_fp8_e5m2
- *   - Others: Dequantize to FP32 as fallback
+ *   - FP32: native matmul
+ *   - Q4_0/Q8_0/FP8_E5M2 and all K/IQ quants: native GEMV kernel on the raw
+ *     device bytes for M==1; shared-scratch dequant + matmul for M>1
+ *   - Others: matmul on the FP32 view (see placement rule)
  */
 class WeightDispatcher {
 public:
     /**
      * @brief Construct a WeightDispatcher.
      * @param backend GPU backend for kernel dispatch
-     * @param allocator Memory allocator for GPU tensors
+     * @param allocator Memory allocator for device tensors (the backend's own
+     *        allocator, so weights land on the backend's device)
      */
     WeightDispatcher(IBackend* backend, std::shared_ptr<IMemoryAllocator> allocator);
 
@@ -101,12 +102,12 @@ public:
      *   - W = [N, K] (weight stored as [out_features, in_features])
      *   - y = [M, N]
      *
-     * Selects the appropriate kernel based on the weight's quantization type:
-     *   - FP32: dispatch_matmul
-     *   - Q4_0: dispatch_gemv_q4_0
-     *   - Q8_0: dispatch_gemv_q8_0
-     *   - FP8 E5M2: dispatch_gemv_fp8_e5m2
-     *   - Others: Dequantize to FP32 and use FP32 kernel
+     * Kernel selection:
+     *   - M == 1 with a matching GEMV kernel and raw device bytes present:
+     *     native per-quant GEMV on the raw bytes (decode hot path)
+     *   - otherwise: matmul on an FP32 view of the weight — gpu_tensor when
+     *     present, else the raw bytes dequantized into the shared scratch
+     *     buffer (one per dispatcher, reused across calls)
      *
      * @param weight_name Name of the weight tensor
      * @param x Input vector [M, K]
@@ -138,12 +139,12 @@ public:
     bool has_weight(const std::string& name) const;
 
     /**
-     * @brief Unload all weights from GPU.
+     * @brief Unload all weights from the device (frees the shared scratch too).
      */
     void unload_weights();
 
     /**
-     * @brief Get total GPU memory used by weights.
+     * @brief Get total device memory used by weights + the shared scratch.
      * @return Memory in bytes
      */
     size_t total_memory_bytes() const;
@@ -154,16 +155,38 @@ private:
     std::map<std::string, QuantizedWeight> weights_;
     mutable std::mutex mutex_;
 
+    // Shared FP32 scratch for M>1 dequant of raw-only quantized weights.
+    // Lazily allocated on the first M>1 matmul, grown as needed, freed in
+    // unload_weights().
+    BufferPtr scratch_dequant_;
+    size_t scratch_capacity_ = 0;
+
+    /**
+     * @brief Allocate a device buffer with the allocator's device type.
+     */
+    BufferPtr make_device_buffer(void* ptr, size_t nbytes);
+
     /**
      * @brief Load a single weight tensor with quantization handling.
-     * @param name Tensor name
-     * @param tensor_info Tensor metadata from model
-     * @param weight_data Raw weight data (dequantized FP32)
+     * @param name Executor name for the tensor
+     * @param tensor_info Tensor metadata from model (carries raw bytes)
+     * @param weight_data FP32 data (empty for raw-only quantized tensors)
      */
     void load_single_weight(
         const std::string& name,
         const llama_tensor_info& tensor_info,
         const std::vector<float>& weight_data);
+
+    /**
+     * @brief Grow the shared scratch to at least `bytes` if needed.
+     */
+    void ensure_scratch(size_t bytes);
+
+    /**
+     * @brief Dequantize qw's raw device bytes (row-major [N, K]) into the
+     *        shared scratch. Same block math as GgufParser::dequantize.
+     */
+    void dequant_raw_into_scratch(const QuantizedWeight& qw, int64_t K, int64_t N);
 
     /**
      * @brief Map llama_quant_type to a human-readable string.

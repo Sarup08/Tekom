@@ -468,6 +468,21 @@ public:
         const float* gate,
         float* out,
         int64_t hidden_dim) = 0;
+
+    // ── Memory Allocation ────────────────────────────────────────────────
+
+    /**
+     * @brief The backend's own device memory allocator.
+     *
+     * Non-owning: the backend owns the allocator and outlives any consumer
+     * (BackendFactory backends are process-lifetime singletons). Callers may
+     * wrap the returned pointer in a shared_ptr with a no-op deleter so a
+     * Buffer's shared_ptr<IMemoryAllocator> keeps working without ownership.
+     *
+     * @return The allocator, or nullptr if the backend has no device
+     *         allocator (callers fall back to their own host allocator).
+     */
+    virtual IMemoryAllocator* allocator() { return nullptr; }
 };
 
 // ============================================================================

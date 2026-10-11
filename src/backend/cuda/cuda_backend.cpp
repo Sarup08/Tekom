@@ -145,8 +145,8 @@ bool CudaBackend::is_available() {
     return (err == cudaSuccess && device_count > 0);
 }
 
-CudaMemoryAllocator& CudaBackend::allocator() {
-    return *allocator_;
+IMemoryAllocator* CudaBackend::allocator() {
+    return allocator_.get();
 }
 
 // ============================================================================

@@ -189,6 +189,14 @@ std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
             case IRLayer::OpType::WEIGHT: {
                 int64_t nelem = 1;
                 for (auto d : layer.weight_shape) nelem *= d;
+                if (static_cast<int64_t>(layer.weight_data.size()) < nelem) {
+                    // Quantized GGUF tensors are no longer dequantized eagerly
+                    // (raw bytes only); the IR path has no dequant step yet.
+                    throw std::runtime_error("WEIGHT layer '" + layer.name +
+                        "': missing dequantized data (" +
+                        std::to_string(layer.weight_data.size()) + "/" +
+                        std::to_string(nelem) + " elements)");
+                }
                 size_t nbytes = nelem * sizeof(float);
                 auto buf = std::make_shared<Buffer>(
                     allocator_->allocate(nbytes), nbytes,

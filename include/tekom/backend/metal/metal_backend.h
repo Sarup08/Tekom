@@ -73,8 +73,11 @@ public:
      */
     void synchronize() override;
 
-    /** @brief Thread-safe accessor to the device allocator. */
-    MetalMemoryAllocator& allocator();
+    /**
+     * @brief The backend's device allocator (non-owning; nullptr if no
+     *        Metal device was found at construction).
+     */
+    IMemoryAllocator* allocator() override;
 
     /**
      * @brief Initialize Metal hardware and compile shaders.

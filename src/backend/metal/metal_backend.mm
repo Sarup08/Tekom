@@ -1695,7 +1695,12 @@ public:
             }
 
             void* ptr = [buffer contents];
-            buffers_[ptr] = buffer;
+            // Lock like free() does: buffers_ is shared state and load can
+            // run concurrently with teardown.
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                buffers_[ptr] = buffer;
+            }
 
             std::cout << "[MetalMemoryAllocator] Allocated " << size_bytes
                       << " bytes → " << ptr
@@ -1756,8 +1761,10 @@ MetalBackend::~MetalBackend() {
     pipeline_cache_.clear();
 }
 
-MetalMemoryAllocator& MetalBackend::allocator() {
-    return *allocator_;
+IMemoryAllocator* MetalBackend::allocator() {
+    // nullptr when no Metal device was found — callers fall back to a host
+    // allocator in that case.
+    return allocator_.get();
 }
 
 void MetalBackend::initialize_hardware() {

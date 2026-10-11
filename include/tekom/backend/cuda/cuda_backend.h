@@ -247,7 +247,8 @@ public:
         int64_t hidden_dim) override;
 
 #ifdef HAVE_CUDA
-    CudaMemoryAllocator& allocator();
+    /** @brief The backend's CUDA device allocator (non-owning). */
+    IMemoryAllocator* allocator() override;
 #endif
 
 private:

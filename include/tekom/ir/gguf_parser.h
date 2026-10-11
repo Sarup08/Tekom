@@ -39,6 +39,22 @@ public:
      */
     static std::vector<std::string> list_tensors(const std::string& filepath);
 
+    /**
+     * @brief Dequantize raw GGUF tensor bytes to FP32 (on demand).
+     *
+     * Public because parse() no longer dequantizes quantized tensors eagerly —
+     * it keeps raw bytes only, and the WeightDispatcher dequantizes per call.
+     * Tests use this to verify dequant math directly.
+     *
+     * @param data Raw tensor data (row-major quant blocks)
+     * @param size Size of data in bytes (unused; layout comes from quant)
+     * @param quant Quantization type (core QuantType; GGUF codes match by value)
+     * @param nelem Number of elements
+     * @return FP32 vector of dequantized values
+     */
+    static std::vector<float> dequantize(const uint8_t* data, size_t size,
+                                         QuantType quant, int64_t nelem);
+
 private:
     // GGUF magic bytes and version constants
     static constexpr uint32_t GGUF_MAGIC = 0x46554747; // "gguf"
@@ -91,10 +107,6 @@ private:
     };
 
     static ParsedGguf parse_header(const void* data, size_t size);
-
-    // Dequantize a tensor from GGUF format to float32
-    static std::vector<float> dequantize(const uint8_t* data, size_t size,
-                                          GgufQuant quant, int64_t nelem);
 };
 
 } // namespace tekom

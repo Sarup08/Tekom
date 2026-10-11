@@ -363,7 +363,13 @@ private:
 
     void parse_gguf();
     void parse_safetensors();
-    void extract_metadata(const std::map<std::string, int64_t>& meta);
+    // Reads model dimensions from GGUF-style string metadata. Every lookup tries
+    // the architecture-prefixed key first (e.g. "lfm2.block_count"), then the
+    // bare key ("block_count"), and a small set of llama.cpp / HuggingFace
+    // aliases. Real GGUF files (LFM2.5, Qwen3.5/"qwen35", ...) store their
+    // hyperparameters under the arch-prefixed keys only, so the bare lookups
+    // alone find nothing (F8).
+    void extract_metadata(const std::map<std::string, std::string>& meta);
     llama_arch detect_architecture(const std::string& arch) const;
 };
 
