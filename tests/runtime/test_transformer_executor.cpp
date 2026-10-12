@@ -805,7 +805,9 @@ TEST(test_kv_cache_reset) {
     executor.load_weights(*model);
     executor.init_kv_cache(exec_config.ctx_size);
 
-    CHECK(executor.kv_cache_memory_used() > 0);
+    // Freshly-initialized cache has no allocated blocks yet (all in the free
+    // pool), so used memory is 0 until a forward pass allocates blocks.
+    CHECK(executor.kv_cache_memory_used() == 0);
 
     executor.reset_kv_cache();
     CHECK(executor.kv_cache_memory_used() == 0);
@@ -813,7 +815,7 @@ TEST(test_kv_cache_reset) {
 
     // Re-init should work
     executor.init_kv_cache(exec_config.ctx_size);
-    CHECK(executor.kv_cache_memory_used() > 0);
+    CHECK(executor.kv_cache_memory_used() == 0);
 
     executor.reset_kv_cache();
     executor.unload_weights();

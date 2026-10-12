@@ -37,6 +37,10 @@ llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
         blocks_[i] = std::make_shared<llama_kv_block>();
         blocks_[i]->key.resize(kv_per_block);
         blocks_[i]->value.resize(kv_per_block);
+        // Start in the free pool: mark freed so used_blocks() counts them as
+        // available. alloc_block() clears the flag when a block is assigned.
+        blocks_[i]->freed = true;
+        blocks_[i]->ref_count = 0;
         free_list_.push_back(i);
     }
 }
@@ -57,6 +61,7 @@ int32_t llama_kv_cache_view::alloc_block() {
     if (free_list_.empty()) {
         return -1;
     }
+    if (getenv("TEKOM_KV")&&free_list_.size()<8)std::cerr<<"[ALLOC] taking last "<<free_list_.size()<<" free blocks\n";
     int32_t block_idx = free_list_.back();
     free_list_.pop_back();
 
@@ -579,13 +584,21 @@ Tensor llama_context::decode(const llama_batch& batch) {
     // enabling efficient memory management for long sequences.
     for (int32_t i = 0; i < batch.n_tokens; ++i) {
         int32_t token_idx = pos + i;
-        int32_t block_idx = token_idx / kv_cache_.block_size();
+        int32_t first_in_block = (token_idx / kv_cache_.block_size()) * kv_cache_.block_size();
         int32_t offset_in_block = token_idx % kv_cache_.block_size();
 
-        if (kv_cache_.block_table_entry(token_idx) < 0) {
+        // Allocate the physical block when entering a new 16-token block.
+        if (kv_cache_.block_table_entry(first_in_block) < 0) {
             int32_t new_block = kv_cache_.alloc_block();
             if (new_block >= 0) {
-                kv_cache_.set_block_table_entry(token_idx, new_block);
+                kv_cache_.set_block_table_entry(first_in_block, new_block);
+                kv_cache_.set_block_offset(first_in_block, 0);
+            }
+        }
+        if (kv_cache_.block_table_entry(token_idx) < 0) {
+            int32_t leader_block = kv_cache_.block_table_entry(first_in_block);
+            if (leader_block >= 0) {
+                kv_cache_.set_block_table_entry(token_idx, leader_block);
                 kv_cache_.set_block_offset(token_idx, offset_in_block);
             }
         }
@@ -670,15 +683,24 @@ Tensor llama_context::chunked_prefill(const llama_batch& batch) {
             chunk.add_token(batch.tokens[i], batch.positions[i], seq_id, (i == end - 1));
         }
 
-        // Allocate KV cache blocks for this chunk
+        // Allocate KV cache blocks for this chunk.
+        // One physical block backs block_size tokens: allocate when entering a
+        // new block, then share it across all tokens in that block.
         for (int32_t i = start; i < end; ++i) {
             int32_t token_idx = batch.positions[i];
-            if (kv_cache_.block_table_entry(token_idx) < 0) {
+            int32_t block_logical = token_idx / kv_cache_.block_size();
+            int32_t first_in_block = block_logical * kv_cache_.block_size();
+            if (kv_cache_.block_table_entry(first_in_block) < 0) {
                 int32_t new_block = kv_cache_.alloc_block();
-                if (new_block >= 0) {
-                    kv_cache_.set_block_table_entry(token_idx, new_block);
-                    kv_cache_.set_block_offset(token_idx, token_idx % kv_cache_.block_size());
-                }
+                if (new_block < 0) break;
+                // Mark the block leader; followers reuse it below.
+                kv_cache_.set_block_table_entry(first_in_block, new_block);
+                kv_cache_.set_block_offset(first_in_block, 0);
+            }
+            if (kv_cache_.block_table_entry(token_idx) < 0) {
+                int32_t leader_block = kv_cache_.block_table_entry(first_in_block);
+                kv_cache_.set_block_table_entry(token_idx, leader_block);
+                kv_cache_.set_block_offset(token_idx, token_idx % kv_cache_.block_size());
             }
         }
 

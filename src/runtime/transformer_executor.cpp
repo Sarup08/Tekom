@@ -576,14 +576,20 @@ void TransformerExecutor::execute_attention(
     if (kv_cache_) {
         for (int64_t t = 0; t < n_tokens; ++t) {
             int32_t pos = positions[t];
+            int32_t first_in_block = (pos / kv_cache_->block_size()) * kv_cache_->block_size();
 
-            // Ensure KV cache block exists for this position
-            if (kv_cache_->block_table_entry(pos) < 0) {
+            // Allocate the physical block when entering a new 16-token block;
+            // share it across all tokens in that block.
+            if (kv_cache_->block_table_entry(first_in_block) < 0) {
                 int32_t new_block = kv_cache_->alloc_block();
                 if (new_block < 0) {
                     throw std::runtime_error("KV cache full: cannot allocate block for position " + std::to_string(pos));
                 }
-                kv_cache_->set_block_table_entry(pos, new_block);
+                kv_cache_->set_block_table_entry(first_in_block, new_block);
+                kv_cache_->set_block_offset(first_in_block, 0);
+            }
+            if (kv_cache_->block_table_entry(pos) < 0) {
+                kv_cache_->set_block_table_entry(pos, kv_cache_->block_table_entry(first_in_block));
                 kv_cache_->set_block_offset(pos, pos % kv_cache_->block_size());
             }
 
