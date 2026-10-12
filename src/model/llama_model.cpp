@@ -257,6 +257,7 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     if (arch == "cosmo") return llama_arch::COSMO;
     if (arch == "cohere") return llama_arch::COHERE;
     if (arch == "deepseek2") return llama_arch::DEEPSEEK2;
+    if (arch == "lfm2") return llama_arch::LFM2;
     return llama_arch::OTHER;
 }
 

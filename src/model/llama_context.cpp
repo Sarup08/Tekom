@@ -524,6 +524,12 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
         exec_config.block_size = kv_cache_.block_size();
         exec_config.rope_freq_base = model->rope_freq_base();
         exec_config.rope_freq_scale = model->rope_freq_scale();
+        // LFM2 (and similar hybrid archs) use RoPE only — no additive
+        // sinusoidal positional embeddings — so suppress them. The shortconv/
+        // attention routing inside the executor is by weight presence, so no
+        // further arch-specific wiring is needed here.
+        exec_config.is_lfm2 = (model->meta().arch_id == llama_arch::LFM2);
+        exec_config.add_positional_embeddings = !exec_config.is_lfm2;
         if (model->rope_scaling_yarn()) {
             exec_config.rope_scaling_yarn = true;
             exec_config.rope_yarn_ext_factor = model->yarn_ext_factor();

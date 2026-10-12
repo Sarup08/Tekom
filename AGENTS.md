@@ -65,14 +65,33 @@ If the task is ambiguous after orienting, **ask** rather than guess.
    else was affected and the intent matches what was shipped.
 8. **Rebuild + test:** `cd build && cmake .. && make`, then run the relevant demo/test
    plus the full suite — `cd build && ctest --output-on-failure`. Confirm 100% pass.
-9. **Quality gate:** check for regressions, memory leaks, and fatal flaws. When memory
-   is involved, run ASan/Valgrind on the relevant targets; otherwise do a manual RAII /
-   ownership review (unowned raw pointers, missing `free()`/destructors, use-after-free).
-10. **Docs:** update `docs/` to match the change — the canonical subsystem READMEs first.
-    Verify every documentation claim against the actual source before writing/updating.
+9. **Memory watcher (MANDATORY for model runs):** before launching ANY program that
+   loads a real model file through the engine (a demo, a custom `/tmp/*.cpp` runner,
+   or a test that `llama_model::load()`s a multi-GB GGUF/safetensors), start a memory
+   watcher that kills the run if memory gets unsafe — so a leak or swap storm can't
+   take the machine down. The watcher is `scripts/memory_watcher.sh`:
+
+   ```bash
+   # launch the model run in the background, then watch it
+   ./my_runner /path/to/model.gguf &
+   RUNNER_PID=$!
+   scripts/memory_watcher.sh "$RUNNER_PID"   # kills RUNNER_PID if free<10% or swap grows >3GiB
+   wait "$RUNNER_PID"
+   ```
+
+   The watcher kills the process (TERM, then KILL) and exits non-zero if system free
+   memory drops below **10%** of physical RAM, or if cumulative **swap activity grows
+   more than 3 GB** since the run started. Always start it *before* the run; never
+   launch a model load unwatched.
+10. **Quality gate:** check for regressions, memory leaks, and fatal flaws. When memory
+    is involved, run ASan/Valgrind on the relevant targets (also watched, per step 9);
+    otherwise do a manual RAII / ownership review (unowned raw pointers, missing
+    `free()`/destructors, use-after-free).
+11. **Docs:** update `docs/` to match the change — the canonical subsystem READMEs first.
+     Verify every documentation claim against the actual source before writing/updating.
 
 ### 5. Report
-11. Report back: what changed, how it was verified (exact test counts), and any gaps,
+12. Report back: what changed, how it was verified (exact test counts), and any gaps,
     caveats, and open follow-ups.
 
 ---

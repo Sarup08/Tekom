@@ -81,6 +81,7 @@ enum class llama_arch : uint8_t {
     COSMO,
     COHERE,
     DEEPSEEK2,
+    LFM2,
 };
 
 /**
