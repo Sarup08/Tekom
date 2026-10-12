@@ -543,14 +543,15 @@ private:
      */
     void embd_to_attention(
         const float* in, float* out,
-        int64_t n_tokens, int64_t n_heads, int64_t head_dim);
+        int64_t n_tokens, int64_t n_heads, int64_t head_dim, int64_t stride);
 
     /**
-     * @brief Reshape [n_tokens, n_heads, head_dim] → [n_tokens, n_embd].
+     * @brief Reshape [n_tokens, n_heads, head_dim] → [n_tokens, stride].
+     * @param stride Row width of the destination (n_embd for Q/O, n_kv_heads*head_dim for GQA K/V).
      */
     void attention_to_embd(
         const float* in, float* out,
-        int64_t n_tokens, int64_t n_heads, int64_t head_dim);
+        int64_t n_tokens, int64_t n_heads, int64_t head_dim, int64_t stride);
 
     /**
      * @brief Build a GPU execution plan for one transformer layer.

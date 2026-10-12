@@ -372,11 +372,15 @@ int32_t TransformerExecutor::n_sequences() const {
 
 void TransformerExecutor::embd_to_attention(
     const float* in, float* out,
-    int64_t n_tokens, int64_t n_heads, int64_t head_dim)
+    int64_t n_tokens, int64_t n_heads, int64_t head_dim, int64_t stride)
 {
+    // `stride` is the row width of the flat [n_tokens, stride] source (n_embd for
+    // Q, n_kv_heads*head_dim for GQA K/V). It must be >= n_heads*head_dim. Using
+    // config_.n_embd unconditionally over-reads K/V when n_kv_heads*head_dim <
+    // n_embd (GQA), corrupting adjacent memory and segfaulting. (F12)
     for (int64_t t = 0; t < n_tokens; ++t) {
         for (int64_t h = 0; h < n_heads; ++h) {
-            const float* src = in + t * config_.n_embd + h * head_dim;
+            const float* src = in + t * stride + h * head_dim;
             float* dst = out + (t * n_heads + h) * head_dim;
             std::memcpy(dst, src, head_dim * sizeof(float));
         }
@@ -385,12 +389,12 @@ void TransformerExecutor::embd_to_attention(
 
 void TransformerExecutor::attention_to_embd(
     const float* in, float* out,
-    int64_t n_tokens, int64_t n_heads, int64_t head_dim)
+    int64_t n_tokens, int64_t n_heads, int64_t head_dim, int64_t stride)
 {
     for (int64_t t = 0; t < n_tokens; ++t) {
         for (int64_t h = 0; h < n_heads; ++h) {
             const float* src = in + (t * n_heads + h) * head_dim;
-            float* dst = out + t * config_.n_embd + h * head_dim;
+            float* dst = out + t * stride + h * head_dim;
             std::memcpy(dst, src, head_dim * sizeof(float));
         }
     }
@@ -549,7 +553,6 @@ void TransformerExecutor::execute_attention(
             }
         }
     }
-
     // Step 2: Reshape Q/K/V to attention layout [n_tokens, n_heads, head_dim]
     int64_t q_attn_elems = n_tokens * n_heads * head_dim;
     int64_t kv_attn_elems = n_tokens * n_kv_heads * head_dim;
@@ -558,19 +561,17 @@ void TransformerExecutor::execute_attention(
     Tensor k_attn = allocate_scratch({kv_attn_elems});
     Tensor v_attn = allocate_scratch({kv_attn_elems});
 
-    embd_to_attention(q_ptr, static_cast<float*>(q_attn.data_ptr()), n_tokens, n_heads, head_dim);
-    embd_to_attention(k_ptr, static_cast<float*>(k_attn.data_ptr()), n_tokens, n_kv_heads, head_dim);
-    embd_to_attention(v_ptr, static_cast<float*>(v_attn.data_ptr()), n_tokens, n_kv_heads, head_dim);
-
+    int64_t kv_dim = n_kv_heads * head_dim;  // GQA: K/V are narrower than n_embd
+    embd_to_attention(q_ptr, static_cast<float*>(q_attn.data_ptr()), n_tokens, n_heads, head_dim, n_embd);
+    embd_to_attention(k_ptr, static_cast<float*>(k_attn.data_ptr()), n_tokens, n_kv_heads, head_dim, kv_dim);
+    embd_to_attention(v_ptr, static_cast<float*>(v_attn.data_ptr()), n_tokens, n_kv_heads, head_dim, kv_dim);
     // Step 2.5: Per-head QK RMSNorm (LFM2). Applied after the QKV projection and
     // before RoPE, over each 64-dim head. No-op for archs without attn_q_norm /
     // attn_k_norm weights (the standard transformer path).
     apply_qk_norm(layer_idx, q_attn, k_attn, n_tokens);
-
     // Step 3: Apply RoPE to Q and K in attention layout
     const std::vector<int32_t>& positions = current_positions_;
     apply_rope(q_attn, k_attn, positions, n_tokens);
-
     // Step 4: Store K/V in KV cache
     if (kv_cache_) {
         for (int64_t t = 0; t < n_tokens; ++t) {
@@ -611,7 +612,6 @@ void TransformerExecutor::execute_attention(
             }
         }
     }
-
     // Step 5: FlashAttention
     // Build full KV cache tensor by concatenating cached K/V with current K/V.
     // This is needed because flash attention expects all K/V in a single contiguous tensor.
@@ -698,14 +698,12 @@ void TransformerExecutor::execute_attention(
             n_tokens, seq_k, head_dim,
             attention_scale(), true);
     }
-
     // Step 6: Reshape output back to [n_tokens, n_embd]
     Tensor attn_output = allocate_scratch({n_tokens, n_embd});
     attention_to_embd(
         static_cast<const float*>(attn_output_reshaped.data_ptr()),
         static_cast<float*>(attn_output.data_ptr()),
-        n_tokens, n_heads, head_dim);
-
+        n_tokens, n_heads, head_dim, n_embd);
     // Step 7: Output projection
     Tensor attn_proj = allocate_scratch({n_tokens, n_embd});
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());

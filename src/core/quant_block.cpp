@@ -2,6 +2,7 @@
 #include "tekom/core/quant_tables.h"
 #include <cmath>
 #include <cstring>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 
@@ -295,7 +296,8 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             return dl * static_cast<float>(q2 - (hbit ? 0 : 4));
         }
 
-        case QuantType::Q4_K: {  // {f16 d, dmin; u8 scales[12]; u8 qs[128]} 144B/256
+        case QuantType::Q4_K: {
+            // {f16 d, dmin; u8 scales[12]; u8 qs[128]} 144B/256
             const float d    = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 0));
             const float dmin = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 2));
             const uint8_t* scales = blk + 4;       // 4..15

@@ -292,6 +292,7 @@ void WeightDispatcher::dispatch_gemm(
             wt[static_cast<size_t>(k) * N + n] = W[static_cast<size_t>(n) * K + k];
         }
     }
+
     backend_->dispatch_matmul(x, wt.data(), y, M, K, N);
 }
 

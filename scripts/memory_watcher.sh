@@ -41,10 +41,18 @@ while kill -0 "$PID" 2>/dev/null; do
 
   STATS=$(memory_pressure 2>/dev/null)
   FREE_PAGES=$(trim "$(echo "$STATS" | sed -n 's/^Pages free:[[:space:]]*\([0-9]*\).*/\1/p')")
+  PURGEABLE_PAGES=$(trim "$(echo "$STATS" | sed -n 's/^Pages purgeable:[[:space:]]*\([0-9]*\).*/\1/p')")
+  INACTIVE_PAGES=$(trim "$(echo "$STATS" | sed -n 's/^Pages inactive:[[:space:]]*\([0-9]*\).*/\1/p')")
   SWAPOUTS=$(trim "$(echo "$STATS" | sed -n 's/^Swapouts:[[:space:]]*\([0-9]*\).*/\1/p')")
   [ -z "$FREE_PAGES" ] && FREE_PAGES=0
+  [ -z "$PURGEABLE_PAGES" ] && PURGEABLE_PAGES=0
+  [ -z "$INACTIVE_PAGES" ] && INACTIVE_PAGES=0
   [ -z "$SWAPOUTS" ] && SWAPOUTS=0
 
+  # "Available" = free + purgeable + inactive. macOS reclaims inactive/purgeable
+  # pages under pressure, so counting only 'free' false-positives on a healthy
+  # but busy system (it would report near-zero free even with ~10GiB reclaimable).
+  FREE_PAGES=$((FREE_PAGES + PURGEABLE_PAGES + INACTIVE_PAGES))
   FREE_BYTES=$((FREE_PAGES * PAGE_SIZE))
   SWAP_DELTA_BYTES=$(( (SWAPOUTS - BASE_SWAPOUTS) * PAGE_SIZE ))
 
