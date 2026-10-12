@@ -52,11 +52,23 @@ resolved to concrete values at runtime.
 Each parser reads a specific format and emits the same `IRGraph`:
 
 - **GGUF** (`gguf_parser.cpp`) — memory-maps the file and walks a small binary
-  parser (magic `0x46554747`, version, tensor/metadata counts). Metadata becomes
-  `shape_bindings`; each tensor becomes a `WEIGHT` layer whose data is dequantized
-  to float32 on the fly. Supported quantizations: F32, F16, BF16, Q8_0, Q4_0,
-  Q4_1, Q5_0, Q5_1, Q8_1, Q4_K, with per-type block byte sizes and a `dequantize`
-  switch. Output is set to the last tensor (logits).
+  parser (magic `0x46554747`, version, tensor/metadata counts). All metadata KVs
+  are stored as strings: scalars (u8/i8/u16/i16/u32/i32/f32/bool/u64/i64/f64) are
+  formatted with `to_string` / `%.9g` / `%.17g`, strings verbatim, arrays as
+  JSON-like lists (`[1,2,3]`). Each tensor becomes a `WEIGHT` layer: float types
+  (F32/F16/BF16) are dequantized to FP32 eagerly; quantized types keep their raw
+  bytes only (no per-tensor FP32 copy — the 4×-memory fix; the
+  `WeightDispatcher` dequantizes on demand). Dequant is a single uniform block loop
+  over the shared `core/quant_block` module (`quant_layout` for byte geometry +
+  `dequant_element` for the per-element decode; byte-exact vs the reference).
+  Decodable: F32, F16, BF16, Q8_0,
+  Q4_0, Q4_1, Q5_0, Q5_1, Q8_1, Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0, Q2_K, Q3_K, Q4_K,
+  Q5_K, Q6_K, Q8_K, IQ1_S, IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_NL,
+  IQ4_XS, IQ8_S, FP8_E4M3, FP8_E5M2 (scalar E5M2 decode). Output is set to the last
+  tensor (logits).
+  **Enum values are aligned to the reference implementation** (real types carry the GGUF tensor-type codes;
+  tekom-proprietary Q1_0/Q2_0/Q2_1/Q3_0/Q3_1/Q6_0 and IQ8_S/FP8_E4M3/FP8_E5M2 sit at
+  100+ to avoid colliding with the reference implementation's legacy/float slots).
 - **ONNX** (`onnx_parser.cpp`) — parses the protobuf wire format directly (hand-rolled
   field decoding, no protobuf dependency) for the common ops listed above.
 - **Safetensors** (`safetensors_parser.cpp`) — reads a JSON header (parsed with the
@@ -123,8 +135,12 @@ IBackend::dispatch_*       # GPU (CUDA/Metal) or CpuBackend fallback
   multi-head attention (`n_kv_heads == n_heads`); CPU fallback is unimplemented.
 - The **ONNX** parser is a simplified hand-rolled decoder for common ops, not a full
   ONNX-runtime implementation.
-- GGUF metadata is read as strings and coerced to numbers for `shape_bindings`;
-  non-numeric entries are silently skipped.
+- GGUF metadata is stored as strings (scalars formatted, strings verbatim,
+  arrays as JSON-like lists). The `GgufParser::parse` path coerces them to
+  `int64_t` for `shape_bindings` (non-numeric entries are skipped there), but
+  `GgufParser::get_metadata` returns the full string map, which is what
+  `llama_model::extract_metadata` consumes for architecture-prefixed dimension
+  lookup (F8b).
 - Safetensors parsing relies on the shared `JsonParser`, which is a known
   high-complexity hotspot in the tokenizer code.
 - `ModelLoader` sets the graph output to the last weight tensor, which works for

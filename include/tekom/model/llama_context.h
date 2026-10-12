@@ -8,7 +8,7 @@
 #include "tekom/core/types.h"
 #include "tekom/core/tensor.h"
 #include "tekom/core/memory.h"
-#include "tekom/backend/cpu/cpu_backend.h"
+
 #include "tekom/model/llama_model.h"
 
 namespace tekom {
@@ -64,7 +64,7 @@ struct llama_sampling_ctx {
 /**
  * @brief Sampler with temperature, top-p, top-k, min-p, and GBNF grammar.
  *
- * Corresponds to llama_sampler in llama.cpp. Applies sampling strategies
+ * Corresponds to the reference implementation's llama_sampler. Applies sampling strategies
  * to logits to select the next token. Supports constrained decoding via
  * GBNF grammar state machines.
  */
@@ -338,7 +338,7 @@ private:
 /**
  * @brief Batch container for token arrays, sequence IDs, and logits request flags.
  *
- * Corresponds to llama_batch in llama.cpp. Holds the input tokens for a single
+ * Corresponds to the reference implementation's llama_batch. Holds the input tokens for a single
  * forward pass, along with per-token metadata (sequence IDs, positions, logit flags).
  */
 struct llama_batch {
@@ -371,7 +371,7 @@ struct llama_seq_stats {
 /**
  * @brief Manages KV cache state, active prompt sessions, and PagedAttention memory tables.
  *
- * Corresponds to llama_context in llama.cpp. Owns the KV cache, tracks active
+ * Corresponds to the reference implementation's llama_context. Owns the KV cache, tracks active
  * sequences, and coordinates chunked prefill + decode scheduling.
  */
 class llama_context {
@@ -467,9 +467,9 @@ private:
     std::unique_ptr<TransformerExecutor> executor_;
     std::shared_ptr<IMemoryAllocator> executor_allocator_;
 
-    // CPU backend — must outlive the executor (executor stores a raw pointer to it).
-    // Using a member ensures the backend's lifetime matches the context's lifetime.
-    CpuBackend cpu_backend_;
+    // The executor's backend comes from the BackendFactory singleton (CUDA >
+    // Metal > CPU, per available hardware). The singleton outlives every
+    // context, so the raw pointer the executor stores stays valid.
 
     // Compute logits from a forward pass through the model
     Tensor forward_pass(const llama_batch& batch, int32_t position);

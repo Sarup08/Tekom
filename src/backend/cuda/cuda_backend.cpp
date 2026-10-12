@@ -3,6 +3,7 @@
 #include "tekom/backend/backend.h"
 
 #include <iostream>
+#include <stdexcept>
 
 namespace tekom {
 
@@ -144,8 +145,8 @@ bool CudaBackend::is_available() {
     return (err == cudaSuccess && device_count > 0);
 }
 
-CudaMemoryAllocator& CudaBackend::allocator() {
-    return *allocator_;
+IMemoryAllocator* CudaBackend::allocator() {
+    return allocator_.get();
 }
 
 // ============================================================================
@@ -450,8 +451,16 @@ void CudaBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
 }
 
 void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
-                                          int64_t n_rows, int64_t n_cols) {
+                                           int64_t n_rows, int64_t n_cols) {
     gemv_fp8_e5m2_cuda(A, x, y, n_rows, n_cols, stream_->get());
+}
+
+void CudaBackend::dispatch_gemv(QuantType quant, const uint8_t* A, const float* x,
+                                float* y, int64_t n_rows, int64_t n_cols) {
+    // Phase 6.20: generic entry point. Per-quantization GPU kernels are added
+    // here in Phase 1; real kernels run once capabilities().gemv is advertised.
+    (void)quant; (void)A; (void)x; (void)y; (void)n_rows; (void)n_cols;
+    throw std::runtime_error("[CudaBackend] dispatch_gemv not yet implemented");
 }
 
 void CudaBackend::dispatch_paged_attention_fp8(
@@ -507,6 +516,7 @@ void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*, int64_t, in
 void CudaBackend::dispatch_gemv_q4_0(const uint8_t*, const float*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv_q8_0(const int8_t*, const float*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t*, const float*, float*, int64_t, int64_t) {}
+void CudaBackend::dispatch_gemv(QuantType, const uint8_t*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_flash_attention(const float*, const float*, const float*, float*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float, bool, const int32_t*) {}
 void CudaBackend::dispatch_paged_attention(const float*, const float*, const float*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
 void CudaBackend::dispatch_paged_attention_fp8(const float*, const uint8_t*, const uint8_t*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}

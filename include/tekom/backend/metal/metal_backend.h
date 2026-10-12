@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <mutex>
 
 #include "tekom/core/memory.h"
@@ -72,8 +73,11 @@ public:
      */
     void synchronize() override;
 
-    /** @brief Thread-safe accessor to the device allocator. */
-    MetalMemoryAllocator& allocator();
+    /**
+     * @brief The backend's device allocator (non-owning; nullptr if no
+     *        Metal device was found at construction).
+     */
+    IMemoryAllocator* allocator() override;
 
     /**
      * @brief Initialize Metal hardware and compile shaders.
@@ -146,6 +150,8 @@ public:
                             int64_t n_rows, int64_t n_cols) override;
     void dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
                                 int64_t n_rows, int64_t n_cols) override;
+    void dispatch_gemv(QuantType quant, const uint8_t* A, const float* x,
+                       float* y, int64_t n_rows, int64_t n_cols) override;
 
     // ── Phase 4/5: PagedAttention (stub) ───────────────────────────────
     void dispatch_paged_attention_fp8(
@@ -166,12 +172,64 @@ private:
     std::unique_ptr<MetalCommandQueue> command_queue_;
     std::shared_ptr<MetalMemoryAllocator> allocator_;
 
+    // Phase 1: raw-A GEMV kernels over the preserved raw block bytes (f16 scale
+    // hoisted per 32-elem block). Internal — routed by dispatch_gemv, not part
+    // of the IBackend surface.
+    void dispatch_gemv_q4_0_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q8_0_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+
+    // Phases 2–3: raw-A GEMV over the 256-elem K super-blocks
+    // ({f16 d[,dmin]; scales; qs} / {ql; qh; i8 scales; f16 d} / {f32 d; qs}).
+    // Internal — routed by dispatch_gemv.
+    void dispatch_gemv_q2_k_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q3_k_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q4_k_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q5_k_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q6_k_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q8_k_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+
+    // Phase 4: raw-A GEMV over the 32-elem Q1/Q2/Q3/Q5/Q8 simple blocks
+    // ({f16 d[,m]; u32 qh; qs} / {f16 d; s; i8 qs}).
+    // Internal — routed by dispatch_gemv.
+    void dispatch_gemv_q4_1_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q5_0_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q5_1_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+    void dispatch_gemv_q8_1_raw(const uint8_t* A, const float* x, float* y,
+                                int64_t n_rows, int64_t n_cols);
+
+    // Phase 5: all 9 IQ types share one raw-A dispatch helper (block geometry
+    // comes from quant_layout; a single concatenated lookup-tables buffer is
+    // built per call). Internal — routed by dispatch_gemv.
+    void dispatch_gemv_iq_raw(const char* pipeline_name, QuantType quant,
+                              const uint8_t* A, const float* x, float* y,
+                              int64_t n_rows, int64_t n_cols);
+
+    // Quant types already warned about by the dispatch_gemv dequant fallback
+    // (one warning per type, not per call).
+    std::unordered_set<int> gemv_fallback_warned_;
+    std::mutex gemv_fallback_warned_mutex_;
+
     // Pipeline cache for compiled shaders (opaque pointers)
     std::unordered_map<std::string, void*> pipeline_cache_;
     std::mutex pipeline_mutex_;
 
     // Helper to get or compile a pipeline state
     void* get_or_create_pipeline(const std::string& kernel_name);
+
+    // Compile a single-function kernel into pipeline_cache_; logs the MSL
+    // compiler message to stderr on any failure (no throws).
+    void compile_pipeline(const char* source, const char* function_name, const char* cache_key);
 };
 
 } // namespace tekom

@@ -943,7 +943,7 @@ Sampling:
 ## 9. Non-Functional Requirements: Legal & Compliance Safeguards
 
 ### 9.1 GPL Contamination Defense
-* **Boundary**: Code files must strictly remain clear of copy-pasted implementation blocks from GPL-licensed software (e.g., core llama.cpp helper utilities).
+* **Boundary**: Code files must strictly remain clear of copy-pasted implementation blocks from GPL-licensed software (e.g., core reference-implementation helper utilities).
 * **Implementation**: The architecture must wrap logic through completely custom, modular interfaces. AI code generation prompts must define logic using functional pseudocode descriptions rather than structural matching.
 
 ### 9.2 Zero-Liability Architecture
@@ -962,6 +962,18 @@ Sampling:
 6. **ContinuousBatchScheduler**: Is `ContinuousBatchScheduler` used alongside `llama_scheduler`, or is it a separate experimental path?
 7. **Async execution**: What is the current test coverage for `AsyncHandle` and async prefill/decode? Are there known issues with stream synchronization?
 8. **LoRA inference**: Is LoRA adapter application during inference verified with a real model, or is it still config-only?
+
+---
+
+## 11. Future Work
+
+Deferred items, not on the current critical path.
+
+- **CI / automated test workflow** (deferred 2026-10-03). No CI exists — the 42-test CTest suite plus a clean build is the gate, but it only runs manually. The build has **no external dependencies** for CPU+Metal (only `CUDAToolkit`, behind opt-in `ENABLE_CUDA`), so the gate is a single line: `cmake -S . -B build && cmake --build build -j && ctest --test-dir build --output-on-failure`. Two candidate approaches, neither adopted yet:
+  - *Local gate:* a git `pre-push` hook running the gate (zero deps), and/or a file-watcher loop (`fswatch`/`swim`) for continuous feedback while coding.
+  - *Hosted:* a GitHub Actions matrix — `macos-latest` (Metal+CPU) + `ubuntu-latest` (CPU), optional `cuda` runner — which requires the repo to live on a remote (there is currently **no git remote**).
+
+  Blocked only by the absence of a remote; revisit when the project is hosted.
 
 ---
 

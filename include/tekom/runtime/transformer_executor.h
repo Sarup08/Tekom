@@ -42,6 +42,11 @@ struct TransformerExecutorConfig {
     float rope_yarn_beta_slow = 1.0f;
     int32_t rope_orig_ctx = 0;
     bool rope_scaling_yarn = false;
+    // Architecture-specific behavior. LFM2 (and its hybrid shortconv/attention
+    // blocks) uses RoPE only — no additive sinusoidal positional embeddings — and
+    // carries per-head QK RMSNorm + shortconv blocks. Defaulted for legacy archs.
+    bool is_lfm2 = false;
+    bool add_positional_embeddings = true;  // RoPE-only archs set false
 };
 
 /**
@@ -245,6 +250,14 @@ public:
      * @return Logits tensor [1, n_vocab]
      */
     Tensor decode(const llama_batch& batch);
+
+    /**
+     * @brief True when the layer's "operator norm" feeds a shortconv block rather
+     * than standard attention. Detected by the presence of `shortconv.in_proj`
+     * in the weight set (the GGUF stores one or the other per block). Public so
+     * tests and callers can inspect the per-block arch routing.
+     */
+    bool is_shortconv_layer(int32_t layer_idx) const;
 
     /**
      * @brief Complete: prefill + autoregressive decode.
@@ -472,6 +485,30 @@ private:
      * @param output Output tensor
      */
     void execute_ffn(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Execute an LFM2 shortconv (gated conv) block in place of attention.
+     *
+     * LFM2 hybrid models interleave standard-attention blocks with stateless
+     * shortconv blocks. The shortconv block: RMSNorm(input) → in_proj [N,3D]
+     * → split into (b,c,x) → b*x → 3-tap centered causal conv (l_cache taps)
+     * → elementwise (c * conv) → out_proj → residual add. No cross-token state
+     * (the conv is a fixed kernel over the current token stream), so it is a
+     * pure per-batch function — ideal for the existing executor's scratch model.
+     *
+     * @param layer_idx Layer index (shortconv block)
+     * @param input Input tensor [n_tokens, n_embd]
+     * @param output Output tensor [n_tokens, n_embd]
+     */
+    void execute_shortconv(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Apply per-head RMSNorm to Q and/or K in attention layout, using the
+     * model's learned `attn_q_norm` / `attn_k_norm` weights (each of length
+     * head_dim). LFM2 applies this after QKV projection and before RoPE. Other
+     * archs lack these weights, so this is a no-op unless they are present.
+     */
+    void apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens);
 
     /**
      * @brief Apply RoPE to Q and K tensors.

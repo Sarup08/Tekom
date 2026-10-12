@@ -2,12 +2,17 @@
 
 #include "tekom/backend/metal/metal_backend.h"
 #include "tekom/backend/backend.h"
+#include "tekom/core/quant_block.h"
+#include "tekom/core/quant_tables.h"
 
 #include <iostream>
 #include <map>
 #include <mutex>
+#include <string>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 #include <cmath>
 #include <cstring>
 
@@ -371,7 +376,7 @@ kernel void gemv_q4_0_kernel(
     float sum = 0.0f;
 
     // Each thread processes the full row
-    // Phase 6.16 bug fix: ggml Q4_0 split layout — byte i holds element i
+    // Phase 6.16 bug fix: Q4_0 split layout — byte i holds element i
     // (low nibble) and element i + n_cols/2 (high nibble). The old code
     // paired x[i*2], x[i*2+1] (sequential), wrong for real Q4_0 data.
     for (int i = 0; i < n_cols / 2; ++i) {
@@ -465,6 +470,1067 @@ kernel void gemv_fp8_e5m2_kernel(
         sum += fp32_val * x[i];
     }
 
+    Out[gid] = sum;
+}
+)METAL";
+
+// Phase 1: raw-A Q8_0 GEMV. Reads the real GGUF Q8_0 layout {f16 d; i8 qs[32]}
+// (34 B per 32-elem block) directly — the f16 scale is hoisted once per block.
+// 1:1 MSL port of CPU gemv_q8_0_hoisted (cpu_backend.h). The scale is read as two
+// bytes (not a uint16_t load) because 34-byte blocks are not 2-byte aligned past
+// block 0. One thread per output row. f16_to_float mirrors quant_block.h (MSL
+// cannot include C++ headers).
+static const char* GEMV_Q8_0_RAW_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q8_0_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 34;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 34;
+        uint16_t d16 = (uint16_t)blk[0] | ((uint16_t)blk[1] << 8);
+        float scale = f16_to_float(d16);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            sum += (float)((int8_t)blk[2 + i]) * scale * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+// Phase 1: raw-A Q4_0 GEMV. Reads the real GGUF Q4_0 layout {f16 d; u8 qs[16]}
+// (18 B per 32-elem block) directly; byte i holds element i (low nibble) and
+// element i + 16 (high nibble). 1:1 MSL port of CPU gemv_q4_0_hoisted.
+// f16_to_float mirrors quant_block.h (MSL cannot include C++ headers).
+static const char* GEMV_Q4_0_RAW_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q4_0_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 18;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 18;
+        uint16_t d16 = (uint16_t)blk[0] | ((uint16_t)blk[1] << 8);
+        float scale = f16_to_float(d16);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t byte = blk[2 + idx];
+            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+            sum += (float)(val - 8) * scale * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+// Phase 2: raw-A Q4_K GEMV. Reads the real GGUF Q4_K layout
+// {f16 d, dmin; u8 scales[12]; u8 qs[128]} (144 B / 256 elems) directly. The 12
+// scale bytes pack 8 six-bit (scale,min) pairs (k4 packing); d/dmin are hoisted
+// once per 256-elem super-block and the 8 pairs pre-expanded. 1:1 MSL port of
+// CPU gemv_q4_k_hoisted (one thread per row, same op order).
+static const char* GEMV_Q4_K_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q4_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 144;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 144;
+        constant const uint8_t* scales = blk + 4;
+        constant const uint8_t* qs = blk + 16;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float dmin = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        float ds[8];
+        float dm[8];
+        for (int h = 0; h < 8; ++h) {
+            uint8_t sc, m;
+            if (h < 4) {
+                sc = scales[h] & 63;
+                m = scales[h + 4] & 63;
+            } else {
+                sc = (uint8_t)((scales[h + 4] & 0xF) | ((scales[h - 4] >> 6) << 4));
+                m = (uint8_t)((scales[h + 4] >> 4) | ((scales[h] >> 6) << 4));
+            }
+            ds[h] = d * (float)sc;
+            dm[h] = dmin * (float)m;
+        }
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int group = i / 64;
+            int sub = (i % 64) / 32;
+            int l = i % 32;
+            uint8_t q4 = sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF);
+            int h = group * 2 + sub;
+            sum += ((float)q4 * ds[h] - dm[h]) * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+// Phase 2: raw-A Q5_K GEMV. Q4_K plus a 32-byte qh field (one high bit per
+// 32-elem half); layout {f16 d, dmin; u8 scales[12]; u8 qh[32]; u8 qs[128]}
+// = 176 B / 256 elems. 1:1 MSL port of CPU gemv_q5_k_hoisted.
+static const char* GEMV_Q5_K_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q5_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 176;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 176;
+        constant const uint8_t* scales = blk + 4;
+        constant const uint8_t* qh = blk + 16;
+        constant const uint8_t* qs = blk + 48;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float dmin = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        float ds[8];
+        float dm[8];
+        for (int h = 0; h < 8; ++h) {
+            uint8_t sc, m;
+            if (h < 4) {
+                sc = scales[h] & 63;
+                m = scales[h + 4] & 63;
+            } else {
+                sc = (uint8_t)((scales[h + 4] & 0xF) | ((scales[h - 4] >> 6) << 4));
+                m = (uint8_t)((scales[h + 4] >> 4) | ((scales[h] >> 6) << 4));
+            }
+            ds[h] = d * (float)sc;
+            dm[h] = dmin * (float)m;
+        }
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int group = i / 64;
+            int sub = (i % 64) / 32;
+            int l = i % 32;
+            uint8_t u = sub ? (2 << (2 * group)) : (1 << (2 * group));
+            uint8_t q5 = (sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF))
+                       + ((qh[l] & u) ? 16 : 0);
+            int h = group * 2 + sub;
+            sum += ((float)q5 * ds[h] - dm[h]) * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+// Phase 2: raw-A Q6_K GEMV. Layout {u8 ql[128]; u8 qh[64]; i8 scales[16];
+// f16 d} = 210 B / 256 elems. 6-bit value = ql nibble | qh 2 bits, biased -32.
+// Only the f16 d is hoisted; the 16 i8 sub-scales are cheap byte reads.
+// 1:1 MSL port of CPU gemv_q6_k_hoisted.
+static const char* GEMV_Q6_K_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q6_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 210;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 210;
+        constant const uint8_t* ql = blk;
+        constant const uint8_t* qh = blk + 128;
+        constant const int8_t* scales = (constant const int8_t*)(blk + 192);
+        float d = f16_to_float((uint16_t)blk[208] | ((uint16_t)blk[209] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int super = i / 128;
+            int pos = i % 128;
+            int group = pos / 32;
+            int l = pos % 32;
+            int is = l / 16;
+            uint8_t qlb = ql[super * 64 + l + ((group & 1) ? 32 : 0)];
+            uint8_t lo = (group < 2) ? (qlb & 0xF) : (qlb >> 4);
+            uint8_t hi = (qh[super * 32 + l] >> (group * 2)) & 3;
+            int q6 = (int)(lo | (hi << 4)) - 32;
+            sum += d * (float)scales[super * 8 + group * 2 + is] * (float)q6 * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+// Phase 3: raw-A Q8_K GEMV. Layout {f32 d; i8 qs[256]; i16 bsums[16]} =
+// 292 B / 256 elems. d is a plain f32 super-block scale (byte-assembled,
+// little-endian, matching the CPU memcpy); bsums is not used in GEMV.
+// 1:1 MSL port of CPU gemv_q8_k_hoisted.
+static const char* GEMV_Q8_K_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void gemv_q8_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 292;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 292;
+        uint32_t dbits = (uint32_t)blk[0] | ((uint32_t)blk[1] << 8)
+                       | ((uint32_t)blk[2] << 16) | ((uint32_t)blk[3] << 24);
+        float d = as_type<float>(dbits);
+        constant const int8_t* qs = (constant const int8_t*)(blk + 4);
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            sum += d * (float)qs[i] * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+// Phase 6: raw-A Q2_K GEMV. Layout {u8 scales[16]; u8 qs[64]; f16 d, dmin} = 84 B
+// / 256 elems. 2 super-blocks of 128, 4 sub-blocks of 32, two 16-elem halves. The
+// per-16 scale byte carries a 4-bit scale (low) + 4-bit min (high); the 2-bit qs
+// value is spread across the 4 sub-blocks. 1:1 MSL port of CPU dequant_element.
+static const char* GEMV_Q2_K_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q2_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 84;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 84;
+        constant const uint8_t* scales = blk;           // 0..15
+        constant const uint8_t* qs = blk + 16;         // 16..79
+        float d    = f16_to_float((uint16_t)blk[80] | ((uint16_t)blk[81] << 8));
+        float dmin = f16_to_float((uint16_t)blk[82] | ((uint16_t)blk[83] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int super = i / 128;
+            int pos   = i % 128;
+            int j     = pos / 32;
+            int hf    = (pos % 32) / 16;
+            int ll    = pos % 16;
+            uint8_t sc = scales[super * 8 + j * 2 + hf];
+            float dl = d * (float)(sc & 0xF);
+            float ml = dmin * (float)(sc >> 4);
+            int q2 = (qs[super * 32 + hf * 16 + ll] >> (j * 2)) & 3;
+            sum += (dl * (float)q2 - ml) * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+// Phase 6: raw-A Q3_K GEMV. Layout {u8 hmask[32]; u8 qs[64]; u8 scales[12]; f16 d}
+// = 110 B / 256 elems. The 12 scale bytes unpack to 16 six-bit scales via the aux
+// bit-rearrangement (computed once per 256-elem block, then indexed); the 3-bit
+// value = 2-bit qs + 1-bit hmask. 1:1 MSL port of CPU dequant_element.
+static const char* GEMV_Q3_K_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q3_k_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 110;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 110;
+        constant const uint8_t* hm = blk;             // 0..31
+        constant const uint8_t* qs = blk + 32;       // 32..95
+        constant const uint8_t* s12 = blk + 96;      // 96..107
+        float d = f16_to_float((uint16_t)blk[108] | ((uint16_t)blk[109] << 8));
+        // Assemble the three little-endian u32s byte-wise (110-B block is not
+        // 4-byte aligned, so a raw u32 load would be misaligned).
+        uint32_t a0 = s12[0] | (s12[1] << 8) | (s12[2] << 16) | (s12[3] << 24);
+        uint32_t a1 = s12[4] | (s12[5] << 8) | (s12[6] << 16) | (s12[7] << 24);
+        uint32_t a2 = s12[8] | (s12[9] << 8) | (s12[10] << 16) | (s12[11] << 24);
+        // Unpack 16 six-bit scales via the aux bit-rearrangement.
+        uint32_t kmask1 = 0x03030303u, kmask2 = 0x0F0F0F0Fu;
+        uint32_t o0 = (a0 & kmask2) | (((a2 >> 0) & kmask1) << 4);
+        uint32_t o1 = (a1 & kmask2) | (((a2 >> 2) & kmask1) << 4);
+        uint32_t o2 = ((a0 >> 4) & kmask2) | (((a2 >> 4) & kmask1) << 4);
+        uint32_t o3 = ((a1 >> 4) & kmask2) | (((a2 >> 6) & kmask1) << 4);
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int super = i / 128;
+            int pos   = i % 128;
+            int j     = pos / 32;
+            int hf    = (pos % 32) / 16;
+            int ll    = pos % 16;
+            int sidx = super * 8 + j * 2 + hf;
+            uint32_t packed = (sidx < 4) ? o0 : (sidx < 8) ? o1 : (sidx < 12) ? o2 : o3;
+            uint8_t sval = (packed >> ((sidx % 4) * 8)) & 0x3Fu;
+            float dl = d * (float)((int)sval - 32);
+            int q2 = (qs[super * 32 + hf * 16 + ll] >> (j * 2)) & 3;
+            int hbit = (hm[hf * 16 + ll] >> (super * 4 + j)) & 1;
+            sum += dl * (float)(q2 - (hbit ? 0 : 4)) * x[b * 256 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+// Phase 4: raw-A 32-elem-block family (Q4_1, Q5_0, Q5_1, Q8_1). Same one-thread-
+// per-row structure as the Q4_0/Q8_0 raw kernels; only the block layout differs.
+// 1:1 MSL port of the CPU dequant_element / gemv_q5_1_hoisted math.
+
+static const char* GEMV_Q4_1_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q4_1_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 20;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 20;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t byte = blk[4 + idx];
+            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+            sum += ((float)val * scale + minv) * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+static const char* GEMV_Q5_0_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q5_0_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 22;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 22;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        uint32_t qh = (uint32_t)blk[2] | ((uint32_t)blk[3] << 8)
+                    | ((uint32_t)blk[4] << 16) | ((uint32_t)blk[5] << 24);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+            uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
+            int x0 = ((blk[6 + idx] & 0x0F) | xh0) - 16;
+            int x1 = ((blk[6 + idx] >> 4) | xh1) - 16;
+            int val = (i < 16) ? x0 : x1;
+            sum += (float)val * scale * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+static const char* GEMV_Q5_1_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q5_1_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 24;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 24;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        uint32_t qh = (uint32_t)blk[4] | ((uint32_t)blk[5] << 8)
+                    | ((uint32_t)blk[6] << 16) | ((uint32_t)blk[7] << 24);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+            uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
+            int x0 = (blk[8 + idx] & 0x0F) | xh0;
+            int x1 = (blk[8 + idx] >> 4) | xh1;
+            int val = (i < 16) ? x0 : x1;
+            sum += ((float)val * scale + minv) * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+static const char* GEMV_Q8_1_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float f16_to_float(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1u;
+    uint32_t exp = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void gemv_q8_1_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& n_rows [[buffer(3)]],
+    constant const int& n_cols [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 36;
+    float sum = 0.0f;
+
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 36;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        constant const int8_t* qs = (constant const int8_t*)(blk + 4);
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            sum += (float)qs[i] * scale * x[b * 32 + i];
+        }
+    }
+
+    Out[gid] = sum;
+}
+)METAL";
+
+// ============================================================================
+// Phase 5: IQ GEMV — raw-A kernels for all 9 IQ types. Each is a 1:1 MSL port
+// of the CPU dequant_element case, sharing one concatenated lookup-tables buffer
+// (grids, buffer(3)). The offsets below are the single source of truth for both
+// the host-side memcpy (byte offsets) and the generated MSL #defines (unit
+// offsets); every table size is a multiple of 8, so the u64/u32 grid views stay
+// naturally aligned and need no padding.
+// ============================================================================
+constexpr size_t IQ_T_KMASK   = 0;
+constexpr size_t IQ_T_KSIGNS  = IQ_T_KMASK   + sizeof(kmask_iq2xs);    //    8
+constexpr size_t IQ_T_IQ2XXS  = IQ_T_KSIGNS  + sizeof(ksigns_iq2xs);   //  136
+constexpr size_t IQ_T_IQ2XS   = IQ_T_IQ2XXS  + sizeof(iq2xxs_grid);    // 2184
+constexpr size_t IQ_T_IQ2S    = IQ_T_IQ2XS   + sizeof(iq2xs_grid);     // 6280
+constexpr size_t IQ_T_IQ3XXS  = IQ_T_IQ2S    + sizeof(iq2s_grid);      // 14472
+constexpr size_t IQ_T_IQ3S    = IQ_T_IQ3XXS  + sizeof(iq3xxs_grid);    // 15496
+constexpr size_t IQ_T_IQ4NL   = IQ_T_IQ3S    + sizeof(iq3s_grid);      // 17544
+constexpr size_t IQ_T_IQ1S    = IQ_T_IQ4NL   + sizeof(kvalues_iq4nl);  // 17560
+constexpr size_t IQ_TABLES_TOTAL = IQ_T_IQ1S + sizeof(iq1s_grid);      // 33944
+
+// f16_to_float is the same body embedded in the Phase 1-4 kernels (MSL cannot
+// include C++ headers, so each source carries its own copy). The grids unit
+// offsets are generated from the same constexprs the host memcpy uses, so the
+// C++ layout and the MSL indexing cannot drift apart.
+static std::string iq_prolog() {
+    std::string s;
+    s += "#include <metal_stdlib>\nusing namespace metal;\n\n";
+    s += "static inline float f16_to_float(uint16_t h) {\n";
+    s += "    uint32_t sign = (h >> 15) & 1u;\n";
+    s += "    uint32_t exp = (h >> 10) & 0x1Fu;\n";
+    s += "    uint32_t mant = h & 0x3FFu;\n";
+    s += "    float v;\n";
+    s += "    if (exp == 0u) {\n";
+    s += "        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -24);\n";
+    s += "    } else if (exp == 31u) {\n";
+    s += "        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);\n";
+    s += "    } else {\n";
+    s += "        v = ldexp(1.0f + (float)mant / 1024.0f, (int)exp - 15);\n";
+    s += "    }\n";
+    s += "    if (sign != 0u && !isnan(v)) v = -v;\n";
+    s += "    return v;\n";
+    s += "}\n\n";
+    s += "#define OFF_KMASK_U8   " + std::to_string(IQ_T_KMASK)    + "\n";
+    s += "#define OFF_KSIGNS_U8  " + std::to_string(IQ_T_KSIGNS)   + "\n";
+    s += "#define OFF_IQ2XXS_U64 " + std::to_string(IQ_T_IQ2XXS / 8) + "\n";
+    s += "#define OFF_IQ2XS_U64  " + std::to_string(IQ_T_IQ2XS / 8)  + "\n";
+    s += "#define OFF_IQ2S_U64   " + std::to_string(IQ_T_IQ2S / 8)   + "\n";
+    s += "#define OFF_IQ3XXS_U32 " + std::to_string(IQ_T_IQ3XXS / 4) + "\n";
+    s += "#define OFF_IQ3S_U32   " + std::to_string(IQ_T_IQ3S / 4)   + "\n";
+    s += "#define OFF_IQ4NL_I8   " + std::to_string(IQ_T_IQ4NL)      + "\n";
+    s += "#define OFF_IQ1S_U64   " + std::to_string(IQ_T_IQ1S / 8)   + "\n";
+    return s;
+}
+static const std::string IQ_PROLOG = iq_prolog();
+
+static const std::string GEMV_IQ2_XXS_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void gemv_iq2xxs_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 66;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 66;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            int base = 2 + 8 * ib32;
+            uint32_t a1 = (uint32_t)blk[base + 4] | ((uint32_t)blk[base + 5] << 8)
+                        | ((uint32_t)blk[base + 6] << 16) | ((uint32_t)blk[base + 7] << 24);
+            float db = d * (0.5f + (float)(a1 >> 28)) * 0.25f;
+            uint8_t gv = (uint8_t)((g64[OFF_IQ2XXS_U64 + blk[base + l]] >> (8u * (uint)j)) & 0xFFu);
+            uint8_t signs = grids[OFF_KSIGNS_U8 + ((a1 >> (7 * l)) & 127)];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += db * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+)METAL";
+
+static const std::string GEMV_IQ2_XS_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void gemv_iq2xs_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 74;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 74;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint8_t sc = blk[66 + ib32];
+            float db = d * (0.5f + (float)(l / 2 ? (sc >> 4) : (sc & 0xF))) * 0.25f;
+            uint16_t u = (uint16_t)(blk[2 + 8 * ib32 + 2 * l] | (blk[2 + 8 * ib32 + 2 * l + 1] << 8));
+            uint8_t gv = (uint8_t)((g64[OFF_IQ2XS_U64 + (u & 511)] >> (8u * (uint)j)) & 0xFFu);
+            uint8_t signs = grids[OFF_KSIGNS_U8 + (u >> 9)];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += db * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+)METAL";
+
+static const std::string GEMV_IQ2_S_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void gemv_iq2s_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 82;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 82;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint8_t sc = blk[74 + ib32];
+            float dl = d * (0.5f + (float)(l / 2 ? (sc >> 4) : (sc & 0xF))) * 0.25f;
+            uint8_t qsb = blk[2 + 4 * ib32 + l];
+            uint8_t qhb = blk[66 + ib32];
+            uint16_t grid_idx = (uint16_t)(qsb | (((uint32_t)qhb << (8 - 2 * l)) & 0x300u));
+            uint8_t gv = grids[OFF_IQ2S_U64 * 8u + 8u * (uint)grid_idx + (uint)j];
+            uint8_t signs = blk[34 + 4 * ib32 + l];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += dl * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+)METAL";
+
+static const std::string GEMV_IQ3_XXS_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void gemv_iq3xxs_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint32_t* g32 = (constant const uint32_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 98;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 98;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint32_t aux = (uint32_t)blk[66 + 4 * ib32] | ((uint32_t)blk[67 + 4 * ib32] << 8)
+                          | ((uint32_t)blk[68 + 4 * ib32] << 16) | ((uint32_t)blk[69 + 4 * ib32] << 24);
+            float db = d * (0.5f + (float)(aux >> 28)) * 0.5f;
+            uint8_t sel = blk[2 + 8 * ib32 + 2 * l + (j >= 4 ? 1 : 0)];
+            uint8_t gv = (uint8_t)((g32[OFF_IQ3XXS_U32 + sel] >> (8u * (uint)(j & 3))) & 0xFFu);
+            uint8_t signs = grids[OFF_KSIGNS_U8 + ((aux >> (7 * l)) & 127)];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += db * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+)METAL";
+
+static const std::string GEMV_IQ3_S_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void gemv_iq3s_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint32_t* g32 = (constant const uint32_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 110;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 110;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint8_t sc = blk[106 + ib32 / 2];
+            float db = d * (1.0f + 2.0f * (float)(ib32 % 2 ? (sc >> 4) : (sc & 0xF)));
+            uint8_t qh = blk[66 + ib32];
+            uint8_t qsb = blk[2 + 8 * ib32 + 2 * l + (j >= 4 ? 1 : 0)];
+            int shift = (j >= 4) ? (7 - 2 * l) : (8 - 2 * l);
+            uint16_t grid_idx = (uint16_t)(qsb | ((qh << shift) & 0x100));
+            uint8_t gv = (uint8_t)((g32[OFF_IQ3S_U32 + grid_idx] >> (8u * (uint)(j & 3))) & 0xFFu);
+            uint8_t signs = blk[74 + 4 * ib32 + l];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            sum += db * (float)gv * sg * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+)METAL";
+
+static const std::string GEMV_IQ1_S_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void gemv_iq1s_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 50;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 50;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint16_t qh = (uint16_t)blk[34 + 2 * ib] | ((uint16_t)blk[35 + 2 * ib] << 8);
+            float dl = d * (2.0f * (float)((qh >> 12) & 7) + 1.0f);
+            float delta = (qh & 0x8000) ? -0.125f : 0.125f;
+            int idx = (int)blk[2 + 4 * ib + l] | (((qh >> (3 * l)) & 7) << 8);
+            int8_t gv = (int8_t)((g64[OFF_IQ1S_U64 + idx] >> (8u * (uint)j)) & 0xFFu);
+            sum += dl * ((float)gv + delta) * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+)METAL";
+
+static const std::string GEMV_IQ1_M_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void gemv_iq1m_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 56;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 56;
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint16_t s0 = (uint16_t)blk[48] | ((uint16_t)blk[49] << 8);
+            uint16_t s1 = (uint16_t)blk[50] | ((uint16_t)blk[51] << 8);
+            uint16_t s2 = (uint16_t)blk[52] | ((uint16_t)blk[53] << 8);
+            uint16_t s3 = (uint16_t)blk[54] | ((uint16_t)blk[55] << 8);
+            uint16_t scale_u16 = (uint16_t)((s0 >> 12) | ((s1 >> 8) & 0xF0)
+                                           | ((s2 >> 4) & 0xF00) | (s3 & 0xF000));
+            float d = f16_to_float(scale_u16);
+            uint16_t scv = (uint16_t)blk[48 + 2 * (ib / 2)] | ((uint16_t)blk[49 + 2 * (ib / 2)] << 8);
+            uint8_t s6 = (scv >> (6 * (ib % 2) + (l >= 2 ? 3 : 0))) & 7;
+            float dl = d * (2.0f * (float)s6 + 1.0f);
+            uint8_t qhb = blk[32 + 2 * ib + (l >= 2 ? 1 : 0)];
+            int idx = (int)blk[4 * ib + l] | (((uint16_t)qhb << ((l % 2) ? 4 : 8)) & 0x700);
+            int8_t gv = (int8_t)((g64[OFF_IQ1S_U64 + idx] >> (8u * (uint)j)) & 0xFFu);
+            float delta = (qhb & ((l % 2) ? 0x80 : 0x08)) ? -0.125f : 0.125f;
+            sum += dl * ((float)gv + delta) * x[b * 256 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+)METAL";
+
+static const std::string GEMV_IQ4_NL_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void gemv_iq4nl_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    int blocks = (n_cols + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 18;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 18;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
+            int j = (i < 16) ? i : i - 16;
+            uint8_t q = blk[2 + j];
+            int idx = (i < 16) ? (q & 0xF) : (q >> 4);
+            float gv = (float)((int8_t)grids[OFF_IQ4NL_I8 + idx]);
+            sum += d * gv * x[b * 32 + i];
+        }
+    }
+    Out[gid] = sum;
+}
+)METAL";
+
+static const std::string GEMV_IQ4_XS_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void gemv_iq4xs_raw_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const float* x [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const uint8_t* grids [[buffer(3)]],
+    constant const int& n_rows [[buffer(4)]],
+    constant const int& n_cols [[buffer(5)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= n_rows) return;
+    int blocks = (n_cols + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 136;
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 136;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        uint16_t scales_h = (uint16_t)blk[2] | ((uint16_t)blk[3] << 8);
+        for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
+            int ib = i / 32, pos = i % 32;
+            uint8_t sl = blk[4 + ib / 2];
+            int ls = ((sl >> (4 * (ib % 2))) & 0xF) | (((scales_h >> (2 * ib)) & 3) << 4);
+            float dl = d * (float)(ls - 32);
+            int j = pos < 16 ? pos : pos - 16;
+            uint8_t q = blk[8 + 16 * ib + j];
+            int idx = (pos < 16) ? (q & 0xF) : (q >> 4);
+            float gv = (float)((int8_t)grids[OFF_IQ4NL_I8 + idx]);
+            sum += dl * gv * x[b * 256 + i];
+        }
+    }
     Out[gid] = sum;
 }
 )METAL";
@@ -629,7 +1695,12 @@ public:
             }
 
             void* ptr = [buffer contents];
-            buffers_[ptr] = buffer;
+            // Lock like free() does: buffers_ is shared state and load can
+            // run concurrently with teardown.
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                buffers_[ptr] = buffer;
+            }
 
             std::cout << "[MetalMemoryAllocator] Allocated " << size_bytes
                       << " bytes → " << ptr
@@ -690,8 +1761,10 @@ MetalBackend::~MetalBackend() {
     pipeline_cache_.clear();
 }
 
-MetalMemoryAllocator& MetalBackend::allocator() {
-    return *allocator_;
+IMemoryAllocator* MetalBackend::allocator() {
+    // nullptr when no Metal device was found — callers fall back to a host
+    // allocator in that case.
+    return allocator_.get();
 }
 
 void MetalBackend::initialize_hardware() {
@@ -700,332 +1773,94 @@ void MetalBackend::initialize_hardware() {
         return;
     }
 
+    // Compile all kernels. Each compiles independently: a failure logs the
+    // MSL compiler message to stderr and leaves the key out of
+    // pipeline_cache_, so the affected dispatch warns per call and the rest
+    // of the kernels still work.
+    struct KernelDef { const char* source; const char* function_name; const char* cache_key; };
+    const KernelDef kernels[] = {
+        {FLASH_ATTN_V2_SHADER_SOURCE, "flash_attention_v2", "flash_attention_v2"},
+        {PAGED_ATTN_V1_SHADER_SOURCE, "paged_attention_v1", "paged_attention_v1"},
+        {FUSED_RMS_NORM_GEMV_SHADER_SOURCE, "fused_rms_norm_gemv", "fused_rms_norm_gemv"},
+        {FUSED_ADD_SWIGLU_SHADER_SOURCE, "fused_add_swiglu", "fused_add_swiglu"},
+        {ADD_SHADER_SOURCE, "add_kernel", "add"},
+        {MUL_SHADER_SOURCE, "mul_kernel", "mul"},
+        {FILL_SHADER_SOURCE, "fill_kernel", "fill"},
+        {MATMUL_SHADER_SOURCE, "matmul_kernel", "matmul"},
+        {RMS_NORM_SHADER_SOURCE, "rms_norm_kernel", "rms_norm"},
+        {RMS_NORM_WITH_WEIGHTS_SHADER_SOURCE, "rms_norm_with_weights_kernel", "rms_norm_with_weights"},
+        {SWIGLU_SHADER_SOURCE, "swiglu_kernel", "swiglu"},
+        {YARN_ROPE_SHADER_SOURCE, "yarn_rope_kernel", "yarn_rope"},
+        {GEMV_Q4_0_SHADER_SOURCE, "gemv_q4_0_kernel", "gemv_q4_0"},
+        {GEMV_Q8_0_SHADER_SOURCE, "gemv_q8_0_kernel", "gemv_q8_0"},
+        {GEMV_FP8_E5M2_SHADER_SOURCE, "gemv_fp8_e5m2_kernel", "gemv_fp8_e5m2"},
+        {GEMV_Q8_0_RAW_SHADER_SOURCE, "gemv_q8_0_raw_kernel", "gemv_q8_0_raw"},
+        {GEMV_Q4_0_RAW_SHADER_SOURCE, "gemv_q4_0_raw_kernel", "gemv_q4_0_raw"},
+        {GEMV_Q4_K_SHADER_SOURCE, "gemv_q4_k_raw_kernel", "gemv_q4_k"},
+        {GEMV_Q5_K_SHADER_SOURCE, "gemv_q5_k_raw_kernel", "gemv_q5_k"},
+        {GEMV_Q6_K_SHADER_SOURCE, "gemv_q6_k_raw_kernel", "gemv_q6_k"},
+        {GEMV_Q8_K_SHADER_SOURCE, "gemv_q8_k_raw_kernel", "gemv_q8_k"},
+        {GEMV_Q2_K_SHADER_SOURCE, "gemv_q2_k_raw_kernel", "gemv_q2_k"},
+        {GEMV_Q3_K_SHADER_SOURCE, "gemv_q3_k_raw_kernel", "gemv_q3_k"},
+        {GEMV_Q4_1_SHADER_SOURCE, "gemv_q4_1_raw_kernel", "gemv_q4_1"},
+        {GEMV_Q5_0_SHADER_SOURCE, "gemv_q5_0_raw_kernel", "gemv_q5_0"},
+        {GEMV_Q5_1_SHADER_SOURCE, "gemv_q5_1_raw_kernel", "gemv_q5_1"},
+        {GEMV_Q8_1_SHADER_SOURCE, "gemv_q8_1_raw_kernel", "gemv_q8_1"},
+        {GEMV_IQ2_XXS_SHADER_SOURCE.c_str(), "gemv_iq2xxs_raw_kernel", "gemv_iq2xxs"},
+        {GEMV_IQ2_XS_SHADER_SOURCE.c_str(), "gemv_iq2xs_raw_kernel", "gemv_iq2xs"},
+        {GEMV_IQ2_S_SHADER_SOURCE.c_str(), "gemv_iq2s_raw_kernel", "gemv_iq2s"},
+        {GEMV_IQ3_XXS_SHADER_SOURCE.c_str(), "gemv_iq3xxs_raw_kernel", "gemv_iq3xxs"},
+        {GEMV_IQ3_S_SHADER_SOURCE.c_str(), "gemv_iq3s_raw_kernel", "gemv_iq3s"},
+        {GEMV_IQ1_S_SHADER_SOURCE.c_str(), "gemv_iq1s_raw_kernel", "gemv_iq1s"},
+        {GEMV_IQ1_M_SHADER_SOURCE.c_str(), "gemv_iq1m_raw_kernel", "gemv_iq1m"},
+        {GEMV_IQ4_NL_SHADER_SOURCE.c_str(), "gemv_iq4nl_raw_kernel", "gemv_iq4nl"},
+        {GEMV_IQ4_XS_SHADER_SOURCE.c_str(), "gemv_iq4xs_raw_kernel", "gemv_iq4xs"},
+    };
+    for (const auto& k : kernels) {
+        compile_pipeline(k.source, k.function_name, k.cache_key);
+    }
+}
+
+void MetalBackend::compile_pipeline(const char* source, const char* function_name,
+                                    const char* cache_key) {
+    if (!command_queue_) {
+        return;
+    }
     id<MTLDevice> device = command_queue_->device();
+
     NSError* error = nil;
+    id<MTLLibrary> library = [device newLibraryWithSource:[NSString stringWithUTF8String:source]
+                                                    options:nil
+                                                      error:&error];
+    if (!library) {
+        std::cerr << "[MetalBackend] Failed to compile '" << cache_key << "' shader: "
+                  << error.localizedDescription.UTF8String << std::endl;
+        return;
+    }
+
+    id<MTLFunction> function = [library newFunctionWithName:[NSString stringWithUTF8String:function_name]];
+    if (!function) {
+        std::cerr << "[MetalBackend] Failed to get '" << function_name
+                  << "' function for '" << cache_key << "' shader." << std::endl;
+        return;
+    }
+
     NSError* pipeline_error = nil;
-
-    // Compile FlashAttention V2 shader
-    id<MTLLibrary> flash_attn_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FLASH_ATTN_V2_SHADER_SOURCE]
-                                                             options:nil
-                                                               error:&error];
-    if (!flash_attn_library) {
-        std::cerr << "[MetalBackend] Failed to compile FlashAttention V2 shader: "
-                  << error.localizedDescription.UTF8String << std::endl;
-    } else {
-        id<MTLFunction> flash_attn_function = [flash_attn_library newFunctionWithName:@"flash_attention_v2"];
-        if (!flash_attn_function) {
-            std::cerr << "[MetalBackend] Failed to get FlashAttention V2 function." << std::endl;
-        } else {
-            NSError* pipeline_error = nil;
-            id<MTLComputePipelineState> flash_attn_pipeline = [device newComputePipelineStateWithFunction:flash_attn_function
-                                                                                                  error:&pipeline_error];
-            if (!flash_attn_pipeline) {
-                std::cerr << "[MetalBackend] Failed to create FlashAttention V2 pipeline: "
-                          << pipeline_error.localizedDescription.UTF8String << std::endl;
-            } else {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["flash_attention_v2"] = (void*)flash_attn_pipeline;
-                }
-             }
-        }
-    }
-
-    // Compile PagedAttention V1 shader
-    id<MTLLibrary> paged_attn_library = [device newLibraryWithSource:[NSString stringWithUTF8String:PAGED_ATTN_V1_SHADER_SOURCE]
-                                                            options:nil
-                                                              error:&error];
-    if (!paged_attn_library) {
-        std::cerr << "[MetalBackend] Failed to compile PagedAttention V1 shader: "
-                  << error.localizedDescription.UTF8String << std::endl;
-        return;
-    }
-
-    id<MTLFunction> paged_attn_function = [paged_attn_library newFunctionWithName:@"paged_attention_v1"];
-    if (!paged_attn_function) {
-        std::cerr << "[MetalBackend] Failed to get PagedAttention V1 function." << std::endl;
-        return;
-    }
-
-    pipeline_error = nil;
-    id<MTLComputePipelineState> paged_attn_pipeline = [device newComputePipelineStateWithFunction:paged_attn_function
-                                                                                         error:&pipeline_error];
-    if (!paged_attn_pipeline) {
-        std::cerr << "[MetalBackend] Failed to create PagedAttention V1 pipeline: "
+    id<MTLComputePipelineState> pipeline = [device newComputePipelineStateWithFunction:function
+                                                                                  error:&pipeline_error];
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] Failed to create '" << cache_key << "' pipeline: "
                   << pipeline_error.localizedDescription.UTF8String << std::endl;
         return;
     }
 
     {
         std::lock_guard<std::mutex> lock(pipeline_mutex_);
-        pipeline_cache_["paged_attention_v1"] = (void*)paged_attn_pipeline;
+        pipeline_cache_[cache_key] = (void*)pipeline;
     }
-    std::cout << "[MetalBackend] Compiled PagedAttention V1 pipeline." << std::endl;
-
-    // Compile Fused RMSNorm + GEMV shader
-    id<MTLLibrary> fused_rms_gemv_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FUSED_RMS_NORM_GEMV_SHADER_SOURCE]
-                                                                options:nil
-                                                                  error:&error];
-    if (fused_rms_gemv_library) {
-        id<MTLFunction> fused_rms_gemv_function = [fused_rms_gemv_library newFunctionWithName:@"fused_rms_norm_gemv"];
-        if (fused_rms_gemv_function) {
-            id<MTLComputePipelineState> fused_rms_gemv_pipeline = [device newComputePipelineStateWithFunction:fused_rms_gemv_function
-                                                                                                    error:&pipeline_error];
-            if (fused_rms_gemv_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["fused_rms_norm_gemv"] = (void*)fused_rms_gemv_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Fused RMSNorm+GEMV pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile Fused Add + SwiGLU shader
-    id<MTLLibrary> fused_swiglu_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FUSED_ADD_SWIGLU_SHADER_SOURCE]
-                                                             options:nil
-                                                               error:&error];
-    if (fused_swiglu_library) {
-        id<MTLFunction> fused_swiglu_function = [fused_swiglu_library newFunctionWithName:@"fused_add_swiglu"];
-        if (fused_swiglu_function) {
-            id<MTLComputePipelineState> fused_swiglu_pipeline = [device newComputePipelineStateWithFunction:fused_swiglu_function
-                                                                                                 error:&pipeline_error];
-            if (fused_swiglu_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["fused_add_swiglu"] = (void*)fused_swiglu_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Fused Add+SwiGLU pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile Add shader
-    id<MTLLibrary> add_library = [device newLibraryWithSource:[NSString stringWithUTF8String:ADD_SHADER_SOURCE]
-                                                     options:nil
-                                                       error:&error];
-    if (add_library) {
-        id<MTLFunction> add_function = [add_library newFunctionWithName:@"add_kernel"];
-        if (add_function) {
-            id<MTLComputePipelineState> add_pipeline = [device newComputePipelineStateWithFunction:add_function
-                                                                                          error:&pipeline_error];
-            if (add_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["add"] = (void*)add_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Add pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile Mul shader
-    id<MTLLibrary> mul_library = [device newLibraryWithSource:[NSString stringWithUTF8String:MUL_SHADER_SOURCE]
-                                                     options:nil
-                                                       error:&error];
-    if (mul_library) {
-        id<MTLFunction> mul_function = [mul_library newFunctionWithName:@"mul_kernel"];
-        if (mul_function) {
-            id<MTLComputePipelineState> mul_pipeline = [device newComputePipelineStateWithFunction:mul_function
-                                                                                          error:&pipeline_error];
-            if (mul_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["mul"] = (void*)mul_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Mul pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile Fill shader
-    id<MTLLibrary> fill_library = [device newLibraryWithSource:[NSString stringWithUTF8String:FILL_SHADER_SOURCE]
-                                                      options:nil
-                                                        error:&error];
-    if (fill_library) {
-        id<MTLFunction> fill_function = [fill_library newFunctionWithName:@"fill_kernel"];
-        if (fill_function) {
-            id<MTLComputePipelineState> fill_pipeline = [device newComputePipelineStateWithFunction:fill_function
-                                                                                             error:&pipeline_error];
-            if (fill_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["fill"] = (void*)fill_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled Fill pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile MatMul shader
-    id<MTLLibrary> matmul_library = [device newLibraryWithSource:[NSString stringWithUTF8String:MATMUL_SHADER_SOURCE]
-                                                      options:nil
-                                                        error:&error];
-    if (matmul_library) {
-        id<MTLFunction> matmul_function = [matmul_library newFunctionWithName:@"matmul_kernel"];
-        if (matmul_function) {
-            id<MTLComputePipelineState> matmul_pipeline = [device newComputePipelineStateWithFunction:matmul_function
-                                                                                               error:&pipeline_error];
-            if (matmul_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["matmul"] = (void*)matmul_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled MatMul pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile RMSNorm shader
-    id<MTLLibrary> rms_norm_library = [device newLibraryWithSource:[NSString stringWithUTF8String:RMS_NORM_SHADER_SOURCE]
-                                                      options:nil
-                                                        error:&error];
-    if (rms_norm_library) {
-        id<MTLFunction> rms_norm_function = [rms_norm_library newFunctionWithName:@"rms_norm_kernel"];
-        if (rms_norm_function) {
-            id<MTLComputePipelineState> rms_norm_pipeline = [device newComputePipelineStateWithFunction:rms_norm_function
-                                                                                               error:&pipeline_error];
-            if (rms_norm_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["rms_norm"] = (void*)rms_norm_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled RMSNorm pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile RMSNorm with weights shader
-    id<MTLLibrary> rms_norm_weights_library = [device newLibraryWithSource:[NSString stringWithUTF8String:RMS_NORM_WITH_WEIGHTS_SHADER_SOURCE]
-                                                               options:nil
-                                                                 error:&error];
-    if (!rms_norm_weights_library) {
-        std::cerr << "[MetalBackend] Failed to compile RMSNormWithWeights shader: "
-                  << error.localizedDescription.UTF8String << std::endl;
-    } else {
-        id<MTLFunction> rms_norm_weights_function = [rms_norm_weights_library newFunctionWithName:@"rms_norm_with_weights_kernel"];
-        if (!rms_norm_weights_function) {
-            std::cerr << "[MetalBackend] Failed to get RMSNormWithWeights function." << std::endl;
-        } else {
-            pipeline_error = nil;
-            id<MTLComputePipelineState> rms_norm_weights_pipeline = [device newComputePipelineStateWithFunction:rms_norm_weights_function
-                                                                                                    error:&pipeline_error];
-            if (!rms_norm_weights_pipeline) {
-                std::cerr << "[MetalBackend] Failed to create RMSNormWithWeights pipeline: "
-                          << pipeline_error.localizedDescription.UTF8String << std::endl;
-            } else {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["rms_norm_with_weights"] = (void*)rms_norm_weights_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled RMSNormWithWeights pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile SwiGLU shader
-    id<MTLLibrary> swiglu_library = [device newLibraryWithSource:[NSString stringWithUTF8String:SWIGLU_SHADER_SOURCE]
-                                                      options:nil
-                                                        error:&error];
-    if (swiglu_library) {
-        id<MTLFunction> swiglu_function = [swiglu_library newFunctionWithName:@"swiglu_kernel"];
-        if (swiglu_function) {
-            id<MTLComputePipelineState> swiglu_pipeline = [device newComputePipelineStateWithFunction:swiglu_function
-                                                                                               error:&pipeline_error];
-            if (swiglu_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["swiglu"] = (void*)swiglu_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled SwiGLU pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile YaRN RoPE shader
-    id<MTLLibrary> yarn_rope_library = [device newLibraryWithSource:[NSString stringWithUTF8String:YARN_ROPE_SHADER_SOURCE]
-                                                         options:nil
-                                                           error:&error];
-    if (yarn_rope_library) {
-        id<MTLFunction> yarn_rope_function = [yarn_rope_library newFunctionWithName:@"yarn_rope_kernel"];
-        if (yarn_rope_function) {
-            id<MTLComputePipelineState> yarn_rope_pipeline = [device newComputePipelineStateWithFunction:yarn_rope_function
-                                                                                                 error:&pipeline_error];
-            if (yarn_rope_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["yarn_rope"] = (void*)yarn_rope_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled YaRN RoPE pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile GEMV Q4_0 shader
-    id<MTLLibrary> gemv_q4_0_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q4_0_SHADER_SOURCE]
-                                                         options:nil
-                                                           error:&error];
-    if (gemv_q4_0_library) {
-        id<MTLFunction> gemv_q4_0_function = [gemv_q4_0_library newFunctionWithName:@"gemv_q4_0_kernel"];
-        if (gemv_q4_0_function) {
-            id<MTLComputePipelineState> gemv_q4_0_pipeline = [device newComputePipelineStateWithFunction:gemv_q4_0_function
-                                                                                                  error:&pipeline_error];
-            if (gemv_q4_0_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q4_0"] = (void*)gemv_q4_0_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q4_0 pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile GEMV Q8_0 shader
-    id<MTLLibrary> gemv_q8_0_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_Q8_0_SHADER_SOURCE]
-                                                         options:nil
-                                                           error:&error];
-    if (gemv_q8_0_library) {
-        id<MTLFunction> gemv_q8_0_function = [gemv_q8_0_library newFunctionWithName:@"gemv_q8_0_kernel"];
-        if (gemv_q8_0_function) {
-            id<MTLComputePipelineState> gemv_q8_0_pipeline = [device newComputePipelineStateWithFunction:gemv_q8_0_function
-                                                                                                  error:&pipeline_error];
-            if (gemv_q8_0_pipeline) {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_q8_0"] = (void*)gemv_q8_0_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV Q8_0 pipeline." << std::endl;
-            }
-        }
-    }
-
-    // Compile GEMV FP8 E5M2 shader
-    id<MTLLibrary> gemv_fp8_library = [device newLibraryWithSource:[NSString stringWithUTF8String:GEMV_FP8_E5M2_SHADER_SOURCE]
-                                                        options:nil
-                                                          error:&error];
-    if (!gemv_fp8_library) {
-        std::cerr << "[MetalBackend] FP8 shader compilation failed: "
-                  << [[error localizedDescription] UTF8String] << std::endl;
-    } else {
-        id<MTLFunction> gemv_fp8_function = [gemv_fp8_library newFunctionWithName:@"gemv_fp8_e5m2_kernel"];
-        if (!gemv_fp8_function) {
-            std::cerr << "[MetalBackend] FP8 kernel function not found" << std::endl;
-        } else {
-            id<MTLComputePipelineState> gemv_fp8_pipeline = [device newComputePipelineStateWithFunction:gemv_fp8_function
-                                                                                                 error:&pipeline_error];
-            if (!gemv_fp8_pipeline) {
-                std::cerr << "[MetalBackend] FP8 pipeline creation failed: "
-                          << [[pipeline_error localizedDescription] UTF8String] << std::endl;
-            } else {
-                {
-                    std::lock_guard<std::mutex> lock(pipeline_mutex_);
-                    pipeline_cache_["gemv_fp8_e5m2"] = (void*)gemv_fp8_pipeline;
-                }
-                std::cout << "[MetalBackend] Compiled GEMV FP8 E5M2 pipeline." << std::endl;
-            }
-        }
-    }
+    std::cout << "[MetalBackend] Compiled '" << cache_key << "' pipeline." << std::endl;
 }
+
 
 void* MetalBackend::get_or_create_pipeline(const std::string& kernel_name) {
     std::lock_guard<std::mutex> lock(pipeline_mutex_);
@@ -1993,7 +2828,7 @@ void MetalBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
 
     MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(n_rows, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -2063,7 +2898,7 @@ void MetalBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
 
     MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(n_rows, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -2127,7 +2962,7 @@ void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
     MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(n_rows, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -2140,6 +2975,964 @@ void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, floa
     std::memcpy(y, (const float*)y_buffer.contents, y_size);
 
     std::cout << "[MetalBackend] GEMV FP8 E5M2 dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q8_0_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q8_0 raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_0_raw");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q8_0 raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q8_0 raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q8_0 raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 31) / 32) * 34;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    // Copy the result back to the caller's buffer (same pattern as the other
+    // GEMV wrappers; see dispatch_gemv_q4_0).
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q8_0 raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q4_0_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q4_0 raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_0_raw");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q4_0 raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q4_0 raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q4_0 raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 31) / 32) * 18;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    // Copy the result back to the caller's buffer (same pattern as the other
+    // GEMV wrappers; see dispatch_gemv_q4_0).
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q4_0 raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q4_k_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q4_K raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_k");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q4_K raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q4_K raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q4_K raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 255) / 256) * 144;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q4_K raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q5_k_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q5_K raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q5_k");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q5_K raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q5_K raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q5_K raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 255) / 256) * 176;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q5_K raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q6_k_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q6_K raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q6_k");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q6_K raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q6_K raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q6_K raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 255) / 256) * 210;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q6_K raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q8_k_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q8_K raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_k");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q8_K raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q8_K raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q8_K raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 255) / 256) * 292;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q8_K raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q2_k_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q2_K raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q2_k");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q2_K raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q2_K raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q2_K raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 255) / 256) * 84;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q2_K raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q3_k_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q3_K raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q3_k");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q3_K raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q3_K raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q3_K raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 255) / 256) * 110;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q3_K raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q4_1_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q4_1 raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_1");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q4_1 raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q4_1 raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q4_1 raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 31) / 32) * 20;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q4_1 raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q5_0_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q5_0 raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q5_0");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q5_0 raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q5_0 raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q5_0 raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 31) / 32) * 22;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q5_0 raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q5_1_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q5_1 raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q5_1");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q5_1 raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q5_1 raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q5_1 raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 31) / 32) * 24;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q5_1 raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_q8_1_raw(const uint8_t* A, const float* x, float* y,
+                                           int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV Q8_1 raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_1");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV Q8_1 raw: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV Q8_1 raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV Q8_1 raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + 31) / 32) * 36;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV Q8_1 raw-A dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv_iq_raw(const char* pipeline_name, QuantType quant,
+                                        const uint8_t* A, const float* x, float* y,
+                                        int64_t n_rows, int64_t n_cols) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] GEMV IQ raw: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline(pipeline_name);
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] GEMV IQ raw (" << pipeline_name << "): Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] GEMV IQ raw: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] GEMV IQ raw: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    QuantLayout L = quant_layout(quant);
+    size_t a_size = static_cast<size_t>(n_rows) * static_cast<size_t>((n_cols + L.qk - 1) / L.qk) * (size_t)L.block_bytes;
+    size_t x_size = static_cast<size_t>(n_cols) * sizeof(float);
+    size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = [device newBufferWithBytes:A length:a_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> x_buffer = [device newBufferWithBytes:x length:x_size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> y_buffer = [device newBufferWithBytes:y length:y_size options:MTLResourceStorageModeShared];
+
+    // One shared lookup-tables buffer for all 9 IQ kernels (buffer(3)). Rebuilt each
+    // call (34 KB memcpy + upload); newBufferWithBytes copies, so `tables` may be
+    // freed after. ponytail: hoist to a retained MTLBuffer member if profiling shows
+    // this per-call cost matters — buffer(3) binding stays unchanged.
+    std::vector<uint8_t> tables(IQ_TABLES_TOTAL);
+    std::memcpy(tables.data() + IQ_T_KMASK,   kmask_iq2xs,   sizeof(kmask_iq2xs));
+    std::memcpy(tables.data() + IQ_T_KSIGNS,  ksigns_iq2xs,  sizeof(ksigns_iq2xs));
+    std::memcpy(tables.data() + IQ_T_IQ2XXS,  iq2xxs_grid,   sizeof(iq2xxs_grid));
+    std::memcpy(tables.data() + IQ_T_IQ2XS,   iq2xs_grid,    sizeof(iq2xs_grid));
+    std::memcpy(tables.data() + IQ_T_IQ2S,    iq2s_grid,     sizeof(iq2s_grid));
+    std::memcpy(tables.data() + IQ_T_IQ3XXS,  iq3xxs_grid,   sizeof(iq3xxs_grid));
+    std::memcpy(tables.data() + IQ_T_IQ3S,    iq3s_grid,     sizeof(iq3s_grid));
+    std::memcpy(tables.data() + IQ_T_IQ4NL,   kvalues_iq4nl, sizeof(kvalues_iq4nl));
+    std::memcpy(tables.data() + IQ_T_IQ1S,    iq1s_grid,     sizeof(iq1s_grid));
+    id<MTLBuffer> grids_buffer = [device newBufferWithBytes:tables.data() length:tables.size() options:MTLResourceStorageModeShared];
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:x_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+    [encoder setBuffer:grids_buffer offset:0 atIndex:3];
+
+    int n_rows_int = (int)n_rows;
+    int n_cols_int = (int)n_cols;
+    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:4];
+    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    std::memcpy(y, (const float*)y_buffer.contents, y_size);
+
+    std::cout << "[MetalBackend] GEMV IQ raw (" << pipeline_name << ") dispatched successfully." << std::endl;
+}
+
+void MetalBackend::dispatch_gemv(QuantType quant, const uint8_t* A, const float* x,
+                                 float* y, int64_t n_rows, int64_t n_cols) {
+    // Phase 1: real dispatcher (mirrors CPU dispatch_gemv, cpu_backend.h).
+    // Implemented types run their dedicated Metal kernel on the raw bytes;
+    // everything else that can decode uses the CPU dequant + GPU matmul
+    // fallback, so no type is unreachable once capabilities().gemv is on.
+    switch (quant) {
+        case QuantType::FP32:
+            // y = W * x with row-major W [n_rows, n_cols], N=1 column of x.
+            dispatch_matmul(reinterpret_cast<const float*>(A), x, y,
+                            n_rows, n_cols, 1);
+            break;
+
+        case QuantType::FP8_E5M2:
+            dispatch_gemv_fp8_e5m2(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q4_0:
+            dispatch_gemv_q4_0_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q8_0:
+            dispatch_gemv_q8_0_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q2_K:
+            dispatch_gemv_q2_k_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q3_K:
+            dispatch_gemv_q3_k_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q4_K:
+            dispatch_gemv_q4_k_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q5_K:
+            dispatch_gemv_q5_k_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q6_K:
+            dispatch_gemv_q6_k_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q8_K:
+            dispatch_gemv_q8_k_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q4_1:
+            dispatch_gemv_q4_1_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q5_0:
+            dispatch_gemv_q5_0_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q5_1:
+            dispatch_gemv_q5_1_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        case QuantType::Q8_1:
+            dispatch_gemv_q8_1_raw(A, x, y, n_rows, n_cols);
+            break;
+
+        // Phase 5: all 9 IQ types on raw bytes, sharing one lookup-tables buffer.
+        case QuantType::IQ2_XXS:
+            dispatch_gemv_iq_raw("gemv_iq2xxs", quant, A, x, y, n_rows, n_cols);
+            break;
+        case QuantType::IQ2_XS:
+            dispatch_gemv_iq_raw("gemv_iq2xs", quant, A, x, y, n_rows, n_cols);
+            break;
+        case QuantType::IQ2_S:
+            dispatch_gemv_iq_raw("gemv_iq2s", quant, A, x, y, n_rows, n_cols);
+            break;
+        case QuantType::IQ3_XXS:
+            dispatch_gemv_iq_raw("gemv_iq3xxs", quant, A, x, y, n_rows, n_cols);
+            break;
+        case QuantType::IQ3_S:
+            dispatch_gemv_iq_raw("gemv_iq3s", quant, A, x, y, n_rows, n_cols);
+            break;
+        case QuantType::IQ1_S:
+            dispatch_gemv_iq_raw("gemv_iq1s", quant, A, x, y, n_rows, n_cols);
+            break;
+        case QuantType::IQ1_M:
+            dispatch_gemv_iq_raw("gemv_iq1m", quant, A, x, y, n_rows, n_cols);
+            break;
+        case QuantType::IQ4_NL:
+            dispatch_gemv_iq_raw("gemv_iq4nl", quant, A, x, y, n_rows, n_cols);
+            break;
+        case QuantType::IQ4_XS:
+            dispatch_gemv_iq_raw("gemv_iq4xs", quant, A, x, y, n_rows, n_cols);
+            break;
+
+        default: {
+            if (!can_dequant(quant)) {
+                throw std::runtime_error(
+                    "[MetalBackend] dispatch_gemv: no kernel and no dequant for "
+                    "quantization type " + std::to_string(static_cast<int>(quant)));
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(gemv_fallback_warned_mutex_);
+                if (gemv_fallback_warned_.insert(static_cast<int>(quant)).second) {
+                    std::cerr << "[MetalBackend] dispatch_gemv: no dedicated Metal kernel for "
+                              << "quantization type " << static_cast<int>(quant)
+                              << "; using CPU dequant + GPU matmul fallback" << std::endl;
+                }
+            }
+
+            QuantLayout L = quant_layout(quant);
+            std::vector<float> tmp(static_cast<size_t>(n_rows) * static_cast<size_t>(n_cols));
+            for (int64_t r = 0; r < n_rows; ++r) {
+                int64_t blocks = (n_cols + L.qk - 1) / L.qk;
+                const uint8_t* row = A + r * blocks * L.block_bytes;
+                for (int64_t b = 0; b < blocks; ++b) {
+                    const uint8_t* blk = row + b * L.block_bytes;
+                    for (int64_t i = 0; i < L.qk && b * L.qk + i < n_cols; ++i) {
+                        tmp[static_cast<size_t>(r * n_cols + b * L.qk + i)] =
+                            dequant_element(quant, blk, static_cast<int>(i));
+                    }
+                }
+            }
+            dispatch_matmul(tmp.data(), x, y, n_rows, n_cols, 1);
+            break;
+        }
+    }
 }
 
 bool MetalBackend::is_available() {
@@ -2162,6 +3955,10 @@ KernelCapability MetalBackend::capabilities() const {
     caps.gemv_q4_0 = true;
     caps.gemv_q8_0 = true;
     caps.gemv_fp8_e5m2 = true;
+    // Phase 1: dispatch_gemv is a real type switch (dedicated kernels for
+    // Q8_0/Q4_0/FP8_E5M2, dequant+matmul fallback for everything decodable),
+    // so the dispatcher can route single-token GEMV here.
+    caps.gemv = true;
     caps.flash_attention = true;
     caps.paged_attention = true;
     // FP8 and INT8 paged attention are stubs — not yet implemented

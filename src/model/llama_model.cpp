@@ -31,7 +31,9 @@ void llama_model::load() {
     } else {
         // Try model_loader for format detection
         auto graph = ModelLoader::load(config_.model_path);
-        extract_metadata(graph->shape_bindings);
+        std::map<std::string, std::string> str_meta;
+        for (auto& [k, v] : graph->shape_bindings) str_meta[k] = std::to_string(v);
+        extract_metadata(str_meta);
         for (auto& layer : graph->layers) {
             llama_tensor_info info;
             info.name = layer.name;
@@ -46,17 +48,11 @@ void llama_model::load() {
 }
 
 void llama_model::parse_gguf() {
+    // The GGUF parser stores every metadata value (scalars as formatted
+    // strings, strings verbatim, arrays as JSON-like lists) so both the arch
+    // name and numeric hyperparameters survive (F8a).
     auto gguf_meta = GgufParser::get_metadata(config_.model_path);
-    // Convert string metadata to int64_t map for extract_metadata
-    std::map<std::string, int64_t> int_meta;
-    for (auto& [k, v] : gguf_meta) {
-        try {
-            int_meta[k] = std::stoll(v);
-        } catch (...) {
-            int_meta[k] = 0;
-        }
-    }
-    extract_metadata(int_meta);
+    extract_metadata(gguf_meta);
 
     auto tensor_names = GgufParser::list_tensors(config_.model_path);
     tensor_names_ = tensor_names;
@@ -67,19 +63,30 @@ void llama_model::parse_gguf() {
         llama_tensor_info info;
         info.name = layer.name;
         info.shape = layer.weight_shape;
-        // Preserve quantization type from GGUF parser
-        // Note: Currently all weights are dequantized to FP32 by GgufParser,
-        // so we default to F32. Future phases will preserve raw quantized data.
-        info.quant = llama_quant_type::F32;
+        info.quant = static_cast<llama_quant_type>(
+            static_cast<uint8_t>(layer.quant));
+        info.raw_data = layer.raw_data;
         info.dequantized_dtype = DType::FLOAT32;
         tensor_infos_[layer.name] = info;
         weight_data_[layer.name] = std::move(layer.weight_data);
+    }
+
+    // Derive n_vocab / n_embd from the embedding tensor when metadata omits
+    // them (e.g. the "qwen35" Ornith file has no vocab key). GGUF shapes are
+    // innermost-first: token_embd is [n_embd, n_vocab], so dims[1] is the
+    // vocabulary and dims[0] the embedding dimension.
+    const llama_tensor_info* emb = get_tensor_info("token_embd.weight");
+    if (emb && emb->shape.size() == 2) {
+        if (meta_.n_vocab <= 0) meta_.n_vocab = static_cast<int32_t>(emb->shape[1]);
+        if (meta_.n_embd <= 0)  meta_.n_embd  = static_cast<int32_t>(emb->shape[0]);
     }
 }
 
 void llama_model::parse_safetensors() {
     auto ir_graph = ModelLoader::load(config_.model_path);
-    extract_metadata(ir_graph->shape_bindings);
+    std::map<std::string, std::string> str_meta;
+    for (auto& [k, v] : ir_graph->shape_bindings) str_meta[k] = std::to_string(v);
+    extract_metadata(str_meta);
 
     for (auto& layer : ir_graph->layers) {
         llama_tensor_info info;
@@ -93,63 +100,137 @@ void llama_model::parse_safetensors() {
     }
 }
 
-void llama_model::extract_metadata(const std::map<std::string, int64_t>& meta_map) {
-    // Convert int64_t map to string map for compatibility
-    std::map<std::string, std::string> str_meta;
-    for (auto& [k, v] : meta_map) {
-        str_meta[k] = std::to_string(v);
-    }
+void llama_model::extract_metadata(const std::map<std::string, std::string>& meta) {
+    // Arch-prefixed alias lookup: real GGUF files store every hyperparameter
+    // under the architecture-prefixed key only (e.g. "lfm2.block_count",
+    // "qwen35.embedding_length").  For each field we try the prefixed form
+    // first, then the bare key, then a small set of llama.cpp / HuggingFace
+    // aliases.  This is the F8b fix.
+    const std::string arch =
+        (meta.count("general.architecture") ? meta.at("general.architecture") : "");
 
-    auto get_str = [&](const std::string& key, const std::string& def = "") -> std::string {
-        auto it = str_meta.find(key);
-        return (it != str_meta.end()) ? it->second : def;
-    };
-
-    auto get_int = [&](const std::string& key, int32_t def = 0) -> int32_t {
-        auto it = str_meta.find(key);
-        if (it != str_meta.end()) {
-            try { return std::stoi(it->second); } catch (...) {}
+    // lookup(key_aliases...) -> first match among {arch}.{alias}, {alias}
+    auto lookup = [&](std::initializer_list<const char*> aliases)
+        -> const std::string* {
+        for (const char* a : aliases) {
+            if (!arch.empty()) {
+                std::string pk = arch + "." + a;
+                auto it = meta.find(pk);
+                if (it != meta.end()) return &it->second;
+            }
+            auto it = meta.find(a);
+            if (it != meta.end()) return &it->second;
         }
-        return def;
+        return nullptr;
     };
 
-    auto get_float = [&](const std::string& key, float def = 0.0f) -> float {
-        auto it = str_meta.find(key);
-        if (it != str_meta.end()) {
-            try { return std::stof(it->second); } catch (...) {}
+    // Scalar extraction helpers (operate on a resolved string value).
+    auto to_int = [](const std::string& s, int32_t def = 0) -> int32_t {
+        // Handle "[8,8,8,...]" array form: return the first element (all
+        // blocks of a uniform model have the same value; a mixed array like
+        // LFM2.5's [0,0,8,...] is scalarized to the max, with a warning).
+        if (s[0] == '[') {
+            int32_t mx = 0, last = 0;
+            bool any = false;
+            int start = 1;
+            for (size_t i = 1; i <= s.size(); ++i) {
+                if (i == s.size() || s[i] == ',') {
+                    try { last = std::stoi(s.substr(start, i - start)); any = true; }
+                    catch (...) { last = 0; }
+                    mx = std::max(mx, last);
+                    start = i + 1;
+                }
+            }
+            if (any && mx > 0 && mx != last) {
+                // Mixed values: not all blocks are identical.  We take the
+                // max so the KV cache is sized for the largest block; blocks
+                // with fewer KV heads (or zero, i.e. SSM-only) will produce
+                // degraded output.
+                std::cerr << "[llama_model] WARNING: per-block array " << s
+                          << " scalarized to max=" << mx
+                          << " (per-block GQA / SSM not fully supported)\n";
+            }
+            return any ? mx : def;
         }
-        return def;
+        try { return std::stoi(s); } catch (...) { return def; }
     };
 
-    meta_.name = get_str("general.name", "unknown");
-    meta_.architecture = get_str("general.architecture", "unknown");
+    auto to_float = [](const std::string& s, float def = 0.0f) -> float {
+        if (s[0] == '[') {
+            // Array of floats: take the first element.
+            size_t end = s.find_first_of(",]");
+            if (end != std::string::npos) {
+                try { return std::stof(s.substr(1, end - 1)); } catch (...) {}
+            }
+            return def;
+        }
+        try { return std::stof(s); } catch (...) { return def; }
+    };
+
+    auto get_str  = [&](std::initializer_list<const char*> aliases,
+                        const std::string& def = "") -> std::string {
+        auto v = lookup(aliases);
+        return v ? *v : def;
+    };
+    auto get_int  = [&](std::initializer_list<const char*> aliases,
+                        int32_t def = 0) -> int32_t {
+        auto v = lookup(aliases);
+        return v ? to_int(*v, def) : def;
+    };
+    auto get_float = [&](std::initializer_list<const char*> aliases,
+                         float def = 0.0f) -> float {
+        auto v = lookup(aliases);
+        return v ? to_float(*v, def) : def;
+    };
+
+    // ── Identity ──────────────────────────────────────────────────────
+    meta_.name = get_str({"general.name"}, "unknown");
+    meta_.architecture = get_str({"general.architecture"}, "unknown");
     meta_.arch_id = detect_architecture(meta_.architecture);
-    meta_.n_vocab = get_int("vocab.size", 0);
-    meta_.n_ctx_train = get_int("context_length", config_.ctx_size);
-    meta_.n_embd = get_int("embedding_length", 0);
-    meta_.n_layer = get_int("block_count", 0);
-    meta_.n_head = get_int("attention.head_count", 0);
-    meta_.n_head_kv = get_int("attention.head_count_kv", meta_.n_head);
-    meta_.n_ff = get_int("feed_forward_length", 0);
-    meta_.freq_base = get_float("rope.freq_base", config_.rope_freq_base);
-    meta_.freq_scale = get_float("rope.freq_scale", config_.rope_freq_scale);
 
-    // RoPE scaling
-    std::string rope_scaling = get_str("rope.scaling.type", "");
+    // ── Dimensions (arch-prefixed first, then bare, then HF aliases) ─
+    meta_.n_vocab = get_int({"vocab.size", "vocab_size"}, 0);
+    meta_.n_ctx_train = get_int({"context_length", "max_position_embeddings"},
+                                config_.ctx_size);
+    meta_.n_embd = get_int({"embedding_length", "hidden_size"}, 0);
+    meta_.n_layer = get_int({"block_count", "n_layer", "num_hidden_layers"}, 0);
+    meta_.n_head = get_int({"attention.head_count", "n_head", "num_attention_heads"}, 0);
+    meta_.n_head_kv = get_int({"attention.head_count_kv", "n_head_kv",
+                               "num_key_value_heads"},
+                              meta_.n_head);
+    meta_.n_ff = get_int({"feed_forward_length", "intermediate_size"}, 0);
+
+    // ── RoPE ──────────────────────────────────────────────────────────
+    meta_.freq_base = get_float({"rope.freq_base", "rope_theta", "rope_base"},
+                                config_.rope_freq_base);
+    meta_.freq_scale = get_float({"rope.freq_scale"}, config_.rope_freq_scale);
+
+    // ── RoPE scaling (YaRN / linear) ─────────────────────────────────
+    std::string rope_scaling = get_str({"rope_scaling.type", "rope.scaling.type"}, "");
     if (rope_scaling == "yarn") {
         meta_.rope_scaling_type = true;
-        meta_.rope_scaling_yarn_ext_factor = get_float("rope.scaling.yarn_ext_factor", config_.yarn_ext_factor);
-        meta_.rope_scaling_yarn_attn_factor = get_float("rope.scaling.yarn_attn_factor", config_.yarn_attn_factor);
-        meta_.rope_scaling_yarn_beta_fast = get_float("rope.scaling.yarn_beta_fast", config_.yarn_beta_fast);
-        meta_.rope_scaling_yarn_beta_slow = get_float("rope.scaling.yarn_beta_slow", config_.yarn_beta_slow);
-        meta_.rope_scaling_orig_ctx = get_int("rope.scaling.original_context_length", 0);
+        meta_.rope_scaling_yarn_ext_factor =
+            get_float({"rope_scaling.yarn_ext_factor", "rope.scaling.yarn_ext_factor"},
+                      config_.yarn_ext_factor);
+        meta_.rope_scaling_yarn_attn_factor =
+            get_float({"rope_scaling.yarn_attn_factor", "rope.scaling.yarn_attn_factor"},
+                      config_.yarn_attn_factor);
+        meta_.rope_scaling_yarn_beta_fast =
+            get_float({"rope_scaling.yarn_beta_fast", "rope.scaling.yarn_beta_fast"},
+                      config_.yarn_beta_fast);
+        meta_.rope_scaling_yarn_beta_slow =
+            get_float({"rope_scaling.yarn_beta_slow", "rope.scaling.yarn_beta_slow"},
+                      config_.yarn_beta_slow);
+        meta_.rope_scaling_orig_ctx =
+            get_int({"rope_scaling.original_ctx", "rope.scaling.original_context_length"}, 0);
     } else if (rope_scaling == "linear") {
         meta_.rope_scaling_type = false;
     }
 
-    meta_.tokenizer_model = get_str("tokenizer.ggml.model", "");
+    // ── Tokenizer ─────────────────────────────────────────────────────
+    meta_.tokenizer_model = get_str({"tokenizer.ggml.model", "tokenizer.model"}, "");
     meta_.tokenizer_pre = {};
-    std::string pre = get_str("tokenizer.ggml.pre", "");
+    std::string pre = get_str({"tokenizer.ggml.pre", "tokenizer.pre"}, "");
     if (!pre.empty()) {
         meta_.tokenizer_pre.push_back(pre);
     }
@@ -176,6 +257,7 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     if (arch == "cosmo") return llama_arch::COSMO;
     if (arch == "cohere") return llama_arch::COHERE;
     if (arch == "deepseek2") return llama_arch::DEEPSEEK2;
+    if (arch == "lfm2") return llama_arch::LFM2;
     return llama_arch::OTHER;
 }
 

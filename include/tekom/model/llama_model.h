@@ -14,7 +14,7 @@ namespace tekom {
 class ITokenizer;
 
 /**
- * @brief Quantization types for GGUF models (llama.cpp compatible).
+ * @brief Quantization types for GGUF models (reference-implementation compatible).
  */
 enum class llama_quant_type : uint8_t {
     F32     = 0,
@@ -39,10 +39,21 @@ enum class llama_quant_type : uint8_t {
     IQ3_S   = 21,
     IQ2_S   = 22,
     IQ4_XS  = 23,
-    IQ1_M   = 24,
-    IQ8_S   = 25,
-    FP8_E4M3 = 26,
-    FP8_E5M2 = 27,
+    IQ1_M   = 29,
+    BF16    = 30,
+    // tekom-specific types that are NOT real current reference types. Isolated in
+    // 100+ so they never collide with a real reference type byte (this enum mirrors
+    // QuantType in tekom/core/types.h and is cast to/from it by numeric value,
+    // so the two must stay identical).
+    Q1_0     = 100,  // legacy, QK=32
+    Q2_0     = 101,  // legacy, QK=64
+    Q2_1     = 102,  // legacy
+    Q3_0     = 103,  // legacy
+    Q3_1     = 104,  // legacy
+    Q6_0     = 105,  // 4-bit-proprietary; NOT the classic 6-bit Q6_0 (byte 42 = Q2_0)
+    IQ8_S    = 106,  // not a reference type
+    FP8_E4M3 = 107,  // tekom-specific fp8
+    FP8_E5M2 = 108,  // tekom-specific fp8
 };
 
 /**
@@ -70,6 +81,7 @@ enum class llama_arch : uint8_t {
     COSMO,
     COHERE,
     DEEPSEEK2,
+    LFM2,
 };
 
 /**
@@ -110,6 +122,8 @@ struct llama_tensor_info {
     DType dequantized_dtype = DType::FLOAT32;
     size_t offset = 0;
     size_t size = 0;
+    // Raw quantized bytes as stored in the gguf file, preserved verbatim.
+    std::vector<uint8_t> raw_data;
 };
 
 /**
@@ -141,7 +155,7 @@ struct llama_model_meta {
 /**
  * @brief Holds model weights, quantization metadata, and layer configurations.
  *
- * Corresponds to llama_model in llama.cpp. Manages the full set of model
+ * Corresponds to the reference implementation's llama_model. Manages the full set of model
  * parameters loaded from a GGUF or safetensors file.
  */
 class llama_model {
@@ -350,7 +364,13 @@ private:
 
     void parse_gguf();
     void parse_safetensors();
-    void extract_metadata(const std::map<std::string, int64_t>& meta);
+    // Reads model dimensions from GGUF-style string metadata. Every lookup tries
+    // the architecture-prefixed key first (e.g. "lfm2.block_count"), then the
+    // bare key ("block_count"), and a small set of llama.cpp / HuggingFace
+    // aliases. Real GGUF files (LFM2.5, Qwen3.5/"qwen35", ...) store their
+    // hyperparameters under the arch-prefixed keys only, so the bare lookups
+    // alone find nothing (F8).
+    void extract_metadata(const std::map<std::string, std::string>& meta);
     llama_arch detect_architecture(const std::string& arch) const;
 };
 

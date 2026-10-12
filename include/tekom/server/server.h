@@ -174,7 +174,7 @@ inline std::string now_iso() {
  *   - GET /v1/models (OpenAI)
  *   - POST /v1/messages (Anthropic compatible)
  *
- * Server CLI flags (llama.cpp naming convention):
+ * Server CLI flags (reference-implementation naming convention):
  *   --host <ip>          (default: 127.0.0.1)
  *   --port <port>        (default: 8080)
  *   -m, --model <path>   (GGUF/Safetensors model path)

@@ -167,7 +167,7 @@ __global__ void gemv_q4_0_kernel(const uint8_t* __restrict__ A, const float* __r
     float sum = 0.0f;
 
     // Each thread processes multiple columns
-    // Phase 6.16 bug fix: ggml Q4_0 split layout — byte i holds element i
+    // Phase 6.16 bug fix: Q4_0 split layout — byte i holds element i
     // (low nibble) and element i + n_cols/2 (high nibble). The old code
     // paired x[i*2], x[i*2+1] (sequential), wrong for real Q4_0 data.
     for (int i = threadIdx.x; i < n_cols / 2; i += blockDim.x) {

@@ -9,9 +9,13 @@
 namespace tekom {
 
 /**
- * @brief Quantization types supported by the engine.
+ * @brief Legacy quantization schemes for the quantize/dequantize helpers.
+ *
+ * Distinct from the canonical QuantType in core/types.h (used by the
+ * backend dispatch layer): this is a small, simplified set for the legacy
+ * per-tensor/block quantize_tensor + dequantize_tensor paths.
  */
-enum class QuantType : uint8_t {
+enum class QuantScheme : uint8_t {
     NONE,     // FP32
     BF16,     // Brain Float 16
     INT8,     // 8-bit integer
@@ -22,7 +26,7 @@ enum class QuantType : uint8_t {
  * @brief Quantization parameters for a tensor.
  */
 struct QuantParams {
-    QuantType type;
+    QuantScheme type;
     float scale;       // Per-tensor scale factor
     float zero_point;  // Zero-point offset
     int32_t block_size; // For block quantization (e.g., 32 for INT4)
@@ -48,13 +52,13 @@ struct QuantizedTensor {
  *
  * Returns a new tensor with quantized data.
  */
-QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
+QuantizedTensor quantize_tensor(const Tensor& input, QuantScheme type,
                                 std::shared_ptr<IMemoryAllocator> allocator);
 
 /**
  * @brief Dequantize a quantized tensor back to float32.
  */
-Tensor dequantize_tensor(const QuantizedTensor& input, QuantType type,
+Tensor dequantize_tensor(const QuantizedTensor& input, QuantScheme type,
                          std::shared_ptr<IMemoryAllocator> allocator);
 
 /**

@@ -121,7 +121,7 @@ If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, gene
 
 ## CLI flags
 
-`main_server.cpp` parses llama.cpp-style flags (via `getopt_long`): model path (`-m`), alias (`-M`), LoRA (`-L`/`-S`), host/port, `--ctx-size`, `--n-gpu-layers`, batch/ubatch sizes, threads, `--flash-attn`, `--kv-cache-type`, `--no-mmap`/`--mlock`, `--api-key`, `--path` (web root), `--timeout`, `--threads-http`, `--parallel`, sampling defaults (`--temp`/`--top-k`/`--top-p`/`--min-p`/`--repeat-penalty`), `--log-level`/`-v`. Installs a SIGINT handler that calls `g_server->stop()`.
+`main_server.cpp` parses reference-implementation-style flags (via `getopt_long`): model path (`-m`), alias (`-M`), LoRA (`-L`/`-S`), host/port, `--ctx-size`, `--n-gpu-layers`, batch/ubatch sizes, threads, `--flash-attn`, `--kv-cache-type`, `--no-mmap`/`--mlock`, `--api-key`, `--path` (web root), `--timeout`, `--threads-http`, `--parallel`, sampling defaults (`--temp`/`--top-k`/`--top-p`/`--min-p`/`--repeat-penalty`), `--log-level`/`-v`. Installs a SIGINT handler that calls `g_server->stop()`.
 
 ## Integration
 

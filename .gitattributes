@@ -1,0 +1,7 @@
+# Normalize line endings for text files; let git detect and leave binaries alone.
+* text=auto
+
+# Model / weight / data files are binary — never diff or normalize them.
+*.gguf binary
+*.safetensors binary
+*.idx binary

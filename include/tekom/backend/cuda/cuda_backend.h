@@ -212,6 +212,8 @@ public:
                             int64_t n_rows, int64_t n_cols) override;
     void dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
                                 int64_t n_rows, int64_t n_cols) override;
+    void dispatch_gemv(QuantType quant, const uint8_t* A, const float* x,
+                       float* y, int64_t n_rows, int64_t n_cols) override;
     void dispatch_flash_attention(
         const float* q, const float* k, const float* v, float* out,
         int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
@@ -245,7 +247,8 @@ public:
         int64_t hidden_dim) override;
 
 #ifdef HAVE_CUDA
-    CudaMemoryAllocator& allocator();
+    /** @brief The backend's CUDA device allocator (non-owning). */
+    IMemoryAllocator* allocator() override;
 #endif
 
 private:

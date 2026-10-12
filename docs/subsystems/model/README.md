@@ -29,14 +29,17 @@ Model loading, the KV cache + inference context, token sampling, and the batched
   │   .gguf  → GgufParser (get_metadata + parse → IRExecutor)     │
   │   .st/.saf/safetensors → ModelLoader::load                    │
   │   else → ModelLoader::load (format auto-detect)               │
-  │   all paths: eager dequant → FP32, weight_data_[name]         │
+  │   GGUF: float → FP32 weight_data_; quantized → raw_data only  │
+  │   safetensors: FP32 weight_data_ (no quant support)           │
   └──────────────────────────────────────────────────────────────┘
                                           │  shared_ptr
                                           ▼
   llama_context ──────────────────────────────────────────────┐
   │  ctor: kv_cache_ = llama_kv_cache_view(...)                │
+  │       backend = BackendFactory::instance().best_backend()  │
+  │         (CUDA > Metal > CPU; logs the chosen backend_id)   │
   │       executor_ = TransformerExecutor(exec_config,         │
-  │           &cpu_backend_, CpuMemoryAllocator)               │
+  │           backend, backend allocator (CPU fallback))       │
   │       executor_->load_weights(*model); init_kv_cache()     │
   │                                                            │
   │  complete(prompt, n, params)                               │
@@ -61,9 +64,9 @@ Model loading, the KV cache + inference context, token sampling, and the batched
   - `.gguf` → `parse_gguf()` (`GgufParser::get_metadata` + `GgufParser::parse`).
   - `.st` / `.saf` / path containing `safetensors` → `parse_safetensors()` (`ModelLoader::load`).
   - otherwise → `ModelLoader::load()` for format auto-detection.
-- `extract_metadata()` maps GGUF `general.*` keys to `llama_model_meta`: `general.name`, `general.architecture`, `vocab.size`, `context_length`, `embedding_length`, `block_count`, `attention.head_count(_kv)`, `feed_forward_length`, `rope.freq_base/scale`, and YaRN/linear `rope.scaling.*`. Unknown keys default to 0 (or config fallbacks).
+- `extract_metadata()` maps GGUF keys to `llama_model_meta` using **architecture-prefixed alias lookup** (F8b): for each field it tries `{arch}.{alias}` first (e.g. `lfm2.block_count`, `qwen35.embedding_length`), then the bare key (`block_count`), then llama.cpp / HuggingFace aliases (`num_hidden_layers`, `hidden_size`, …). This handles both real GGUFs (arch-prefixed only) and older llama.cpp files (bare keys). Per-block arrays (e.g. LFM2.5's `attention.head_count_kv = [0,0,8,…]`) are scalarized to the max with a warning. `n_vocab` falls back to the embedding tensor shape when no metadata key exists (e.g. `qwen35` Ornith files).
 - `detect_architecture()` maps architecture strings (`llama`, `qwen2`, `mistral`, `phi-3`, `deepseek2`, …) to `llama_arch` enums; unknown → `OTHER`.
-- **All weights are dequantized eagerly to FP32.** `parse_gguf()` records `quant = F32` for every tensor even though GGUF may contain quantized data — the raw quantized bytes are not preserved (see Gaps).
+- **Quantized GGUF tensors are preserved raw.** `parse_gguf()` stores float tensors (F32/F16/BF16) as FP32 in `weight_data_`, and quantized tensors as their raw bytes in `tensor_info.raw_data` with the real `llama_quant_type` (no eager FP32 copy — the 4x-memory fix; the `WeightDispatcher` dequantizes on demand). The safetensors path still records `quant = F32` for every tensor (no quant support there).
 - Storage: `weight_data_` (name → `vector<float>`) and `tensor_infos_` (name → shape/quant). Accessors: `get_weight`, `get_weight_data`, `get_tensor_info`, `tensor_names`.
 - **Testing hooks** (for `WeightDispatcher` non-F32 paths): `inject_weights`, `set_weight_data`, `set_tensor_quant`, `set_meta` — populate weights/quant without file I/O.
 - `load_tokenizer()` finds a tokenizer file alongside the model (`ModelLoader::find_tokenizer_file`) and loads it via `Tokenizer::from_file`; records `tokenizer_vocab_size_`.
@@ -121,7 +124,8 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 
 ## Gaps / caveats
 
-- **GGUF quantization not preserved**: `parse_gguf()` always records `F32`; raw quantized bytes are discarded, so quantized GEMV paths (exercised only via `set_tensor_quant` test hooks) aren't reachable from real GGUF files.
+- **Per-block GQA / SSM arrays are scalarized**: LFM2.5's `attention.head_count_kv` is a per-block array `[0,0,8,0,0,8,…]` (10 SSM-only blocks + 6 attention blocks). `extract_metadata` takes the max (8) so the KV cache is sized for the largest block; SSM-only blocks will produce degraded output (the executor has no SSM sublayer). This is a known architectural limitation, not a parser bug.
+- **Embedding tensor name is hardcoded**: `gguf_to_executor_name` maps only `tok_embeddings` → `token_embd`. GGUFs whose embedding tensor uses a different name (e.g. the `qwen35`-arch files) load every other weight but the executor throws `Token embedding weights not loaded`.
 - **Zero-filled placeholder logits**: when the `TransformerExecutor` isn't available, `forward_pass`/`decode` return all-zero logits — generation proceeds but is meaningless. Non-fatal, so a broken model silently "works".
 - **No real sampling when executor is down**: `complete()` samples from the zero-logit distribution (uniform-ish), so demo/failed paths produce pseudo-output.
 - **Grammar is a stub**: `apply_grammar`/`build_grammar`/`mask_grammar` allow all tokens; GBNF constrained decoding is not implemented.

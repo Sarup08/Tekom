@@ -59,8 +59,12 @@ execute_layer(layer_idx, input, output):
 layer as one op.
 
 **`execute_attention`** (8-step pipeline):
-1. Fused RMSNorm + Q/K/V projection per token
-   (`dispatch_fused_rms_norm_gemv`).
+1. RMSNorm + Q/K/V projection, per weight:
+   - FP32-resident weights: fused RMSNorm + GEMV per token
+     (`dispatch_fused_rms_norm_gemv`).
+   - Raw-only quantized weights: per-token `dispatch_rms_norm` + one batched
+     `dispatch_gemm` per projection (M==1 → native GEMV kernel, M>1 →
+     shared-scratch dequant + matmul).
 2. Reshape Q/K/V `[n_tokens, n_embd]` → attention layout
    `[n_tokens, n_heads, head_dim]` (`embd_to_attention`).
 3. RoPE on Q and K (see `apply_rope` below).
@@ -110,11 +114,29 @@ A backend-agnostic interface plus two implementations:
 ### 5. Quantization-aware weights — `WeightDispatcher`
 
 `WeightDispatcher::load_weights` maps GGUF tensor names to executor names
-(`gguf_to_executor_name`: `tok_embeddings` → `token_embd`, strips `.weight`), copies
-dequantized FP32 data to the device, and records quant metadata.
-`dispatch_gemm` selects a kernel by `llama_quant_type` (F32/F16 → `dispatch_matmul`;
-Q4_0/Q8_0/FP8 → the corresponding `dispatch_gemv_*` kernel). Non-square weights are
-transposed into a scratch buffer first.
+(`gguf_to_executor_name`: `tok_embeddings` → `token_embd`, strips `.weight`) and
+places each tensor on the device per the **placement rule** (the 4x-FP32-memory
+fix — no per-tensor FP32 copy of quantized weights):
+
+- float types (F32/F16/BF16) → FP32 `gpu_tensor` (norms, residuals and the
+  embedding row-gather are elementwise kernels that need an FP32 view);
+- quantized + raw bytes present → **raw bytes only** (`raw_gpu_tensor`), no FP32
+  copy — this is what keeps a 9 GB Q8_0 model at ~9 GB instead of ~45 GB;
+- quantized + no raw bytes (test-hook injection) → FP32 fallback;
+- `token_embd` (embedding table) → always FP32 (row-gathered on every token;
+  a quantized embedding is dequantized once at load — the one deliberate
+  exception, ~4 GB for a 248k-vocab model).
+
+`dispatch_gemm` computes `y = x @ W^T` (W stored `[N, K]`, transposed to `[K, N]`
+for `dispatch_matmul`) and selects the kernel:
+- M == 1 with a matching GEMV kernel and raw device bytes: native per-quant
+  GEMV on the raw bytes (decode hot path — no dequant);
+- otherwise: matmul on an FP32 view — `gpu_tensor` when present, else the raw
+  bytes dequantized into a **single shared scratch buffer** (lazily allocated,
+  grown as needed, freed in `unload_weights`).
+
+`total_memory_bytes()` sums FP32 views + raw bytes + scratch (acceptance bound:
+≤ 2.1× raw for a quantized model; enforced by `test_weight_memory`).
 
 ### 6. Tensor residency & KV cache
 
@@ -127,9 +149,10 @@ transposed into a scratch buffer first.
 
 ```
 llama_context::forward_pass
-      │  builds TransformerExecutorConfig, wires cpu_backend_ + CpuMemoryAllocator
+      │  builds TransformerExecutorConfig, wires factory backend + its allocator
       ▼
-load_weights  →  WeightDispatcher (GGUF names → executor names, FP32 to device)
+load_weights  →  WeightDispatcher (GGUF names → executor names,
+                  float→FP32 / quantized→raw bytes on the backend device)
 init_kv_cache → paged block table
       │  llama_context::decode / chunked_prefill
       ▼
@@ -143,12 +166,16 @@ project_lm_head (dispatch_gemm) → logits
 
 ## Gaps / caveats
 
-- **Quantized GEMV paths are dead code for file-loaded models.** The source comments
-  document this: the GGUF/Safetensors load path dequantizes every tensor to FP32 and
-  records `llama_quant_type::F32`, so `dispatch_gemm` always takes the FP32 branch.
-  The Q4_0/Q8_0/FP8 kernel branches exist and are exercised by unit tests via
-  `set_weight_data`/`set_tensor_quant`, but production execution never reaches them.
-  `raw_data`/`scales` are never populated by the loader.
+- **M>1 (prefill) dequant runs on the host.** Raw-only quantized weights are
+  dequantized by a CPU loop (raw device bytes → shared scratch) before every M>1
+  GEMM, so prefill pays a full dequant of each quantized tensor per layer (the
+  ~1 GB LM head is the biggest one). Decode (M==1) never dequantizes. A per-quant
+  GEMM kernel would remove this.
+- **The embedding table stays FP32.** `token_embd` is the one quantized tensor that
+  keeps an FP32 copy (row-gathered on every token; no quantized gather kernel) —
+  ~4 GB for a 248k-vocab × 4096-dim model.
+- **Norm weights are assumed F32.** `attn_norm`/`ffn_norm`/`rms_norm` are consumed
+  by elementwise kernels; a quantized norm throws loudly (real GGUFs store them F32).
 - **RoPE is a host computation.** `apply_rope` rotates in place on the CPU, serialized
   with the rest of the layer, so it does not overlap with attention.
 - **The GPU "plan" is a single op.** `build_gpu_layer_plan` wraps the whole layer in
@@ -168,9 +195,13 @@ project_lm_head (dispatch_gemm) → logits
 ## Integration
 
 `llama_context` (`src/model/llama_context.cpp`) is the sole wiring point. On init it
-creates a `CpuMemoryAllocator` and `cpu_backend_`, fills a `TransformerExecutorConfig`
-from the model (dim sizes, RoPE params, `block_size`), constructs the executor with a
-raw `&cpu_backend_` pointer (the backend must outlive the executor), calls
-`load_weights` + `init_kv_cache`, and routes `encode`/`decode`/`chunked_prefill`
-through the executor. CUDA/Metal backends can be swapped in by replacing the backend
-pointer; the executor is device-agnostic through `IBackend`.
+selects the compute backend via `BackendFactory::instance().best_backend()` (CUDA >
+Metal > CPU, logs the chosen `backend_id`) and uses **the backend's own allocator**
+for the executor (non-owning `shared_ptr` with a no-op deleter — the factory backend
+is a process-lifetime singleton, so it outlives the executor and the weights it
+allocates). Only when the backend reports no device allocator (e.g. Metal
+unavailable) does it fall back to a local `CpuMemoryAllocator`. It then fills a
+`TransformerExecutorConfig` from the model (dim sizes, RoPE params, `block_size`),
+constructs the executor with a raw pointer to that backend, and calls
+`load_weights` + `init_kv_cache`; `encode`/`decode`/`chunked_prefill` route through
+the executor, which is device-agnostic through `IBackend`.

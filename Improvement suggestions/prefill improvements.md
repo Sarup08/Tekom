@@ -375,7 +375,7 @@ This leaves you with two distinct paths for your C++ engine depending on whether
 ------------------------------
 ## Path A: The High-Speed CPU-AMX Approach (Recommended for M1/M2)
 Because the prefill phase is entirely compute-bound, processing long prompts on the M1/M2 CPU via its hidden AMX blocks can actually match or outpace the integrated GPU.
-Frameworks like llama.cpp achieve their speed on base Mac configurations through this exact approach. Apple keeps the raw AMX assembly instructions secret, but they expose them natively via the Accelerate Framework using vImage or BLAS headers.
+Frameworks like the reference implementation achieve their speed on base Mac configurations through this exact approach. Apple keeps the raw AMX assembly instructions secret, but they expose them natively via the Accelerate Framework using vImage or BLAS headers.
 ## Implementing Fusion on M1/M2 CPU (AMX)
 To perform direct kernel fusion (Matrix Multiply + Activation + Quantization Scaling) on M1/M2 architectures without sending data back to system memory between steps, use the Apple Accelerate cblas_sgemm interface, and immediately chain it to an ARM NEON vector intrinsic instruction loop.
 

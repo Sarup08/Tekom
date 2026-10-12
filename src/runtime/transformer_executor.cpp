@@ -111,7 +111,9 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
 
     Tensor embeddings = allocate_scratch({batch.n_tokens, config_.n_embd});
     lookup_token_embeddings(batch.tokens, embeddings);
-    add_positional_embeddings(embeddings, batch.positions);
+    if (config_.add_positional_embeddings) {
+        add_positional_embeddings(embeddings, batch.positions);
+    }
 
     current_positions_ = batch.positions;
     Tensor hidden_states = embeddings;
@@ -134,7 +136,9 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
 
     Tensor embeddings = allocate_scratch({1, config_.n_embd});
     lookup_token_embeddings(batch.tokens, embeddings);
-    add_positional_embeddings(embeddings, batch.positions);
+    if (config_.add_positional_embeddings) {
+        add_positional_embeddings(embeddings, batch.positions);
+    }
 
     LOG_INFO("Decode: about to execute layers");
 
@@ -399,22 +403,35 @@ void TransformerExecutor::execute_layer(
     const Tensor& input,
     Tensor& output)
 {
-    DeviceType dev = device_type();
-
-    if (dev == DeviceType::CPU) {
-        // CPU: direct execution with real backend dispatch
-        execute_attention(layer_idx, input, output);
+    // LFM2 (and similar hybrid archs) interleave standard-attention blocks with
+    // shortconv blocks. The routing is by weight presence, not by a hardcoded
+    // pattern, so it works for any arch that follows the "one or the other per
+    // block" convention (the GGUF only stores the tensors a block uses).
+    bool shortconv = is_shortconv_layer(layer_idx);
+    auto run = [this, layer_idx, shortconv, &input, &output]() {
+        if (shortconv) execute_shortconv(layer_idx, input, output);
+        else            execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
+    };
+
+    DeviceType dev = device_type();
+    if (dev == DeviceType::CPU) {
+        run();
     } else if (scheduler_) {
-        // GPU: build a plan that calls the same real-execution methods
         ExecutionPlan plan = build_gpu_layer_plan(layer_idx, input, output);
         scheduler_->execute(plan);
     } else {
-        execute_attention(layer_idx, input, output);
-        execute_ffn(layer_idx, output, output);
+        run();
     }
 
-    LOG_INFO("Layer %d complete", layer_idx);
+    LOG_INFO("Layer %d complete (%s)", layer_idx, shortconv ? "shortconv" : "attn");
+}
+
+bool TransformerExecutor::is_shortconv_layer(int32_t layer_idx) const {
+    std::string prefix = "blk." + std::to_string(layer_idx) + ".";
+    // A shortconv block stores shortconv.in_proj; an attention block stores attn_q.
+    // (Both store attn_norm + the FFN weights, so those can't discriminate.)
+    return weight_dispatcher_->get_weight(prefix + "shortconv.in_proj") != nullptr;
 }
 
 /**
@@ -432,8 +449,10 @@ ExecutionPlan TransformerExecutor::build_gpu_layer_plan(
     ExecutionPlan plan;
     LayerOp layer_op;
     layer_op.name = "layer" + std::to_string(layer_idx) + ".full";
-    layer_op.launch = [this, layer_idx, &input, &output]() {
-        execute_attention(layer_idx, input, output);
+    const bool shortconv = is_shortconv_layer(layer_idx);
+    layer_op.launch = [this, layer_idx, shortconv, &input, &output]() {
+        if (shortconv) execute_shortconv(layer_idx, input, output);
+        else            execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
     };
     layer_op.id = plan.add_op(std::move(layer_op));
@@ -493,20 +512,42 @@ void TransformerExecutor::execute_attention(
     float* k_ptr = static_cast<float*>(k_out.data_ptr());
     float* v_ptr = static_cast<float*>(v_out.data_ptr());
 
-    const float* q_w = static_cast<const float*>(q_proj->gpu_tensor.data_ptr());
-    const float* k_w = static_cast<const float*>(k_proj->gpu_tensor.data_ptr());
-    const float* v_w = static_cast<const float*>(v_proj->gpu_tensor.data_ptr());
-
-    // Process each token separately (GEMM processes one vector at a time)
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        const float* token_ptr = input_ptr + t * n_embd;
-        float* q_token_ptr = q_ptr + t * n_embd;
-        float* k_token_ptr = k_ptr + t * n_embd;
-        float* v_token_ptr = v_ptr + t * n_embd;
-
-        backend_->dispatch_fused_rms_norm_gemv(token_ptr, q_w, q_token_ptr, n_embd, n_embd);
-        backend_->dispatch_fused_rms_norm_gemv(token_ptr, k_w, k_token_ptr, n_embd, n_embd);
-        backend_->dispatch_fused_rms_norm_gemv(token_ptr, v_w, v_token_ptr, n_embd, n_embd);
+    // FP32-resident weights: fused RMSNorm+GEMV kernel per token.
+    // Quantized weights (raw bytes only — no per-tensor FP32 copy) split the
+    // work: per-token RMSNorm + one batched dispatch_gemm per projection,
+    // which routes M==1 to the native GEMV kernel and M>1 to a shared-scratch
+    // dequant + matmul.
+    struct QkvProj {
+        const QuantizedWeight* w;
+        const char* name;
+        float* out;
+    };
+    QkvProj projs[3] = {
+        {q_proj, "attn_q", q_ptr},
+        {k_proj, "attn_k", k_ptr},
+        {v_proj, "attn_v", v_ptr},
+    };
+    // Per-projection output width: Q is n_embd; K/V are n_kv_heads*head_dim for
+    // GQA (e.g. Llama-2-7B: 16 q heads, 2 kv heads -> K/V width 256, not n_embd).
+    // Passing n_embd for K/V over-reads the (n_embd, n_kv_heads*head_dim) weight
+    // and produces NaN/out-of-bounds dequant. (F10: GQA K/V projection width.)
+    for (const QkvProj& p : projs) {
+        int64_t out_dim = (p.name == std::string("attn_q")) ? n_embd : n_kv_heads * head_dim;
+        if (p.w->raw_gpu_tensor) {
+            Tensor normed = allocate_scratch({n_tokens, n_embd});
+            float* normed_ptr = static_cast<float*>(normed.data_ptr());
+            for (int64_t t = 0; t < n_tokens; ++t) {
+                backend_->dispatch_rms_norm(input_ptr + t * n_embd, normed_ptr + t * n_embd, n_embd);
+            }
+            weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
+                                              n_tokens, n_embd, out_dim);
+        } else {
+            const float* W = static_cast<const float*>(p.w->gpu_tensor.data_ptr());
+            for (int64_t t = 0; t < n_tokens; ++t) {
+                backend_->dispatch_fused_rms_norm_gemv(
+                    input_ptr + t * n_embd, W, p.out + t * n_embd, n_embd, out_dim);
+            }
+        }
     }
 
     // Step 2: Reshape Q/K/V to attention layout [n_tokens, n_heads, head_dim]
@@ -520,6 +561,11 @@ void TransformerExecutor::execute_attention(
     embd_to_attention(q_ptr, static_cast<float*>(q_attn.data_ptr()), n_tokens, n_heads, head_dim);
     embd_to_attention(k_ptr, static_cast<float*>(k_attn.data_ptr()), n_tokens, n_kv_heads, head_dim);
     embd_to_attention(v_ptr, static_cast<float*>(v_attn.data_ptr()), n_tokens, n_kv_heads, head_dim);
+
+    // Step 2.5: Per-head QK RMSNorm (LFM2). Applied after the QKV projection and
+    // before RoPE, over each 64-dim head. No-op for archs without attn_q_norm /
+    // attn_k_norm weights (the standard transformer path).
+    apply_qk_norm(layer_idx, q_attn, k_attn, n_tokens);
 
     // Step 3: Apply RoPE to Q and K in attention layout
     const std::vector<int32_t>& positions = current_positions_;
@@ -664,7 +710,6 @@ void TransformerExecutor::execute_attention(
     Tensor attn_proj = allocate_scratch({n_tokens, n_embd});
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());
     float* proj_ptr = static_cast<float*>(attn_proj.data_ptr());
-    const float* o_w = static_cast<const float*>(o_proj->gpu_tensor.data_ptr());
     weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, n_embd, n_embd);
 
     // Step 8: Residual add
@@ -714,6 +759,12 @@ void TransformerExecutor::execute_ffn(
     Tensor normed = allocate_scratch(input.shape());
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
     float* normed_ptr = static_cast<float*>(normed.data_ptr());
+    // Norm vectors are F32 in real GGUFs; a quantized norm has no FP32 view
+    // and no elementwise path — fail loudly rather than read a null pointer.
+    if (ffn_norm->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+        throw std::runtime_error("ffn_norm for layer " + std::to_string(layer_idx) +
+            " has no FP32 view (quantized norm weights are not supported)");
+    }
     const float* norm_w = static_cast<const float*>(ffn_norm->gpu_tensor.data_ptr());
     backend_->dispatch_rms_norm_with_weights(input_ptr, norm_w, normed_ptr, n_tokens, n_embd);
 
@@ -723,9 +774,6 @@ void TransformerExecutor::execute_ffn(
     Tensor up_out = allocate_scratch({n_tokens, n_ff});
     float* gate_ptr = static_cast<float*>(gate_out.data_ptr());
     float* up_ptr = static_cast<float*>(up_out.data_ptr());
-
-    const float* gate_w = static_cast<const float*>(gate_proj->gpu_tensor.data_ptr());
-    const float* up_w = static_cast<const float*>(up_proj->gpu_tensor.data_ptr());
 
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate", normed_ptr, gate_ptr, n_tokens, n_embd, n_ff);
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr, n_tokens, n_embd, n_ff);
@@ -740,7 +788,6 @@ void TransformerExecutor::execute_ffn(
     // Step 5: down_proj
     Tensor ffn_output = allocate_scratch({n_tokens, n_embd});
     float* down_ptr = static_cast<float*>(ffn_output.data_ptr());
-    const float* down_w = static_cast<const float*>(down_proj->gpu_tensor.data_ptr());
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr, n_tokens, n_ff, n_embd);
 
     LOG_INFO("FFN: residual add");
@@ -750,6 +797,131 @@ void TransformerExecutor::execute_ffn(
     backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
 
     LOG_INFO("FFN layer %d complete", layer_idx);
+}
+
+void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens) {
+    std::string prefix = "blk." + std::to_string(layer_idx) + ".";
+    const auto* q_norm = weight_dispatcher_->get_weight(prefix + "attn_q_norm");
+    const auto* k_norm = weight_dispatcher_->get_weight(prefix + "attn_k_norm");
+    if (!q_norm && !k_norm) return;  // standard arch — no QK norm
+    if (!q_norm || !k_norm) {
+        throw std::runtime_error(
+            "Layer " + std::to_string(layer_idx) +
+            " has only one of attn_q_norm / attn_k_norm (expected both or neither)");
+    }
+
+    int64_t head_dim = config_.head_dim;
+    // QK norm is per-head RMSNorm over head_dim dims with the learned scale.
+    // The norm weights are stored once (length head_dim) and shared across heads.
+    float* qd = static_cast<float*>(q.data_ptr());
+    float* kd = static_cast<float*>(k.data_ptr());
+    const float* qw = static_cast<const float*>(q_norm->gpu_tensor.data_ptr());
+    const float* kw = static_cast<const float*>(k_norm->gpu_tensor.data_ptr());
+
+    int64_t n_heads_q = config_.n_head;
+    int64_t n_heads_kv = config_.n_head_kv;
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t h = 0; h < n_heads_q; ++h) {
+            float* head = qd + (t * n_heads_q + h) * head_dim;
+            backend_->dispatch_rms_norm_with_weights(head, qw, head, 1, head_dim);
+        }
+        for (int64_t h = 0; h < n_heads_kv; ++h) {
+            float* head = kd + (t * n_heads_kv + h) * head_dim;
+            backend_->dispatch_rms_norm_with_weights(head, kw, head, 1, head_dim);
+        }
+    }
+}
+
+void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& input, Tensor& output) {
+    std::string prefix = "blk." + std::to_string(layer_idx) + ".";
+    const auto* attn_norm = weight_dispatcher_->get_weight(prefix + "attn_norm");
+    const auto* in_proj = weight_dispatcher_->get_weight(prefix + "shortconv.in_proj");
+    const auto* out_proj = weight_dispatcher_->get_weight(prefix + "shortconv.out_proj");
+    const auto* conv_w = weight_dispatcher_->get_weight(prefix + "shortconv.conv");
+    if (!attn_norm || !in_proj || !out_proj || !conv_w) {
+        throw std::runtime_error(
+            "Shortconv weights not loaded for layer " + std::to_string(layer_idx));
+    }
+
+    int64_t n_embd = config_.n_embd;
+    int64_t n_tokens = input.shape().dims[0];
+
+    // Conv kernel: l_cache taps of width n_embd (FP32). For LFM2.5 l_cache=3.
+    // Stored innermost-first in the GGUF: shape [n_embd, l_cache] with the tap
+    // index as the outer dim → dims[0] = n_embd, dims[1] = l_cache. The conv
+    // taps are indexed [tap][channel], so a contiguous FP32 row per tap.
+    int64_t l_cache = conv_w->shape.dims[1];  // number of taps
+    if (l_cache <= 0) l_cache = 3;  // LFM2.5 default
+
+    const float* conv_taps = static_cast<const float*>(conv_w->gpu_tensor.data_ptr());
+    // conv_taps is [l_cache][n_embd] row-major: tap t at conv_taps + t * n_embd.
+
+    // Step 1: RMSNorm of the layer input (operator norm), then in_proj [n_tokens, 3*n_embd].
+    Tensor normed = allocate_scratch({n_tokens, n_embd});
+    const float* input_ptr = static_cast<const float*>(input.data_ptr());
+    float* normed_ptr = static_cast<float*>(normed.data_ptr());
+    const float* attn_norm_w = static_cast<const float*>(attn_norm->gpu_tensor.data_ptr());
+    backend_->dispatch_rms_norm_with_weights(input_ptr, attn_norm_w, normed_ptr, n_tokens, n_embd);
+
+    Tensor bcx = allocate_scratch({n_tokens, 3 * n_embd});
+    float* bcx_ptr = static_cast<float*>(bcx.data_ptr());
+    weight_dispatcher_->dispatch_gemm(prefix + "shortconv.in_proj", normed_ptr, bcx_ptr,
+                                      n_tokens, n_embd, 3 * n_embd);
+
+    // Step 2: split bcx into b (first n_embd), c (middle), x (last).
+    // bx[t][d] = b[t][d] * x[t][d]
+    Tensor bx = allocate_scratch({n_tokens, n_embd});
+    float* bx_ptr = static_cast<float*>(bx.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* b_row = bcx_ptr + t * 3 * n_embd;
+        const float* c_row = b_row + n_embd;
+        const float* x_row = b_row + 2 * n_embd;
+        for (int64_t d = 0; d < n_embd; ++d) {
+            bx_ptr[t * n_embd + d] = b_row[d] * x_row[d];
+        }
+    }
+
+    // Step 3: causal (right-aligned) conv, matching the LFM2.5 reference
+    // (transformers causal_conv1d_fn): conv_state[t] = (bx[t-l_cache+1..t],
+    // zeros) and conv_out[t][d] = sum_{j=0}^{l_cache-1} taps[j][d] * state[j][d]
+    // = sum_{j=0}^{l_cache-1} taps[j][d] * bx[t - (l_cache - 1 - j)][d],
+    // i.e. taps[0] hits the oldest token and taps[l_cache-1] the current one.
+    // bx[t<0] = 0.
+    Tensor conv_out = allocate_scratch({n_tokens, n_embd});
+    float* conv_ptr = static_cast<float*>(conv_out.data_ptr());
+    int64_t last_tap = l_cache - 1;
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t d = 0; d < n_embd; ++d) {
+            float acc = 0.0f;
+            for (int64_t j = 0; j < l_cache; ++j) {
+                int64_t src_t = t - (last_tap - j);  // 0 for tap l_cache-1 (current)
+                if (src_t < 0 || src_t >= n_tokens) continue;
+                acc += conv_taps[j * n_embd + d] * bx_ptr[src_t * n_embd + d];
+            }
+            conv_ptr[t * n_embd + d] = acc;
+        }
+    }
+
+    // Step 4: gate: y = c * conv_out, then out_proj.
+    Tensor gated = allocate_scratch({n_tokens, n_embd});
+    float* gated_ptr = static_cast<float*>(gated.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* c_row = bcx_ptr + t * 3 * n_embd + n_embd;
+        for (int64_t d = 0; d < n_embd; ++d) {
+            gated_ptr[t * n_embd + d] = c_row[d] * conv_ptr[t * n_embd + d];
+        }
+    }
+
+    Tensor shortconv_out = allocate_scratch({n_tokens, n_embd});
+    float* out_ptr = static_cast<float*>(shortconv_out.data_ptr());
+    weight_dispatcher_->dispatch_gemm(prefix + "shortconv.out_proj", gated_ptr, out_ptr,
+                                      n_tokens, n_embd, n_embd);
+
+    // Step 5: residual add.
+    float* output_ptr = static_cast<float*>(output.data_ptr());
+    backend_->dispatch_add(input_ptr, out_ptr, output_ptr, n_tokens * n_embd);
+
+    LOG_INFO("Shortconv layer %d complete (l_cache=%ld)", layer_idx, (long)l_cache);
 }
 
 void TransformerExecutor::apply_rope(
@@ -895,11 +1067,22 @@ void TransformerExecutor::lookup_token_embeddings(
     const auto* embed_weights = weight_dispatcher_->get_weight("token_embd");
     if (!embed_weights) throw std::runtime_error("Token embedding weights not loaded");
 
+    // The embedding table is always FP32-resident (row-gathered on every
+    // token; there is no quantized gather kernel) — see the WeightDispatcher
+    // placement rule. Dims come from the weight metadata, which is always
+    // populated (the gpu_tensor itself is the FP32 view).
     const auto& embed_tensor = embed_weights->gpu_tensor;
+    if (embed_tensor.device_type() == DeviceType::UNKNOWN) {
+        throw std::runtime_error("Token embedding has no FP32 view");
+    }
     const float* W = static_cast<const float*>(embed_tensor.data_ptr());
 
-    int64_t n_vocab = embed_tensor.shape().dims[0];
-    int64_t n_embd = embed_tensor.shape().dims[1];
+    // GGUF shapes are innermost-first: token_embd is [n_embd, n_vocab], so
+    // dims[0] = embedding dimension, dims[1] = vocabulary size.  A token's
+    // embedding (row = token_id) is the n_embd floats at offset
+    // token_id * n_embd, which matches the contiguous (embd, vocab) layout.
+    int64_t n_embd = embed_weights->shape.dims[0];
+    int64_t n_vocab = embed_weights->shape.dims[1];
     int64_t n_tokens = tokens.size();
 
     if (n_embd != config_.n_embd) {
@@ -977,6 +1160,12 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
     // Multiply by learned rms_norm weight
     const auto* norm_weight = weight_dispatcher_->get_weight("rms_norm");
     if (norm_weight) {
+        // Norm vectors are F32 in real GGUFs; fail loudly on a quantized norm
+        // instead of reading a null pointer.
+        if (norm_weight->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("rms_norm has no FP32 view "
+                "(quantized norm weights are not supported)");
+        }
         const float* w = static_cast<const float*>(norm_weight->gpu_tensor.data_ptr());
         for (int64_t t = 0; t < n_tokens; ++t) {
             float* row = data_ptr + t * n_embd;
@@ -993,15 +1182,22 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
 
 Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
 {
-    const auto* lm_head_weights = weight_dispatcher_->get_weight("output");
+    // Weight-tied models (e.g. LFM2) have no separate "output" tensor — the
+    // LM head reuses the token embedding table. Fall back to "token_embd".
+    const char* lm_head_name = "output";
+    if (!weight_dispatcher_->has_weight("output")) {
+        lm_head_name = "token_embd";
+    }
+    const auto* lm_head_weights = weight_dispatcher_->get_weight(lm_head_name);
     if (!lm_head_weights) throw std::runtime_error("LM head weights not loaded");
-
-    const auto& lm_tensor = lm_head_weights->gpu_tensor;
-    const float* W = static_cast<const float*>(lm_tensor.data_ptr());
 
     int64_t n_tokens = normalized_states.shape().dims[0];
     int64_t n_embd = normalized_states.shape().dims[1];
-    int64_t n_vocab = lm_tensor.shape().dims[0];
+    // Dims come from the weight metadata (always populated); the gpu_tensor
+    // is empty for raw-only quantized weights.
+    // GGUF shapes are innermost-first: output.weight is [n_embd, n_vocab],
+    // so dims[0] = embedding dimension, dims[1] = vocabulary size (F8c).
+    int64_t n_vocab = lm_head_weights->shape.dims[1];
 
     if (n_embd != config_.n_embd) {
         throw std::runtime_error(
@@ -1013,25 +1209,14 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
     Tensor logits = allocate_scratch(logits_shape);
     float* logits_ptr = static_cast<float*>(logits.data_ptr());
 
-    // Initialize logits to zero
-    backend_->dispatch_fill(0.0f, logits_ptr, n_tokens * n_vocab);
-
-    // GEMV: logits[t, v] = sum_d normalized_states[t, d] * W[v, d]
-    const float* norm_ptr = static_cast<const float*>(normalized_states.data_ptr());
-
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        const float* norm_row = norm_ptr + t * n_embd;
-        float* logit_row = logits_ptr + t * n_vocab;
-
-        for (int64_t v = 0; v < n_vocab; ++v) {
-            const float* vocab_row = W + v * n_embd;
-            float logit = 0.0f;
-            for (int64_t d = 0; d < n_embd; ++d) {
-                logit += norm_row[d] * vocab_row[d];
-            }
-            logit_row[v] = logit;
-        }
-    }
+    // dispatch_gemm computes y = x @ W^T with W [n_vocab, n_embd]:
+    //   - M == 1 (decode): native GEMV kernel on the raw quant bytes
+    //   - M > 1 (prefill): shared-scratch dequant + matmul
+    // (Replaces the old single-threaded CPU triple loop, which was
+    // O(n_vocab * n_embd) per token on the host.)
+    weight_dispatcher_->dispatch_gemm(lm_head_name,
+        static_cast<const float*>(normalized_states.data_ptr()),
+        logits_ptr, n_tokens, n_embd, n_vocab);
 
     LOG_INFO("LM head: %d tokens, vocab=%d, embd=%d", n_tokens, n_vocab, n_embd);
 

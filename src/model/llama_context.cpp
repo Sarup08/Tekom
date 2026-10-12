@@ -1,7 +1,7 @@
 #include "tekom/model/llama_context.h"
 #include "tekom/model/llama_scheduler.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
-#include "tekom/backend/cpu/cpu_backend.h"
+#include "tekom/backend/backend_factory.h"
 #include "tekom/runtime/transformer_executor.h"
 #include <algorithm>
 #include <cmath>
@@ -488,10 +488,30 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
     // ── Initialize the TransformerExecutor for real inference ──
     // The executor loads model weights and executes the full forward pass:
     //   Embedding → Transformer Layers → Final RMSNorm → LM Head → Logits
-    // We use the CPU backend as the universal fallback. GPU backends (CUDA/Metal)
-    // can be plugged in by replacing the backend pointer.
+    // The backend is selected from the BackendFactory based on available
+    // hardware (CUDA > Metal > CPU); CPU is the universal fallback.
     try {
-        executor_allocator_ = std::make_shared<CpuMemoryAllocator>();
+        // The executor stores a raw pointer to the backend, so the backend
+        // must outlive the executor. The BackendFactory is a process-lifetime
+        // singleton, which guarantees this.
+        IBackend* backend = BackendFactory::instance().best_backend();
+        std::cout << "[llama_context] Selected backend: " << backend->backend_id() << std::endl;
+
+        // Weights and the prefill scratch must land on the backend's own
+        // device, so use the backend's allocator. It is non-owning: the
+        // factory backend is a process-lifetime singleton, so a shared_ptr
+        // with a no-op deleter keeps Buffer's shared_ptr<IMemoryAllocator>
+        // working without taking ownership. If the backend reports no device
+        // allocator (e.g. Metal unavailable), fall back to a local host
+        // allocator.
+        IMemoryAllocator* backend_alloc = backend->allocator();
+        if (backend_alloc) {
+            executor_allocator_ = std::shared_ptr<IMemoryAllocator>(
+                backend_alloc, [](IMemoryAllocator*) {});
+        } else {
+            executor_allocator_ = std::make_shared<CpuMemoryAllocator>();
+        }
+
         TransformerExecutorConfig exec_config;
         exec_config.n_layer = n_layer;
         exec_config.n_embd = n_embd;
@@ -504,6 +524,12 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
         exec_config.block_size = kv_cache_.block_size();
         exec_config.rope_freq_base = model->rope_freq_base();
         exec_config.rope_freq_scale = model->rope_freq_scale();
+        // LFM2 (and similar hybrid archs) use RoPE only — no additive
+        // sinusoidal positional embeddings — so suppress them. The shortconv/
+        // attention routing inside the executor is by weight presence, so no
+        // further arch-specific wiring is needed here.
+        exec_config.is_lfm2 = (model->meta().arch_id == llama_arch::LFM2);
+        exec_config.add_positional_embeddings = !exec_config.is_lfm2;
         if (model->rope_scaling_yarn()) {
             exec_config.rope_scaling_yarn = true;
             exec_config.rope_yarn_ext_factor = model->yarn_ext_factor();
@@ -513,11 +539,8 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
             exec_config.rope_orig_ctx = model->rope_orig_ctx();
         }
 
-        // Use the member cpu_backend_ instead of a local variable.
-        // The executor stores a raw pointer to the backend, so the backend
-        // must outlive the executor. A member variable guarantees this.
         executor_ = std::make_unique<TransformerExecutor>(
-            exec_config, &cpu_backend_, executor_allocator_);
+            exec_config, backend, executor_allocator_);
 
         // Load model weights into the executor.
         // The WeightDispatcher maps GGUF tensor names (e.g., "tok_embeddings.weight")

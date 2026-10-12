@@ -135,11 +135,12 @@ private:
             weights[name] = {std::move(shape), std::move(data)};
         };
 
-        // Token embeddings: [n_vocab, n_embd]
-        fill("tok_embeddings.weight", {config_.n_vocab, config_.n_embd});
+        // Token embeddings: GGUF innermost-first = [n_embd, n_vocab]
+        // (n_embd is the fastest-varying dim; flat data is row-major [n_vocab, n_embd])
+        fill("tok_embeddings.weight", {config_.n_embd, config_.n_vocab});
 
-        // Output/LM head: [n_vocab, n_embd]
-        fill("output.weight", {config_.n_vocab, config_.n_embd});
+        // Output/LM head: GGUF innermost-first = [n_embd, n_vocab]
+        fill("output.weight", {config_.n_embd, config_.n_vocab});
 
         // Final norm: [n_embd]
         fill("norm.weight", {config_.n_embd});

@@ -1,6 +1,6 @@
 # Phase 9: LLM-Specific Features & Private OpenAI/Anthropic Compatible Serving Engine (`mlx_engine`)
 
-This comprehensive, production-grade specification and step-by-step implementation plan outlines Phase 9 for `mlx_engine`. It bridges high-performance CUDA and Apple Silicon (MLX/Metal) backends, adopts `llama.cpp` naming conventions for maximal API adoptability, incorporates best-in-class innovations from `vllm`, `sglang`, `mlx-lm`, and `llama.cpp`, and specifies a private OpenAI & Anthropic compatible HTTP server with one-line launchers for local applications (`opencode`, `pi`, `claude code`, `hermes`, `open claw`, etc.).
+This comprehensive, production-grade specification and step-by-step implementation plan outlines Phase 9 for `mlx_engine`. It bridges high-performance CUDA and Apple Silicon (MLX/Metal) backends, adopts the reference implementation's naming conventions for maximal API adoptability, incorporates best-in-class innovations from `vllm`, `sglang`, `mlx-lm`, and the reference implementation, and specifies a private OpenAI & Anthropic compatible HTTP server with one-line launchers for local applications (`opencode`, `pi`, `claude code`, `hermes`, `open claw`, etc.).
 
 ---
 
@@ -13,8 +13,8 @@ To eliminate the quadratic attention bottleneck ($O(N^2)$) and VRAM memory bandw
 - **Online FP8 (E5M2) KV Cache Quantization with Block-Wise Dynamic Scaling**: Dynamically downcasts Key and Value caches to packed FP8 (E5M2 format for long-context dynamic range preservation) with block-wise RMS scaling, saving 50–75% VRAM bandwidth and avoiding underflow across 100k+ context windows.
 - **Asynchronous CPU-GPU Pipeline Double-Buffering**: Decouples CPU tokenization and chunk queueing from GPU tensor execution.
 
-### 2. Naming Conventions (`llama.cpp` Compatibility)
-To ensure seamless integration and intuitive adoptability, all core public C++ classes and structs follow the `llama.cpp` naming scheme:
+### 2. Naming Conventions (Reference-implementation Compatibility)
+To ensure seamless integration and intuitive adoptability, all core public C++ classes and structs follow the reference implementation's naming scheme:
 - `llama_model`: Holds model weights, quantization metadata, and layer configurations.
 - `llama_context`: Manages KV cache state, active prompt sessions, and PagedAttention memory tables.
 - `llama_batch`: Batch container for token arrays, sequence IDs, and logits request flags.
@@ -59,14 +59,14 @@ To ensure seamless integration and intuitive adoptability, all core public C++ c
 
 ## Part 3: OpenAI & Anthropic Compatible HTTP Server
 
-Following `llama.cpp` server architecture (`llama-server`), `mlx_engine` embeds a high-performance C++ HTTP server supporting:
+Following the reference implementation's server architecture (`llama-server`), `mlx_engine` embeds a high-performance C++ HTTP server supporting:
 - **OpenAI Endpoints**:
   - `POST /v1/chat/completions` (Streaming via Server-Sent Events [SSE], JSON body with `model`, `messages`, `temperature`, `max_tokens`, `stream`).
   - `POST /v1/completions`
   - `GET /v1/models`
 - **Anthropic Endpoints**:
   - `POST /v1/messages` (Compatible with Claude Code and native Anthropic SDK clients, converting message arrays to model-specific prompt templates).
-- **Server CLI Flags (`llama.cpp` naming scheme)**:
+- **Server CLI Flags (reference-implementation naming scheme)**:
   - `--host <ip>` (default: `127.0.0.1`)
   - `--port <port>` (default: `8080`)
   - `-m, --model <path>` (Path to GGUF/Safetensors model)
@@ -104,7 +104,7 @@ alias openclaw="OPENCLAW_API_BASE=http://localhost:8080/v1 openclaw"
 
 ## Part 5: Step-by-Step Implementation Roadmap
 
-### Phase 9.1: Core `llama.cpp` API Struct & Memory Foundations
+### Phase 9.1: Core reference-implementation API Struct & Memory Foundations
 - Implement `llama_model`, `llama_context`, `llama_batch`, and `llama_sampler` headers and structs in `include/mlx_engine/core/`.
 - Implement PagedAttention virtual memory manager (`llama_kv_cache_view`) supporting block allocation and zero-copy slicing.
 
@@ -120,7 +120,7 @@ alias openclaw="OPENCLAW_API_BASE=http://localhost:8080/v1 openclaw"
 
 ### Phase 9.4: HTTP Server & Client Compatibility Layer
 - Build lightweight embedded HTTP server implementing OpenAI (`/v1/chat/completions`) and Anthropic (`/v1/messages`) APIs with SSE streaming.
-- Wire server flags matching `llama.cpp` CLI conventions.
+- Wire server flags matching the reference implementation's CLI conventions.
 
 ### Phase 9.5: Verification & End-to-End Testing
 - Rebuild engine, execute integration demos, verify OpenAI/Anthropic endpoint compliance with `curl`, and test local app launchers.

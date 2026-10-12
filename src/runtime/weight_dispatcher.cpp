@@ -1,5 +1,7 @@
 #include "tekom/runtime/weight_dispatcher.h"
+#include "tekom/core/quant_block.h"
 #include <iostream>
+#include <algorithm>
 #include <cstring>
 
 namespace tekom {
@@ -7,6 +9,32 @@ namespace tekom {
 // ============================================================================
 // WeightDispatcher Implementation
 // ============================================================================
+
+// Dequantize raw quant bytes (row-major [N, K] blocks) into an FP32 buffer.
+// Same block math as GgufParser::dequantize, but writes into a caller-owned
+// buffer (no temporary allocation).
+static void dequant_into(const uint8_t* raw, float* out,
+                         llama_quant_type quant, int64_t N, int64_t K) {
+    QuantType qt = static_cast<QuantType>(static_cast<uint8_t>(quant));
+    if (!can_dequant(qt)) {
+        throw std::runtime_error("dequant_into: no dequant for quant type " +
+                                 std::to_string(static_cast<int>(quant)));
+    }
+    QuantLayout L = quant_layout(qt);
+    int64_t n_blocks = (K + L.qk - 1) / L.qk;
+    for (int64_t r = 0; r < N; ++r) {
+        const uint8_t* row = raw + static_cast<size_t>(r) * n_blocks * L.block_bytes;
+        float* orow = out + static_cast<size_t>(r) * K;
+        for (int64_t b = 0; b < n_blocks; ++b) {
+            const uint8_t* blk = row + static_cast<size_t>(b) * L.block_bytes;
+            int64_t start = b * L.qk;
+            int64_t end = std::min(start + L.qk, K);
+            for (int64_t i = start; i < end; ++i) {
+                orow[i] = dequant_element(qt, blk, static_cast<int>(i - start));
+            }
+        }
+    }
+}
 
 WeightDispatcher::WeightDispatcher(
     IBackend* backend,
@@ -33,6 +61,9 @@ void WeightDispatcher::load_weights(const llama_model& model) {
             continue;
         }
 
+        // get_weight_data returns a pointer to the (possibly empty) FP32 data:
+        // quantized GGUF tensors are parsed raw-only, so weight_data is empty
+        // for them and the raw bytes live in tensor_info->raw_data.
         const auto* weight_data = model.get_weight_data(name);
         if (!weight_data) {
             std::cerr << "[WeightDispatcher] Weight data not found: " << name << std::endl;
@@ -77,10 +108,59 @@ void WeightDispatcher::load_single_weight(
     qw.shape = Shape(tensor_info.shape);
     qw.quant_type = tensor_info.quant;
     qw.dequantized_dtype = tensor_info.dequantized_dtype;
-    qw.fp32_data = weight_data;
+
+    int64_t n_rows = qw.shape.dims[0];
+    int64_t n_cols = (qw.shape.dims.size() > 1) ? qw.shape.dims[1] : 1;
+
+    bool is_float = (qw.quant_type == llama_quant_type::F32 ||
+                     qw.quant_type == llama_quant_type::F16 ||
+                     qw.quant_type == llama_quant_type::BF16);
+    bool has_raw = !tensor_info.raw_data.empty();
+    // token_embd is row-gathered on every token (no quantized gather kernel),
+    // so it must stay FP32-resident even when quantized.
+    bool keep_fp32 = is_float || !has_raw || name == "token_embd";
+
+    if (keep_fp32) {
+        // FP32-resident path: float types (eager dequant in the parser), the
+        // token_embd exception, or quantized test-hook weights without raw
+        // bytes. The device buffer is always FP32.
+        size_t weight_size = static_cast<size_t>(n_rows) * n_cols * sizeof(float);
+        void* gpu_ptr = allocator_->allocate(weight_size);
+        if (!gpu_ptr) {
+            std::cerr << "[WeightDispatcher] Failed to allocate device memory for " << name << std::endl;
+            return;
+        }
+        if (weight_data.empty()) {
+            // Quantized token_embd: one-time dequant at load (the only place
+            // a quantized tensor gets an FP32 copy).
+            dequant_into(tensor_info.raw_data.data(),
+                         static_cast<float*>(gpu_ptr), qw.quant_type, n_rows, n_cols);
+        } else {
+            std::memcpy(gpu_ptr, weight_data.data(), weight_size);
+        }
+        auto buffer = make_device_buffer(gpu_ptr, weight_size);
+        qw.gpu_tensor = Tensor(qw.shape, DType::FLOAT32, buffer);
+    } else {
+        // Raw-only quantized path: upload the quant bytes verbatim, no FP32
+        // copy. decode uses the native GEMV kernels; prefill dequantizes into
+        // the shared scratch (dispatch_gemm).
+        void* raw_gpu_ptr = allocator_->allocate(tensor_info.raw_data.size());
+        if (!raw_gpu_ptr) {
+            std::cerr << "[WeightDispatcher] Failed to allocate device memory for " << name << std::endl;
+            return;
+        }
+        std::memcpy(raw_gpu_ptr, tensor_info.raw_data.data(), tensor_info.raw_data.size());
+        auto raw_buffer = make_device_buffer(raw_gpu_ptr, tensor_info.raw_data.size());
+        // Shape is informational for GEMV (dims are passed explicitly);
+        // report the byte length so nbytes()/memory accounting is sane.
+        qw.raw_gpu_tensor = std::make_shared<Tensor>(
+            Shape({1, static_cast<int64_t>(tensor_info.raw_data.size())}),
+            DType::UINT8, raw_buffer);
+    }
 
     std::cout << "[WeightDispatcher] Loading " << name << ": "
               << quant_type_to_string(qw.quant_type)
+              << (keep_fp32 ? " (FP32-resident)" : " (raw-only)")
               << " [";
     for (size_t i = 0; i < qw.shape.dims.size(); ++i) {
         std::cout << qw.shape.dims[i];
@@ -88,39 +168,12 @@ void WeightDispatcher::load_single_weight(
     }
     std::cout << "]" << std::endl;
 
-    // Phase 6.16 audit (source-backed): the quantized GEMV branches in
-    // dispatch_gemm() are currently UNREACHABLE in normal transformer
-    // execution. The real loading path (llama_model::parse_gguf ->
-    // GgufParser) dequantizes every tensor to FP32 eagerly and records
-    // llama_quant_type::F32 for every tensor, so:
-    //   - qw.quant_type is always F32 for file-loaded models;
-    //   - qw.raw_data and qw.scales are never populated by this loader;
-    //   - the FP8/Q4/Q8 kernel paths in the backends exist and are
-    //     unit-tested directly, but production execution always takes the
-    //     FP32 path (or the dequantized-fallback path when a quantized
-    //     kernel is unavailable).
-    // This is a documented architectural limitation, not a bug: the
-    // quantized branches are exercised by tests via
-    // llama_model::set_weight_data()/set_tensor_quant(), and they remain
-    // correct for when raw quantized bytes are preserved in a future phase.
-    // Do not treat the "For now, all weights are FP32" behavior as a
-    // silent fallback: it is the only path the loader currently produces.
+    weights_[name] = std::move(qw);
+}
 
-    // Allocate GPU memory for FP32 weights
-    int64_t n_rows = qw.shape.dims[0];
-    int64_t n_cols = (qw.shape.dims.size() > 1) ? qw.shape.dims[1] : 1;
-    size_t weight_size = n_rows * n_cols * sizeof(float);
-
-    void* gpu_ptr = allocator_->allocate(weight_size);
-    if (!gpu_ptr) {
-        std::cerr << "[WeightDispatcher] Failed to allocate GPU memory for " << name << std::endl;
-        return;
-    }
-
-    // Copy FP32 data to GPU
-    std::memcpy(gpu_ptr, weight_data.data(), weight_size);
-
-    // Determine device type from allocator
+BufferPtr WeightDispatcher::make_device_buffer(void* ptr, size_t nbytes) {
+    // Map the allocator's device id onto the enum the way Buffer consumers
+    // expect ("metal:gpu" -> METAL, "cuda:N" -> CUDA, else CPU).
     std::string device_id = allocator_->get_device_id();
     DeviceType dt = DeviceType::CPU;
     if (device_id.find("cuda") != std::string::npos) {
@@ -128,19 +181,28 @@ void WeightDispatcher::load_single_weight(
     } else if (device_id.find("metal") != std::string::npos) {
         dt = DeviceType::METAL;
     }
+    return std::make_shared<Buffer>(
+        ptr, nbytes, device_id, allocator_, dt, ResidencyState::ON_DEVICE,
+        false, false, false);
+}
 
-    // Create GPU tensor
-    auto buffer = std::make_shared<Buffer>(
-        gpu_ptr, weight_size,
-        device_id,
-        allocator_,
-        dt,
-        ResidencyState::ON_DEVICE,
-        false, false, false
-    );
+void WeightDispatcher::ensure_scratch(size_t bytes) {
+    if (scratch_dequant_ && scratch_capacity_ >= bytes) return;
+    scratch_capacity_ = std::max(scratch_capacity_, bytes);
+    void* p = allocator_->allocate(scratch_capacity_);
+    if (!p) {
+        throw std::bad_alloc();
+    }
+    // Replacing scratch_dequant_ frees the previous buffer (Buffer destructor
+    // calls allocator->free).
+    scratch_dequant_ = make_device_buffer(p, scratch_capacity_);
+}
 
-    qw.gpu_tensor = Tensor(qw.shape, DType::FLOAT32, buffer);
-    weights_[name] = std::move(qw);
+void WeightDispatcher::dequant_raw_into_scratch(const QuantizedWeight& qw, int64_t K, int64_t N) {
+    dequant_into(
+        static_cast<const uint8_t*>(qw.raw_gpu_tensor->data_ptr()),
+        static_cast<float*>(scratch_dequant_->data),
+        qw.quant_type, N, K);
 }
 
 void WeightDispatcher::dispatch_gemm(
@@ -160,65 +222,77 @@ void WeightDispatcher::dispatch_gemm(
 
     const QuantizedWeight& qw = it->second;
 
+    // M == 1: route to per-quantization GEMV kernels that consume the raw
+    // device bytes directly (decode hot path — no dequant, no FP32 copy).
+    // Gated on the backend's gemv capability plus a raw device buffer, so any
+    // call that lacks a matching kernel falls through to the matmul path.
+    bool has_gemv_kernel = (qw.quant_type == llama_quant_type::Q4_0 ||
+                            qw.quant_type == llama_quant_type::Q8_0 ||
+                            qw.quant_type == llama_quant_type::FP8_E5M2 ||
+                            qw.quant_type == llama_quant_type::Q1_0 ||
+                            qw.quant_type == llama_quant_type::Q2_0 ||
+                            qw.quant_type == llama_quant_type::Q2_1 ||
+                            qw.quant_type == llama_quant_type::Q3_0 ||
+                            qw.quant_type == llama_quant_type::Q3_1 ||
+                            qw.quant_type == llama_quant_type::Q4_1 ||
+                            qw.quant_type == llama_quant_type::Q5_0 ||
+                            qw.quant_type == llama_quant_type::Q5_1 ||
+                            qw.quant_type == llama_quant_type::Q6_0 ||
+                            qw.quant_type == llama_quant_type::Q8_1 ||
+                            qw.quant_type == llama_quant_type::FP8_E4M3 ||
+                            qw.quant_type == llama_quant_type::IQ8_S ||
+                            qw.quant_type == llama_quant_type::Q2_K ||
+                            qw.quant_type == llama_quant_type::Q3_K ||
+                            qw.quant_type == llama_quant_type::Q4_K ||
+                            qw.quant_type == llama_quant_type::Q5_K ||
+                            qw.quant_type == llama_quant_type::Q6_K ||
+                            qw.quant_type == llama_quant_type::Q8_K ||
+                            qw.quant_type == llama_quant_type::IQ2_XXS ||
+                            qw.quant_type == llama_quant_type::IQ2_XS ||
+                            qw.quant_type == llama_quant_type::IQ2_S ||
+                            qw.quant_type == llama_quant_type::IQ3_XXS ||
+                            qw.quant_type == llama_quant_type::IQ3_S ||
+                            qw.quant_type == llama_quant_type::IQ1_S ||
+                            qw.quant_type == llama_quant_type::IQ1_M ||
+                            qw.quant_type == llama_quant_type::IQ4_NL ||
+                            qw.quant_type == llama_quant_type::IQ4_XS);
+    if (M == 1 && backend_->capabilities().gemv &&
+        has_gemv_kernel && qw.raw_gpu_tensor != nullptr) {
+        backend_->dispatch_gemv(
+            static_cast<QuantType>(static_cast<uint8_t>(qw.quant_type)),
+            static_cast<const uint8_t*>(qw.raw_gpu_tensor->data_ptr()),
+            x, y, N, K);
+        return;
+    }
+
+    // M > 1 (or M == 1 without a GEMV kernel): matmul on an FP32 view of the
+    // weight. FP32-resident weights use gpu_tensor directly; raw-only
+    // quantized weights are dequantized into the shared scratch buffer first
+    // (one buffer per dispatcher, sized to the largest quantized tensor).
+    const float* W;
+    if (qw.gpu_tensor.device_type() != DeviceType::UNKNOWN) {
+        W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
+    } else if (qw.raw_gpu_tensor) {
+        ensure_scratch(static_cast<size_t>(N) * K * sizeof(float));
+        dequant_raw_into_scratch(qw, K, N);
+        W = static_cast<const float*>(scratch_dequant_->data);
+    } else {
+        throw std::runtime_error("Weight not resident on device: " + weight_name);
+    }
+
     // Phase 6.16 bug fix: backend dispatch_matmul(A, B, C, M, K, N) computes
     // C = A @ B with B laid out as [K, N]. Weights are stored as [N, K]
-    // (rows = outputs), so for non-square weights passing the raw pointer
-    // produced silently wrong results (the bug was invisible for square
-    // weights, which is how production models exercised it). Transpose into
-    // a scratch buffer for the matmul.
-    // Weights are stored as [N, K] (rows = outputs). The matmul kernel reads B
-    // as [K, N] (B[k*N + n]), so the weight must be transposed into [K, N]
-    // regardless of shape — a square weight is still stored output-row-major and
-    // would be silently transposed the wrong way if passed raw.
+    // (rows = outputs), so they must be transposed into [K, N] first — a
+    // square weight is still stored output-row-major and would be silently
+    // transposed the wrong way if passed raw.
     std::vector<float> wt;
-    const float* W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
     wt.resize(static_cast<size_t>(K) * N);
     for (int64_t k = 0; k < K; ++k) {
         for (int64_t n = 0; n < N; ++n) {
             wt[static_cast<size_t>(k) * N + n] = W[static_cast<size_t>(n) * K + k];
         }
     }
-    W = wt.data();
-
-    // Select GEMM kernel based on quantization type
-    switch (qw.quant_type) {
-        case llama_quant_type::F32:
-        case llama_quant_type::F16: {
-            // FP32/F16 path: use matmul
-            backend_->dispatch_matmul(x, W, y, M, K, N);
-            break;
-        }
-
-        case llama_quant_type::Q4_0: {
-            // Q4_0 path: use dispatch_gemv_q4_0
-            // Note: Currently weights are FP32, so this is a fallback
-            // In future, will use raw Q4 data with scales
-            backend_->dispatch_matmul(x, W, y, M, K, N);
-            break;
-        }
-
-        case llama_quant_type::Q8_0: {
-            // Q8_0 path: use dispatch_gemv_q8_0
-            // Note: Currently weights are FP32, so this is a fallback
-            backend_->dispatch_matmul(x, W, y, M, K, N);
-            break;
-        }
-
-        case llama_quant_type::FP8_E5M2: {
-            // FP8 E5M2 path: use dispatch_gemv_fp8_e5m2
-            // Note: Currently weights are FP32, so this is a fallback
-            backend_->dispatch_matmul(x, W, y, M, K, N);
-            break;
-        }
-
-        default: {
-            // Unsupported quantization: dequantize to FP32 and use FP32 kernel
-            std::cerr << "[WeightDispatcher] Unsupported quantization type for "
-                      << weight_name << ", using FP32 fallback" << std::endl;
-            backend_->dispatch_matmul(x, W, y, M, K, N);
-            break;
-        }
-    }
+    backend_->dispatch_matmul(x, wt.data(), y, M, K, N);
 }
 
 const QuantizedWeight* WeightDispatcher::get_weight(const std::string& name) const {
@@ -238,6 +312,8 @@ bool WeightDispatcher::has_weight(const std::string& name) const {
 void WeightDispatcher::unload_weights() {
     std::lock_guard<std::mutex> lock(mutex_);
     weights_.clear();
+    scratch_dequant_.reset();  // frees the shared scratch (Buffer dtor -> allocator->free)
+    scratch_capacity_ = 0;
     std::cout << "[WeightDispatcher] Unloaded all weights." << std::endl;
 }
 
@@ -245,10 +321,15 @@ size_t WeightDispatcher::total_memory_bytes() const {
     std::lock_guard<std::mutex> lock(mutex_);
     size_t total = 0;
     for (const auto& [name, qw] : weights_) {
-        // Check if tensor has valid buffer before calling nbytes()
         if (qw.gpu_tensor.device_type() != DeviceType::UNKNOWN) {
             total += qw.gpu_tensor.nbytes();
         }
+        if (qw.raw_gpu_tensor) {
+            total += qw.raw_gpu_tensor->nbytes();
+        }
+    }
+    if (scratch_dequant_) {
+        total += scratch_dequant_->nbytes;
     }
     return total;
 }

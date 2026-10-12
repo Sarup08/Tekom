@@ -6,7 +6,7 @@
 
 namespace tekom {
 
-QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
+QuantizedTensor quantize_tensor(const Tensor& input, QuantScheme type,
                                 std::shared_ptr<IMemoryAllocator> allocator) {
     auto* data = static_cast<const float*>(input.data_ptr());
     int64_t n = input.num_elements();
@@ -17,7 +17,7 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
     params.block_size = 32;
 
     switch (type) {
-        case QuantType::BF16: {
+        case QuantScheme::BF16: {
             // BF16: truncate FP32 to BF16 (no rounding needed for most values)
             size_t nbytes = n * sizeof(uint16_t);
             auto buf = std::make_shared<Buffer>(
@@ -33,7 +33,7 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
             return {Tensor(input.shape(), DType::BFLOAT16, buf), params};
         }
 
-        case QuantType::INT8: {
+        case QuantScheme::INT8: {
             // Per-tensor INT8 quantization
             float max_abs = 0;
             for (int64_t i = 0; i < n; ++i) {
@@ -56,7 +56,7 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
             return {Tensor(input.shape(), DType::INT8, buf), params};
         }
 
-        case QuantType::INT4: {
+        case QuantScheme::INT4: {
             // Block-wise INT4 quantization (block_size=32)
             int block_size = 32;
             int num_blocks = (n + block_size - 1) / block_size;
@@ -67,11 +67,14 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
             float scale = max_abs / 7.0f;
             params.scale = scale;
 
-            size_t nbytes = num_blocks * (block_size / 2 + 1); // 16 bytes per block (1 scale + 16 half-bytes)
+            size_t nbytes = num_blocks * (block_size / 2 + 1); // 17 bytes per block: 1 scale + 16 data (2 elems/byte)
             auto buf = std::make_shared<Buffer>(
                 allocator->allocate(nbytes), nbytes,
                 allocator->get_device_id(), allocator);
             auto* out = static_cast<uint8_t*>(buf->data);
+            // Zero the data region: a partial block's last byte may only get its low
+            // nibble written, and the allocator does not zero memory.
+            std::memset(out, 0, nbytes);
 
             for (int64_t b = 0; b < num_blocks; ++b) {
                 float block_max = 0;
@@ -81,6 +84,9 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
                     block_max = std::max(block_max, std::abs(data[i]));
                 }
                 float block_scale = block_max / 7.0f;
+                if (block_scale == 0.0f) block_scale = 1.0f;  // all-zero block: avoid div-by-zero
+                // ponytail: 1-byte scale caps block_max at 7.0 (scale*255 must fit); fine for
+                // normalized weights, silently wrong for larger ranges. Upgrade: f16 scale.
                 out[b * 17] = static_cast<uint8_t>(block_scale * 255);
 
                 for (int64_t i = start; i < end; ++i) {
@@ -89,9 +95,9 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
                     int idx = (i - start) / 2;
                     int offset = (i - start) % 2;
                     if (offset == 0) {
-                        out[b * 17 + 1 + idx * 2] = static_cast<uint8_t>((val & 0xF) | ((val >> 4) & 0xF0));
+                        out[b * 17 + 1 + idx] = static_cast<uint8_t>(val & 0xF);
                     } else {
-                        out[b * 17 + 1 + idx * 2] |= static_cast<uint8_t>(((val & 0xF) << 4));
+                        out[b * 17 + 1 + idx] |= static_cast<uint8_t>((val & 0xF) << 4);
                     }
                 }
             }
@@ -104,13 +110,13 @@ QuantizedTensor quantize_tensor(const Tensor& input, QuantType type,
     }
 }
 
-Tensor dequantize_tensor(const QuantizedTensor& input, QuantType type,
+Tensor dequantize_tensor(const QuantizedTensor& input, QuantScheme type,
                          std::shared_ptr<IMemoryAllocator> allocator) {
     auto* data = static_cast<const uint8_t*>(input.tensor.data_ptr());
     int64_t n = input.tensor.num_elements();
 
     switch (type) {
-        case QuantType::BF16: {
+        case QuantScheme::BF16: {
             size_t nbytes = n * sizeof(float);
             auto buf = std::make_shared<Buffer>(
                 allocator->allocate(nbytes), nbytes,
@@ -124,7 +130,7 @@ Tensor dequantize_tensor(const QuantizedTensor& input, QuantType type,
             return Tensor(input.tensor.shape(), DType::FLOAT32, buf);
         }
 
-        case QuantType::INT8: {
+        case QuantScheme::INT8: {
             // Use actual scale/zero_point from quantization
             float scale = input.params.scale;
             float zero_point = input.params.zero_point;
@@ -141,7 +147,7 @@ Tensor dequantize_tensor(const QuantizedTensor& input, QuantType type,
             return Tensor(input.tensor.shape(), DType::FLOAT32, buf);
         }
 
-        case QuantType::INT4: {
+        case QuantScheme::INT4: {
             // Block-wise dequantization
             int block_size = 32;
             int num_blocks = (n + block_size - 1) / block_size;
@@ -161,10 +167,10 @@ Tensor dequantize_tensor(const QuantizedTensor& input, QuantType type,
                     int offset = (i - start) % 2;
                     int8_t val;
                     if (offset == 0) {
-                        val = static_cast<int8_t>(data[b * 17 + 1 + idx * 2] & 0x0F);
+                        val = static_cast<int8_t>(data[b * 17 + 1 + idx] & 0x0F);
                         if (val & 0x08) val |= 0xF0; // Sign extend
                     } else {
-                        val = static_cast<int8_t>((data[b * 17 + 1 + idx * 2] >> 4) & 0x0F);
+                        val = static_cast<int8_t>((data[b * 17 + 1 + idx] >> 4) & 0x0F);
                         if (val & 0x08) val |= 0xF0; // Sign extend
                     }
                     out[i] = val * block_scale;
@@ -181,11 +187,11 @@ Tensor dequantize_tensor(const QuantizedTensor& input, QuantType type,
 QuantParams get_quant_params(const Tensor& tensor) {
     QuantParams params;
     switch (tensor.dtype()) {
-        case DType::FLOAT32: params.type = QuantType::NONE; break;
-        case DType::BFLOAT16: params.type = QuantType::BF16; break;
-        case DType::INT8: params.type = QuantType::INT8; break;
-        case DType::INT4: params.type = QuantType::INT4; break;
-        default: params.type = QuantType::NONE; break;
+        case DType::FLOAT32: params.type = QuantScheme::NONE; break;
+        case DType::BFLOAT16: params.type = QuantScheme::BF16; break;
+        case DType::INT8: params.type = QuantScheme::INT8; break;
+        case DType::INT4: params.type = QuantScheme::INT4; break;
+        default: params.type = QuantScheme::NONE; break;
     }
     params.scale = 1.0f;
     params.zero_point = 0.0f;

@@ -1,8 +1,11 @@
 #include "tekom/ir/gguf_parser.h"
+#include "tekom/core/quant_block.h"
+#include "tekom/core/log.h"
 #include <fstream>
 #include <iostream>
 #include <cstring>
 #include <algorithm>
+#include <stdexcept>
 
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -77,8 +80,6 @@ struct ParserState {
     // Bounds checking helper — throws if not enough data available
     void ensure_available(size_t n) {
         if (pos + n > end) {
-            fprintf(stderr, "DEBUG ensure_available FAIL: n=%lu pos=%ld end=%ld diff=%ld\n",
-                    (unsigned long)n, (long)(pos - data), (long)(end - data), (long)((end - data) - (pos - data)));
             throw std::runtime_error("GGUF parser buffer overrun: unexpected end of data");
         }
     }
@@ -125,7 +126,6 @@ struct ParserState {
 
     std::string read_string() {
         uint64_t len = read_u64();
-        fprintf(stderr, "DEBUG read_string: len=%lu pos=%ld end=%ld\n", (unsigned long)len, (long)(pos - data), (long)(end - data));
         ensure_available(len);
         std::string s(reinterpret_cast<const char*>(pos), len);
         pos += len;
@@ -197,9 +197,33 @@ IRGraph GgufParser::parse(const std::string& filepath) {
         }
         const uint8_t* tensor_data = file.bytes() + t.offset;
 
-        // Dequantize to float32
-        layer.weight_data = dequantize(tensor_data, t.size, t.quant, nelem);
+        layer.quant = static_cast<QuantType>(static_cast<uint8_t>(t.quant));
         layer.weight_shape = t.shape;
+
+        // Float tensors (F32/F16/BF16) are dequantized to FP32 eagerly: they are
+        // consumed as FP32 (elementwise or native matmul) and have no GEMV kernel
+        // path. raw_data is intentionally NOT kept for them — it would be a
+        // duplicate of the same bytes.
+        //
+        // Quantized tensors (Q*/IQ*/FP8) keep only their raw bytes: the FP32
+        // dequant used to be computed here for every tensor, which is what made a
+        // 9 GB Q8_0 model balloon to ~40 GB host + ~40 GB device. The
+        // WeightDispatcher dequantizes on demand from layer.raw_data (native GEMV
+        // for M==1, shared scratch for M>1).
+        bool is_float = (layer.quant == QuantType::FP32 || layer.quant == QuantType::F16 ||
+                         layer.quant == QuantType::BF16);
+        if (is_float) {
+            layer.weight_data = dequantize(tensor_data, t.size, layer.quant, nelem);
+            LOG_INFO("Parsed tensor '%s': %lld elements, FP32 %zu bytes",
+                     layer.name.c_str(), (long long)nelem, layer.weight_data.size() * 4);
+        } else if (can_dequant(layer.quant)) {
+            layer.raw_data.assign(tensor_data, tensor_data + t.size);
+            LOG_INFO("Parsed tensor '%s': %lld elements, %zu bytes raw (quantized, no FP32 copy)",
+                     layer.name.c_str(), (long long)nelem, t.size);
+        } else {
+            throw std::runtime_error("Unsupported GGUF quantization type for tensor '" +
+                                     layer.name + "': " + std::to_string(static_cast<int>(t.quant)));
+        }
 
         graph.layers.push_back(std::move(layer));
     }
@@ -222,7 +246,6 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
 
     // Read magic
     uint32_t magic = state.read_u32();
-    fprintf(stderr, "DEBUG: magic=0x%x\n", magic);
     if (magic != GGUF_MAGIC) {
         throw std::runtime_error("Invalid GGUF magic: expected 0x46554747, got 0x" +
                                  std::to_string(magic));
@@ -230,48 +253,84 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
 
     // Read version
     result.version = state.read_u32();
-    fprintf(stderr, "DEBUG: version=%u\n", result.version);
 
     // Read tensor count and metadata count
     uint64_t tensor_count = state.read_u64();
     uint64_t metadata_count = state.read_u64();
-    fprintf(stderr, "DEBUG: tensors=%lu metadata=%lu\n", (unsigned long)tensor_count, (unsigned long)metadata_count);
 
-    // Read metadata
-    fprintf(stderr, "DEBUG: metadata_count=%lu\n", (unsigned long)metadata_count);
+    // Read metadata. Every key is stored — scalar values as their decimal / short
+    // float string form, strings verbatim, arrays as a JSON-like list — so
+    // downstream consumers (llama_model::extract_metadata) can see numeric
+    // hyperparameters (block_count, embedding_length, rope.freq_base, ...).
     for (uint64_t i = 0; i < metadata_count; ++i) {
-        fprintf(stderr, "DEBUG: reading meta[%lu] at pos=%ld\n", (unsigned long)i, (long)(state.pos - state.data));
         std::string key = state.read_string();
-        fprintf(stderr, "DEBUG:   key='%s' pos=%ld\n", key.c_str(), (long)(state.pos - state.data));
         uint32_t field_type = state.read_u32();
         std::string value;
-        fprintf(stderr, "DEBUG: meta[%lu] type=%u pos=%ld end=%ld\n", (unsigned long)i, field_type, (long)(state.pos - state.data), (long)(state.end - state.data));
 
         switch (field_type) {
             case gguf_internal::UINT8:
+                state.ensure_available(1);
+                value = std::to_string(state.pos[0]);
+                state.pos += 1;
+                break;
             case gguf_internal::INT8:
             case gguf_internal::BOOL:
                 state.ensure_available(1);
-                state.pos += 1; // Skip value
+                if (field_type == gguf_internal::BOOL) {
+                    value = (state.pos[0] != 0) ? "true" : "false";
+                } else {
+                    value = std::to_string(static_cast<int8_t>(state.pos[0]));
+                }
+                state.pos += 1;
                 break;
-            case gguf_internal::UINT16:
-            case gguf_internal::INT16:
+            case gguf_internal::UINT16: {
                 state.ensure_available(2);
-                state.pos += 2; // Skip value
+                uint16_t v;
+                std::memcpy(&v, state.pos, 2);
+                value = std::to_string(v);
+                state.pos += 2;
                 break;
-            case gguf_internal::UINT32:
-            case gguf_internal::INT32:
-            case gguf_internal::FLOAT32:
+            }
+            case gguf_internal::INT16: {
+                state.ensure_available(2);
+                int16_t v;
+                std::memcpy(&v, state.pos, 2);
+                value = std::to_string(v);
+                state.pos += 2;
+                break;
+            }
+            case gguf_internal::UINT32: {
                 state.ensure_available(4);
-                state.pos += 4; // Skip value
+                uint32_t v;
+                std::memcpy(&v, state.pos, 4);
+                value = std::to_string(v);
+                state.pos += 4;
                 break;
+            }
+            case gguf_internal::INT32: {
+                state.ensure_available(4);
+                int32_t v;
+                std::memcpy(&v, state.pos, 4);
+                value = std::to_string(v);
+                state.pos += 4;
+                break;
+            }
+            case gguf_internal::FLOAT32: {
+                state.ensure_available(4);
+                float v;
+                std::memcpy(&v, state.pos, 4);
+                char buf[32];
+                std::snprintf(buf, sizeof(buf), "%.9g", v);
+                value = buf;
+                state.pos += 4;
+                break;
+            }
             case gguf_internal::STRING:
                 value = state.read_string();
                 break;
             case gguf_internal::ARRAY: {
                 uint32_t array_type = state.read_u32();
                 uint64_t array_len = state.read_u64();
-                fprintf(stderr, "DEBUG:   ARRAY type=%u len=%lu\n", array_type, (unsigned long)array_len);
 
                 // Serialize array to JSON-like string for metadata storage
                 std::string arr_str = "[";
@@ -371,44 +430,53 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
                 value = arr_str;
                 break;
             }
-            case gguf_internal::UINT64:
-            case gguf_internal::INT64:
+            case gguf_internal::UINT64: {
                 state.ensure_available(8);
-                state.pos += 8; // Skip value
+                uint64_t v;
+                std::memcpy(&v, state.pos, 8);
+                value = std::to_string(v);
+                state.pos += 8;
                 break;
-            case gguf_internal::FLOAT64:
+            }
+            case gguf_internal::INT64: {
                 state.ensure_available(8);
-                state.pos += 8; // Skip value
+                int64_t v;
+                std::memcpy(&v, state.pos, 8);
+                value = std::to_string(v);
+                state.pos += 8;
                 break;
+            }
+            case gguf_internal::FLOAT64: {
+                state.ensure_available(8);
+                double v;
+                std::memcpy(&v, state.pos, 8);
+                char buf[40];
+                std::snprintf(buf, sizeof(buf), "%.17g", v);
+                value = buf;
+                state.pos += 8;
+                break;
+            }
             default:
                 throw std::runtime_error("Unknown metadata field type: " + std::to_string(field_type));
         }
 
-        if (!value.empty()) {
-            result.metadata[key] = value;
-        }
+        result.metadata[key] = value;
     }
 
     // Read tensor info
     for (uint64_t i = 0; i < tensor_count; ++i) {
-        fprintf(stderr, "DEBUG: tensor[%lu] pos=%ld\n", (unsigned long)i, (long)(state.pos - state.data));
         ParsedGguf::TensorInfo info;
         info.name = state.read_string();
-        fprintf(stderr, "DEBUG:   name='%s'\n", info.name.c_str());
 
         // Read shape (NDIM)
         uint32_t ndim = state.read_u32();
-        fprintf(stderr, "DEBUG:   ndim=%u\n", ndim);
         for (uint32_t j = 0; j < ndim; ++j) {
-            int64_t dim = state.read_i64();
-            info.shape.push_back(dim);
-            fprintf(stderr, "DEBUG:     dim[%u]=%lld\n", j, (long long)dim);
+            info.shape.push_back(state.read_i64());
         }
 
         // Read quantization type
         uint32_t q = state.read_u32();
         info.quant = static_cast<GgufQuant>(q);
-        fprintf(stderr, "DEBUG:   quant=%u\n", q);
 
         // Read offset
         info.offset = state.read_u64();
@@ -419,27 +487,25 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
             if (dim == 0) { nelem = 0; break; }
             nelem *= dim;
         }
-        // Byte size per quantization type. Values match ggml-common.h block
-        // layouts (each has a static_assert(sizeof(...) == ...)):
-        //   Q4_0 = 2 + 16 = 18; Q4_1 = 4 + 16 = 20; Q5_0 = 2 + 4 + 16 = 22;
-        //   Q5_1 = 4 + 4 + 16 = 24; Q8_0 = 2 + 32 = 34; Q8_1 = 4 + 32 = 36;
-        //   Q4_K = 4 + 12 + 128 = 144 per 256 elements (QK_K=256,
-        //   K_SCALE_SIZE=12). (Phase 6.16: Q8_0 was 33, Q4_1 was 18, and
-        //   Q5_0/Q5_1/Q8_1/Q4_K all fell through to the wrong nelem*4 default.)
-        switch (info.quant) {
-            case GgufQuant::F32: info.size = nelem * 4; break;
-            case GgufQuant::F16:
-            case GgufQuant::BF16: info.size = nelem * 2; break;
-            case GgufQuant::Q8_0: info.size = ((nelem + 31) / 32) * 34; break;
-            case GgufQuant::Q4_0: info.size = ((nelem + 31) / 32) * 18; break;
-            case GgufQuant::Q4_1: info.size = ((nelem + 31) / 32) * 20; break;
-            case GgufQuant::Q5_0: info.size = ((nelem + 31) / 32) * 22; break;
-            case GgufQuant::Q5_1: info.size = ((nelem + 31) / 32) * 24; break;
-            case GgufQuant::Q8_1: info.size = ((nelem + 31) / 32) * 36; break;
-            case GgufQuant::Q4_K: info.size = ((nelem + 255) / 256) * 144; break;
-            default: info.size = nelem * 4; break;
+        // Byte size per quantization type comes from the shared block geometry
+        // (quant_layout): (ceil(nelem/qk) * block_bytes). Every dequant-capable type
+        // (33, incl. Q4_K and the floats) has a known layout and is decoded via
+        // quant_block::dequant_element. qk==0 marks an unimplemented type byte ->
+        // fall back to the fp32 size (nelem*4); dequantize() throws for those.
+        QuantType qt = static_cast<QuantType>(static_cast<uint8_t>(info.quant));
+        QuantLayout L = quant_layout(qt);
+        if (!can_dequant(qt)) {
+            static bool warned[256] = {false};
+            uint8_t byte = static_cast<uint8_t>(info.quant);
+            if (!warned[byte]) {
+                warned[byte] = true;
+                fprintf(stderr, "[gguf] tensor '%s' has quant dtype %d (QuantType %d) with no verified dequant; load will fail\n",
+                        info.name.c_str(), static_cast<int>(byte), static_cast<int>(qt));
+            }
         }
-        fprintf(stderr, "DEBUG:   offset=%lu computed_size=%lu\n", (unsigned long)info.offset, (unsigned long)info.size);
+        info.size = (L.qk > 0)
+            ? static_cast<size_t>((nelem + L.qk - 1) / L.qk) * static_cast<size_t>(L.block_bytes)
+            : static_cast<size_t>(nelem) * 4;
 
         result.tensors.push_back(std::move(info));
     }
@@ -448,115 +514,23 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
 }
 
 std::vector<float> GgufParser::dequantize(const uint8_t* data, size_t /*size*/,
-                                           GgufQuant quant, int64_t nelem) {
+                                           QuantType quant, int64_t nelem) {
     std::vector<float> result(nelem, 0.0f);
 
-    switch (quant) {
-        case GgufQuant::F32: {
-            auto* in = reinterpret_cast<const float*>(data);
-            for (int64_t i = 0; i < nelem; ++i) {
-                result[i] = in[i];
-            }
-            break;
+    QuantType qt = quant;
+    if (!can_dequant(qt)) {
+        throw std::runtime_error("Unsupported GGUF quantization type");
+    }
+    QuantLayout L = quant_layout(qt);
+    // Uniform per-element dequant: iterate blocks, decode each element through the
+    // shared dequant_element (qk==1 for F32/F16/BF16, 32 or 64 for block quants).
+    for (int64_t b = 0; b < (nelem + L.qk - 1) / L.qk; ++b) {
+        const uint8_t* blk = data + b * L.block_bytes;
+        int64_t start = b * L.qk;
+        int64_t end = std::min(start + L.qk, nelem);
+        for (int64_t i = start; i < end; ++i) {
+            result[i] = dequant_element(qt, blk, static_cast<int>(i - start));
         }
-
-        case GgufQuant::F16: {
-            // IEEE-754 binary16 -> binary32 conversion.
-            // Phase 6.16 bug fix: the old code did `bits << 16`, which is the
-            // BFloat16 conversion and produces wrong values for real F16
-            // tensors (different exponent bias and mantissa width).
-            // All branches are exact in float32:
-            //   normal:   (1 + m/1024) * 2^(e-15)
-            //   subnormal: m * 2^-24
-            auto* in = reinterpret_cast<const uint16_t*>(data);
-            for (int64_t i = 0; i < nelem; ++i) {
-                uint32_t h = in[i];
-                uint32_t sign = (h >> 15) & 1;
-                uint32_t exp = (h >> 10) & 0x1f;
-                uint32_t mant = h & 0x3ff;
-                float v;
-                if (exp == 0) {
-                    if (mant == 0) {
-                        v = sign ? -0.0f : 0.0f;
-                    } else {
-                        v = std::ldexpf(static_cast<float>(mant), -24);
-                    }
-                } else if (exp == 31) {
-                    v = mant ? std::nanf("f16")
-                             : (sign ? -INFINITY : INFINITY);
-                } else {
-                    v = std::ldexpf(1.0f + static_cast<float>(mant) / 1024.0f,
-                                    static_cast<int>(exp) - 15);
-                }
-                if (sign && !std::isnan(v)) v = -v;
-                result[i] = v;
-            }
-            break;
-        }
-
-        case GgufQuant::Q4_0: {
-            // Block-wise Q4_0 dequantization, matching ggml dequantize_row_q4_0:
-            //   block = { ggml_half d; uint8_t qs[16]; } (18 bytes / 32 elems)
-            //   y[j]      = (qs[j/2] & 0x0F) - 8  times d
-            //   y[j + 16]  = (qs[j/2] >> 4) - 8   times d
-            // Phase 6.16 bug fixes: the scale is a BFloat16 (bits << 16), not
-            // F16, and the low nibble is the first half of the block (the old
-            // code decoded the scale as F16 and swapped the nibble halves).
-            int num_blocks = (nelem + 31) / 32;
-            for (int64_t b = 0; b < num_blocks; ++b) {
-                uint16_t d16;
-                std::memcpy(&d16, data + b * 18, 2);
-                uint32_t bits = static_cast<uint32_t>(d16) << 16;
-                float scale;
-                std::memcpy(&scale, &bits, sizeof(float));
-                int64_t start = b * 32;
-                int64_t end = std::min(start + 32, nelem);
-                const uint8_t* qs = data + b * 18 + 2;
-                for (int64_t i = start; i < end; ++i) {
-                    int idx = static_cast<int>(i - start);
-                    // ggml layout: qs[j] low nibble -> element j,
-                    // qs[j] high nibble -> element j + 16.
-                    int byte_idx = (idx < 16) ? idx : idx - 16;
-                    uint8_t byte = qs[byte_idx];
-                    int val = (idx < 16) ? (byte & 0x0f) : (byte >> 4);
-                    result[i] = (static_cast<float>(val) - 8.0f) * scale;
-                }
-            }
-            break;
-        }
-
-        case GgufQuant::Q8_0: {
-            // Block-wise Q8_0 dequantization, matching ggml dequantize_row_q8_0:
-            //   block = { ggml_half d; int8_t qs[32]; } (34 bytes / 32 elems)
-            //   y[j] = qs[j] * d
-            int num_blocks = (nelem + 31) / 32;
-            for (int64_t b = 0; b < num_blocks; ++b) {
-                uint16_t d16;
-                std::memcpy(&d16, data + b * 34, 2);
-                uint32_t bits = static_cast<uint32_t>(d16) << 16;
-                float scale;
-                std::memcpy(&scale, &bits, sizeof(float));
-                int64_t start = b * 32;
-                int64_t end = std::min(start + 32, nelem);
-                const int8_t* qs = reinterpret_cast<const int8_t*>(data + b * 34 + 2);
-                for (int64_t i = start; i < end; ++i) {
-                    result[i] = static_cast<float>(qs[i - start]) * scale;
-                }
-            }
-            break;
-        }
-
-        case GgufQuant::BF16: {
-            auto* in = reinterpret_cast<const uint16_t*>(data);
-            for (int64_t i = 0; i < nelem; ++i) {
-                uint32_t bits = static_cast<uint32_t>(in[i]) << 16;
-                std::memcpy(&result[i], &bits, sizeof(float));
-            }
-            break;
-        }
-
-        default:
-            throw std::runtime_error("Unsupported GGUF quantization type");
     }
 
     return result;

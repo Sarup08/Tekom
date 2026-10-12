@@ -152,16 +152,16 @@ util/
 | `ir/model_loader.cpp` | Model loader implementation. |
 | `ir/onnx_parser.cpp` | ONNX parser implementation. |
 | `ir/safetensors_parser.cpp` | Safetensors parser implementation. |
-| `llama/llama_context.cpp` | llama_context implementation (llama.cpp integration). |
-| `llama/llama_model.cpp` | llama_model implementation (llama.cpp integration). |
+| `llama/llama_context.cpp` | llama_context implementation (reference-implementation integration). |
+| `llama/llama_model.cpp` | llama_model implementation (reference-implementation integration). |
 | `llm/layer_scheduler.cpp` | **DUPLICATE** of runtime/layer_scheduler.cpp. |
 | `llm/transformer_executor.cpp` | **DUPLICATE** of runtime/transformer_executor.cpp. |
 | `llm/weight_dispatcher.cpp` | **DUPLICATE** of runtime/weight_dispatcher.cpp. |
 | `llm/cuda_layer_scheduler.cpp` | **DUPLICATE** of runtime/cuda_layer_scheduler.cpp. |
 | `llm/metal_layer_scheduler.mm` | **NEAR-DUPLICATE** of runtime/metal_layer_scheduler.mm (different includes). |
 | `llm/metal_layer_scheduler_factory.mm` | **NEAR-DUPLICATE** of runtime/metal_layer_scheduler_factory.mm (different includes). |
-| `model/llama_context.cpp` | llama_context implementation (wraps llama.cpp). |
-| `model/llama_model.cpp` | llama_model implementation (wraps llama.cpp). |
+| `model/llama_context.cpp` | llama_context implementation (wraps the reference implementation). |
+| `model/llama_model.cpp` | llama_model implementation (wraps the reference implementation). |
 | `runtime/layer_scheduler.cpp` | LayerScheduler implementation. |
 | `runtime/transformer_executor.cpp` | TransformerExecutor implementation. |
 | `runtime/weight_dispatcher.cpp` | WeightDispatcher implementation. |
@@ -275,7 +275,7 @@ These headers contain **all implementation inline** — no corresponding `.cpp` 
 
 **Files:** `llama/llama_context.cpp`, `llama/llama_model.cpp`
 
-**Reason:** These files wrap llama.cpp and may be designed as internal implementation details. However, they are included by other code (e.g., `src/model/llama_context.cpp` includes `tekom/model/llama_scheduler.h`), suggesting they should have public headers.
+**Reason:** These files wrap the reference implementation and may be designed as internal implementation details. However, they are included by other code (e.g., `src/model/llama_context.cpp` includes `tekom/model/llama_scheduler.h`), suggesting they should have public headers.
 
 **Should they match?** **YES** — if these are meant to be part of the public API, they need headers in `include/tekom/llama/`. If they are internal-only, they should be moved to a private directory.
 
