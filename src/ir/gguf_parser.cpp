@@ -185,17 +185,22 @@ IRGraph GgufParser::parse(const std::string& filepath) {
             nelem *= dim;
         }
 
-        // Read tensor data from mmap buffer at offset
-        if (t.offset > 0 && t.size > static_cast<size_t>(-1) - t.offset) {
-            throw std::runtime_error("Tensor offset+size overflow in " + t.name);
+        // Read tensor data. Per the GGUF spec the table offset is RELATIVE to the
+        // tensor data section (parsed.tensor_data_start), not to the file start.
+        size_t base = parsed.tensor_data_start;
+        if (base > file.size || t.offset > file.size - base) {
+            throw std::runtime_error("Tensor data start exceeds file size: " + t.name +
+                " (data_start=" + std::to_string(base) +
+                ", offset=" + std::to_string(t.offset) +
+                ", file_size=" + std::to_string(file.size) + ")");
         }
-        if (t.offset + t.size > file.size) {
+        if (t.size > file.size - base - t.offset) {
             throw std::runtime_error("Tensor data exceeds file size: " + t.name +
                 " (offset=" + std::to_string(t.offset) +
                 ", size=" + std::to_string(t.size) +
                 ", file_size=" + std::to_string(file.size) + ")");
         }
-        const uint8_t* tensor_data = file.bytes() + t.offset;
+        const uint8_t* tensor_data = file.bytes() + base + t.offset;
 
         layer.quant = static_cast<QuantType>(static_cast<uint8_t>(t.quant));
         layer.weight_shape = t.shape;
@@ -478,7 +483,8 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
         uint32_t q = state.read_u32();
         info.quant = static_cast<GgufQuant>(q);
 
-        // Read offset
+        // Read offset (relative to the tensor data section, not the file start —
+        // see ParsedGguf::tensor_data_start).
         info.offset = state.read_u64();
 
         // Calculate size based on shape and quant
@@ -509,6 +515,21 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
 
         result.tensors.push_back(std::move(info));
     }
+
+    // Compute where the tensor data section begins: the end of the header +
+    // tensor-info table, padded up to the global alignment. Per the GGUF spec the
+    // tensor offsets are relative to this point, so callers locate tensor data at
+    //   file_bytes + result.tensor_data_start + tensor.offset.
+    // The alignment comes from general.alignment (a multiple of 8); default 32.
+    uint64_t infos_end = state.pos - state.data;
+    uint64_t align = 32;
+    if (result.metadata.count("general.alignment")) {
+        try {
+            uint64_t a = std::stoul(result.metadata["general.alignment"]);
+            if (a >= 8) align = a;
+        } catch (...) { /* keep default 32 */ }
+    }
+    result.tensor_data_start = static_cast<size_t>((infos_end + align - 1) / align * align);
 
     return result;
 }

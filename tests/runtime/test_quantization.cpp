@@ -65,17 +65,21 @@ static std::string write_gguf_one_tensor(const std::string& path,
     for (auto d : shape) w_i64(f, d);
     w_u32(f, quant_type);
 
-    // Offset: compute where tensor data starts
+    // Per the GGUF spec, the tensor `offset` field is RELATIVE TO THE TENSOR
+    // DATA SECTION — the end of the header + tensor-info table, padded up to the
+    // global alignment (default 32) — NOT to the start of the file. We place this
+    // single tensor right at the start of the data section, so its offset is 0.
     // Header: 4+4+8+8 = 24
-    // Tensor: name(8+len) + ndim(4) + dims(8*ndim) + type(4) + offset(8)
+    // Tensor info: name(8+len) + ndim(4) + dims(8*ndim) + type(4) + offset(8)
     size_t name_bytes = 8 + name.size();
     size_t tensor_info_bytes = name_bytes + 4 + 8 * shape.size() + 4 + 8;
-    uint64_t data_offset = 24 + tensor_info_bytes;
-    w_u64(f, data_offset);
+    size_t infos_end = 24 + tensor_info_bytes;
+    size_t data_start = (infos_end + 31) / 32 * 32;  // pad up to 32
+    w_u64(f, 0);  // offset relative to the tensor data section
 
-    // Pad to data_offset (should already be there)
-    size_t current = 24 + tensor_info_bytes;
-    while (current < data_offset) { f.put(0); current++; }
+    // Pad the header+tensor-info region up to data_start
+    size_t current = infos_end;
+    while (current < data_start) { f.put(0); current++; }
 
     // Tensor data
     f.write(reinterpret_cast<const char*>(data.data()), data.size());

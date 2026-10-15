@@ -91,7 +91,9 @@ TEST(full_parse) {
     std::ofstream f("/tmp/t6.gguf", std::ios::binary);
     write_u32(f, 0x46554747); write_u32(f, 2); write_u64(f, 1); write_u64(f, 0);
     write_string(f, "w"); write_u32(f, 2); write_i64(f, 4); write_i64(f, 4); write_u32(f, 0);
-    write_u64(f, 24); write_u64(f, 64);
+    write_u64(f, 0);  // offset relative to the tensor data section (per GGUF spec)
+    // Pad the 65-byte header+tensor-info region up to the 32-aligned data start (96).
+    for (int p = 65; p < 96; ++p) f.put(0);
     std::vector<float> data(16, 1.0f);
     f.write(reinterpret_cast<const char*>(data.data()), 64);
     f.close();

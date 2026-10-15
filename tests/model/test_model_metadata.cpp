@@ -81,19 +81,15 @@ static std::string write_minimal_gguf(const std::string& path,
         write_u64(f, 0);                          // offset (filled after)
     }
 
-    // Compute data offset: header + metadata + tensor table
-    // For simplicity, use a fixed offset that's past the header.
-    // The tensor data is F32: n_embd * n_vocab * 4 bytes
+    // Write tensor data (F32). Per the GGUF spec the tensor offset (0 here) is
+    // RELATIVE TO THE TENSOR DATA SECTION, which starts at the end of the
+    // header + metadata + tensor table padded up to alignment (default 32).
+    // The tensor-info cursor is already at infos_end, so pad to data_start and
+    // write the data there (offset 0 then points at it correctly).
     size_t data_size = static_cast<size_t>(n_embd) * n_vocab * 4;
-    // Seek back and fix the offset (it's right before the data)
-    // For this minimal test, the offset doesn't matter much since we only
-    // test metadata extraction. Set it to a value past the header.
-    f.seekp(0, std::ios::end);
-    uint64_t actual_offset = static_cast<uint64_t>(f.tellp());
-    // Seek back to the offset field: after the tensor name, ndim, shape, quant
-    // That's: string(embd_name) + u32(ndim) + u64*2(shape) + u32(quant)
-    size_t offset_field_pos = 0; // complex to compute; skip for now
-    (void)offset_field_pos;
+    size_t current = static_cast<size_t>(f.tellp());
+    size_t data_start = (current + 31) / 32 * 32;
+    while (current < data_start) { f.put(0); current++; }
 
     // Write tensor data (F32, all 1.0f for simplicity)
     for (size_t i = 0; i < data_size / 4; ++i) {
@@ -101,7 +97,6 @@ static std::string write_minimal_gguf(const std::string& path,
         f.write(reinterpret_cast<const char*>(&v), 4);
     }
     f.close();
-    (void)actual_offset;
     return path;
 }
 

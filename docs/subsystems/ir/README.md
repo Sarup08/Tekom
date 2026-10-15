@@ -55,7 +55,12 @@ Each parser reads a specific format and emits the same `IRGraph`:
   parser (magic `0x46554747`, version, tensor/metadata counts). All metadata KVs
   are stored as strings: scalars (u8/i8/u16/i16/u32/i32/f32/bool/u64/i64/f64) are
   formatted with `to_string` / `%.9g` / `%.17g`, strings verbatim, arrays as
-  JSON-like lists (`[1,2,3]`). Each tensor becomes a `WEIGHT` layer: float types
+  JSON-like lists (`[1,2,3]`). Per the GGUF spec each tensor's table `offset` is
+  **relative to the tensor-data section** (the end of the header + tensor-info
+  table, padded up to `general.alignment`, default 32) — **not** to the file
+  start. `parse_header` records that boundary as `ParsedGguf::tensor_data_start`
+  and `parse` reads tensor bytes at `file_bytes + tensor_data_start + offset`.
+  Each tensor becomes a `WEIGHT` layer: float types
   (F32/F16/BF16) are dequantized to FP32 eagerly; quantized types keep their raw
   bytes only (no per-tensor FP32 copy — the 4×-memory fix; the
   `WeightDispatcher` dequantizes on demand). Dequant is a single uniform block loop
@@ -145,6 +150,14 @@ IBackend::dispatch_*       # GPU (CUDA/Metal) or CpuBackend fallback
   high-complexity hotspot in the tokenizer code.
 - `ModelLoader` sets the graph output to the last weight tensor, which works for
   logits but is a convention, not a general graph-termination rule.
+- **GGUF tensor offsets are data-section-relative** (see above). The parser used
+  to treat them as absolute file offsets, which silently read the file header for
+  the first tensor (offset 0) and a wrong region for the rest — dequant produced
+  ~600-scale values and NaN. Synthetic test files must pad the header+tensor-info
+  region to alignment and write tensor data at `align32(...) + offset`; the
+  `write_gguf_one_tensor` / `write_minimal_gguf` helpers do this. Regression guard:
+  `output.weight` / `token_embd.weight` must dequant to small (~0.01) values,
+  never the `GGUF` magic bytes or NaN.
 
 ## Integration
 

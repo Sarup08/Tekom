@@ -93,6 +93,12 @@ private:
     struct ParsedGguf {
         uint32_t version;
         std::map<std::string, std::string> metadata;
+        // Byte offset of the start of the tensor data section, i.e. the end of
+        // the header + tensor-info table padded up to general.alignment. Per the
+        // GGUF spec, each tensor's `offset` field is RELATIVE to this point, not
+        // to the start of the file. A reader locates tensor i at
+        //   file_bytes + tensor_data_start + tensors[i].offset.
+        size_t tensor_data_start = 0;
         struct TensorInfo {
             std::string name;
             std::vector<int64_t> shape;
