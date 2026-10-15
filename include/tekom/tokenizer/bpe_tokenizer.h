@@ -6,49 +6,70 @@
 #include <string>
 #include <cstdint>
 #include <memory>
-#include <queue>
-#include <functional>
+#include <array>
 
 namespace tekom {
 
 /**
- * @brief Byte-Pair Encoding (BPE) tokenizer.
+ * @brief Byte-level BPE tokenizer (GPT-2 / LLaMA style).
  *
- * Implements the BPE algorithm with an optimized priority-queue-based merge
- * sequence for O(N log N) encoding complexity instead of naive O(N^2).
+ * Implements the byte-level BPE algorithm used by GPT-2 and LLaMA-family
+ * models (including MiniCPM, served with tokenizer.ggml.pre = "llama-bpe"):
  *
- * Supports byte-level BPE (GPT-2/Llama style) via chars_to_bytes/bytes_to_chars.
+ *  1. Pretokenize the text with the LLAMA3 pretokenizer (the regex
+ *     llama.cpp applies for "llama-bpe"), splitting on letters/digits/
+ *     punctuation/whitespace with contraction handling.
+ *  2. Byte-encode each piece using the canonical GPT-2 byte->unicode
+ *     mapping (see chars_to_bytes): every UTF-8 byte becomes one
+ *     vocabulary character, so the vocabulary is byte-complete and
+ *     unknown text never produces UNK.
+ *  3. If the whole byte-encoded piece is a single vocabulary entry, emit
+ *     it directly (llama.cpp's ignore_merges fast path). Otherwise run
+ *     the BPE merge loop: repeatedly merge the adjacent pair with the
+ *     lowest merge rank until no merge rule applies.
+ *
+ * If `add_bos` is set, encode() prepends the BOS token, mirroring
+ * llama.cpp behavior for the llama-bpe pretokenizer.
+ *
+ * Note: the unicode letter/number/space classification used by the
+ * pretokenizer covers the common BMP scripts (Latin, Greek, Cyrillic,
+ * CJK, Hangul, kana, Arabic, Hebrew, Devanagari, Thai, ...) plus
+ * astral-plane CJK; exotic scripts fall back to the punctuation path,
+ * which still round-trips losslessly via the byte table.
  */
 class BPETokenizer : public ITokenizer {
 public:
     /**
      * @brief Construct a BPE tokenizer from vocabulary and merge rules.
      *
-     * @param vocab Map from token string to token ID
-     * @param merges Vector of merge pairs (left, right) in priority order (highest first)
-     * @param unk_token_id ID for unknown tokens (default: 0)
-     * @param end_of_word_token Optional end-of-word marker token ID
-     *
-     * @throws std::runtime_error if vocab is empty or merge rules reference unknown tokens
+     * @param vocab Map from token string (UTF-8) to token ID
+     * @param merges Vector of merge pairs (left, right) in priority order
+     *               (index 0 = highest priority)
+     * @param unk_token_id ID emitted for byte characters missing from the
+     *                     vocab (should not happen for a complete
+     *                     byte-level vocab; 0 = none)
+     * @param end_of_word_token Reserved (unused by byte-level BPE)
+     * @param add_bos If true, encode() prepends the BOS token
      */
     BPETokenizer(
         std::unordered_map<std::string, uint32_t> vocab,
         std::vector<std::pair<std::string, std::string>> merges,
         uint32_t unk_token_id = 0,
-        uint32_t end_of_word_token = 0
+        uint32_t end_of_word_token = 0,
+        bool add_bos = false
     );
 
     /**
-     * @brief Encode text into token IDs using BPE.
-     * @param text Input text
-     * @return Vector of token IDs
+     * @brief Encode text into token IDs using byte-level BPE.
+     * @param text Input text (UTF-8)
+     * @return Vector of token IDs (BOS prepended if enabled)
      */
     std::vector<uint32_t> encode(const std::string& text) const override;
 
     /**
      * @brief Decode token IDs back into text.
      * @param tokens Vector of token IDs
-     * @return Decoded text string
+     * @return Decoded text (UTF-8; BOS and unknown IDs are skipped)
      */
     std::string decode(const std::vector<uint32_t>& tokens) const override;
 
@@ -65,53 +86,86 @@ public:
     size_t vocab_size() const override { return vocab_.size(); }
 
     /**
-     * @brief Convert a string to its byte-level representation.
+     * @brief Convert a UTF-8 string to its GPT-2 byte-level character
+     *        representation.
      *
-     * Each character is replaced by its byte values (0x00-0xFF) prefixed with
-     * special markers. This is used for byte-level BPE tokenizers.
+     * Each UTF-8 byte b is mapped to a single unicode character using the
+     * canonical GPT-2 table (identical to huggingface/tokenizers
+     * `bytes_char` and openai/gpt-2 encoder.py):
+     *   - b in '!'..'~' (0x21..0x7E)          -> chr(b)
+     *   - b in 0xA1..0xAC, 0xAE..0xFF         -> chr(b)
+     *   - all other bytes                      -> chr(256 + n) where n is
+     *     the index of the byte among the remaining 67 bytes, in
+     *     ascending order (so space 0x20 -> U+0120 'Ġ', newline 0x0A ->
+     *     U+010A 'Ċ')
      *
-     * @param s Input string
-     * @return Byte-level representation
+     * @param s Input UTF-8 string
+     * @return Byte-level character string (UTF-8)
      */
     static std::string chars_to_bytes(const std::string& s);
 
     /**
-     * @brief Convert byte-level representation back to string.
+     * @brief Convert a GPT-2 byte-level character string back to a UTF-8
+     *        string (inverse of chars_to_bytes).
      *
-     * @param bytes Byte-level representation
-     * @return Original string
+     * @param bytes Byte-level character string (UTF-8)
+     * @return Original UTF-8 string (invalid byte sequences map to U+FFFD)
      */
     static std::string bytes_to_chars(const std::string& bytes);
 
 private:
     std::unordered_map<std::string, uint32_t> vocab_;
-    std::map<std::pair<uint32_t, uint32_t>, size_t> merge_rules_;
+    /// Concatenated pair string -> merge priority (lower = earlier)
+    std::unordered_map<std::string, size_t> merge_rank_;
+    /// ID -> token string (for decode); entries beyond the vocab are empty
+    std::vector<std::string> inv_vocab_;
     uint32_t unk_token_id_;
-    uint32_t end_of_word_token_;
+    bool add_bos_;
 
     /**
-     * @brief BPE encode with priority-queue optimization.
+     * @brief Run the BPE merge loop on a byte-level character string.
      *
-     * Uses a min-heap to track the highest-priority merge rule among adjacent
-     * token pairs, achieving O(N log N) instead of O(N^2).
+     * Repeatedly merges the adjacent pair with the lowest merge rank
+     * (classic GPT-2 algorithm). Pieces without any applicable merge
+     * remain as individual byte-character tokens.
      *
-     * @param token_ids Initial token IDs (from character/byte splitting)
-     * @return Merged token IDs
+     * @param s Byte-level character string; every character is expected
+     *          to exist in the vocab (fall back to UNK if not)
+     * @return Token IDs
      */
-    std::vector<uint32_t> bpe_encode(const std::vector<uint32_t>& token_ids) const;
+    std::vector<uint32_t> bpe_merge(const std::string& s) const;
 
     /**
-     * @brief Priority queue node for merge tracking.
+     * @brief LLAMA3 pretokenizer: split text into pieces.
+     *
+     * Hand-written scanner implementing the RE2 regex
+     *   (?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])
+     *   |[^
+\n\p{L}\p{N}]?\p{L}+
+     *   |\p{N}{1,3}
+     *   | ?[^\s\p{L}\p{N}]+[\r\n]*
+     *   |\s*[
+\n]+
+     *   |\s+(?!\S)
+     *   |\s+
+     * with leftmost-first alternation, as used by llama.cpp for the
+     * "llama-bpe" tokenizer pre. Exposed (with the classification helpers)
+     * for tests and debugging.
      */
-    struct MergeNode {
-        size_t priority;
-        size_t left_index;
-        size_t right_index;
+public:
+    std::vector<std::string> pretokenize(const std::string& text) const;
 
-        bool operator>(const MergeNode& other) const {
-            return priority > other.priority;
-        }
-    };
+    // Unicode classification helpers (code point level)
+    static bool is_letter_cp(uint32_t cp);
+    static bool is_number_cp(uint32_t cp);
+    static bool is_space_cp(uint32_t cp);
+
+private:
+
+    /// GPT-2 byte -> codepoint table (256 entries)
+    static const std::array<uint32_t, 256>& byte_table();
+    /// Codepoint -> byte table (256 entries); 0xFFFFF = not a byte char
+    static const std::array<uint16_t, 512>& byte_inverse();
 };
 
 } // namespace tekom

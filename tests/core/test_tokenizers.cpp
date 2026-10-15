@@ -13,12 +13,17 @@ using namespace tekom;
 // --- Group: BPE ---
 
 TEST(bpe_chars_to_bytes) {
+    // GPT-2 byte table: ASCII printables map to themselves
     CHECK(BPETokenizer::chars_to_bytes("Hello") == "Hello");
-
-    std::string bytes = BPETokenizer::chars_to_bytes(std::string("\x01\x02", 2));
-    CHECK(bytes == "<1><2>");
-
-    std::string original = "Hello\x01World";
+    // space -> U+0120, newline -> U+010A (GPT-2 convention)
+    CHECK(BPETokenizer::chars_to_bytes(" ") == std::string("\u0120"));
+    CHECK(BPETokenizer::chars_to_bytes("\n") == std::string("\u010A"));
+    // non-ASCII: 'é' = UTF-8 0xC3 0xA9 -> two byte chars (4 UTF-8 bytes)
+    std::string acc = BPETokenizer::chars_to_bytes("\u00E9");
+    CHECK(acc.size() == 4);
+    CHECK(BPETokenizer::bytes_to_chars(acc) == "\u00E9");
+    // round trip through control characters
+    std::string original = "Hello\x01World\n";
     std::string encoded = BPETokenizer::chars_to_bytes(original);
     std::string decoded = BPETokenizer::bytes_to_chars(encoded);
     CHECK(decoded == original);
@@ -26,7 +31,7 @@ TEST(bpe_chars_to_bytes) {
 
 TEST(bpe_tokenizer) {
     std::unordered_map<std::string, uint32_t> vocab = {
-        {"h", 0}, {"e", 1}, {"l", 2}, {"o", 3},
+        {"h", 0}, {"e", 1}, {"l", 2}, {"o", 3}, {"x", 98},
         {"he", 4}, {"el", 5}, {"ll", 6}, {"lo", 7},
         {"hel", 8}, {"ell", 9}, {"llo", 10}, {"hello", 11}
     };
@@ -37,15 +42,24 @@ TEST(bpe_tokenizer) {
         {"hel", "lo"}
     };
 
-    BPETokenizer bpe(vocab, merges);
-
+    BPETokenizer bpe(vocab, merges, 99, 0, false);
     CHECK(bpe.type() == "bpe");
 
+    // Whole piece in vocab -> single token (ignore_merges fast path)
     auto tokens = bpe.encode("hello");
-    CHECK(!tokens.empty());
+    CHECK(tokens.size() == 1);
+    CHECK(tokens[0] == 11);
+    CHECK(bpe.decode(tokens) == "hello");
 
-    std::string decoded = bpe.decode(tokens);
-    CHECK(!decoded.empty());
+    // 'helloo' not in vocab -> merge loop: (l,l) applies once, then stops
+    auto tokens2 = bpe.encode("helloo");
+    CHECK(tokens2.size() == 5);
+    CHECK(tokens2[2] == 6);
+
+    // 'hxe' has no applicable merge -> individual byte tokens
+    auto tokens3 = bpe.encode("hxe");
+    CHECK(tokens3.size() == 3);
+    CHECK(tokens3[1] == 98);
 }
 
 // --- Group: WordPiece ---

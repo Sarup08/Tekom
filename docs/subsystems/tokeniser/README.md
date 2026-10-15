@@ -22,12 +22,13 @@ Unigram — plus a small Unicode/UTF-8 toolkit they all build on.
 | `include/tekom/tokenizer/tokenizer_base.h` | `ITokenizer` interface (encode/decode/type/vocab_size). |
 | `include/tekom/tokenizer/normalizer.h` | `INormalizer` + Lowercase/Strip/Sequence normalizers. |
 | `include/tekom/tokenizer/pretokenizer.h` | `IPreTokenizer` + Whitespace/Digits/Sequence pre-tokenizers. |
-| `include/tekom/tokenizer/bpe_tokenizer.h` | BPE tokenizer with priority-queue merge (O(N log N)). |
+| `include/tekom/tokenizer/bpe_tokenizer.h` | Byte-level BPE tokenizer (GPT-2 byte encoding, LLAMA3 pre-tokenizer). |
+| `include/tekom/tokenizer/unicode_classes.h` / `src/tokenizer/unicode_classes.cpp` | Generated full-Unicode `\p{L}` / `\p{N}` range tables + `\s` predicate used by the BPE pre-tokenizer (`std::regex` has no Unicode property classes). |
 | `include/tekom/tokenizer/wordpiece_tokenizer.h` | WordPiece tokenizer (longest-match-first). |
 | `include/tekom/tokenizer/unigram_tokenizer.h` | Unigram tokenizer (greedy longest-match). |
 | `include/tekom/tokenizer/json_parser.h` | Standalone JSON parser used to load configs. |
 | `src/tokenizer/utf8.cpp` | `utf8_decode` / `utf8_encode` / `utf8_validate`. |
-| `src/tokenizer/{normalizer,pretokenizer,bpe_tokenizer,wordpiece_tokenizer,unigram_tokenizer}.cpp` | Implementations. |
+| `src/tokenizer/{normalizer,pretokenizer,unicode_classes,bpe_tokenizer,wordpiece_tokenizer,unigram_tokenizer}.cpp` | Implementations. |
 
 ## Build
 
@@ -45,7 +46,10 @@ pipeline. It is created from a JSON config via `Tokenizer::from_file` /
 
 - Reads `type` (`bpe` / `wordpiece` / `unigram`) and dispatches to the matching
   core-tokeniser constructor with `vocab`/`merges`/`pieces` from the JSON.
-- Reads `unk_token_id`, `bos_token_id`, `eos_token_id`.
+- Reads `unk_token_id`, `bos_token_id`, `eos_token_id`, and the optional
+  `add_bos` / `add_eos` booleans (BPE only; `add_bos` defaults to false, `add_eos`
+  always false — llama.cpp's `llama-bpe` hardcodes BOS-on-encode and never appends
+  EOS, and this mirrors that: `MiniCPM5`'s tokenizer.json sets `"add_bos": true`).
 - `encode(text)` runs the four stages:
   1. **Normalizer** (if present) — transforms the text.
   2. **Pre-tokenizer** (if present) — splits into `Split`s; otherwise the whole
@@ -85,14 +89,31 @@ byte-level errors.
 
 ### 4. Core tokenisers
 
-**BPE** (`bpe_tokenizer.*`)
-- Loads a vocab and an ordered list of merge pairs; builds a
-  `map<pair<uint32,uint32>, priority>` from merge-rule index.
-- `encode` byte-splits the text (via `chars_to_bytes`, the GPT-2/Llama byte-level
-  scheme), then `bpe_encode` merges using a min-heap of valid adjacent pairs —
-  O(N log N). Stale heap entries are dropped when tokens change.
-- `chars_to_bytes` / `bytes_to_chars` implement the byte-level transform
-  (`<NNN>` escapes for non-printable bytes).
+**BPE** (`bpe_tokenizer.*`) — byte-level, matches llama.cpp's `llama-bpe` exactly
+- Pre-tokenization is the LLAMA3 regex
+  `(?:'[sS]|...)|[^\r\n\p{L}\p{N}]?\p{L}|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+`
+  implemented as a hand-written codepoint scanner (C++ `std::regex` lacks
+  `\p{L}`/`\p{N}` and the required lookaheads/backtracking). The `\p{L}` / `\p{N}` /
+  `\s` tests come from the generated full-Unicode tables in `unicode_classes.*`
+  (verified codepoint-for-codepoint against Python's `regex` module, which is the
+  ground-truth oracle for the cross-validation corpus).
+- Each pre-token piece is mapped through the GPT-2 `bytes_to_chars` byte table
+  (identity for printable ASCII, `U+0100..U+0142` for the rest, including space →
+  `U+0120`), so pieces are strings of "byte characters" and merges never cross
+  byte boundaries.
+- `encode` fast path: if the whole byte-encoded piece is in the vocab it is one
+  token (the `ignore_merges` behavior); otherwise `bpe_merge` runs the classical
+  leftmost-min-rank merge loop (O(n²) scan per iteration, tie-broken leftmost —
+  the same deterministic order as the reference).
+- `merge_rank_` is a `map<string, size_t>` keyed by the **concatenation** of the
+  pair (`left + right`); every merge entry from the JSON is ranked with no
+  vocabulary filter (llama.cpp behavior — three LaTeX-escape merges in MiniCPM
+  have results outside the vocab and can only ever terminate as UNK).
+- Final pieces not in the vocab emit `unk_token_id`.
+- `decode` maps each ID through the inverse vocab and back through
+  `chars_to_bytes` (byte-character → raw UTF-8 byte); the BOS string (`<s>`) is
+  skipped. `bytes_to_chars`/`chars_to_bytes` are the inverse pair of the GPT-2
+  table.
 
 **WordPiece** (`wordpiece_tokenizer.*`)
 - Longest-match-first greedy decoding (Max Subword Algorithm). `split_word` tries
@@ -141,11 +162,16 @@ token IDs (uint32_t)
 
 ## Gaps / caveats
 
-- **BPE decode is incomplete.** `bpe_encode` keeps the left token and drops the right
-  when merging, and `decode` reverse-looks-up token strings from the vocab — the
-  merged token's actual string is not reconstructed, so round-trips are lossy.
-- **BPE encode byte-splits naively.** It looks up each byte individually in the vocab
-  rather than using a real whitespace/special-token pre-tokenizer.
+- **BPE merge loop is O(n²) per iteration** (linear scan for the min-rank pair),
+  matching the reference implementation's determinism at the cost of speed; fine
+  at prompt scale.
+- **The BPE pre-tokenizer is a hand-rolled equivalent of the LLAMA3 regex**, not a
+  regex engine. It was validated against Python's `regex` module on the full
+  fuzz corpus (see the 4068-line corpus cross-validation); a behavioral
+  difference would show up there first.
+- **Three MiniCPM merges have results outside the vocab** (LaTeX escapes
+  `\\n`, `\\nu`, `\\neq`). They are ranked and can fire, in which case the merged
+  piece emits UNK — identical to llama.cpp.
 - **Decode skips split boundaries.** `Tokenizer::decode` does not restore whitespace
   between original splits; it returns the raw core decode.
 - **Unigram has no probability scoring.** It does greedy longest-match, not the

@@ -19,19 +19,22 @@ using namespace tekom;
 // --- Group: from_json ---
 
 TEST(bpe_from_json) {
+    // Byte-level BPE (GPT-2 byte fallback): the LLAMA3 pretokenizer splits
+    // "hello wold" into "hello", " ", "wold". Each piece is byte-encoded
+    // (ASCII is identity, space -> U+0120 "\u0120") before the vocab fast
+    // path or the merge loop.
     std::string json = R"({
         "type": "bpe",
         "vocab": {
-            "h": 0, "e": 1, "l": 2, "o": 3,
-            "he": 4, "el": 5, "ll": 6, "lo": 7,
-            "hel": 8, "ell": 9, "llo": 10, "hello": 11,
-            " ": 12,
-            "w": 13, "wo": 14, "wor": 15, "world": 16
+            "hello": 0,
+            "\u0120": 1,
+            "w": 2, "o": 3, "l": 4, "d": 5,
+            "wol": 6, "wold": 20
         },
         "merges": [
-            ["l", "l"],
-            ["he", "l"],
-            ["hel", "lo"]
+            ["w", "o"],
+            ["wo", "l"],
+            ["wol", "d"]
         ],
         "unk_token_id": 99
     })";
@@ -40,11 +43,16 @@ TEST(bpe_from_json) {
     CHECK(tokenizer != nullptr);
     CHECK(tokenizer->type() == "bpe");
 
-    auto tokens = tokenizer->encode("hello world");
-    CHECK(!tokens.empty());
+    auto tokens = tokenizer->encode("hello wold");
+    // "hello" is a whole-word vocab hit; " " is the byte-encoded space
+    // token; "wold" is not in the vocab and is built by merges.
+    CHECK(tokens.size() == 3);
+    CHECK(tokens[0] == 0);
+    CHECK(tokens[1] == 1);
+    CHECK(tokens[2] == 20);
 
     std::string decoded = tokenizer->decode(tokens);
-    CHECK(decoded == "helo wol");
+    CHECK(decoded == "hello wold");
 }
 
 TEST(wordpiece_from_json) {
@@ -128,7 +136,8 @@ TEST(bos_eos) {
         ],
         "unk_token_id": 99,
         "bos_token_id": 100,
-        "eos_token_id": 101
+        "eos_token_id": 101,
+        "add_eos": true
     })";
 
     auto tokenizer = Tokenizer::from_json(json);

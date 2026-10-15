@@ -118,6 +118,7 @@ add_library(tekom_tokenizer STATIC
     src/tokenizer/utf8.cpp
     src/tokenizer/normalizer.cpp
     src/tokenizer/pretokenizer.cpp
+    src/tokenizer/unicode_classes.cpp
     src/tokenizer/bpe_tokenizer.cpp
     src/tokenizer/wordpiece_tokenizer.cpp
     src/tokenizer/unigram_tokenizer.cpp
@@ -196,6 +197,7 @@ add_library(tekom STATIC
     src/tokenizer/utf8.cpp
     src/tokenizer/normalizer.cpp
     src/tokenizer/pretokenizer.cpp
+    src/tokenizer/unicode_classes.cpp
     src/tokenizer/bpe_tokenizer.cpp
     src/tokenizer/wordpiece_tokenizer.cpp
     src/tokenizer/unigram_tokenizer.cpp

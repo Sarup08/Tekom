@@ -77,6 +77,8 @@ private:
     std::unique_ptr<ITokenizer> tokenizer_;
     uint32_t bos_token_id_ = 0;
     uint32_t eos_token_id_ = 0;
+    // True when the JSON sets "add_eos": true (EOS is appended on encode)
+    bool add_eos_ = false;
     // Post-processor is inline (BOS/EOS appending) rather than a separate interface
 
     /**

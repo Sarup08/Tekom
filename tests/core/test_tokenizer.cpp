@@ -132,7 +132,8 @@ TEST(bos_eos) {
         ],
         "unk_token_id": 99,
         "bos_token_id": 100,
-        "eos_token_id": 101
+        "eos_token_id": 101,
+        "add_eos": true
     })";
 
     auto tokenizer = Tokenizer::from_json(json);

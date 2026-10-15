@@ -68,8 +68,11 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_json(const JsonValue& json) {
             }
         }
 
+        // Optional "add_bos": true prepends the BOS token on encode
+        // (llama.cpp behavior for tokenizer.ggml.pre = "llama-bpe")
+        bool add_bos = json["add_bos"].as_bool(false);
         tokenizer->tokenizer_ = std::make_unique<BPETokenizer>(
-            std::move(vocab), std::move(merges), unk_token_id
+            std::move(vocab), std::move(merges), unk_token_id, 0, add_bos
         );
 
     } else if (type_str == "wordpiece") {
@@ -117,9 +120,14 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_json(const JsonValue& json) {
         throw std::runtime_error("Tokenizer: unknown type: " + type_str);
     }
 
-    // Set BOS/EOS for post-processing
+    // Set BOS/EOS for post-processing.
+    // llama.cpp semantics: BOS is prepended for some tokenizer presets and
+    // EOS is never auto-appended on encode, so both are opt-in. The wrapper
+    // keeps its historical BOS behavior (append when id > 0); EOS only when
+    // "add_eos": true is present in the JSON.
     tokenizer->bos_token_id_ = bos_token_id;
     tokenizer->eos_token_id_ = eos_token_id;
+    tokenizer->add_eos_ = json["add_eos"].as_bool(false);
 
     return tokenizer;
 }
@@ -152,18 +160,27 @@ std::vector<uint32_t> Tokenizer::encode(const std::string& text) const {
 
     // Step 3: Core tokenizer on each split
     std::vector<uint32_t> tokens;
-    tokens.reserve(splits.size() * 4);
+    if (current_text.empty()) {
+        // Empty input: let the core tokenizer handle it (e.g. byte-level BPE
+        // with add_bos emits the BOS token for empty text, matching
+        // llama.cpp). Skipping empty splits here would drop that.
+        tokens = tokenizer_->encode("");
+    } else {
+        tokens.reserve(splits.size() * 4);
 
-    for (auto& split_text : splits) {
-        if (split_text.empty()) {
-            continue;
+        for (auto& split_text : splits) {
+            if (split_text.empty()) {
+                continue;
+            }
+            auto split_tokens = tokenizer_->encode(split_text);
+            tokens.insert(tokens.end(), split_tokens.begin(), split_tokens.end());
         }
-        auto split_tokens = tokenizer_->encode(split_text);
-        tokens.insert(tokens.end(), split_tokens.begin(), split_tokens.end());
     }
 
-    // Step 4: Post-processor (BOS/EOS)
-    return apply_post_processor(tokens, bos_token_id_, eos_token_id_);
+    // Step 4: Post-processor (BOS always when id > 0; EOS only when
+    // "add_eos" was set)
+    return apply_post_processor(tokens, bos_token_id_,
+                                add_eos_ ? eos_token_id_ : 0);
 }
 
 std::string Tokenizer::decode(const std::vector<uint32_t>& tokens) const {
