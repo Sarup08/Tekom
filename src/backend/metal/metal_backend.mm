@@ -61,7 +61,9 @@ kernel void flash_attention_v2(
     device const float* k_base = K + kv_off;
     device const float* v_base = V + kv_off;
     float* out_row = Out + q_off + (int64_t)i * K_dim;
-    int q_pos = has_positions ? positions[i] : i;
+    // Query i is the (N - M + i)-th entry of `positions` (positions spans the
+    // full kv range; i indexes the current batch only).
+    int q_pos = has_positions ? positions[N - M + i] : i;
 
     for (int d = 0; d < K_dim; ++d) out_row[d] = 0.0f;
     float max_val = -1e30f;

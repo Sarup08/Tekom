@@ -493,54 +493,72 @@ public:
         float scale, bool is_causal,
         const int32_t* positions = nullptr) override
     {
-        // Naive O(N^2) attention as CPU fallback
+        // Naive O(N^2) attention as CPU fallback.
+        // Q/K/V are in the token-major layout produced by the executor
+        // (embd_to_attention): Q is [seq_q, n_heads, head_dim] (flat index
+        // (t*n_heads + h)*head_dim + d); K/V are [seq_k, n_kv_heads, head_dim]
+        // ((t*n_kv_heads + h)*head_dim + d). An earlier version assumed a
+        // head-major [heads, seq, dim] layout, which silently scrambled every
+        // tensor whenever seq > 1 (the single-token decode Q row happened to
+        // coincide, so only prefill/multi-token paths broke). GQA: Q head h
+        // reads KV head (h * n_kv_heads / n_heads). `out` is pre-zeroed by the
+        // caller, so the final pass accumulates into it.
         for (int64_t b = 0; b < batch_size; ++b) {
-            for (int64_t h = 0; h < n_heads; ++h) {
-                const float* q_ptr = q + (b * n_heads + h) * seq_q * head_dim;
-                const float* k_ptr = k + (b * n_kv_heads + (h * n_kv_heads / n_heads)) * seq_k * head_dim;
-                const float* v_ptr = v + (b * n_kv_heads + (h * n_kv_heads / n_heads)) * seq_k * head_dim;
-                float* out_ptr = out + (b * n_heads + h) * seq_q * head_dim;
-
-                for (int64_t i = 0; i < seq_q; ++i) {
+            for (int64_t i = 0; i < seq_q; ++i) {
+                const float* q_row = q + (b * seq_q + i) * n_heads * head_dim;
+                float* out_row = out + (b * seq_q + i) * n_heads * head_dim;
+                // Query i is the (seq_k - seq_q + i)-th entry of `positions`:
+                // the positions array spans the FULL kv range (cached +
+                // current tokens), while i indexes the current batch only.
+                // (Reading positions[i] treated the first decode query as
+                // position 0, so the causal mask kept only key 0.)
+                int32_t q_pos = positions ? positions[seq_k - seq_q + i]
+                                          : static_cast<int32_t>(i);
+                for (int64_t h = 0; h < n_heads; ++h) {
+                    const float* q_ptr = q_row + h * head_dim;
+                    const int64_t kv_head = (h * n_kv_heads) / n_heads;
+                    // Pass 1: max for numerically-stable softmax.
                     float max_val = -1e30f;
                     for (int64_t j = 0; j < seq_k; ++j) {
+                        const float* k_ptr = k + (b * seq_k + j) * n_kv_heads * head_dim
+                                             + kv_head * head_dim;
                         float score = 0.0f;
-                        for (int64_t d = 0; d < head_dim; ++d) {
-                            score += q_ptr[i * head_dim + d] * k_ptr[j * head_dim + d];
-                        }
+                        for (int64_t d = 0; d < head_dim; ++d)
+                            score += q_ptr[d] * k_ptr[d];
                         score *= scale;
-                        // Use logical positions for causal masking if provided
-                        int32_t q_pos = positions ? positions[i] : i;
-                        int32_t k_pos = positions ? positions[j] : j;
+                        int32_t k_pos = positions ? positions[j] : static_cast<int32_t>(j);
                         if (is_causal && k_pos > q_pos) continue;
                         max_val = std::max(max_val, score);
                     }
+                    // Pass 2: sum of exp(score - max).
                     float sum = 0.0f;
                     for (int64_t j = 0; j < seq_k; ++j) {
+                        const float* k_ptr = k + (b * seq_k + j) * n_kv_heads * head_dim
+                                             + kv_head * head_dim;
                         float score = 0.0f;
-                        for (int64_t d = 0; d < head_dim; ++d) {
-                            score += q_ptr[i * head_dim + d] * k_ptr[j * head_dim + d];
-                        }
+                        for (int64_t d = 0; d < head_dim; ++d)
+                            score += q_ptr[d] * k_ptr[d];
                         score *= scale;
-                        int32_t q_pos = positions ? positions[i] : i;
-                        int32_t k_pos = positions ? positions[j] : j;
+                        int32_t k_pos = positions ? positions[j] : static_cast<int32_t>(j);
                         if (is_causal && k_pos > q_pos) continue;
-                        float exp_score = std::exp(score - max_val);
-                        sum += exp_score;
+                        sum += std::exp(score - max_val);
                     }
+                    // Pass 3: accumulate weighted V into the (pre-zeroed) output.
+                    float* out_ptr = out_row + h * head_dim;
                     for (int64_t j = 0; j < seq_k; ++j) {
+                        const float* k_ptr = k + (b * seq_k + j) * n_kv_heads * head_dim
+                                             + kv_head * head_dim;
+                        const float* v_ptr = v + (b * seq_k + j) * n_kv_heads * head_dim
+                                             + kv_head * head_dim;
                         float score = 0.0f;
-                        for (int64_t d = 0; d < head_dim; ++d) {
-                            score += q_ptr[i * head_dim + d] * k_ptr[j * head_dim + d];
-                        }
+                        for (int64_t d = 0; d < head_dim; ++d)
+                            score += q_ptr[d] * k_ptr[d];
                         score *= scale;
-                        int32_t q_pos = positions ? positions[i] : i;
-                        int32_t k_pos = positions ? positions[j] : j;
+                        int32_t k_pos = positions ? positions[j] : static_cast<int32_t>(j);
                         if (is_causal && k_pos > q_pos) continue;
-                        float exp_score = std::exp(score - max_val) / sum;
-                        for (int64_t d = 0; d < head_dim; ++d) {
-                            out_ptr[i * head_dim + d] += exp_score * v_ptr[j * head_dim + d];
-                        }
+                        float w = std::exp(score - max_val) / sum;
+                        for (int64_t d = 0; d < head_dim; ++d)
+                            out_ptr[d] += w * v_ptr[d];
                     }
                 }
             }

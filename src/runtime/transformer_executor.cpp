@@ -496,20 +496,27 @@ void TransformerExecutor::execute_attention(
     int64_t head_dim = config_.head_dim;
     int64_t n_tokens = input.shape().dims[0];
 
-    // Validate dimensions
-    if (n_embd != n_heads * head_dim) {
-        throw std::runtime_error(
-            "Attention dim mismatch: n_embd=" + std::to_string(n_embd) +
-            " != n_heads*head_dim=" + std::to_string(n_heads * head_dim));
+    // The attention projection space (q_dim = n_heads*head_dim) may be WIDER than
+    // n_embd: some archs (e.g. MiniCPM) use a head_dim with n_heads*head_dim !=
+    // n_embd, so Q projects to q_dim and the O projection maps q_dim -> n_embd.
+    // head_dim is derived from the O weight at context setup (not n_embd/n_head).
+    int64_t q_dim = n_heads * head_dim;      // Q / attention-output width
+    int64_t kv_dim = n_kv_heads * head_dim;  // K/V width (GQA: narrower than q_dim)
+    if (n_kv_heads == 0 || head_dim <= 0) {
+        throw std::runtime_error("Invalid attention dims: n_kv_heads=" +
+            std::to_string(n_kv_heads) + " head_dim=" + std::to_string(head_dim));
     }
-    if (n_kv_heads == 0) {
-        throw std::runtime_error("n_kv_heads must be > 0");
+    // Fail loudly if the derived head_dim disagrees with the actual Q weight width
+    // (q_proj weight is [n_embd, n_heads*head_dim] innermost-first -> dims[1]=q_dim).
+    if (q_proj && q_proj->shape.dims.size() >= 2 && q_proj->shape.dims[1] != q_dim) {
+        throw std::runtime_error("Q projection width mismatch: weight=" +
+            std::to_string(q_proj->shape.dims[1]) + " != n_heads*head_dim=" + std::to_string(q_dim));
     }
 
-    // Step 1: RMSNorm + QKV projection (fused)
-    Tensor q_out = allocate_scratch({n_tokens, n_embd});
-    Tensor k_out = allocate_scratch({n_tokens, n_embd});
-    Tensor v_out = allocate_scratch({n_tokens, n_embd});
+    // Step 1: RMSNorm + QKV projection
+    Tensor q_out = allocate_scratch({n_tokens, q_dim});
+    Tensor k_out = allocate_scratch({n_tokens, kv_dim});
+    Tensor v_out = allocate_scratch({n_tokens, kv_dim});
 
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
     float* q_ptr = static_cast<float*>(q_out.data_ptr());
@@ -531,27 +538,31 @@ void TransformerExecutor::execute_attention(
         {k_proj, "attn_k", k_ptr},
         {v_proj, "attn_v", v_ptr},
     };
+    // Per-layer attention RMSNorm must be scaled by the learned attn_norm weight
+    // (Llama: h -> rms_norm(h) * attn_norm -> QKV projection). The old code
+    // normalized without the weight (dispatch_rms_norm / the fused no-weight
+    // kernel), silently dropping attn_norm -> distorted Q/K/V -> garbage logits.
+    // The weight is F32-resident in real GGUFs; fail loudly on a quantized norm.
+    if (attn_norm->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+        throw std::runtime_error("attn_norm for layer " + std::to_string(layer_idx) +
+            " has no FP32 view (quantized norm weights are not supported)");
+    }
+    const float* attn_norm_w = static_cast<const float*>(attn_norm->gpu_tensor.data_ptr());
     // Per-projection output width: Q is n_embd; K/V are n_kv_heads*head_dim for
     // GQA (e.g. Llama-2-7B: 16 q heads, 2 kv heads -> K/V width 256, not n_embd).
     // Passing n_embd for K/V over-reads the (n_embd, n_kv_heads*head_dim) weight
     // and produces NaN/out-of-bounds dequant. (F10: GQA K/V projection width.)
     for (const QkvProj& p : projs) {
-        int64_t out_dim = (p.name == std::string("attn_q")) ? n_embd : n_kv_heads * head_dim;
-        if (p.w->raw_gpu_tensor) {
-            Tensor normed = allocate_scratch({n_tokens, n_embd});
-            float* normed_ptr = static_cast<float*>(normed.data_ptr());
-            for (int64_t t = 0; t < n_tokens; ++t) {
-                backend_->dispatch_rms_norm(input_ptr + t * n_embd, normed_ptr + t * n_embd, n_embd);
-            }
-            weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
-                                              n_tokens, n_embd, out_dim);
-        } else {
-            const float* W = static_cast<const float*>(p.w->gpu_tensor.data_ptr());
-            for (int64_t t = 0; t < n_tokens; ++t) {
-                backend_->dispatch_fused_rms_norm_gemv(
-                    input_ptr + t * n_embd, W, p.out + t * n_embd, n_embd, out_dim);
-            }
-        }
+        int64_t out_dim = (p.name == std::string("attn_q")) ? q_dim : kv_dim;
+        Tensor normed = allocate_scratch({n_tokens, n_embd});
+        float* normed_ptr = static_cast<float*>(normed.data_ptr());
+        // Apply the learned norm weight, then project. dispatch_gemm routes
+        // M==1 to the native GEMV kernel on raw bytes and M>1 to dequant+matmul,
+        // and works for both FP32-resident and quantized projection weights.
+        backend_->dispatch_rms_norm_with_weights(input_ptr, attn_norm_w, normed_ptr,
+                                                 n_tokens, n_embd);
+        weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
+                                          n_tokens, n_embd, out_dim);
     }
     // Step 2: Reshape Q/K/V to attention layout [n_tokens, n_heads, head_dim]
     int64_t q_attn_elems = n_tokens * n_heads * head_dim;
@@ -561,8 +572,7 @@ void TransformerExecutor::execute_attention(
     Tensor k_attn = allocate_scratch({kv_attn_elems});
     Tensor v_attn = allocate_scratch({kv_attn_elems});
 
-    int64_t kv_dim = n_kv_heads * head_dim;  // GQA: K/V are narrower than n_embd
-    embd_to_attention(q_ptr, static_cast<float*>(q_attn.data_ptr()), n_tokens, n_heads, head_dim, n_embd);
+    embd_to_attention(q_ptr, static_cast<float*>(q_attn.data_ptr()), n_tokens, n_heads, head_dim, q_dim);
     embd_to_attention(k_ptr, static_cast<float*>(k_attn.data_ptr()), n_tokens, n_kv_heads, head_dim, kv_dim);
     embd_to_attention(v_ptr, static_cast<float*>(v_attn.data_ptr()), n_tokens, n_kv_heads, head_dim, kv_dim);
     // Step 2.5: Per-head QK RMSNorm (LFM2). Applied after the QKV projection and
@@ -593,28 +603,25 @@ void TransformerExecutor::execute_attention(
                 kv_cache_->set_block_offset(pos, pos % kv_cache_->block_size());
             }
 
-            // Write K and V for this token across all layers
-            for (int32_t layer = 0; layer < config_.n_layer; ++layer) {
-                float* k_cache = kv_cache_->key_ptr(pos, layer);
-                float* v_cache = kv_cache_->value_ptr(pos, layer);
-                if (!k_cache || !v_cache) {
-                    throw std::runtime_error("KV cache pointer is null for position " + std::to_string(pos) + " layer " + std::to_string(layer));
-                }
-
-                // Copy K and V for this token into the cache
-                // K/V are in attention layout: [n_tokens, n_kv_heads, head_dim]
-                // Cache stores: [token_in_block * kv_per_token + layer * kv_per_layer + head * head_dim]
-                int32_t kv_per_token = config_.n_layer * config_.n_head_kv * head_dim;
-                int32_t kv_per_layer = config_.n_head_kv * head_dim;
-
-                for (int32_t h = 0; h < config_.n_head_kv; ++h) {
-                    const float* k_head = static_cast<const float*>(k_attn.data_ptr()) + (t * config_.n_head_kv + h) * head_dim;
-                    const float* v_head = static_cast<const float*>(v_attn.data_ptr()) + (t * config_.n_head_kv + h) * head_dim;
-                    float* k_dst = k_cache + h * head_dim;
-                    float* v_dst = v_cache + h * head_dim;
-                    std::memcpy(k_dst, k_head, head_dim * sizeof(float));
-                    std::memcpy(v_dst, v_head, head_dim * sizeof(float));
-                }
+            // Write K and V for this token into THIS layer's cache slot.
+            // execute_attention runs once per layer, so only layer_idx's slot
+            // is valid here. (The old code looped over all layers and wrote
+            // this layer's K/V into every slot; after a layer sweep every slot
+            // held the last layer's K/V, so during decode each layer attended
+            // to the wrong layer's cached K/V -> incoherent output.)
+            float* k_cache = kv_cache_->key_ptr(pos, layer_idx);
+            float* v_cache = kv_cache_->value_ptr(pos, layer_idx);
+            if (!k_cache || !v_cache) {
+                throw std::runtime_error("KV cache pointer is null for position " + std::to_string(pos) + " layer " + std::to_string(layer_idx));
+            }
+            // K/V are in attention layout: [n_tokens, n_kv_heads, head_dim]
+            for (int32_t h = 0; h < config_.n_head_kv; ++h) {
+                const float* k_head = static_cast<const float*>(k_attn.data_ptr()) + (t * config_.n_head_kv + h) * head_dim;
+                const float* v_head = static_cast<const float*>(v_attn.data_ptr()) + (t * config_.n_head_kv + h) * head_dim;
+                float* k_dst = k_cache + h * head_dim;
+                float* v_dst = v_cache + h * head_dim;
+                std::memcpy(k_dst, k_head, head_dim * sizeof(float));
+                std::memcpy(v_dst, v_head, head_dim * sizeof(float));
             }
         }
     }
@@ -640,6 +647,10 @@ void TransformerExecutor::execute_attention(
             }
         }
         if (seq_k > config_.ctx_size) seq_k = config_.ctx_size;
+        if (getenv("TEKOM_SEQK")) {
+            std::cerr << "[SEQK] layer=" << layer_idx << " n_tokens=" << n_tokens
+                      << " seq_k=" << seq_k << std::endl;
+        }
 
         // Build full KV cache tensor by concatenating cached K/V with current K/V.
 
@@ -704,17 +715,18 @@ void TransformerExecutor::execute_attention(
             n_tokens, seq_k, head_dim,
             attention_scale(), true);
     }
-    // Step 6: Reshape output back to [n_tokens, n_embd]
-    Tensor attn_output = allocate_scratch({n_tokens, n_embd});
+    // Step 6: Reshape attention output to [n_tokens, q_dim] (the projection
+    // space; q_dim may be wider than n_embd for non-standard head_dim).
+    Tensor attn_output = allocate_scratch({n_tokens, q_dim});
     attention_to_embd(
         static_cast<const float*>(attn_output_reshaped.data_ptr()),
         static_cast<float*>(attn_output.data_ptr()),
-        n_tokens, n_heads, head_dim, n_embd);
-    // Step 7: Output projection
+        n_tokens, n_heads, head_dim, q_dim);
+    // Step 7: Output projection — attn_output weight maps q_dim -> n_embd.
     Tensor attn_proj = allocate_scratch({n_tokens, n_embd});
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());
     float* proj_ptr = static_cast<float*>(attn_proj.data_ptr());
-    weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, n_embd, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
 
     // Step 8: Residual add
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
@@ -783,10 +795,19 @@ void TransformerExecutor::execute_ffn(
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr, n_tokens, n_embd, n_ff);
 
     LOG_INFO("FFN: SwiGLU");
-    // Step 4: SwiGLU(gate, up) → hidden
+    // Step 4: SwiGLU(gate, up) → hidden.
+    // dispatch_swiglu is a single-row elementwise op over hidden_dim floats
+    // (see IBackend::dispatch_swiglu and the reference impl), so a 2D
+    // [n_tokens, n_ff] buffer must be processed row by row. Passing the whole
+    // buffer as one flat vector silently computes only the first row and
+    // leaves the rest of `ffn_hidden` uninitialized — which is why 1-token
+    // runs looked correct while any multi-token prefill diverged.
     Tensor ffn_hidden = allocate_scratch({n_tokens, n_ff});
     float* hidden_ptr = static_cast<float*>(ffn_hidden.data_ptr());
-    backend_->dispatch_swiglu(gate_ptr, up_ptr, hidden_ptr, n_ff);
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        backend_->dispatch_swiglu(gate_ptr + t * n_ff, up_ptr + t * n_ff,
+                                  hidden_ptr + t * n_ff, n_ff);
+    }
 
     LOG_INFO("FFN: down_proj");
     // Step 5: down_proj
@@ -1161,13 +1182,17 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
         backend_->dispatch_rms_norm(row, out_row, n_embd);
     }
 
-    // Multiply by learned rms_norm weight
-    const auto* norm_weight = weight_dispatcher_->get_weight("rms_norm");
+    // Multiply by learned final-norm weight. GGUF names it "output_norm";
+    // some formats use "rms_norm" — try both. (The old code only looked for
+    // "rms_norm", so real Llama GGUFs silently skipped the learned final-norm
+    // scale -> distorted final hidden state -> wrong logits.)
+    const auto* norm_weight = weight_dispatcher_->get_weight("output_norm");
+    if (!norm_weight) norm_weight = weight_dispatcher_->get_weight("rms_norm");
     if (norm_weight) {
         // Norm vectors are F32 in real GGUFs; fail loudly on a quantized norm
         // instead of reading a null pointer.
         if (norm_weight->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
-            throw std::runtime_error("rms_norm has no FP32 view "
+            throw std::runtime_error("final rms norm has no FP32 view "
                 "(quantized norm weights are not supported)");
         }
         const float* w = static_cast<const float*>(norm_weight->gpu_tensor.data_ptr());

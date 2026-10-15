@@ -482,6 +482,19 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
 
     int32_t head_dim = n_embd / n_head;
     if (head_dim == 0) head_dim = 128;
+    // Some archs (e.g. MiniCPM) use a head_dim such that n_head*head_dim != n_embd:
+    // the QKV projection runs in a wider space (q_dim = n_head*head_dim) and the
+    // O projection maps it back to n_embd. Deriving head_dim as n_embd/n_head (the
+    // standard-Llama assumption) misconfigures QKV widths, RoPE, the attention
+    // scale, and the KV-cache size. Instead read the true attention width from the
+    // O projection's input dim (attn_output weight is [n_head*head_dim, n_embd],
+    // stored innermost-first -> shape[0] = n_head*head_dim) and divide by n_head.
+    // Falls back to n_embd/n_head when the tensor is absent (demo/synthetic models).
+    const llama_tensor_info* o_info = model->get_tensor_info("blk.0.attn_output.weight");
+    if (o_info && o_info->shape.size() >= 1 && n_head > 0 &&
+        o_info->shape[0] % n_head == 0 && o_info->shape[0] / n_head > 0) {
+        head_dim = static_cast<int32_t>(o_info->shape[0] / n_head);
+    }
 
     // Re-initialize kv_cache_ with computed values
     kv_cache_ = llama_kv_cache_view(n_layer, n_head_kv, head_dim, ctx_size);
@@ -534,7 +547,18 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
         // attention routing inside the executor is by weight presence, so no
         // further arch-specific wiring is needed here.
         exec_config.is_lfm2 = (model->meta().arch_id == llama_arch::LFM2);
-        exec_config.add_positional_embeddings = !exec_config.is_lfm2;
+        // Positional-embedding policy is driven by the arch, not by "not LFM2":
+        // only the classic GPT-2/GPT-J/BLOOM/GPT-bigcode family adds positional
+        // embeddings to the token embedding.  Every RoPE-based arch (the entire
+        // Llama family, incl. MiniCPM5) derives position from RoPE applied to
+        // Q/K inside the attention blocks, so NO additive positional embedding
+        // may be added here — doing so corrupts the input (a classic failure:
+        // at position 0 the sinusoid is [0,1,0,1,...], silently +1.0 on every
+        // odd embedding dim).
+        llama_arch arch = model->meta().arch_id;
+        exec_config.add_positional_embeddings =
+            (arch == llama_arch::GPT2) || (arch == llama_arch::GPTJ) ||
+            (arch == llama_arch::BLOOM) || (arch == llama_arch::GPT_BIGCODE);
         if (model->rope_scaling_yarn()) {
             exec_config.rope_scaling_yarn = true;
             exec_config.rope_yarn_ext_factor = model->yarn_ext_factor();
@@ -766,7 +790,20 @@ std::vector<uint32_t> llama_context::complete(
     llama_sampler sampler(params);
     int32_t n_vocab = model_->n_vocab();
     if (n_vocab <= 0) n_vocab = 32000; // Default vocab size for demo mode
-    sampler.init(static_cast<float*>(logits.data_ptr()), n_vocab);
+
+    // Prefill/decode logits are [n_tokens, n_vocab] but llama_sampler::init
+    // expects a single row of n_vocab logits. The next token is predicted from
+    // the LAST position, so hand the sampler the last row. (Passing the raw
+    // tensor pointer made it read row 0 — the first prompt position's logits —
+    // so generation started from the wrong distribution regardless of how
+    // correct the forward pass was.)
+    auto last_logits_row = [&](const Tensor& t) -> const float* {
+        const auto sh = t.shape();
+        int64_t nv = sh.dims.back();
+        int64_t n_rows = sh.size() / nv;
+        return static_cast<const float*>(t.data_ptr()) + (n_rows - 1) * nv;
+    };
+    sampler.init(last_logits_row(logits), n_vocab);
 
     for (int32_t i = 0; i < n_predict; ++i) {
         uint32_t next_token = sampler.sample();
@@ -779,7 +816,7 @@ std::vector<uint32_t> llama_context::complete(
         decode_batch.add_token(next_token, static_cast<int32_t>(prompt_tokens.size() + i), 0, true);
 
         Tensor decode_logits = decode(decode_batch);
-        sampler.init(static_cast<float*>(decode_logits.data_ptr()), n_vocab);
+        sampler.init(last_logits_row(decode_logits), n_vocab);
         sampler.accept(next_token);
     }
 
