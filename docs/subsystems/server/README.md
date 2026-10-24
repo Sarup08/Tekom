@@ -64,7 +64,7 @@ Embedded HTTP server exposing an OpenAI/Anthropic-compatible API on top of the r
 
 - **`read_full_request()`** — loops `recv()` until headers (`\r\n\r\n`) and a `Content-Length`-bounded body are present. Enforces `MAX_REQUEST_SIZE` to bound memory (Slowloris-style protection) and throws if exceeded.
 - **`parse_http_request()`** — splits request line → `method` + `path` (ignores HTTP version), parses header lines on `:`, extracts body after the header terminator.
-- Single-threaded accept loop: connections are handled synchronously in `accept_connection()`; `n_http_threads` and `parallel` config fields exist but are **not wired** into the current accept/generation path.
+- Single-threaded accept loop: connections are handled synchronously in `accept_connection()`; `n_http_threads` and `parallel` config fields exist but are **not wired** into the current accept/generation path (`parallel` only sizes a `llama_scheduler` that the server never starts).
 
 ### Routing
 
@@ -79,7 +79,7 @@ Embedded HTTP server exposing an OpenAI/Anthropic-compatible API on top of the r
 
 ### Auth
 
-`check_auth()` — if `api_key` is empty, auth is disabled (server runs open — logged as a warning at startup). Otherwise the `Authorization` header must be `Bearer <key>` or the bare key.
+`check_auth()` — if `api_key` is empty, auth is disabled (server runs open — logged as a warning at startup). Otherwise the `authorization` header (matched case-sensitively) must be `Bearer <key>` or the bare key.
 
 ### Tokenization (real tokenizer, with demo fallback)
 
@@ -126,12 +126,12 @@ If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, gene
 ## Integration
 
 - **Model/runtime**: `llama_server` owns `shared_ptr<llama_model>`, `shared_ptr<llama_context>`, `shared_ptr<llama_scheduler>` (see `runtime/README.md`). `ctx_->complete()` is the only call that pushes into the inference graph.
-- **Web UI**: `WebUI` serves a Tailwind-CDN + vanilla-JS chat interface; only `get_html()` is used.
+- **Web UI**: `WebUI` serves a Tailwind-CDN + vanilla-JS chat interface; only `get_html()` and `content_type()` are used.
 
 ## Gaps / caveats
 
 - **No runnable server binary**: `main_server.cpp`'s `main()` is compiled into static libs but no CMake `add_executable` links it — the server can't be built/run as-is.
-- **No concurrency**: `n_http_threads`/`parallel` are unused; the single accept loop handles requests synchronously.
+- **No concurrency**: `n_http_threads` is unused and `parallel` only sizes a `llama_scheduler` the server never starts; the single accept loop handles requests synchronously.
 - **Health check is trivial**: `/health` returns `200 "OK"` regardless of model/inference state.
 - **Real tokenizer now integrated**: `tokenize()`/`detokenize()` route through the model's `Tokenizer` when a model is loaded; the identity/hash tokenizer is retained only as a demo-mode fallback (no model). Remaining follow-ups: vocab-size mismatch is warned (not reconciled), and `llama_context::complete()` still hardcodes EOS as token 0.
 - **No timeout enforcement**: `timeout_seconds` is parsed but never applied to in-flight requests.
@@ -139,4 +139,4 @@ If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, gene
 - **Demo-mode hack**: if generated text is mostly repeated characters or contains `"77"`, it's overwritten with a canned success message — masks real generation failures.
 - **Simplified JSON**: response bodies are hand-built string streams; `escape_json_string` handles `"\ \n \r \t` only (not full JSON string escaping).
 - **One-shot per connection**: `accept_connection` reads one request and closes the socket; no HTTP keep-alive despite `Connection: keep-alive` in SSE headers.
-- **`handle_messages` (Anthropic)**: forwards to the same OpenAI path with a different response envelope; no `x-api-key`/`anthropic-version` validation.
+- **`handle_messages` (Anthropic)**: duplicates the same prompt→generate flow with a different response envelope; no `x-api-key`/`anthropic-version` validation.

@@ -37,17 +37,12 @@ If a file does not match the responsibility of a directory, it probably belongs 
 ```text
 tekom/
 ├── README.md
-├── LICENSE
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-├── SECURITY.md
-│
-├── AI_GUIDE.md
+├── AGENTS.md
+├── PRD.md
 ├── repo_map.md
-├── roadmap.md
-├── implementation_plan.md
 │
 ├── CMakeLists.txt
+├── main.cpp   # legacy entry point (mlx_engine); not a CMake target
 │
 ├── cmake/
 │   ├── CompilerOptions.cmake
@@ -57,97 +52,254 @@ tekom/
 │   ├── Metal.cmake
 │   ├── Testing.cmake
 │   ├── Packaging.cmake
-│   └── Version.cmake
+│   ├── Version.cmake
+│   └── version.h.in          # version macros for configure_file
 │
 ├── docs/
-│   ├── architecture/
-│   │   ├── overview.md
-│   │   ├── design_philosophy.md
-│   │   ├── execution_model.md
-│   │   ├── inference_pipeline.md
-│   │   ├── model_loading_pipeline.md
-│   │   ├── dependency_graph.md
-│   │   ├── ownership.md
-│   │   ├── threading.md
-│   │   ├── memory_model.md
-│   │   └── diagrams/
-│   │
+│   ├── architecture/                              # empty (planned, not yet written)
 │   ├── subsystems/
-│   │   ├── core.md
-│   │   ├── backend.md
-│   │   ├── runtime.md
-│   │   ├── tokenizer.md
-│   │   ├── parser.md
-│   │   ├── model.md
-│   │   ├── server.md
-│   │   └── utilities.md
-│   │
-│   ├── contracts/
-│   ├── api/
-│   ├── development/
-│   ├── performance/
+│   │   ├── backend/
+│   │   │   ├── cuda/
+│   │   │   │   └── README.md
+│   │   │   └── metal/
+│   │   │       └── README.md
+│   │   ├── core/
+│   │   │   └── README.md
+│   │   ├── ir/
+│   │   │   └── README.md
+│   │   ├── model/
+│   │   │   └── README.md
+│   │   ├── runtime/
+│   │   │   └── README.md
+│   │   ├── server/
+│   │   │   └── README.md
+│   │   ├── tokeniser/
+│   │   │   └── README.md
+│   │   └── util/
+│   │       └── README.md
+│   ├── contracts/                                 # empty
+│   ├── api/                                       # empty
+│   ├── development/                               # empty
+│   ├── performance/                               # empty
 │   ├── decisions/
-│   ├── glossary.md
-│   ├── risks.md
-│   └── future_work.md
+│   │   └── 0001-quant-decode-module.md
+│   ├── diagnostics/
+│   │   └── phase-6.11.10-ffn-rmsnorm.md
+│   └── reports/
+│       ├── inference_path_report.md
+│       ├── phase_5_final_report.md
+│       ├── PHASE_6.15_REPORT.md
+│       ├── PHASE_6.15_REPORT2.md
+│       ├── phase_616_final_report.md
+│       ├── phase_617_final_report.md
+│       └── phase-6.11.11-gpu-native-rmsnorm.md
 │
 ├── include/
 │   └── tekom/
 │       ├── core/
+│       │   ├── batching.h             # InferenceRequest + continuous-batch scheduler
+│       │   ├── gradient_tape.h        # automatic-diff tape
+│       │   ├── log.h                  # log levels + logger
+│       │   ├── memory_planner.h       # scratch-buffer planning (ScratchBuffer/ScratchType)
+│       │   ├── memory.h               # IMemoryAllocator interface + Buffer handle
+│       │   ├── observability.h        # Metrics, trace spans, trace collector
+│       │   ├── operation.h            # IOperation interface
+│       │   ├── ops.h                  # concrete ops (Add/Mul/Fill/...)
+│       │   ├── program.h              # executable op program
+│       │   ├── quant_block.h          # quantized block layout (QuantLayout)
+│       │   ├── quant_tables.h         # auto-generated IQ codebook tables
+│       │   ├── quantization.h         # QuantScheme/QuantParams/QuantizedTensor
+│       │   ├── tensor.h               # Tensor: shape, dtype, data, quantized storage
+│       │   └── types.h                # Shape, DType, QuantType
 │       ├── backend/
+│       │   ├── backend.h              # IBackend interface, KernelCapability, Backend
+│       │   ├── backend_factory.h      # factory routing to CUDA/Metal/CPU backends
+│       │   ├── gpu_backend.h          # GpuBackend wrapper (stub)
 │       │   ├── cpu/
+│       │   │   ├── cpu_allocator.h    # CpuMemoryAllocator
+│       │   │   └── cpu_backend.h      # CpuBackend (IBackend)
 │       │   ├── cuda/
+│       │   │   ├── cuda_backend.h     # CudaBackend, CudaStream, CudaMemoryAllocator
+│       │   │   └── cuda_kernels.h     # CUDA kernel declarations (fused/quantized GEMV)
 │       │   └── metal/
+│       │       └── metal_backend.h    # MetalBackend (IBackend)
 │       ├── ir/
-│       ├── parser/
+│       │   ├── ir.h                   # IRLayer/IRGraph
+│       │   ├── ir_executor.h          # IRExecutor + GraphOptimizer
+│       │   ├── model_loader.h         # ModelLoader (weight-load entry)
+│       │   ├── gguf_parser.h          # GGUF file parser
+│       │   ├── safetensors_parser.h   # safetensors file parser
+│       │   ├── onnx_parser.h          # ONNX file parser
+│       │   └── hf_cache_resolver.h    # HuggingFace cache path resolver
 │       ├── model/
-│       ├── tokenizer/
+│       │   ├── llama_model.h          # LlamaModel: arch/quant enums, weight load
+│       │   ├── llama_context.h        # sampling state (llama_token_data/params)
+│       │   └── llama_scheduler.h      # request scheduling (llama_request/scheduler)
 │       ├── runtime/
+│       │   ├── transformer_executor.h # transformer forward-pass executor
+│       │   ├── layer_scheduler.h      # LayerExecutionScheduler base + LayerOp
+│       │   ├── cuda_layer_scheduler.h # CUDA layer scheduler
+│       │   ├── metal_layer_scheduler.h # Metal layer scheduler
+│       │   └── weight_dispatcher.h    # WeightDispatcher (quantized weights)
 │       ├── server/
-│       └── util/
+│       │   ├── server.h               # HTTP server + chat-completion request structs
+│       │   └── web_ui.h               # WebUI
+│       ├── tokenizer/
+│       │   ├── tokenizer_base.h       # ITokenizer interface
+│       │   ├── tokenizer.h            # Tokenizer (default ITokenizer impl)
+│       │   ├── bpe_tokenizer.h        # byte-level GPT-2 BPE (llama-bpe parity)
+│       │   ├── unigram_tokenizer.h    # SentencePiece unigram tokenizer
+│       │   ├── wordpiece_tokenizer.h  # WordPiece tokenizer
+│       │   ├── normalizer.h           # text normalization (INormalizer/...)
+│       │   ├── pretokenizer.h         # pre-tokenization splits
+│       │   ├── json_parser.h          # JsonValue/JsonParser (vocab JSON)
+│       │   ├── unicode_classes.h      # unicode ranges
+│       │   └── utf8.h                 # UTF-8 decode/encode helpers
+│       └── test/
+│           ├── test_common.h          # shared test framework (TestRegistry)
+│           └── synthetic_model.h      # SyntheticModel for tests/benchmarks
 │
 ├── src/
-│   ├── CMakeLists.txt
 │   ├── core/
+│   │   ├── batching.cpp               # continuous-batch scheduler impl
+│   │   ├── gradient_tape.cpp          # gradient tape impl
+│   │   ├── log.cpp                    # logging impl
+│   │   ├── memory_planner.cpp         # scratch planning impl
+│   │   ├── observability.mm           # metrics/traces impl (ObjC++)
+│   │   ├── quant_block.cpp            # quant-block dequant math
+│   │   └── quantization.cpp           # quantization/dequant impl
 │   ├── backend/
+│   │   ├── gpu_backend.cpp            # GpuBackend stub (placeholder kernels)
 │   │   ├── cpu/
+│   │   │   ├── cpu_allocator.cpp      # CPU allocator impl
+│   │   │   └── cpu_backend.cpp        # CPU backend impl
 │   │   ├── cuda/
+│   │   │   ├── cuda_backend.cpp       # CUDA backend impl
+│   │   │   └── cuda_kernels.cu        # CUDA kernel impls
 │   │   └── metal/
+│   │       └── metal_backend.mm       # Metal backend impl
 │   ├── ir/
-│   ├── parser/
+│   │   ├── gguf_parser.cpp            # GGUF parser impl
+│   │   ├── hf_cache_resolver.cpp      # HF cache resolver impl
+│   │   ├── ir_executor.cpp            # IR executor impl
+│   │   ├── model_loader.cpp           # model loader impl
+│   │   ├── onnx_parser.cpp            # ONNX parser impl
+│   │   └── safetensors_parser.cpp     # safetensors parser impl
 │   ├── model/
-│   ├── tokenizer/
+│   │   ├── llama_context.cpp          # sampling context impl
+│   │   └── llama_model.cpp            # model load + arch handling
 │   ├── runtime/
+│   │   ├── cuda_layer_scheduler.cpp   # CUDA scheduler impl
+│   │   ├── layer_scheduler.cpp        # scheduler base impl
+│   │   ├── metal_layer_scheduler_factory.mm # table-driven Metal device init
+│   │   ├── metal_layer_scheduler.mm   # Metal scheduler impl
+│   │   ├── transformer_executor.cpp   # transformer executor impl
+│   │   └── weight_dispatcher.cpp      # weight dispatcher impl
 │   ├── server/
+│   │   ├── main_server.cpp            # server executable main()
+│   │   ├── server.cpp                 # HTTP server impl
+│   │   └── web_ui.cpp                 # WebUI impl
+│   ├── tokenizer/
+│   │   ├── bpe_tokenizer.cpp          # BPE tokenizer impl
+│   │   ├── normalizer.cpp             # normalizer impl
+│   │   ├── pretokenizer.cpp           # pretokenizer impl
+│   │   ├── tokenizer.cpp              # Tokenizer impl
+│   │   ├── unicode_classes.cpp        # unicode class tables impl
+│   │   ├── unigram_tokenizer.cpp      # unigram tokenizer impl
+│   │   ├── utf8.cpp                   # UTF-8 codec impl
+│   │   └── wordpiece_tokenizer.cpp    # WordPiece tokenizer impl
 │   ├── util/
-│   └── apps/
+│   │   └── util.cpp                   # empty placeholder
+│   └── apps/                          # empty
 │
 ├── tests/
 │   ├── core/
-│   ├── backend/
+│   │   ├── test_bool.cpp              # bool dtype test
+│   │   ├── test_gguf_parser.cpp       # GGUF parser test
+│   │   ├── test_gguf_stderr.cpp       # GGUF stderr behavior
+│   │   ├── test_json_parser.cpp       # JSON parser test
+│   │   ├── test_normalizer_pretokenizer.cpp # normalizer + pretokenizer test
+│   │   ├── test_rope_asan.cpp         # RoPE under ASan
+│   │   ├── test_simple.cpp            # minimal smoke test
+│   │   ├── test_str.cpp               # string ops test
+│   │   ├── test_tokenizer.cpp         # Tokenizer test
+│   │   ├── test_tokenizers.cpp        # all tokenizers test
+│   │   ├── test_transformer_executor.cpp # transformer executor test
+│   │   ├── test_trunc.cpp             # truncation test
+│   │   ├── test_unigram.cpp           # unigram tokenizer test
+│   │   └── test_utf8.cpp              # UTF-8 codec test
+│   ├── backend/                       # empty
 │   ├── parser/
+│   │   ├── test_gguf_debug.cpp        # GGUF debug test
+│   │   ├── test_gguf_min.cpp          # minimal GGUF test
+│   │   ├── test_gguf_parser.cpp       # GGUF parser test
+│   │   ├── test_gguf_simple.cpp       # simple GGUF test
+│   │   ├── test_gguf_stderr.cpp       # GGUF stderr behavior
+│   │   └── test_json_parser.cpp       # JSON parser test
+│   ├── model/
+│   │   ├── test_inference_e2e.cpp     # end-to-end inference test
+│   │   ├── test_model_metadata.cpp    # model metadata test
+│   │   └── test_sampling.cpp          # sampling test
 │   ├── tokenizer/
+│   │   ├── test_normalizer_pretokenizer.cpp # normalizer + pretokenizer test
+│   │   ├── test_tokenizer.cpp         # Tokenizer test
+│   │   ├── test_tokenizers.cpp        # all tokenizers test
+│   │   └── test_unigram.cpp           # unigram tokenizer test
 │   ├── runtime/
+│   │   ├── golden_data.h              # golden reference values (quant tests)
+│   │   ├── test_async_transformer_executor.cpp # async transformer executor test
+│   │   ├── test_gemv_routing.cpp      # GEMV routing test
+│   │   ├── test_gpu_validation.cpp    # GPU validation test
+│   │   ├── test_kvcache.cpp           # paged KV-cache test
+│   │   ├── test_lfm2_shortconv.cpp    # LFM2 short-conv test
+│   │   ├── test_memory_planner.cpp    # memory planner test
+│   │   ├── test_metal_gemm.mm         # Metal GEMM test (ObjC++)
+│   │   ├── test_metal_quant_gemv.cpp  # Metal quant GEMV test
+│   │   ├── test_metal_transformer.cpp # Metal transformer test
+│   │   ├── test_quant_e2e.cpp         # quant end-to-end test
+│   │   ├── test_quant_gemv_kernel.cpp # quant GEMV kernel test
+│   │   ├── test_quant_gemv_kernel_k.cpp # quant GEMV kernel (K) test
+│   │   ├── test_quant_gemv_kernel_q51.cpp # quant GEMV kernel (Q5_1) test
+│   │   ├── test_quant_golden.cpp      # quant golden-data test
+│   │   ├── test_quantization.cpp      # quantization test
+│   │   ├── test_rms_norm_with_weights.cpp # RMSNorm (with weights) test
+│   │   ├── test_rope_asan.cpp         # RoPE under ASan
+│   │   ├── test_transformer_executor.cpp # transformer executor test
+│   │   └── test_weight_memory.cpp     # weight memory test
 │   ├── server/
+│   │   └── test_server_tokenizer.cpp  # server tokenizer test
 │   ├── integration/
-│   └── test_data/
+│   │   └── test_real_model.cpp        # real-model test (multi-GB GGUF; not a CTest gate)
+│   └── test_data/                     # empty
 │
 ├── benchmarks/
-│   ├── core/
-│   ├── backend/
-│   ├── runtime/
-│   ├── tokenizer/
-│   ├── model/
-│   ├── end_to_end/
-│   └── results/
+│   ├── bench_gemv.cpp                 # GEMV microbenchmark (-O2; not a CTest gate)
+│   ├── core/                          # empty
+│   ├── backend/                       # empty
+│   ├── runtime/                       # empty
+│   ├── tokenizer/                     # empty
+│   ├── model/                         # empty
+│   ├── end_to_end/                    # empty
+│   └── results/                       # empty
 │
 ├── examples/
 │   ├── hello_tensor/
+│   │   ├── main.cpp                   # tensor smoke demo
+│   │   └── README.md                  # demo walkthrough
 │   ├── load_model/
+│   │   ├── main.cpp                   # model-load demo (safetensors/gguf)
+│   │   └── README.md                  # demo walkthrough
 │   ├── tokenize/
+│   │   ├── main.cpp                   # tokenize demo
+│   │   └── README.md                  # demo walkthrough
 │   ├── chat_completion/
+│   │   ├── main.cpp                   # chat-completion demo
+│   │   └── README.md                  # demo walkthrough
 │   ├── streaming/
+│   │   ├── main.cpp                   # streaming demo
+│   │   └── README.md                  # demo walkthrough
 │   └── custom_backend/
+│       └── main.cpp                   # custom-backend demo
 │
 ├── scripts/
 │   ├── build.sh
@@ -155,7 +307,6 @@ tekom/
 │   ├── clean.sh
 │   ├── format.sh
 │   ├── lint.sh
-│   ├── clang_tidy.sh
 │   ├── run_tests.sh
 │   ├── run_benchmarks.sh
 │   ├── profile_cpu.sh
@@ -163,47 +314,53 @@ tekom/
 │   ├── generate_docs.py
 │   ├── download_models.py
 │   ├── download_test_data.py
-│   └── package_release.py
+│   ├── package_release.py
+│   └── memory_watcher.sh              # kills model run if free RAM <10% or swap grows >3GiB
 │
 ├── standards/
-│   ├── architecture.md
-│   ├── coding.md
-│   ├── naming.md
-│   ├── formatting.md
-│   ├── documentation.md
-│   ├── testing.md
-│   ├── benchmarking.md
-│   ├── commits.md
-│   ├── review.md
-│   └── ai_usage.md
+│   ├── audit_format.md                # audit report format
+│   ├── benchmark_format.md            # benchmark report format
+│   ├── plan_format.md                 # plan (.plan.md) format
+│   ├── report_format.md               # report format
+│   ├── review_format.md               # review format
+│   └── test_format.md                 # test report format
 │
-├── tasks/
-│   ├── backlog/
-│   ├── active/
-│   ├── completed/
-│   └── templates/
+├── specs/
+│   ├── state.yaml                     # current project state
+│   ├── some docs.md                   # Phase 9 spec (OpenAI/Anthropic-compatible serving)
+│   ├── test.md                        # scratch notes
+│   ├── diagnostic/
+│   │   ├── kv_cache_diagnostic_report.md # diagnostic report
+│   │   ├── phase_6.11.6_diagnostic_report.md # diagnostic report
+│   │   ├── phase_6.11.8_diagnostic_report.md # diagnostic report
+│   │   └── src_vs_include_tekom_analysis.md # src-vs-include analysis
+│   ├── final/
+│   │   ├── phase_6.11.5_final_report.md # final report
+│   │   ├── phase_6.11.7_final_report.md # final report
+│   │   └── phase_6.11.9_final_report.md # final report
+│   ├── plans/
+│   │   ├── GGUF_PARSER_FIX_PLAN.md    # implementation plan
+│   │   ├── HF_MODEL_LOADING_PLAN.md   # implementation plan
+│   │   ├── LLAMA_CPP_FLAGS_PLAN.md    # implementation plan
+│   │   ├── SECURITY_OOM_REMEDIATION_PLAN.md # implementation plan
+│   │   ├── TEST_FRAMEWORK_PLAN.md     # implementation plan
+│   │   ├── TOKENIZER_IMPLEMENTATION_PLAN.md # implementation plan
+│   │   └── WEB_UI_PLAN.md             # implementation plan
+│   └── tech-architecture/
+│       ├── conv.txt                   # conversation transcript
+│       └── tech-stack.md              # tech-stack overview
 │
-├── prompts/
-│   ├── architecture/
-│   ├── implementation/
-│   ├── testing/
-│   ├── documentation/
-│   └── review/
+├── Improvement suggestions/
+│   ├── decode improvements.md         # decode-path improvement ideas
+│   └── prefill improvements.md        # prefill-path improvement ideas
 │
-├── templates/
-│   ├── adr_template.md
-│   ├── benchmark_template.cpp
-│   ├── example_template.cpp
-│   ├── subsystem_template.md
-│   ├── task_template.md
-│   ├── test_template.cpp
-│   └── cmake_template.txt
-│
-├── progress/
-│   ├── milestones.md
-│   └── daily_log.md
-│
-└── third_party/
+└── templates/
+    ├── audit_template.md              # audit report template
+    ├── benchmark_template.md          # benchmark report template
+    ├── plan_template.md               # plan template
+    ├── report_template.md             # report template
+    ├── review_template.md             # review template
+    └── test_template.cpp
 ```
 
 ---
@@ -218,8 +375,11 @@ Explains **why** the engine is designed the way it is.
 
 **Contains**
 
+* Subsystem READMEs (why + known gaps)
 * Architecture
 * Design decisions
+* Diagnostics
+* Reports
 * Contracts
 * API documentation
 * Development guides
@@ -290,11 +450,13 @@ Example:
 ```
 tekom_core
 tekom_backend
+tekom_ir
 tekom_runtime
 tekom_model
 tekom_tokenizer
 tekom_server
 tekom_util
+tekom  (unified: compiles all of the above)
 ```
 
 ---
@@ -374,6 +536,7 @@ Contains:
 * formatting
 * linting
 * profiling
+* memory monitoring
 * release packaging
 * documentation generation
 
@@ -391,50 +554,22 @@ These are project rules, not suggestions.
 
 Examples:
 
-* coding style
-* architecture rules
-* naming
-* documentation
-* testing
-* benchmarking
-* commit conventions
+* plan format
+* test format
+* review format
+* audit format
+* benchmark format
+* report format
 
 ---
 
-## tasks/
+## specs/
 
 **Purpose**
 
-Track development work.
+Working documents: plans, diagnostics, final reports, and tech-architecture notes.
 
-Structure:
-
-```
-backlog/
-active/
-completed/
-templates/
-```
-
-Every significant feature should begin as a task.
-
----
-
-## prompts/
-
-**Purpose**
-
-Reusable prompts for AI development.
-
-Examples:
-
-* implement subsystem
-* review code
-* generate tests
-* write documentation
-* refactor code
-
-These are development prompts, **not inference prompts**.
+Unlike `docs/`, specs are process artifacts, not canonical documentation.
 
 ---
 
@@ -446,60 +581,36 @@ Reusable starting points.
 
 Examples:
 
-* subsystem documentation
-* ADRs
-* tasks
-* benchmarks
+* plans
 * tests
-* examples
+* reviews
+* audits
+* benchmarks
+* reports
 
 This keeps every new addition consistent.
 
 ---
 
-## progress/
-
-Development history.
-
-Contains:
-
-* milestones
-* progress logs
-
-Useful for tracking long-term evolution.
-
----
-
-## third_party/
-
-External dependencies.
-
-Rules:
-
-* Never modify directly.
-* Prefer upstream updates.
-* Keep local patches isolated and documented.
-
----
 
 # Repository Relationships
 
 Every major subsystem should exist across the repository like this:
 
 ```
-Tensor
+Model
 
-docs/subsystems/core.md
+docs/subsystems/model/README.md
         ↓
-include/tekom/core/tensor.h
+include/tekom/model/llama_model.h
         ↓
-src/core/tensor.cpp
+src/model/llama_model.cpp
         ↓
-tests/core/tensor_tests.cpp
+tests/model/test_model_metadata.cpp
         ↓
-benchmarks/core/tensor_benchmark.cpp
+benchmarks/model/
         ↓
-examples/hello_tensor/
+examples/load_model/
 ```
 
 The same pattern applies to every subsystem.
@@ -539,12 +650,12 @@ No feature is considered complete until all relevant stages are complete.
 New contributors (human or AI) should read the repository in this order:
 
 1. README.md
-2. repo_map.md
-3. AI_GUIDE.md
-4. standards/
-5. docs/architecture/
-6. docs/subsystems/
-7. tasks/active/<task>.md
+2. AGENTS.md
+3. repo_map.md
+4. PRD.md
+5. standards/
+6. docs/architecture/
+7. docs/subsystems/
 
 Only then should implementation begin.
 
@@ -559,8 +670,8 @@ Only then should implementation begin.
 * Documentation explains *why*.
 * Source code implements *how*.
 * Standards define the rules.
-* Tasks define the work.
-* AI_GUIDE defines how contributors and AI agents collaborate.
+* Plans (.plan.md) define the work.
+* AGENTS.md defines how contributors and AI agents collaborate.
 
 ---
 
@@ -580,7 +691,7 @@ The repository is layered. Directories may only depend on layers below them unle
                                    │
                                    ▼
                          ┌────────────────────┐
-                         │     AI_GUIDE.md    │
+                         │     AGENTS.md      │
                          └─────────┬──────────┘
                                    │
                                    ▼
@@ -623,7 +734,7 @@ README
     ↓
 repo_map
     ↓
-AI_GUIDE
+AGENTS
     ↓
 standards
     ↓
@@ -762,7 +873,7 @@ Every subsystem should follow the same structure.
 Subsystem
 │
 ├── docs/
-│   └── subsystems/<subsystem>.md
+│   └── subsystems/<subsystem>/README.md
 │
 ├── include/
 │   └── tekom/<subsystem>/
@@ -783,14 +894,14 @@ Subsystem
 Example:
 
 ```text
-Runtime
+Tokenizer
 │
-├── docs/subsystems/runtime.md
-├── include/tekom/runtime/
-├── src/runtime/
-├── tests/runtime/
-├── benchmarks/runtime/
-└── examples/runtime/
+├── docs/subsystems/tokeniser/README.md
+├── include/tekom/tokenizer/
+├── src/tokenizer/
+├── tests/tokenizer/
+├── benchmarks/tokenizer/
+└── examples/tokenize/
 ```
 
 Every major subsystem should mirror this structure.
@@ -917,15 +1028,15 @@ If a rule changes, update the standard—not just the implementation.
 
 ---
 
-## Tasks Drive Development
+## Plans Drive Development
 
 Large work should never begin without:
 
 ```text
-tasks/active/<task>.md
+.plan.md
 ```
 
-The task becomes the source of truth for implementation.
+The plan becomes the source of truth for implementation.
 
 ---
 
@@ -938,7 +1049,7 @@ README
     ↓
 repo_map
     ↓
-AI_GUIDE
+AGENTS
     ↓
 standards
     ↓
@@ -946,7 +1057,7 @@ docs/architecture
     ↓
 docs/subsystems
     ↓
-tasks/active
+PRD
     ↓
 include
     ↓
@@ -1006,11 +1117,8 @@ Following this structure keeps tekom scalable, discoverable, and consistent for 
 | scripts/ | DevOps | Automation |
 | cmake/ | Build | Build system |
 | standards/ | Architecture | Conventions |
-| tasks/ | Planning | Development tracking |
-| prompts/ | AI Workflow | AI prompts |
 | templates/ | Repository | Reusable templates |
-| progress/ | PM | History |
-| third_party/ | Dependencies | External libraries |
+| specs/ | Planning | Working specs, plans, reports |
 
 # Engine Module Dependency Graph
 
@@ -1029,22 +1137,21 @@ Tokenizer Model
   CPU CUDA Metal
       ↓
      Core
-      ↓
-     Util
 ```
 
 Higher layers may depend on lower layers. Lower layers must never depend on higher layers.
 
 # Library Boundaries
 
-- tekom_util → no internal deps.
-- tekom_core → util
-- tekom_backend → core, util
+- tekom_core → no internal deps.
+- tekom_backend → core
 - tekom_ir → core, backend
 - tekom_model → ir, backend, core
 - tekom_tokenizer → core
 - tekom_runtime → core, backend, model, tokenizer
 - tekom_server → runtime
+- tekom_util → no internal deps.
+- tekom → all of the above (unified build)
 
 Every library builds independently. Circular dependencies are prohibited.
 

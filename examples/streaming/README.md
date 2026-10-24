@@ -11,7 +11,7 @@ Demonstrates streaming text generation from a loaded model.
 
 ## Prerequisites
 
-- CMake 3.20+
+- CMake 3.18+
 - C++17 compatible compiler
 - A GGUF model file (optional - see usage below)
 
@@ -26,12 +26,12 @@ cmake --build build --target streaming
 
 With a model file:
 ```bash
-./build/streaming path/to/model.gguf
+./build/examples/streaming path/to/model.gguf
 ```
 
 Without a model file:
 ```bash
-./build/streaming
+./build/examples/streaming
 ```
 
 ## Expected Output (with model)

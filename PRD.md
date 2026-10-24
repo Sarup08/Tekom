@@ -49,9 +49,9 @@ tekom Engine is a low-level, zero-dependency C++17 machine learning inference en
 - A **TransformerExecutor** + **LayerScheduler** pipeline for actual GPU/CPU inference (replacing the previous synthetic-logits demo mode).
 - A **MemoryPlanner** for tensor lifetime analysis and scratch buffer management.
 - A **GpuTensorTracker** for GPU residency management.
-- A **standalone HTTP server** (`aief_server`) exposing OpenAI-compatible (`/v1/chat/completions`, `/v1/completions`, `/v1/models`) and Anthropic-compatible (`/v1/messages`) APIs, with SSE streaming and a web chat UI.
+- A **standalone HTTP server** (`llama_server`, built as the `tekom_server` static library with CLI entry point `src/server/main_server.cpp`; no CMake executable target wires it into a binary yet) exposing OpenAI-compatible (`/v1/chat/completions`, `/v1/completions`, `/v1/models`) and Anthropic-compatible (`/v1/messages`) APIs, with SSE streaming and a web chat UI.
 
-The project is organized in phases (Phase 5 through Phase 9), with each phase adding a layer of capability. There is no web framework dependency, no external ML library, and no test framework — verification is done via inline assertions in demo executables and dedicated test binaries (`test_tokenizer`, `test_unigram`, `test_tokenizers`, `test_transformer_executor`, `test_server_tokenizer`, `test_gguf_parser`).
+The project is organized in phases (Phase 5 through Phase 9), with each phase adding a layer of capability. There is no web framework dependency, no external ML library, and no test framework — verification is done via inline assertions in the six example executables (`hello_tensor`, `tokenize`, `load_model`, `chat_completion`, `streaming`, `custom_backend`) and in self-contained test binaries that CMake auto-generates from `tests/<area>/test_*.cpp|.mm` (47 CTest entries named `<area>_<test>`).
 
 ---
 
@@ -118,7 +118,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 
 ### 3.3 Operations
 
-- **FR-3.1:** Supported ops: `Add`, `Mul`, `Matmul`, `Sum`, `Relu`, `Transpose`, `Negate`, `Fill`.
+- **FR-3.1:** Supported ops: `Add`, `Mul`, `Matmul`, `Sum`, `Relu`, `Transpose`, `Negate`, `Fill`, `RmsNorm`, `SwiGLU`.
 - **FR-3.2:** Each op MUST implement `IOperation` with `inputs()`, `outputs()`, `evaluate()`, and `name()`.
 - **FR-3.3:** Each op MUST have a tape-aware counterpart (e.g., `add_tape`, `mul_tape`) that records the operation on a `GradientTape`.
 - **FR-3.4:** `Matmul` MUST compute C = A @ B where A is [M×K] and B is [K×N], producing C of shape [M×N].
@@ -137,7 +137,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 ### 3.5 Quantization
 
 - **FR-5.1:** `quantize_tensor(input, type, allocator)` MUST return a `QuantizedTensor` wrapping a quantized tensor and its `QuantParams` (scale, zero_point, block_size).
-- **FR-5.2:** Supported quantization types: `NONE` (FP32), `BF16`, `INT8` (per-tensor), `INT4` (block-wise, block_size=32).
+- **FR-5.2:** Supported quantization types: `NONE` (FP32), `BF16`, `INT8` (per-tensor), `INT4` (block-wise, block_size=32). (The enum is `QuantScheme` in `tekom/core/quantization.h`, distinct from the GGUF-mirror `QuantType` in `tekom/core/types.h`.)
 - **FR-5.3:** `dequantize_tensor(quantized, type, allocator)` MUST convert back to float32.
 - **FR-5.4:** `QuantizedTensor` MUST be a separate struct (not a property of `Tensor`) because `Tensor` is immutable.
 
@@ -182,7 +182,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 ### 3.10 LLM Components
 
 - **FR-9.1:** `llama_model` MUST load GGUF or safetensors files and extract metadata (architecture, layers, heads, embedding dim, vocab size, RoPE params).
-- **FR-9.2:** `llama_model` MUST support 26 quantization types (F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q8_1, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, Q8_K, IQ2_XXS, IQ2_XS, IQ3_XXS, IQ1_S, IQ4_NL, IQ3_S, IQ2_S, IQ4_XS, IQ1_M, IQ8_S, FP8_E4M3, FP8_E5M2). (Note: the last enum value `FP8_E5M2 = 27` is the max enum value, not the count — there are 26 types.)
+- **FR-9.2:** `llama_model` MUST support 33 quantization types (the 24 reference-compatible GGUF types: F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q8_1, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, Q8_K, IQ2_XXS, IQ2_XS, IQ3_XXS, IQ1_S, IQ4_NL, IQ3_S, IQ2_S, IQ4_XS, IQ1_M, BF16 — plus the tekom-specific types isolated at 100+ so they never collide with a real GGUF type byte: Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0, IQ8_S, FP8_E4M3, FP8_E5M2). (The enum is `llama_quant_type`, mirroring `QuantType` in `tekom/core/types.h`.)
 - **FR-9.3:** `llama_model` Config carries `lora_path` and `lora_scales` fields, but LoRA adapter application is **not implemented** in `load()` (zero LoRA references in `llama_model.cpp` — pending).
 - **FR-9.4:** `llama_model` MUST expose `get_weight(name)` and `get_weight_data(name)` for accessing dequantized weight data.
 - **FR-9.5:** `llama_model` MUST support `model_alias`, `tensor_split`, `defrag_threshold`, and `seed` configuration.
@@ -197,7 +197,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 - **FR-9.14:** `TransformerExecutor` MUST orchestrate transformer layer execution with prefill, decode, and complete modes.
 - **FR-9.15:** `TransformerExecutor` MUST support async execution via `AsyncHandle`.
 - **FR-9.16:** `LayerScheduler` MUST manage DAG-based execution plans with dependency tracking and stream/queue management.
-- **FR-9.17:** `WeightDispatcher` MUST preserve GGUF quantization metadata and dispatch to appropriate GEMV kernels (Q4_0, Q8_0, FP8_E5M2).
+- **FR-9.17:** `WeightDispatcher` MUST preserve GGUF quantization metadata and dispatch to appropriate GEMV kernels (all 30 quantized types route through the backend-generic `dispatch_gemv`; F32/F16/BF16 use plain FP32 matmul).
 
 ### 3.11 HTTP Server
 
@@ -265,7 +265,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 |------|----------|-------------|
 | `IOperation` | `tekom/core/operation.h` | Abstract base: `inputs()`, `outputs()`, `evaluate()`, `name()`. |
 | `OpPtr` | `tekom/core/operation.h` | `std::shared_ptr<IOperation>`. |
-| `AddOp`, `MulOp`, `MatmulOp`, `SumOp`, `ReluOp`, `TransposeOp`, `NegateOp`, `FillOp` | `tekom/core/ops.h` | Concrete ops, each holding input/output `Tensor` vectors. Dispatch through `BackendFactory`. |
+| `AddOp`, `MulOp`, `MatmulOp`, `SumOp`, `ReluOp`, `TransposeOp`, `NegateOp`, `FillOp`, `RMSNormOp`, `SwiGLUOp` | `tekom/core/ops.h` | Concrete ops, each holding input/output `Tensor` vectors. Dispatch through `BackendFactory`. |
 
 ### 4.3 Execution Types
 
@@ -279,8 +279,8 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `QuantType` | `tekom/core/quantization.h` | Enum: `NONE`, `BF16`, `INT8`, `INT4`. |
-| `QuantParams` | `tekom/core/quantization.h` | `QuantType type`, `float scale`, `float zero_point`, `int32_t block_size`. |
+| `QuantScheme` | `tekom/core/quantization.h` | Enum: `NONE`, `BF16`, `INT8`, `INT4`. (The canonical GGUF-mirror `QuantType` enum lives in `tekom/core/types.h`.) |
+| `QuantParams` | `tekom/core/quantization.h` | `QuantScheme type`, `float scale`, `float zero_point`, `int32_t block_size`. |
 | `QuantizedTensor` | `tekom/core/quantization.h` | Wraps `Tensor tensor` + `QuantParams params`. |
 
 ### 4.5 Backend Types
@@ -292,7 +292,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 | `CpuBackend` | `tekom/backend/cpu/cpu_backend.h` | Backend ID: `"cpu:simd"`. |
 | `CudaBackend` | `tekom/backend/cuda/cuda_backend.h` | Backend ID: `"cuda:0"`, `is_available()` check. |
 | `MetalBackend` | `tekom/backend/metal/metal_backend.h` | Backend ID: `"metal:gpu"`, `is_available()` check. |
-| `KernelCapability` | `tekom/backend/backend.h` | Struct describing supported operations: add, mul, fill, matmul, rms_norm, swiglu, yarn_rope, gemv_q4_0, gemv_q8_0, gemv_fp8_e5m2, flash_attention, paged_attention, fused kernels. |
+| `KernelCapability` | `tekom/backend/backend.h` | Struct describing supported operations: add, mul, fill, matmul, rms_norm, swiglu, yarn_rope, gemv (generic type-switched `dispatch_gemv`), gemv_q4_0, gemv_q8_0, gemv_fp8_e5m2, flash_attention, paged_attention, paged_attention_fp8, paged_attention_int8, fused kernels. |
 | `IBackend` | `tekom/backend/backend.h` | Abstract interface with `backend_id()`, `device_type()`, `capabilities()`, device transfer methods, and dispatch methods. |
 | `BackendFactory` | `tekom/backend/backend_factory.h` | Singleton for backend selection with device-aware routing and CPU fallback. |
 | `GpuTensorTracker` | `tekom/runtime/transformer_executor.h` | Tracks GPU-resident tensors with named registration and `ensure_on_device()`. |
@@ -328,8 +328,8 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 
 | Type | Location | Description |
 |------|----------|-------------|
-| `llama_quant_type` | `tekom/model/llama_model.h` | Enum: 27 quantization types (F32 through FP8_E5M2). |
-| `llama_arch` | `tekom/model/llama_model.h` | Enum: OTHER, LLAMA, FALCON, BAICHUAN, GROK, GPT2, GPTJ, GPT_BIGCODE, MPT, BLOOM, STABLELM, PHI2, PHI3, QWEN2, QWEN2MOS, ERNIE4_5, PLATERO, MISTRAL, COSMO, COHERE, DEEPSEEK2. |
+| `llama_quant_type` | `tekom/model/llama_model.h` | Enum: 33 quantization types (24 reference-compatible GGUF codes 0–30 with gaps, plus 9 tekom-specific at 100+; mirrors `QuantType` in `tekom/core/types.h`). |
+| `llama_arch` | `tekom/model/llama_model.h` | Enum: OTHER, LLAMA, FALCON, BAICHUAN, GROK, GPT2, GPTJ, GPT_BIGCODE, MPT, BLOOM, STABLELM, PHI2, PHI3, QWEN2, QWEN2MOS, ERNIE4_5, PLATERO, MISTRAL, COSMO, COHERE, DEEPSEEK2, LFM2. |
 | `llama_model_config` | `tekom/model/llama_model.h` | Model loading config: path, alias, LoRA, GPU layers, tensor_split, flash attention, KV cache type, RoPE params, context/batch size, seed, memory_f16, no_mmap, mlock, defrag_threshold. |
 | `llama_model_meta` | `tekom/model/llama_model.h` | Model metadata: name, architecture, n_vocab, n_ctx_train, n_embd, n_layer, n_head, n_head_kv, n_ff, RoPE params. |
 | `llama_tensor_info` | `tekom/model/llama_model.h` | Per-tensor: name, shape, quant type, dequantized dtype, offset, size. |
@@ -449,8 +449,8 @@ class GradientTape {
 ### 5.4 Quantization
 
 ```cpp
-QuantizedTensor quantize_tensor(const Tensor& input, QuantType type, shared_ptr<IMemoryAllocator> allocator);
-Tensor dequantize_tensor(const QuantizedTensor& input, QuantType type, shared_ptr<IMemoryAllocator> allocator);
+QuantizedTensor quantize_tensor(const Tensor& input, QuantScheme type, shared_ptr<IMemoryAllocator> allocator);
+Tensor dequantize_tensor(const QuantizedTensor& input, QuantScheme type, shared_ptr<IMemoryAllocator> allocator);
 QuantParams get_quant_params(const Tensor& tensor);
 ```
 
@@ -789,12 +789,12 @@ The embedded web UI (`WebUI::get_html()`) provides a browser-based chat interfac
 - **Communication:** POSTs to `/v1/chat/completions` with `stream: true` for SSE streaming.
 - **Features:** Message display, streaming token-by-token, send button.
 
-### 6.2 CLI Interface (aief_server)
+### 6.2 CLI Interface (main_server.cpp)
 
-The server is a CLI application with extensive flags:
+The server is a CLI application (entry point `src/server/main_server.cpp`, built into the `tekom_server` static library — no CMake executable target produces a standalone server binary yet) with extensive flags:
 
 ```
-aief_server [options]
+main_server [options]
 
 Model:
   -m, --model <path>           GGUF/Safetensors model file
@@ -897,25 +897,25 @@ Sampling:
 | Section | Issue | Details |
 |---------|-------|---------|
 | **Server Tokenizer** | Implemented | The full `Tokenizer` library (BPE/WordPiece/Unigram) is loaded by `llama_model::load_tokenizer()` and is now fully wired into the HTTP server's request/response path. `llama_server::tokenize()`/`detokenize()` route through the model's real tokenizer when a model is loaded; the simplified identity/hash tokenizer remains only as an explicit demo-mode fallback (no model loaded). `start_async()` loads the tokenizer at startup and warns on vocab-size mismatch; chat/completions/messages handlers surface tokenization errors as `500`. |
-| **GPU Kernels** | Implemented (verified) | CUDA and Metal backends provide real GPU kernels for matmul, elementwise, RMSNorm, FlashAttention-2, and PagedAttention, dispatched via `BackendFactory` capability routing. FlashAttention-2 is implemented for both CUDA (`flash_attn_v2_kernel` + split-K for long sequences) and Metal (`flash_attention_v2` shader). **Verified:** `test_cpu_gpu_comparison` reports 0.000000 max absolute difference across all layers (CPU vs GPU), stable across runs — the earlier CPU-vs-GPU divergence traced to an uninitialized flash-attention output buffer on the CPU side, now zeroed before dispatch. PagedAttention KV cache is implemented in CPU and Metal; CUDA PagedAttention kernel coverage is not yet verified. GGUF dequantization for all 27 quantization types is not yet complete. |
-| **IR Executor** | Limited op coverage | The executor only handles ADD, MUL, MATMUL. Other IR op types (LINEAR, CONV2D, RESHAPE, etc.) are defined but not executed. |
-| **GGUF Dequantization** | Partial | The GGUF parser loads tensor data via the IR layer. The `WeightDispatcher` now preserves quantization metadata (Q4_0, Q8_0, FP8), but full dequantization for all 27 quantization types is not yet complete. |
+| **GPU Kernels** | Implemented (verified) | CUDA and Metal backends provide real GPU kernels for matmul, elementwise, RMSNorm, FlashAttention-2, and PagedAttention, dispatched via `BackendFactory` capability routing. FlashAttention-2 is implemented for both CUDA (`flash_attn_v2_kernel` + split-K for long sequences) and Metal (`flash_attention_v2` shader). **Verified:** `runtime_test_metal_transformer` compares transformer prefill/decode against a CPU reference across CPU + Metal + CUDA backends, and `runtime_test_gpu_validation` checks RMSNorm against the CPU reference. PagedAttention: the KV-cache manager (`llama_kv_cache_view`) is CPU-side C++; a native paged-attention kernel is implemented on Metal (`paged_attention_v1` shader, `caps.paged_attention=true`) and CUDA (`paged_attention_v1_cuda`, unverified — no CUDA device in this environment), while the CPU backend reports `paged_attention=false` (attention gathers through the KV view). GGUF dequantization is complete for all 33 quantization types via `dequant_element`/`can_dequant` (`src/core/quant_block.cpp`). |
+| **IR Executor** | Limited op coverage | The executor handles ADD, MUL, MATMUL, RELU, LINEAR, RESHAPE, TRANSPOSE, CONCAT, IDENTITY, WEIGHT, RMS_NORM, SWIGLU, ROPE, PAGED_ATTENTION, and the fused FUSED_RMSNORM_GEMV / FUSED_SWIGLU ops. Only CONV2D remains unexecuted (the `default:` case breaks silently). |
+| **GGUF Dequantization** | Implemented | The GGUF parser loads tensor data via the IR layer. The `WeightDispatcher` preserves quantization metadata, and full dequantization is implemented for all 33 quantization types via `dequant_element`/`can_dequant` (`src/core/quant_block.cpp`). |
 | **ONNX Parser** | Minimal implementation | Uses protobuf-lite parsing; full ONNX op coverage is not verified. |
 | **Safetensors Parser** | Minimal implementation | Parsing logic exists but detailed format handling is not documented. |
 | **Model Forward Pass** | Implemented | `llama_context::encode()`/`decode()` now use the `TransformerExecutor` for real weight-based inference. The previous synthetic-logits demo mode has been replaced. |
-| **LoRA** | Config + partial | LoRA paths and scales are accepted as config. The `llama_model` loads LoRA adapters, but full adapter application during inference is under active development. |
+| **LoRA** | Config-only | LoRA paths and scales are accepted as config (`lora_path`, `lora_scales`), but `llama_model` loads no LoRA adapters — `load()` has zero LoRA references; adapter application is not implemented. |
 | **GBNF Grammar** | Simplified | Grammar state machine is defined in `llama_sampler` but full GBNF parsing is not implemented. `build_grammar()` and `mask_grammar()` are no-ops that allow all tokens. |
 | **YaRN RoPE Scaling** | Implemented | `apply_rope_yarn()` is fully implemented in `llama_context.cpp` with dynamic scale factor computation. Parameters are read from GGUF metadata. |
 | **Observability Export** | In-memory only | Metrics and traces are collected in-memory; no HTTP endpoint for Prometheus scraping is exposed. |
 | **Scheduler** | Implemented | `llama_scheduler` is fully implemented with chunked prefill (512-token chunks), continuous batching, TTFT/ITL tracking, and a background worker thread. |
 | **MemoryPlanner** | Implemented | `MemoryPlanner` with scratch buffers and tensor lifetime analysis is implemented but not yet integrated into the main inference path. |
-| **WeightDispatcher** | Implemented | `WeightDispatcher` loads weights with quantization awareness and provides GEMV dispatch. Full kernel coverage for all quantization types is not yet complete. |
+| **WeightDispatcher** | Implemented | `WeightDispatcher` loads weights with quantization awareness and routes single-token GEMV for all 30 quantized types via the backend-generic `dispatch_gemv` entry point (F32/F16/BF16 use FP32 matmul). Metal implements 22 dedicated raw-A GEMV kernels (Q4_0, Q8_0, FP8_E5M2, the six K-quant types, Q4_1, Q5_0, Q5_1, Q8_1, and the nine IQ types) with a dequant+matmul fallback for the remaining eight (Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0, IQ8_S, FP8_E4M3); CPU's generic `dispatch_gemv` covers the full set (dedicated kernels plus a `dequant_element` loop); CUDA has dedicated Q4_0/Q8_0/FP8_E5M2 kernels but its generic `dispatch_gemv` is not implemented, so CUDA falls back to matmul. |
 
 ### 8.2 Explicit Assumptions
 
 - **A-1:** The project is in active development across phases (5–9). Not all planned features are fully implemented.
 - **A-2:** The server is designed for single-model deployment (one model loaded per server instance).
-- **A-3:** The demo executables (`mlx_demo`, `demo_phase7`, `demo_phase8`, `demo_phase9`) and test executables (`test_tokenizer`, `test_unigram`, `test_tokenizers`, `test_transformer_executor`, `test_gguf_parser`) serve as the only tests — there is no test framework.
+- **A-3:** The six example executables (`hello_tensor`, `tokenize`, `load_model`, `chat_completion`, `streaming`, `custom_backend`) and the 47 self-contained CTest test binaries (auto-generated from `tests/<area>/test_*.cpp|.mm`, named `<area>_<test>`) serve as the only tests — there is no test framework.
 - **A-4:** The `static_cast<float*>` pattern used throughout the codebase bypasses type safety for non-FLOAT32 tensors. Consumers are expected to know the actual dtype.
 - **A-5:** The project assumes a Unix-like environment for the HTTP server (uses `<sys/socket.h>`, `<netinet/in.h>`). Windows support uses `<winsock2.h>` conditionally.
 - **A-6:** The KV cache block size defaults to 16 tokens. This is a tunable parameter exposed via the constructor.
@@ -955,9 +955,9 @@ Sampling:
 ## 10. Open Questions
 
 1. **Tokenizer integration** (resolved): The full `Tokenizer` library is now wired into the HTTP server's request/response path — `tokenize()`/`detokenize()` route through the model's real tokenizer when a model is loaded. Open follow-ups: (a) vocab-size mismatch between tokenizer and `n_vocab` is only warned, not reconciled; (b) `llama_context::complete()` still hardcodes EOS as token 0, which is inconsistent with real tokenizer EOS ids.
-2. **WeightDispatcher kernel coverage**: Which of the 27 GGUF quantization types have verified GEMV kernel implementations? Which fall back to FP32 dequantization?
-3. **FlashAttention status** (resolved): Implemented for both CUDA (`flash_attn_v2_kernel` + split-K for long sequences) and Metal (`flash_attention_v2` shader). Verified by `test_cpu_gpu_comparison` at 0.000000 max absolute difference across all layers (CPU vs GPU), stable across runs. Split-K at `seq_k > 2048` is a fixed heuristic.
-4. **PagedAttention kernels**: Are there native GPU kernels for PagedAttention, or does it fall back to CPU? What is the block size configuration?
+2. **WeightDispatcher kernel coverage** (resolved): all 30 quantized types route through the backend-generic `dispatch_gemv` entry point (F32/F16/BF16 use FP32 matmul). Metal has 22 dedicated raw-A kernels (Q4_0, Q8_0, FP8_E5M2, the six K-quant types, Q4_1, Q5_0, Q5_1, Q8_1, the nine IQ types) and a dequant+matmul fallback for the remaining eight (Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0, IQ8_S, FP8_E4M3); CPU's generic `dispatch_gemv` covers the full set; CUDA's generic entry is unimplemented (matmul fallback). Verified by `runtime_test_quant_gemv_kernel*`, `runtime_test_quant_golden`, `runtime_test_quant_e2e`, and `runtime_test_metal_quant_gemv`.
+3. **FlashAttention status** (resolved): Implemented for both CUDA (`flash_attn_v2_kernel` + split-K for long sequences) and Metal (`flash_attention_v2` shader). Verified by `runtime_test_metal_transformer` (transformer prefill/decode vs CPU reference across CPU + Metal + CUDA backends). Split-K at `seq_k > 2048` is a fixed heuristic.
+4. **PagedAttention kernels** (resolved): Metal has a native paged-attention kernel (`paged_attention_v1` shader, `caps.paged_attention=true`); the CPU backend reports `paged_attention=false` (the KV-cache manager is CPU-side C++ and attention gathers through the view); CUDA implements `paged_attention_v1_cuda` but it is unverified (no CUDA device in this environment). Block size defaults to 16 tokens and is configurable via the `llama_kv_cache_view` constructor.
 5. **MemoryPlanner integration**: Is the `MemoryPlanner` integrated into the `TransformerExecutor` inference loop, or is it still a standalone utility?
 6. **ContinuousBatchScheduler**: Is `ContinuousBatchScheduler` used alongside `llama_scheduler`, or is it a separate experimental path?
 7. **Async execution**: What is the current test coverage for `AsyncHandle` and async prefill/decode? Are there known issues with stream synchronization?
@@ -969,7 +969,7 @@ Sampling:
 
 Deferred items, not on the current critical path.
 
-- **CI / automated test workflow** (deferred 2026-10-03). No CI exists — the 42-test CTest suite plus a clean build is the gate, but it only runs manually. The build has **no external dependencies** for CPU+Metal (only `CUDAToolkit`, behind opt-in `ENABLE_CUDA`), so the gate is a single line: `cmake -S . -B build && cmake --build build -j && ctest --test-dir build --output-on-failure`. Two candidate approaches, neither adopted yet:
+- **CI / automated test workflow** (deferred 2026-10-03). No CI exists — the 47-test CTest suite plus a clean build is the gate, but it only runs manually. The build has **no external dependencies** for CPU+Metal (only `CUDAToolkit`, behind opt-in `ENABLE_CUDA`), so the gate is a single line: `cmake -S . -B build && cmake --build build -j && ctest --test-dir build --output-on-failure`. Two candidate approaches, neither adopted yet:
   - *Local gate:* a git `pre-push` hook running the gate (zero deps), and/or a file-watcher loop (`fswatch`/`swim`) for continuous feedback while coding.
   - *Hosted:* a GitHub Actions matrix — `macos-latest` (Metal+CPU) + `ubuntu-latest` (CPU), optional `cuda` runner — which requires the repo to live on a remote (there is currently **no git remote**).
 

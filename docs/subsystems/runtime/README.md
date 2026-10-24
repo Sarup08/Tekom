@@ -50,23 +50,25 @@ be rebuilt with `set_scheduler_config(...)`.
 
 ```
 execute_layer(layer_idx, input, output):
-  if CPU:      execute_attention(); execute_ffn();            # direct dispatch
-  else:       plan = build_gpu_layer_plan(); scheduler_->execute(plan)
+  sub = is_shortconv_layer(layer_idx)          # LFM2 hybrid archs: routed by weight presence
+  if CPU (or no scheduler):
+      (sub ? execute_shortconv : execute_attention)(); execute_ffn();   # direct dispatch
+  else: plan = build_gpu_layer_plan(); scheduler_->execute(plan)
 ```
 
-`build_gpu_layer_plan` wraps `execute_attention` + `execute_ffn` in a **single**
-`LayerOp.launch` lambda (no finer decomposition), so the scheduler runs the whole
-layer as one op.
+`build_gpu_layer_plan` wraps `execute_attention` (or `execute_shortconv` for LFM2
+hybrid shortconv blocks) + `execute_ffn` in a **single** `LayerOp.launch` lambda (no
+finer decomposition), so the scheduler runs the whole layer as one op.
 
 **`execute_attention`** (8-step pipeline):
-1. RMSNorm + Q/K/V projection, per weight:
-   - FP32-resident weights: fused RMSNorm + GEMV per token
-     (`dispatch_fused_rms_norm_gemv`).
-   - Raw-only quantized weights: per-token `dispatch_rms_norm` + one batched
-     `dispatch_gemm` per projection (M==1 → native GEMV kernel, M>1 →
-     shared-scratch dequant + matmul).
-2. Reshape Q/K/V `[n_tokens, n_embd]` → attention layout
-   `[n_tokens, n_heads, head_dim]` (`embd_to_attention`).
+1. Per-token `dispatch_rms_norm_with_weights` (scaled by the learned
+   `attn_norm`), then one batched `dispatch_gemm` per Q/K/V projection
+   (M==1 → native GEMV kernel on raw bytes, M>1 → shared-scratch dequant +
+   matmul) — the same path for FP32-resident and quantized weights.
+2. Reshape Q/K/V to attention layout (`embd_to_attention`): Q
+   `[n_tokens, n_heads, head_dim]`, K/V `[n_tokens, n_kv_heads, head_dim]`.
+   GQA: the K/V projection width is `n_kv_heads*head_dim`, not `n_embd` —
+   passing `n_embd` over-reads the weight and OOB-dequantizes (F10 fix).
 3. RoPE on Q and K (see `apply_rope` below).
 4. Write K/V into the paged KV cache (allocates cache blocks via the block table).
 5. Build a full K/V tensor from cached + current KV and dispatch
@@ -102,7 +104,8 @@ A backend-agnostic interface plus two implementations:
   footprint, and an `is_transfer` flag. The scheduler does **not** own the tensors
   (the `TransformerExecutor` retains residency).
 - `CudaLayerScheduler` — RAII `CudaStream`/`CudaEvent` wrappers; assigns ops to
-  streams by dependency, double-buffered scratch, `max_in_flight` backpressure.
+  streams by dependency, double-buffered scratch, per-stream in-flight tracking
+  (the `max_in_flight` knob is not yet enforced).
 - `MetalLayerScheduler` — one `id<MTLCommandQueue>` per stream, round-robin
   assignment, double-buffered scratch.
 - `create_layer_scheduler()` factory — returns the right subclass or a CPU fallback.
@@ -182,8 +185,9 @@ project_lm_head (dispatch_gemm) → logits
   one `LayerOp`, so the scheduler's multi-stream double buffering does not yet
   decompose or overlap the internal kernel launches — execution is effectively
   synchronous (`execute` = launch + wait).
-- **KV cache writes every layer per token.** The write loop copies K/V across all
-  `n_layer` layers for each token inside the attention loop.
+- **KV cache writes per token.** Each token's K/V is copied host-side, per KV
+  head, into this layer's cache slot inside the attention loop; a physical block
+  is allocated once per `block_size`-token block and shared across its tokens.
 - **Full-KV tensor is rebuilt each attention.** Building the concatenated K/V scans
   the whole `ctx_size` position range each call — O(ctx_size) work per attention.
 - **Non-square GEMV transposes on the host** into a scratch buffer on every

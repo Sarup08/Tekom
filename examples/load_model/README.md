@@ -10,7 +10,7 @@ Demonstrates loading a GGUF model file and extracting metadata.
 
 ## Prerequisites
 
-- CMake 3.20+
+- CMake 3.18+
 - C++17 compatible compiler
 - A GGUF model file (optional - see usage below)
 
@@ -25,12 +25,12 @@ cmake --build build --target load_model
 
 With a model file:
 ```bash
-./build/load_model path/to/model.gguf
+./build/examples/load_model path/to/model.gguf
 ```
 
 Without a model file:
 ```bash
-./build/load_model
+./build/examples/load_model
 ```
 
 ## Expected Output (with model)

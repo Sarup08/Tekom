@@ -8,7 +8,7 @@ normalizer → pre-tokenizer → core tokeniser → post-processor (BOS/EOS)
 ```
 
 Three core algorithms are supported and selected at load time — BPE, WordPiece, and
-Unigram — plus a small Unicode/UTF-8 toolkit they all build on.
+Unigram — plus a small Unicode/UTF-8 toolkit.
 
 > **Naming note:** the source folders use the American spelling `tokenizer`
 > (`src/tokenizer/`, `include/tekom/tokenizer/`) even though the doc lives under
@@ -33,7 +33,7 @@ Unigram — plus a small Unicode/UTF-8 toolkit they all build on.
 ## Build
 
 Part of the `tekom` static library, always compiled. No external dependencies —
-the JSON config loader is a hand-written `JsonParser` and all text iteration goes
+the JSON config loader is a hand-written `JsonParser` and text iteration goes
 through the bundled UTF-8 helpers.
 
 ## Architecture
@@ -47,15 +47,17 @@ pipeline. It is created from a JSON config via `Tokenizer::from_file` /
 - Reads `type` (`bpe` / `wordpiece` / `unigram`) and dispatches to the matching
   core-tokeniser constructor with `vocab`/`merges`/`pieces` from the JSON.
 - Reads `unk_token_id`, `bos_token_id`, `eos_token_id`, and the optional
-  `add_bos` / `add_eos` booleans (BPE only; `add_bos` defaults to false, `add_eos`
-  always false — llama.cpp's `llama-bpe` hardcodes BOS-on-encode and never appends
-  EOS, and this mirrors that: `MiniCPM5`'s tokenizer.json sets `"add_bos": true`).
+  `add_bos` / `add_eos` booleans (`add_bos` is BPE only; both default to false —
+  llama.cpp's `llama-bpe` hardcodes BOS-on-encode and never appends EOS, and this
+  mirrors that: `MiniCPM5`'s tokenizer.json sets `"add_bos": true`. When `add_eos`
+  is set, EOS is appended on encode).
 - `encode(text)` runs the four stages:
   1. **Normalizer** (if present) — transforms the text.
   2. **Pre-tokenizer** (if present) — splits into `Split`s; otherwise the whole
      string is one split.
   3. **Core tokeniser** — runs on each split's text and concatenates the IDs.
-  4. **Post-processor** — prepends BOS and appends EOS (when their IDs are > 0).
+  4. **Post-processor** — prepends BOS (when its ID is > 0); appends EOS only if
+     `add_eos` was set (and its ID is > 0).
 - `decode(tokens)` strips BOS/EOS, runs the core decoder, then returns the text
   (whitespace recovery between words is noted as simplified).
 
@@ -91,13 +93,13 @@ byte-level errors.
 
 **BPE** (`bpe_tokenizer.*`) — byte-level, matches llama.cpp's `llama-bpe` exactly
 - Pre-tokenization is the LLAMA3 regex
-  `(?:'[sS]|...)|[^\r\n\p{L}\p{N}]?\p{L}|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+`
+  `(?:'[sS]|...)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+`
   implemented as a hand-written codepoint scanner (C++ `std::regex` lacks
   `\p{L}`/`\p{N}` and the required lookaheads/backtracking). The `\p{L}` / `\p{N}` /
   `\s` tests come from the generated full-Unicode tables in `unicode_classes.*`
   (verified codepoint-for-codepoint against Python's `regex` module, which is the
   ground-truth oracle for the cross-validation corpus).
-- Each pre-token piece is mapped through the GPT-2 `bytes_to_chars` byte table
+- Each pre-token piece is mapped through the GPT-2 `chars_to_bytes` byte table
   (identity for printable ASCII, `U+0100..U+0142` for the rest, including space →
   `U+0120`), so pieces are strings of "byte characters" and merges never cross
   byte boundaries.
@@ -105,13 +107,13 @@ byte-level errors.
   token (the `ignore_merges` behavior); otherwise `bpe_merge` runs the classical
   leftmost-min-rank merge loop (O(n²) scan per iteration, tie-broken leftmost —
   the same deterministic order as the reference).
-- `merge_rank_` is a `map<string, size_t>` keyed by the **concatenation** of the
+- `merge_rank_` is an `unordered_map<string, size_t>` keyed by the **concatenation** of the
   pair (`left + right`); every merge entry from the JSON is ranked with no
   vocabulary filter (llama.cpp behavior — three LaTeX-escape merges in MiniCPM
   have results outside the vocab and can only ever terminate as UNK).
 - Final pieces not in the vocab emit `unk_token_id`.
 - `decode` maps each ID through the inverse vocab and back through
-  `chars_to_bytes` (byte-character → raw UTF-8 byte); the BOS string (`<s>`) is
+  `bytes_to_chars` (byte-character → raw UTF-8 byte); the BOS string (`<s>`) is
   skipped. `bytes_to_chars`/`chars_to_bytes` are the inverse pair of the GPT-2
   table.
 
@@ -133,15 +135,15 @@ byte-level errors.
 `utf8_decode(pos, valid)` returns a `uint32` codepoint and validates overlong
 encodings, continuation bytes, surrogate ranges, and the max codepoint.
 `utf8_encode` is the inverse (rejects surrogates). `utf8_validate` scans a full
-string. These are the single source of truth for Unicode iteration across the
-whole subsystem.
+string. These are the standard toolkit for Unicode iteration across the
+subsystem (the BPE core keeps a small local scanner of its own).
 
 ### 6. JSON config parser (`json_parser.h`)
 
 A self-contained JSON parser (no external library) used to load tokenizer configs.
 It exposes `JsonValue` with `is_object`, `is_array`, `as_string`, `as_int(default)`,
-and `as_object` iteration. It is also reused by the IR Safetensors parser, which is
-why it is a high-complexity component.
+and `as_object` iteration. The IR Safetensors parser defines its own minimal local
+JSON parser, so this one serves the tokenizer loader only.
 
 ## How a computation flows
 

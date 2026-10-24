@@ -22,7 +22,8 @@ engine never cares which format it was given.
 
 ## Build
 
-The IR subsystem is part of the `tekom` static library and is always compiled. It
+The IR subsystem is its own `tekom_ir` static library (also compiled into the
+unified `tekom` library) and is always compiled. It
 depends on `tekom/core` (`Tensor`, `Buffer`, `Shape`, `DType`, `IMemoryAllocator`,
 `Program`) and on the backend interface (`IBackend`, `CpuBackend`). No external
 format libraries are linked — GGUF/ONNX/Safetensors are parsed by hand.
@@ -76,14 +77,14 @@ Each parser reads a specific format and emits the same `IRGraph`:
   100+ to avoid colliding with the reference implementation's legacy/float slots).
 - **ONNX** (`onnx_parser.cpp`) — parses the protobuf wire format directly (hand-rolled
   field decoding, no protobuf dependency) for the common ops listed above.
-- **Safetensors** (`safetensors_parser.cpp`) — reads a JSON header (parsed with the
-  project's `JsonParser`) describing each tensor's dtype/shape, then maps the
+- **Safetensors** (`safetensors_parser.cpp`) — reads a JSON header (parsed with a
+  file-local minimal `JsonParser`) describing each tensor's dtype/shape, then maps the
   following raw bytes into weight layers.
 
 ### 3. Model discovery
 
 - **`HfCacheResolver`** resolves Hugging-Face repo IDs (and the
-  `org/repo::file` form) to a local cache path, handling the `models--org--repo`
+  `org/repo:file` form) to a local cache path, handling the `models--org--repo`
   directory layout, `snapshot/` → `blob/` symlinks, and best-GGUF auto-selection.
   Cache location honors `HF_HOME` / `HUGGINGFACE_HUB_CACHE` / `~/.cache/huggingface/hub`.
 - **`ModelLoader`** is the unified entry point. `resolve_path()` strips an `hf://`
@@ -105,10 +106,13 @@ Each parser reads a specific format and emits the same `IRGraph`:
 2. **Bind shapes** — merge the graph's `shape_bindings` and resolve symbolic hints
    (`resolve_shape`) to concrete `Shape`s.
 3. **Lower each layer** — basic ops call the `tekom/core/ops.h` helpers
-   (`add`/`mul`/`matmul`/`relu`/`transpose`); `WEIGHT` materializes a float32
-   `Buffer`; and `RMS_NORM` / `SWIGLU` / `ROPE` / `PAGED_ATTENTION` / the two
-   `FUSED_*` ops dispatch straight through the active backend (`IBackend`), which is
-   the GPU set via `set_backend()` or the built-in `CpuBackend`.
+   (`add`/`mul`/`matmul`/`relu`/`transpose`); `LINEAR` lowers to `matmul`+`add` and
+   `RESHAPE`/`CONCAT`/`IDENTITY` are direct copies; `WEIGHT` materializes a float32
+   `Buffer` (it throws for quantized tensors, which keep raw bytes only — the IR
+   path has no dequant step yet); `CONV2D` has no lowering case (it hits the silent
+   `default: break`); and `RMS_NORM` / `SWIGLU` / `ROPE` / `PAGED_ATTENTION` / the
+   two `FUSED_*` ops dispatch straight through the active backend (`IBackend`),
+   which is the GPU set via `set_backend()` or the built-in `CpuBackend`.
 
 `GraphOptimizer::fuse_ops(Program&)` is a thin marker no-op kept for API
 compatibility; the actual pattern matching lives in the executor.
@@ -146,10 +150,11 @@ IBackend::dispatch_*       # GPU (CUDA/Metal) or CpuBackend fallback
   `GgufParser::get_metadata` returns the full string map, which is what
   `llama_model::extract_metadata` consumes for architecture-prefixed dimension
   lookup (F8b).
-- Safetensors parsing relies on the shared `JsonParser`, which is a known
-  high-complexity hotspot in the tokenizer code.
-- `ModelLoader` sets the graph output to the last weight tensor, which works for
-  logits but is a convention, not a general graph-termination rule.
+- Safetensors parsing uses a file-local minimal JSON parser (flat key→string map)
+  in `safetensors_parser.cpp`, not the tokenizer's `JsonParser`.
+- The parsers set the graph output to the last weight tensor (GGUF: last tensor in
+  file order; safetensors: last key in the header map), which works for logits but
+  is a convention, not a general graph-termination rule.
 - **GGUF tensor offsets are data-section-relative** (see above). The parser used
   to treat them as absolute file offsets, which silently read the file header for
   the first tensor (offset 0) and a wrong region for the rest — dequant produced
@@ -161,8 +166,10 @@ IBackend::dispatch_*       # GPU (CUDA/Metal) or CpuBackend fallback
 
 ## Integration
 
-`IRExecutor` is the bridge from model files to the compute engine: the runtime and
-model layers load a model through `ModelLoader`, bind dynamic shapes via
-`bind_shape`, and run graphs with `compile`/`set_input`/`get_output`. Fused layers
-skip straight to the backend's `dispatch_fused_*` methods, so the optimizer directly
-reduces the number of kernels the backends must run.
+`IRExecutor` is the bridge from `IRGraph`s to the compute engine: `compile` lowers
+a parsed graph to a `Program`, `bind_shape` resolves dynamic shapes, and
+`set_input`/`get_output` run it. Fused layers skip straight to the backend's
+`dispatch_fused_*` methods, so the optimizer directly reduces the number of kernels
+the backends must run. It is not yet in the main inference path (PRD risk R-1): the
+model layer loads weights through `GgufParser`/`ModelLoader` and runs the forward
+pass via `TransformerExecutor` + `WeightDispatcher`.

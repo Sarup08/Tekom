@@ -11,7 +11,7 @@ Demonstrates loading and using a tokenizer for text encoding/decoding.
 
 ## Prerequisites
 
-- CMake 3.20+
+- CMake 3.18+
 - C++17 compatible compiler
 
 ## Building
@@ -24,7 +24,7 @@ cmake --build build --target tokenize
 ## Running
 
 ```bash
-./build/tokenize
+./build/examples/tokenize
 ```
 
 ## Expected Output
@@ -36,10 +36,10 @@ Tokenizer type: bpe
 Vocabulary size: 6
 
 Input: "Hello World"
-Tokens: [2, 3]
+Tokens: [2, 0, 0, 0, 0, 0, 0]
 
 Token IDs: [2, 3]
-Decoded: "Hello World"
+Decoded: "HelloWorld"
 
 Tokenizer example complete!
 ```

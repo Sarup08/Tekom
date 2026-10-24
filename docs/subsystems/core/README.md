@@ -14,7 +14,7 @@ know about any specific device.
 | `src/core/memory_planner.cpp` | `MemoryPlanner` — scratch buffers, lifetime-based buffer reuse, staging buffers. |
 | `src/core/gradient_tape.cpp` | `GradientTape` — reverse-mode autograd for a fixed set of ops. |
 | `src/core/quantization.cpp` | `quantize_tensor` / `dequantize_tensor` — BF16 / INT8 / INT4. |
-| `src/core/quant_block.cpp` | `quant_layout` / `dequant_element` / `can_dequant` / `bf16_to_float` / `f16_to_float` — per-block GGUF quant byte geometry + decode, shared by the parser and the CPU GEMV kernel. |
+| `src/core/quant_block.cpp` | `quant_layout` / `dequant_element` / `can_dequant` — per-block GGUF quant byte geometry + decode, shared by the parser and the CPU GEMV kernel (`bf16_to_float` / `f16_to_float` are inline in `quant_block.h`). |
 | `src/core/batching.cpp` | `ContinuousBatchScheduler` — priority batch queue. |
 | `src/core/observability.mm` | `Metrics`, `TraceSpan`/`TraceCollector`, `GPUProfiler` (Objective-C++, CUDA/Metal timing). |
 | `src/core/log.cpp` | Link glue for the header-only logging macros in `log.h`. |
@@ -105,7 +105,7 @@ Three cooperating pieces:
 ### 6. Quant decode module (`quant_block`)
 
 The one place that knows GGUF quant byte geometry and decode. Shared by the GGUF parser
-(`ir/gguf_parser.cpp`) and the CPU GEMV kernel (`backend/cpu/cpu_backend.cpp`). See
+(`ir/gguf_parser.cpp`) and the CPU GEMV kernel (`backend/cpu/cpu_backend.h`). See
 ADR 0001 (`docs/decisions/0001-quant-decode-module.md`).
 
 **API** (`include/tekom/core/quant_block.h`):
@@ -143,9 +143,9 @@ special cases). Mixing the two is a silent bit-level error.
   dequant to call).
 - **Q6_0** (enum 105, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/32, 4-bit. The name
   predates the classic 6-bit Q6_0 (which the reference implementation removed; real byte 42 is Q2_0).
-- **Q2_0** (enum 101, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/64, 2-bit. Shares
-  QK=64/18B geometry with real reference q2_0 (enum 42) but differs in scale format (bf16 vs
-  f16) and enum value, so it is not byte-compatible with real reference q2_0.
+- **Q2_0** (enum 101, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/64, 2-bit. Differs
+  from the real reference q2_0 (byte 42) in block size (QK=64 vs 32), scale format
+  (bf16 vs f16), and enum value, so it is not byte-compatible with real reference q2_0.
 
 **GEMV:** the CPU GEMV runs hoisted per-type kernels for Q4_0, Q8_0, Q4_K, Q6_K, Q5_K,
 Q8_K, Q5_1 (decode each element once per block); all other types use the uniform
@@ -198,10 +198,13 @@ quantize_tensor(w, INT8, allocator)     # → QuantizedTensor
   (maxrel=0); Q8_K uses f32 and IQ8_S uses i8. Only the 6 tekom-proprietary legacy types
   (Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0) still use `bf16_to_float`; they are
   self-consistent (roundtrip passes) and no real file maps to them. See §6 and ADR 0001.
-- **Off-CPU quantized GEMV is not wired.** `KernelCapability.gemv` defaults to `false`;
-  Metal and CUDA do not set it and their `dispatch_gemv` is a stub/throw, so on those
-  backends all quant types fall back to the FP32 matmul (weights are already dequantized
-  to FP32 by the parser). Quantized weights are only memory-efficient on CPU.
+- **Off-CPU quantized GEMV is partial.** `KernelCapability.gemv` defaults to `false`.
+  Metal sets it: its `dispatch_gemv` runs dedicated kernels for Q4_0/Q8_0/FP8_E5M2, all
+  K-quants, Q4_1/Q5_0/Q5_1/Q8_1, and the 9 IQ types, with a CPU-dequant + GPU-matmul
+  fallback for the remaining decodable types. CUDA still does not set it and its
+  `dispatch_gemv` throws, so all quant types fall back to the FP32 matmul there. The
+  parser keeps raw quant bytes; the weight dispatcher dequantizes on demand.
+  Quantized weights are memory-efficient where a GEMV kernel exists (CPU and Metal today).
 - **Q8_1 has no reference dequant.** The reference implementation provides no scalar `to_float` for q8_1 (only a
   vec_dot), so tekom's `qs*d` dequant is a tekom addition. Q8_1 **is** covered by the
   golden byte-exact test: the generator builds a real block via the reference *quantizer*,

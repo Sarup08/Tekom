@@ -70,6 +70,10 @@ Rules encoded in the module:
   not set it and their `dispatch_gemv` is a stub/throw, so on those backends all quant
   types fall back to the FP32 matmul (weights are already dequantized to FP32 by the
   parser). Quantized weights are only memory-efficient on CPU.
+  *Status (2026-10-16): no longer applies to Metal — `MetalBackend` now sets
+  `caps.gemv = true` and its `dispatch_gemv` routes to raw-A MSL kernels for Q4_0/Q8_0,
+  the K-family (Q2_K–Q8_K), Q4_1/Q5_0/Q5_1/Q8_1, all 9 IQ types, and FP8 E5M2.
+  CUDA remains a stub/throw.*
 - **Tekom-specific types.** 9 types sit in the 100+ enum range (Q1_0, Q2_0, Q2_1, Q3_0,
   Q3_1, Q6_0, IQ8_S, FP8_E4M3, FP8_E5M2); they are not real reference byte formats and are
   not covered by the golden byte-exact test (only finite-output E2E).

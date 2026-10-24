@@ -44,11 +44,11 @@ cd build && cmake .. && make
 Then run one of the examples:
 
 ```bash
-./hello_tensor   # tensor basics
-./tokenize       # tokenization
-./load_model     # load a model from disk (Safetensors / GGUF)
-./chat_completion# chat with the model
-./streaming      # streaming generation
+./examples/hello_tensor   # tensor basics
+./examples/tokenize       # tokenization
+./examples/load_model     # load a model from disk (Safetensors / GGUF)
+./examples/chat_completion# chat with the model
+./examples/streaming      # streaming generation
 ```
 
 Enable CUDA with `cmake -DENABLE_CUDA=ON ..` (needs the CUDA toolkit). Metal is

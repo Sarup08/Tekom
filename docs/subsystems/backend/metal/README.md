@@ -42,14 +42,14 @@ Wraps an `id<MTLDevice>` and creates one `id<MTLCommandQueue>` via
 Allocates device memory with `newBufferWithLength:options:` using
 `MTLResourceStorageModeShared` — Apple's **unified/shared memory**. Because CPU
 and GPU share the same physical memory on Apple Silicon, allocations are plain
-`MTLBuffer`s and no explicit copy is needed. `free()` tracks buffers in a mutex-
-protected map so it can release them on teardown.
+`MTLBuffer`s and no explicit copy is needed. `allocate()` tracks each buffer in a
+mutex-protected map so `free()` (and teardown) can release it.
 
 ### 3. `MetalBackend` (implements `IBackend`)
 
 The main entry point. Responsibilities:
 
-- **Constructor** — gets the default Metal device via `TLCreateSystemDefaultDevice()`.
+- **Constructor** — gets the default Metal device via `MTLCreateSystemDefaultDevice()`.
   If none exists it logs and returns (the factory then falls back to CPU); otherwise
   it creates the `MetalCommandQueue` and `MetalMemoryAllocator`.
 - **`copy_to_device` / `copy_from_device` — no-ops.** With `StorageModeShared` the
@@ -75,8 +75,9 @@ resulting `MTLComputePipelineState` is cached in `pipeline_cache_`.
   independent per kernel: a failure logs the MSL compiler message to stderr and
   leaves the key out of `pipeline_cache_`, so the affected dispatch warns per call
   and the remaining kernels still work (no throw, no early-terminate).
-- `get_or_create_pipeline(name)` returns the cached pipeline or recreates it if the
-  cache is empty.
+- `get_or_create_pipeline(name)` returns the cached pipeline, or logs an error and
+  returns `nullptr` if the key is missing (dispatch guards call
+  `initialize_hardware()` first when the cache is empty).
 
 ## How a computation flows
 
@@ -173,7 +174,7 @@ Not present in the Metal backend; dispatch methods only log a success message.
     weight's raw size.    The Q/K/simple-Q/IQ families (Q4_0/Q8_0, the six K
     super-blocks Q2_K..Q8_K, Q4_1/Q5_0/Q5_1/Q8_1, and the 9 IQ types) now have
     dedicated kernels; the dequant fallback remains only for the still-unkernelled
-    decodable types (F16/BF16, the tekom-internal Q1_0..Q6_0, and IQ8_S).
+    decodable types (F16/BF16, the tekom-internal Q1_0..Q6_0, FP8_E4M3, and IQ8_S).
 - `matmul_kernel` and the attention kernels are reference implementations; production
   would use `MPSMatrixMultiply` / MPS attention for performance.
 

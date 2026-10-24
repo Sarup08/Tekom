@@ -22,3 +22,5 @@ goldenref/
 
 # Per-task working plan (single source of truth for the current goal; team-only, never committed)
 .plan.md
+
+.claude/

@@ -10,7 +10,7 @@ A minimal example demonstrating basic tensor creation and operations.
 
 ## Prerequisites
 
-- CMake 3.20+
+- CMake 3.18+
 - C++17 compatible compiler
 
 ## Building
@@ -23,7 +23,7 @@ cmake --build build --target hello_tensor
 ## Running
 
 ```bash
-./build/hello_tensor
+./build/examples/hello_tensor
 ```
 
 ## Expected Output

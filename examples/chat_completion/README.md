@@ -11,7 +11,7 @@ Demonstrates loading a model and performing chat completion.
 
 ## Prerequisites
 
-- CMake 3.20+
+- CMake 3.18+
 - C++17 compatible compiler
 - A GGUF model file (optional - see usage below)
 
@@ -26,12 +26,12 @@ cmake --build build --target chat_completion
 
 With a model file:
 ```bash
-./build/chat_completion path/to/model.gguf
+./build/examples/chat_completion path/to/model.gguf
 ```
 
 Without a model file:
 ```bash
-./build/chat_completion
+./build/examples/chat_completion
 ```
 
 ## Expected Output (with model)

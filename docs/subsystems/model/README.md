@@ -12,13 +12,13 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 | `src/model/llama_context.cpp` | All three classes above — KV cache, forward pass, sampling, RoPE, **and** `llama_scheduler` |
 | `include/tekom/model/llama_scheduler.h` | `llama_scheduler` interface, `llama_request`, `request_type`, `prefill_state` |
 
-> Note: `llama_scheduler` is **declared** in `llama_scheduler.h` but **implemented** in `llama_context.cpp` (lines 866–1027). There is no separate `llama_scheduler.cpp`.
+> Note: `llama_scheduler` is **declared** in `llama_scheduler.h` but **implemented** in `llama_context.cpp` (lines 946–1104). There is no separate `llama_scheduler.cpp`.
 
 ## Build
 
 - Library target: `tekom_model` (STATIC) — links `tekom_ir`, `tekom_backend`, `tekom_core`.
-- Test: `test_phase619_sampler` (links `tekom`) — exercises the `llama_sampler`.
-- No dedicated model-load or context integration test exists; `test_real_model` is an integration test skipped in CTest (needs a GGUF file arg).
+- Tests (each links `tekom`): `model_test_sampling` — exercises the `llama_sampler`; `model_test_model_metadata` — GGUF metadata loading; `model_test_inference_e2e` — `llama_context::complete` loop on a synthetic model.
+- `test_real_model` is a file-based integration test skipped in CTest (needs a GGUF file arg).
 
 ## Architecture
 
@@ -26,7 +26,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
                         llama_model (weights + metadata)
   ┌──────────────────────────────────────────────────────────────┐
   │  llama_model::load()                                          │
-  │   .gguf  → GgufParser (get_metadata + parse → IRExecutor)     │
+  │   .gguf  → GgufParser (get_metadata + parse → IRGraph)        │
   │   .st/.saf/safetensors → ModelLoader::load                    │
   │   else → ModelLoader::load (format auto-detect)               │
   │   GGUF: float → FP32 weight_data_; quantized → raw_data only  │
@@ -73,11 +73,11 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 
 ## llama_context — inference context
 
-- Owns the paged KV cache (`llama_kv_cache_view`) and a `TransformerExecutor` (CPU backend). The executor does the real forward pass: Embedding → Transformer layers → Final RMSNorm → LM head → Logits.
+- Owns the paged KV cache (`llama_kv_cache_view`) and a `TransformerExecutor` on the `BackendFactory` best backend (CUDA > Metal > CPU). The executor does the real forward pass: Embedding → Transformer layers → Final RMSNorm → LM head → Logits.
 - `encode()` = `chunked_prefill()` (splits prompts into 512-token chunks, `PREFILL_CHUNK_SIZE`).
 - `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.
 - `complete()` = chunked prefill + autoregressive decode loop. Each step: `decode()` → `sampler.init(logits)` → `sampler.sample()`. Stops on token 0 (EOS).
-- **Fallback**: if the `TransformerExecutor` failed to initialize or is null, `forward_pass`/`decode` return **zero-filled placeholder logits** of shape `{n_tokens, max(n_vocab,32000)}`. Executor-init failure is **non-fatal** (logged only).
+- **Fallback**: if the `TransformerExecutor` failed to initialize or is null, `forward_pass`/`decode` return **zero-filled placeholder logits** of shape `{n_tokens, n_vocab}` (32000 when the model reports no vocab size). Executor-init failure is **non-fatal** (logged only).
 
 ### KV cache
 
@@ -107,7 +107,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 
 ## llama_scheduler — batched inference
 
-`llama_scheduler` (declared `llama_scheduler.h`, implemented `llama_context.cpp:866`):
+`llama_scheduler` (declared `llama_scheduler.h`, implemented `llama_context.cpp:946`):
 - `request_type`: `PREFILL`, `DECODE`, `COMPLETE`.
 - `submit()` queues a `llama_request`; `start()` launches a `scheduler_loop()` worker thread (`step()` every 1 ms); `stop()` joins it.
 - `step()` — moves queued → active up to `n_parallel_` slots (continuous batching), then dispatches:
@@ -120,7 +120,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 
 - **Server** (`server/README.md`): `llama_server` owns `llama_model` + `llama_context` + `llama_scheduler`; `ctx_->complete()` is the inference entry point.
 - **Runtime** (`runtime/README.md`): `TransformerExecutor` (created inside `llama_context`) is the actual compute; `WeightDispatcher` maps GGUF names → executor names.
-- **Tests**: `test_phase619_sampler` (sampling), `test_real_model` (integration, manual).
+- **Tests**: `model_test_sampling` (sampling), `model_test_model_metadata` (loading), `model_test_inference_e2e` (context), `test_real_model` (integration, manual).
 
 ## Gaps / caveats
 

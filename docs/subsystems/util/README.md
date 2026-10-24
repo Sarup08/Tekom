@@ -9,8 +9,8 @@ target exists and is linked, but it contains no implementation yet.
 | File | Role |
 | --- | --- |
 | `src/util/util.cpp` | The only source file. An empty stub. |
-| `CMakeLists.txt:159` | `add_library(tekom_util STATIC src/util/util.cpp)`. |
-| `CMakeLists.txt:201` | `src/util/util.cpp` is **also** listed in the main `tekom` library. |
+| `CMakeLists.txt:161` | `add_library(tekom_util STATIC src/util/util.cpp)`. |
+| `CMakeLists.txt:205` | `src/util/util.cpp` is **also** listed in the main `tekom` library. |
 
 There is no `include/tekom/util/` directory and no public header.
 

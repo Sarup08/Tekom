@@ -29,14 +29,15 @@ on any platform.
 
 ## Architecture
 
-The backend is a thin orchestration layer on top of the CUDA runtime. It does not
-contain math — the math lives in `cuda_kernels.cu`. Three components make it up:
+The backend is a thin orchestration layer on top of the CUDA runtime. It contains
+almost no math — most of it lives in `cuda_kernels.cu` (a few elementwise/matmul
+kernels are inline lambdas in `cuda_backend.cpp`). Three components make it up:
 
 ### 1. `CudaStream` (header-only, RAII)
 
 Wraps a single `cudaStream_t`. All kernel launches and transfers run on this
-stream so work can overlap with the default stream. Destroyed on teardown, with a
-`cudaStreamSynchronize` to drain pending work.
+stream so work can overlap with the default stream. `CudaBackend`'s destructor
+synchronizes the stream to drain pending work before destroying it.
 
 ### 2. `CudaMemoryAllocator` (implements `IMemoryAllocator`)
 
@@ -118,7 +119,7 @@ based) used by the reduction kernels.
 
 ## Profiling
 
-`CUDA_PROFILE(stream, name, bytes)` / `CUDA_PROFILE_END` wrap each kernel launch
+`CUDA_PROFILE(stream, name, bytes)` / `CUDA_PROFILE_END` wrap kernel launches
 with CUDA events and report timing/bytes to `GPUProfiler` when profiling is enabled.
 It is a no-op otherwise.
 
@@ -134,6 +135,6 @@ It is a no-op otherwise.
 ## Integration
 
 `BackendFactory` constructs a backend, reads its `capabilities()`, and routes ops
-there. When CUDA is unavailable (`HAVE_CUDA` undefined or no GPU), `CudaBackend`
-reports no capabilities and `is_available()` returns false, so the factory falls
-back to the CPU backend.
+there. When CUDA is unavailable (`HAVE_CUDA` undefined or no GPU),
+`CudaBackend::is_available()` returns false — and `capabilities()` is empty when
+compiled without `HAVE_CUDA` — so the factory falls back to the CPU backend.
