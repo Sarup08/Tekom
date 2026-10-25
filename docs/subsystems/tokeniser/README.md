@@ -22,7 +22,8 @@ Unigram — plus a small Unicode/UTF-8 toolkit.
 | `include/tekom/tokenizer/tokenizer_base.h` | `ITokenizer` interface (encode/decode/type/vocab_size). |
 | `include/tekom/tokenizer/normalizer.h` | `INormalizer` + Lowercase/Strip/Sequence normalizers. |
 | `include/tekom/tokenizer/pretokenizer.h` | `IPreTokenizer` + Whitespace/Digits/Sequence pre-tokenizers. |
-| `include/tekom/tokenizer/bpe_tokenizer.h` | Byte-level BPE tokenizer (GPT-2 byte encoding, LLAMA3 pre-tokenizer). |
+| `include/tekom/tokenizer/bpe_tokenizer.h` | Byte-level BPE tokenizer (GPT-2 byte encoding, LLAMA3 pre-tokenizer, `BPEOptions` for the HF pipeline). |
+| `include/tekom/tokenizer/regex_split.h` / `src/tokenizer/regex_split.cpp` | `RegexSplitter` — the PCRE-subset regex engine (find/split with Isolated/Removed semantics) used by the HF `pre_tokenizer` Split stage and the LLAMA3 scanner. |
 | `include/tekom/tokenizer/unicode_classes.h` / `src/tokenizer/unicode_classes.cpp` | Generated full-Unicode `\p{L}` / `\p{N}` range tables + `\s` predicate used by the BPE pre-tokenizer (`std::regex` has no Unicode property classes). |
 | `include/tekom/tokenizer/wordpiece_tokenizer.h` | WordPiece tokenizer (longest-match-first). |
 | `include/tekom/tokenizer/unigram_tokenizer.h` | Unigram tokenizer (greedy longest-match). |
@@ -42,10 +43,30 @@ through the bundled UTF-8 helpers.
 
 `Tokenizer` is not itself a tokeniser; it owns four components and drives the
 pipeline. It is created from a JSON config via `Tokenizer::from_file` /
-`from_json`, which call `parse_from_json`:
+`from_json`, which call `parse_from_json`. **Schema auto-detection** picks the
+loader:
 
-- Reads `type` (`bpe` / `wordpiece` / `unigram`) and dispatches to the matching
-  core-tokeniser constructor with `vocab`/`merges`/`pieces` from the JSON.
+- **HuggingFace `tokenizer.json`** — the root has a `model` object with a
+  `model.type` string → `parse_from_hf`. Supports `BPE` (vocab + merges,
+  `ignore_merges`, `added_tokens`, plus the optional `pre_tokenizer` /
+  `normalizer` / `decoder` / `post_processor` objects), `WordPiece` (vocab +
+  `unk_id`), `Unigram` (`pieces` + `unk_id`), and `WordLevel` (flat vocab,
+  mapped onto `UnigramTokenizer` — greedy longest-match, UNK per code point, the
+  VocabOnly behavior). A flat `string → int` root object (e.g. an HF `vocab.json`)
+  also maps to `UnigramTokenizer`.
+- **Legacy tekom custom schema** — the root has a `type` string
+  (`bpe` / `wordpiece` / `unigram`) → the original dispatch below.
+
+`parse_from_json` / `parse_from_hf` (both):
+
+- For the HF path: a `null`/`NFC`/`NFKC` `normalizer` is accepted (real
+  normalization is a documented pass-through — see Gaps); `decoder` must be
+  `ByteLevel` (its options are parsed, not applied — decode never re-adds a
+  prefix space); `post_processor` must be `ByteLevel` (no-op for single
+  sequences); `model.merges` accepts both the `[[a, b], ...]` (Qwen) and the
+  `["a b", ...]` (Mistral-style, e.g. Cyber-Tiel) wire forms — in byte-level
+  vocab strings the space byte is always `U+0120`, so the ASCII space in the
+  string form can only be the separator.
 - Reads `unk_token_id`, `bos_token_id`, `eos_token_id`, and the optional
   `add_bos` / `add_eos` booleans (`add_bos` is BPE only; both default to false —
   llama.cpp's `llama-bpe` hardcodes BOS-on-encode and never appends EOS, and this
@@ -60,9 +81,18 @@ pipeline. It is created from a JSON config via `Tokenizer::from_file` /
      `add_eos` was set (and its ID is > 0).
 - `decode(tokens)` strips BOS/EOS, runs the core decoder, then returns the text
   (whitespace recovery between words is noted as simplified).
+  `decode(tokens, skip_special_tokens)` forwards the flag to the core (only
+  byte-level BPE with added tokens honors it; other cores ignore it).
 
 The core tokeniser is polymorphic through `ITokenizer`, so the orchestrator is
 format-agnostic.
+
+**`from_file(filepath, pre, model)`** — the GGUF-aware overload. `pre` / `model`
+come from the GGUF `tokenizer.ggml.pre` / `tokenizer.ggml.model` metadata. Schema
+auto-detection still decides the parser; the hints only reject what the engine
+cannot do: a `tiktoken` model or pre-tokenizer throws a clear Tier-3 error
+instead of silently mis-tokenizing. `llama_model::load_tokenizer` passes the
+metadata through.
 
 ### 2. Normalizers (`normalizer.*`)
 
@@ -117,10 +147,44 @@ byte-level errors.
   skipped. `bytes_to_chars`/`chars_to_bytes` are the inverse pair of the GPT-2
   table.
 
+**BPE `BPEOptions` — the HF `tokenizer.json` path** (loaded via
+`Tokenizer::parse_from_hf`, see the orchestrator section):
+- `pre_tokenizer` — a pluggable `std::vector<std::string>(const std::string&)`
+  built from the HF `pre_tokenizer` object (a `Sequence` of `Split`/`ByteLevel`
+  stages, or a single stage). `Split` compiles its `pattern.Regex` through
+  `RegexSplitter` with `Isolated`/`Removed` behavior (and `invert` = behavior
+  flip); `ByteLevel` applies `add_prefix_space` and rejects `use_regex=true`
+  (the GPT-2 split) rather than approximating it. A `null`/absent `pre_tokenizer`
+  means the whole text is one piece (HF semantics) — deliberately **not** the
+  legacy LLAMA3 scanner.
+- `ignore_merges` — HF default `false` (always run the merge loop, even when the
+  whole piece is in the vocab — pinned `tokenizers` v0.22.2 semantics); the legacy
+  tekom schema keeps the `true` fast path.
+- `added_tokens` — the HF `added_tokens` list (content/id/special). When non-empty,
+  `encode` first does a leftmost-longest scan of the full text over an added-token
+  codepoint trie, emitting matched token IDs and sending the unmatched gaps to the
+  pre-tokenizer (pinned pipeline order). `special` is only consulted by
+  `decode(skip_special_tokens)`. All four boundary flags
+  (`single_word`/`lstrip`/`rstrip`/`normalized`) must be false in the validated
+  fixtures; any `true` throws (documented shortcut — see Gaps).
+- `decode(tokens, skip_special_tokens)` — the pinned ByteLevel `decode_chain`: per
+  token, if **every** character is a GPT-2 byte-table character, map each to its
+  byte; otherwise emit the token's raw UTF-8 bytes (this is how the control-byte
+  special tokens such as e-o-f / i-m-start round-trip). Concatenate, then lossy
+  UTF-8-decode (invalid sequences → U+FFFD, matching `errors='replace'`). The
+  decoder's `add_prefix_space` is ignored (oracle-verified: decode never re-adds a
+  prefix space). `skip_special_tokens=true` drops the IDs in `special_ids_` first.
+- `vocab_size()` — legacy = base `vocab_.size()` (unchanged); with added tokens =
+  `max(base max id, max added id) + 1`.
+
 **WordPiece** (`wordpiece_tokenizer.*`)
 - Longest-match-first greedy decoding (Max Subword Algorithm). `split_word` tries
   prefixes longest-to-shortest; subsequent subwords are looked up with the
   continuation marker (default `##`) prepended.
+- On a no-match, `split_word` emits the unk ID and advances **one full UTF-8 code
+  point** (test the lead-byte classes longest-first: `0xF0`→4, `0xE0`→3, `0xC0`→2,
+  else 1), so an unknown multi-byte character is one UNK, not one per fragment
+  byte (T1.1).
 - `decode` joins continuations without a space and separates word starts with a
   single space.
 
@@ -138,12 +202,38 @@ encodings, continuation bytes, surrogate ranges, and the max codepoint.
 string. These are the standard toolkit for Unicode iteration across the
 subsystem (the BPE core keeps a small local scanner of its own).
 
-### 6. JSON config parser (`json_parser.h`)
+### 6. Regex splitter (`regex_split.*`)
 
-A self-contained JSON parser (no external library) used to load tokenizer configs.
-It exposes `JsonValue` with `is_object`, `is_array`, `as_string`, `as_int(default)`,
-and `as_object` iteration. The IR Safetensors parser defines its own minimal local
-JSON parser, so this one serves the tokenizer loader only.
+`RegexSplitter` is a small, self-contained PCRE-subset engine (no external
+regex library) that the HF `pre_tokenizer` Split stage and the LLAMA3 scanner
+share. It supports the constructs the real Qwen / Cyber-Tiel / GPT-2
+pre-tokenizer patterns use: alternation, `(?i:...)` scoped case-insensitivity,
+`\p{L}` / `\p{N}` / `\p{M}` / `\s` / `\S` property classes (via the
+`unicode_classes.*` tables), lookaheads, greedy `+`/`*`/`{n,m}` quantifiers, and
+character classes. It **throws** on unsupported constructs (lazy quantifiers,
+unscoped global flags, `\P`, empty or inverted classes) rather than
+approximating them.
+
+- `find(text)` returns the leftmost-first match spans (byte offsets), including
+  the trailing empty match `finditer` reports at end-of-string.
+- `split(text, behavior)` applies a `Split`: `Isolated` keeps the matched
+  pieces, `Removed` keeps the unmatched gaps. The two are complementary and
+  reassemble the input.
+
+It is a move-only pimpl (the compiled matcher state is non-copyable); `find` /
+`split` are the only public entry points.
+
+### 7. JSON config parser (`json_parser.h`)
+
+A self-contained JSON parser (no external library) used to load tokenizer
+configs (including the multi-megabyte HF `tokenizer.json`). It exposes
+`JsonValue` with `is_object`, `is_array`, `as_string`, `as_int(default)`,
+`as_bool(default)`, and `as_object` iteration. String escapes decode `\uXXXX`,
+and a **UTF-16 surrogate pair** (`\uD83D\uDE00`) is combined into the astral
+code point as 4-byte UTF-8 (T1.2) — this is how the committed HF corpus
+fixtures (written with `ensure_ascii`) carry emoji and control-byte special
+tokens. The IR Safetensors parser defines its own minimal local JSON parser, so
+this one serves the tokenizer loader only.
 
 ## How a computation flows
 
@@ -168,8 +258,8 @@ token IDs (uint32_t)
   matching the reference implementation's determinism at the cost of speed; fine
   at prompt scale.
 - **The BPE pre-tokenizer is a hand-rolled equivalent of the LLAMA3 regex**, not a
-  regex engine. It was validated against Python's `regex` module on the full
-  fuzz corpus (see the 4068-line corpus cross-validation); a behavioral
+  regex engine. It was validated against Python's `regex` module on the 699-case
+  `regex_cases.inc` oracle fuzz (Qwen / Cyber-Tiel / GPT-2 patterns); a behavioral
   difference would show up there first.
 - **Three MiniCPM merges have results outside the vocab** (LaTeX escapes
   `\\n`, `\\nu`, `\\neq`). They are ranked and can fire, in which case the merged
@@ -181,12 +271,44 @@ token IDs (uint32_t)
 - **WordPiece `max_chars_per_word`** caps prefix length; unknown prefixes fall back
   to the unk ID one character at a time.
 - **`json_parser.h`** is a known high-complexity hotspot (cognitive complexity ≥ 18).
+- **HF normalizer is a pass-through.** `NFC`/`NFKC` are accepted (and validated) but
+  not applied — LLM prompt text is already NFC in practice. `shortcut:` no real
+  Unicode normalization tables; upgrade = generated NFKC/NFC decomposition tables.
+- **Added-token boundary flags throw.** `single_word`/`lstrip`/`rstrip`/`normalized`
+  are all false in the validated Qwen/Cyber fixtures; any `true` fails loudly
+  instead of approximating boundary handling. `shortcut:` implement the HF
+  boundary rules when a fixture sets them.
+- **`ByteLevel use_regex=true` throws.** That is the GPT-2 split (a different
+  regex) and is rejected rather than approximated. The validated fixtures use
+  `use_regex=false`.
+- **`RegexSplitter` is a PCRE subset.** Lazy quantifiers, unscoped global flags,
+  `\P`, and empty/inverted classes throw; the supported set is pinned by the 699-case
+  `regex_cases.inc` oracle fuzz (Qwen / Cyber-Tiel / GPT-2 patterns).
+- **HF decode `add_prefix_space` is ignored** on decode (oracle-verified); only the
+  pre-tokenizer's prefix space affects encode.
+- **One known divergence from the `tokenizers` 0.22.2 oracle.** 0.22.2's
+  fold-optimized BPE engine encodes `x<U+2000>y` as `[87, 373, 224, 88]`, whose
+  final token is the byte char for `0x82` — a byte absent from the input — and
+  decoding those ids yields `U+2002` (lossy). Canonical BPE merges the byte chars
+  `[â, Ģ, Ģ] → [âĢ, Ģ]` (ids `[87, 373, 222, 88]`) and round-trips exactly; an
+  independent classic-BPE implementation confirms this is the only divergent case
+  in the 390-case corpus. tekom follows the canonical lossless result; the corpus
+  generator carries a documented correction (see `gen_hf_corpus.py:CORRECTIONS`)
+  that applies only when the oracle produces the known-bad ids.
+- **HF validation against real tokenizers.** `tests/tokenizer/test_hf_corpus.cpp`
+  loads the real Qwen3.8-27B / Cyber-Tiel `tokenizer.json` files (local HF cache,
+  overridable via `HF_TOKENIZER_QWEN` / `HF_TOKENIZER_CYBER`) and checks
+  encode ids + both decode variants + `vocab_size` against the committed corpora
+  (195 cases/model, `gen_hf_corpus.py`, oracle `tokenizers` 0.22.2). It
+  self-skips (and passes) when the real tokenizer files are absent, so fresh
+  checkouts stay green.
 
 ## Integration
 
 `llama_model::load_tokenizer` (`src/model/llama_model.cpp`) is the primary caller: it
 finds the tokenizer file with `ModelLoader::find_tokenizer_file` (from the **IR**
-subsystem) and loads it with `Tokenizer::from_file`, storing the vocab size on the
+subsystem) and loads it with the GGUF-aware `Tokenizer::from_file(path, pre, model)`
+(passing the `tokenizer.ggml.pre` / `.model` metadata), storing the vocab size on the
 model. The tokeniser sits between the IR/model layers and the runtime, so every
 prompt that enters the engine passes through this pipeline.
 
@@ -198,5 +320,7 @@ model with a loaded tokenizer is present. Tokenization therefore uses the real
 BPE/WordPiece/Unigram pipeline for prompt encoding and response decoding. When no model
 is loaded the server falls back to a simplified identity/hash tokenizer (demo mode); a
 model that is loaded but has no available tokenizer raises an explicit error instead of
-silently reverting. `start_async()` loads the model's tokenizer at startup and warns when
-the tokenizer vocab size differs from the model `n_vocab`.
+silently reverting. `start_async()` loads the model's tokenizer at startup and warns
+only when the tokenizer vocab size **exceeds** the model `n_vocab` (HF GGUFs pad
+`n_vocab` to a round number above the tokenizer vocab, so tokenizer `<` `n_vocab` is
+the normal case).

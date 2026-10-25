@@ -1,14 +1,49 @@
 #pragma once
 #include "tekom/tokenizer/tokenizer_base.h"
 #include <unordered_map>
+#include <unordered_set>
 #include <map>
 #include <vector>
 #include <string>
+#include <functional>
 #include <cstdint>
 #include <memory>
 #include <array>
 
 namespace tekom {
+
+/**
+ * @brief Optional behaviors for BPETokenizer (HF `tokenizer.json` support).
+ *
+ * All fields default to the legacy "llama-bpe" behavior, so existing
+ * construction is unchanged.
+ */
+struct BPEOptions {
+    /// Text -> pieces. Null = built-in LLAMA3 pretokenizer (legacy path).
+    /// Built from the HF `pre_tokenizer` (Sequence of Split + ByteLevel).
+    std::function<std::vector<std::string>(const std::string&)> pre_tokenizer;
+    /// true = legacy fast path: skip the merge loop when the whole
+    /// byte-encoded piece is a single vocab entry. HF BPE sets this from
+    /// `model.ignore_merges` (false for the Qwen/Cyber fixtures, i.e. always
+    /// run the merge loop — pinned tokenizers v0.22.2 semantics).
+    bool ignore_merges = true;
+    /// One HF added token.
+    struct AddedToken {
+        std::string content;
+        uint32_t id = 0;
+        bool special = false;
+    };
+    /// Added tokens (HF `added_tokens`), any order. When non-empty, encode()
+    /// first scans the full text for these with leftmost-longest priority
+    /// (all of them, special or not — pinned Python-API semantics) and sends
+    /// the unmatched gaps to the pre-tokenizer. Empty = legacy path (no
+    /// added-token scan). `special` is only used by decode(skip_special_tokens).
+    ///
+    /// shortcut: single_word/lstrip/rstrip/normalized must all be false (true
+    /// for every token in the validated Qwen/Cyber fixtures); boundary
+    /// handling is not implemented. Upgrade when a fixture sets them.
+    std::vector<AddedToken> added_tokens;
+};
 
 /**
  * @brief Byte-level BPE tokenizer (GPT-2 / LLaMA style).
@@ -56,7 +91,8 @@ public:
         std::vector<std::pair<std::string, std::string>> merges,
         uint32_t unk_token_id = 0,
         uint32_t end_of_word_token = 0,
-        bool add_bos = false
+        bool add_bos = false,
+        BPEOptions opts = BPEOptions()
     );
 
     /**
@@ -74,6 +110,22 @@ public:
     std::string decode(const std::vector<uint32_t>& tokens) const override;
 
     /**
+     * @brief Decode token IDs, optionally dropping special-token contents
+     *        before the byte-level decode chain.
+     *
+     * Pinned huggingface/tokenizers ByteLevel `decode_chain`: per token —
+     * if every character is a GPT-2 byte-table character, map each to its
+     * byte; otherwise emit the token's raw UTF-8 bytes. Concatenate, then
+     * UTF-8 lossy-decode. The decoder's `add_prefix_space` is ignored.
+     *
+     * @param tokens Vector of token IDs
+     * @param skip_special_tokens If true, tokens marked special in
+     *        `BPEOptions::added_tokens` are dropped before decoding
+     */
+    std::string decode(const std::vector<uint32_t>& tokens,
+                       bool skip_special_tokens) const override;
+
+    /**
      * @brief Get tokenizer type.
      * @return "bpe"
      */
@@ -83,7 +135,7 @@ public:
      * @brief Get vocabulary size.
      * @return Number of tokens in the vocabulary
      */
-    size_t vocab_size() const override { return vocab_.size(); }
+    size_t vocab_size() const override { return vocab_size_; }
 
     /**
      * @brief Convert a UTF-8 string to its GPT-2 byte-level character
@@ -117,10 +169,26 @@ private:
     std::unordered_map<std::string, uint32_t> vocab_;
     /// Concatenated pair string -> merge priority (lower = earlier)
     std::unordered_map<std::string, size_t> merge_rank_;
-    /// ID -> token string (for decode); entries beyond the vocab are empty
+    /// ID -> token string (for decode); includes added tokens; entries with
+    /// no token are empty
     std::vector<std::string> inv_vocab_;
     uint32_t unk_token_id_;
     bool add_bos_;
+    bool ignore_merges_;
+    size_t vocab_size_ = 0;
+    /// Pluggable pre-tokenizer (HF `pre_tokenizer`); null = built-in
+    /// LLAMA3 scanner (legacy path)
+    std::function<std::vector<std::string>(const std::string&)> pre_tokenizer_;
+    /// IDs of added tokens marked special (decode skip_special_tokens)
+    std::unordered_set<uint32_t> special_ids_;
+
+    /// Added-token trie (code point -> child), built when added tokens are
+    /// present; `id` >= 0 marks a terminal with its token index.
+    struct AddedTrieNode {
+        std::map<uint32_t, size_t> next;
+        int id = -1;
+    };
+    std::vector<AddedTrieNode> added_trie_;
 
     /**
      * @brief Run the BPE merge loop on a byte-level character string.
@@ -134,6 +202,20 @@ private:
      * @return Token IDs
      */
     std::vector<uint32_t> bpe_merge(const std::string& s) const;
+
+    /**
+     * @brief Encode one text span (added-token gap, or the whole text on the
+     *        legacy path): pre-tokenize, byte-encode each piece, then the
+     *        fast path or merge loop per `ignore_merges_`.
+     */
+    std::vector<uint32_t> encode_piece(const std::string& piece) const;
+
+    /**
+     * @brief Leftmost-longest scan of the added-token trie over `text`,
+     *        appending matched token IDs and encoding the gaps.
+     */
+    void encode_added_scan(const std::string& text,
+                           std::vector<uint32_t>& ids) const;
 
     /**
      * @brief LLAMA3 pretokenizer: split text into pieces.

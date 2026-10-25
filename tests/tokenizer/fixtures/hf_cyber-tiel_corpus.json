@@ -1,0 +1,1866 @@
+{
+  "model": "cyber-tiel",
+  "cases": [
+    {
+      "text": "a",
+      "ids": [
+        64
+      ],
+      "decode": "a",
+      "decode_skip_special": "a"
+    },
+    {
+      "text": "b",
+      "ids": [
+        65
+      ],
+      "decode": "b",
+      "decode_skip_special": "b"
+    },
+    {
+      "text": "c",
+      "ids": [
+        66
+      ],
+      "decode": "c",
+      "decode_skip_special": "c"
+    },
+    {
+      "text": "d",
+      "ids": [
+        67
+      ],
+      "decode": "d",
+      "decode_skip_special": "d"
+    },
+    {
+      "text": "e",
+      "ids": [
+        68
+      ],
+      "decode": "e",
+      "decode_skip_special": "e"
+    },
+    {
+      "text": "f",
+      "ids": [
+        69
+      ],
+      "decode": "f",
+      "decode_skip_special": "f"
+    },
+    {
+      "text": "g",
+      "ids": [
+        70
+      ],
+      "decode": "g",
+      "decode_skip_special": "g"
+    },
+    {
+      "text": "h",
+      "ids": [
+        71
+      ],
+      "decode": "h",
+      "decode_skip_special": "h"
+    },
+    {
+      "text": "i",
+      "ids": [
+        72
+      ],
+      "decode": "i",
+      "decode_skip_special": "i"
+    },
+    {
+      "text": "j",
+      "ids": [
+        73
+      ],
+      "decode": "j",
+      "decode_skip_special": "j"
+    },
+    {
+      "text": "k",
+      "ids": [
+        74
+      ],
+      "decode": "k",
+      "decode_skip_special": "k"
+    },
+    {
+      "text": "l",
+      "ids": [
+        75
+      ],
+      "decode": "l",
+      "decode_skip_special": "l"
+    },
+    {
+      "text": "m",
+      "ids": [
+        76
+      ],
+      "decode": "m",
+      "decode_skip_special": "m"
+    },
+    {
+      "text": "n",
+      "ids": [
+        77
+      ],
+      "decode": "n",
+      "decode_skip_special": "n"
+    },
+    {
+      "text": "o",
+      "ids": [
+        78
+      ],
+      "decode": "o",
+      "decode_skip_special": "o"
+    },
+    {
+      "text": "p",
+      "ids": [
+        79
+      ],
+      "decode": "p",
+      "decode_skip_special": "p"
+    },
+    {
+      "text": "1",
+      "ids": [
+        16
+      ],
+      "decode": "1",
+      "decode_skip_special": "1"
+    },
+    {
+      "text": "0",
+      "ids": [
+        15
+      ],
+      "decode": "0",
+      "decode_skip_special": "0"
+    },
+    {
+      "text": "9",
+      "ids": [
+        24
+      ],
+      "decode": "9",
+      "decode_skip_special": "9"
+    },
+    {
+      "text": " ",
+      "ids": [
+        220
+      ],
+      "decode": " ",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "\t",
+      "ids": [
+        197
+      ],
+      "decode": "\t",
+      "decode_skip_special": "\t"
+    },
+    {
+      "text": "\n",
+      "ids": [
+        198
+      ],
+      "decode": "\n",
+      "decode_skip_special": "\n"
+    },
+    {
+      "text": "\r\n",
+      "ids": [
+        317
+      ],
+      "decode": "\r\n",
+      "decode_skip_special": "\r\n"
+    },
+    {
+      "text": "\r",
+      "ids": [
+        201
+      ],
+      "decode": "\r",
+      "decode_skip_special": "\r"
+    },
+    {
+      "text": " leading",
+      "ids": [
+        6187
+      ],
+      "decode": " leading",
+      "decode_skip_special": " leading"
+    },
+    {
+      "text": "trailing ",
+      "ids": [
+        371,
+        13868,
+        220
+      ],
+      "decode": "trailing ",
+      "decode_skip_special": "trailing "
+    },
+    {
+      "text": "double  ",
+      "ids": [
+        4190,
+        256
+      ],
+      "decode": "double  ",
+      "decode_skip_special": "double  "
+    },
+    {
+      "text": " triple",
+      "ids": [
+        22983
+      ],
+      "decode": " triple",
+      "decode_skip_special": " triple"
+    },
+    {
+      "text": "a b c",
+      "ids": [
+        64,
+        292,
+        272
+      ],
+      "decode": "a b c",
+      "decode_skip_special": "a b c"
+    },
+    {
+      "text": "hello",
+      "ids": [
+        14556
+      ],
+      "decode": "hello",
+      "decode_skip_special": "hello"
+    },
+    {
+      "text": "world",
+      "ids": [
+        14194
+      ],
+      "decode": "world",
+      "decode_skip_special": "world"
+    },
+    {
+      "text": "tekom",
+      "ids": [
+        647,
+        21413
+      ],
+      "decode": "tekom",
+      "decode_skip_special": "tekom"
+    },
+    {
+      "text": "it's",
+      "ids": [
+        275,
+        579
+      ],
+      "decode": "it's",
+      "decode_skip_special": "it's"
+    },
+    {
+      "text": "don't",
+      "ids": [
+        14572,
+        914
+      ],
+      "decode": "don't",
+      "decode_skip_special": "don't"
+    },
+    {
+      "text": "I'm",
+      "ids": [
+        40,
+        2688
+      ],
+      "decode": "I'm",
+      "decode_skip_special": "I'm"
+    },
+    {
+      "text": "we'll",
+      "ids": [
+        868,
+        3172
+      ],
+      "decode": "we'll",
+      "decode_skip_special": "we'll"
+    },
+    {
+      "text": "can't",
+      "ids": [
+        4660,
+        914
+      ],
+      "decode": "can't",
+      "decode_skip_special": "can't"
+    },
+    {
+      "text": "'s",
+      "ids": [
+        579
+      ],
+      "decode": "'s",
+      "decode_skip_special": "'s"
+    },
+    {
+      "text": "'t",
+      "ids": [
+        914
+      ],
+      "decode": "'t",
+      "decode_skip_special": "'t"
+    },
+    {
+      "text": "x's",
+      "ids": [
+        87,
+        579
+      ],
+      "decode": "x's",
+      "decode_skip_special": "x's"
+    },
+    {
+      "text": "you're",
+      "ids": [
+        9053,
+        2224
+      ],
+      "decode": "you're",
+      "decode_skip_special": "you're"
+    },
+    {
+      "text": "they'd",
+      "ids": [
+        19458,
+        4035
+      ],
+      "decode": "they'd",
+      "decode_skip_special": "they'd"
+    },
+    {
+      "text": "isn't",
+      "ids": [
+        284,
+        77,
+        914
+      ],
+      "decode": "isn't",
+      "decode_skip_special": "isn't"
+    },
+    {
+      "text": "aren't",
+      "ids": [
+        8878,
+        914
+      ],
+      "decode": "aren't",
+      "decode_skip_special": "aren't"
+    },
+    {
+      "text": "won't",
+      "ids": [
+        52830,
+        914
+      ],
+      "decode": "won't",
+      "decode_skip_special": "won't"
+    },
+    {
+      "text": "can't not",
+      "ids": [
+        4660,
+        914,
+        524
+      ],
+      "decode": "can't not",
+      "decode_skip_special": "can't not"
+    },
+    {
+      "text": "o'clock",
+      "ids": [
+        78,
+        60307
+      ],
+      "decode": "o'clock",
+      "decode_skip_special": "o'clock"
+    },
+    {
+      "text": "'tis",
+      "ids": [
+        914,
+        284
+      ],
+      "decode": "'tis",
+      "decode_skip_special": "'tis"
+    },
+    {
+      "text": "123456",
+      "ids": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ],
+      "decode": "123456",
+      "decode_skip_special": "123456"
+    },
+    {
+      "text": "1",
+      "ids": [
+        16
+      ],
+      "decode": "1",
+      "decode_skip_special": "1"
+    },
+    {
+      "text": "007",
+      "ids": [
+        15,
+        15,
+        22
+      ],
+      "decode": "007",
+      "decode_skip_special": "007"
+    },
+    {
+      "text": "1.5",
+      "ids": [
+        16,
+        13,
+        20
+      ],
+      "decode": "1.5",
+      "decode_skip_special": "1.5"
+    },
+    {
+      "text": "2026",
+      "ids": [
+        17,
+        15,
+        17,
+        21
+      ],
+      "decode": "2026",
+      "decode_skip_special": "2026"
+    },
+    {
+      "text": "3.14",
+      "ids": [
+        18,
+        13,
+        16,
+        19
+      ],
+      "decode": "3.14",
+      "decode_skip_special": "3.14"
+    },
+    {
+      "text": "-5",
+      "ids": [
+        12,
+        20
+      ],
+      "decode": "-5",
+      "decode_skip_special": "-5"
+    },
+    {
+      "text": "+2",
+      "ids": [
+        10,
+        17
+      ],
+      "decode": "+2",
+      "decode_skip_special": "+2"
+    },
+    {
+      "text": "1e3",
+      "ids": [
+        16,
+        68,
+        18
+      ],
+      "decode": "1e3",
+      "decode_skip_special": "1e3"
+    },
+    {
+      "text": "0x1F",
+      "ids": [
+        15,
+        87,
+        16,
+        37
+      ],
+      "decode": "0x1F",
+      "decode_skip_special": "0x1F"
+    },
+    {
+      "text": ".",
+      "ids": [
+        13
+      ],
+      "decode": ".",
+      "decode_skip_special": "."
+    },
+    {
+      "text": ",",
+      "ids": [
+        11
+      ],
+      "decode": ",",
+      "decode_skip_special": ","
+    },
+    {
+      "text": ";",
+      "ids": [
+        26
+      ],
+      "decode": ";",
+      "decode_skip_special": ";"
+    },
+    {
+      "text": ":",
+      "ids": [
+        25
+      ],
+      "decode": ":",
+      "decode_skip_special": ":"
+    },
+    {
+      "text": "!",
+      "ids": [
+        0
+      ],
+      "decode": "!",
+      "decode_skip_special": "!"
+    },
+    {
+      "text": "?",
+      "ids": [
+        30
+      ],
+      "decode": "?",
+      "decode_skip_special": "?"
+    },
+    {
+      "text": "\"",
+      "ids": [
+        1
+      ],
+      "decode": "\"",
+      "decode_skip_special": "\""
+    },
+    {
+      "text": "'",
+      "ids": [
+        6
+      ],
+      "decode": "'",
+      "decode_skip_special": "'"
+    },
+    {
+      "text": "(",
+      "ids": [
+        7
+      ],
+      "decode": "(",
+      "decode_skip_special": "("
+    },
+    {
+      "text": ")",
+      "ids": [
+        8
+      ],
+      "decode": ")",
+      "decode_skip_special": ")"
+    },
+    {
+      "text": "[",
+      "ids": [
+        58
+      ],
+      "decode": "[",
+      "decode_skip_special": "["
+    },
+    {
+      "text": "]",
+      "ids": [
+        60
+      ],
+      "decode": "]",
+      "decode_skip_special": "]"
+    },
+    {
+      "text": "{",
+      "ids": [
+        90
+      ],
+      "decode": "{",
+      "decode_skip_special": "{"
+    },
+    {
+      "text": "}",
+      "ids": [
+        92
+      ],
+      "decode": "}",
+      "decode_skip_special": "}"
+    },
+    {
+      "text": "-",
+      "ids": [
+        12
+      ],
+      "decode": "-",
+      "decode_skip_special": "-"
+    },
+    {
+      "text": "_",
+      "ids": [
+        62
+      ],
+      "decode": "_",
+      "decode_skip_special": "_"
+    },
+    {
+      "text": "...",
+      "ids": [
+        1076
+      ],
+      "decode": "...",
+      "decode_skip_special": "..."
+    },
+    {
+      "text": "...",
+      "ids": [
+        1076
+      ],
+      "decode": "...",
+      "decode_skip_special": "..."
+    },
+    {
+      "text": "!!!",
+      "ids": [
+        11726
+      ],
+      "decode": "!!!",
+      "decode_skip_special": "!!!"
+    },
+    {
+      "text": "???",
+      "ids": [
+        31921
+      ],
+      "decode": "???",
+      "decode_skip_special": "???"
+    },
+    {
+      "text": "--",
+      "ids": [
+        312
+      ],
+      "decode": "--",
+      "decode_skip_special": "--"
+    },
+    {
+      "text": "---",
+      "ids": [
+        4277
+      ],
+      "decode": "---",
+      "decode_skip_special": "---"
+    },
+    {
+      "text": "..",
+      "ids": [
+        486
+      ],
+      "decode": "..",
+      "decode_skip_special": ".."
+    },
+    {
+      "text": "!!",
+      "ids": [
+        2834
+      ],
+      "decode": "!!",
+      "decode_skip_special": "!!"
+    },
+    {
+      "text": "(x)",
+      "ids": [
+        2007,
+        8
+      ],
+      "decode": "(x)",
+      "decode_skip_special": "(x)"
+    },
+    {
+      "text": "[y]",
+      "ids": [
+        15577,
+        60
+      ],
+      "decode": "[y]",
+      "decode_skip_special": "[y]"
+    },
+    {
+      "text": "a-b-c",
+      "ids": [
+        64,
+        1402,
+        1723
+      ],
+      "decode": "a-b-c",
+      "decode_skip_special": "a-b-c"
+    },
+    {
+      "text": "a.b.c",
+      "ids": [
+        64,
+        918,
+        508
+      ],
+      "decode": "a.b.c",
+      "decode_skip_special": "a.b.c"
+    },
+    {
+      "text": "caf\u00e9",
+      "ids": [
+        895,
+        56868
+      ],
+      "decode": "caf\u00e9",
+      "decode_skip_special": "caf\u00e9"
+    },
+    {
+      "text": "na\u00efve",
+      "ids": [
+        3267,
+        36328,
+        571
+      ],
+      "decode": "na\u00efve",
+      "decode_skip_special": "na\u00efve"
+    },
+    {
+      "text": "\u4f60\u597d",
+      "ids": [
+        109266
+      ],
+      "decode": "\u4f60\u597d",
+      "decode_skip_special": "\u4f60\u597d"
+    },
+    {
+      "text": "\u043f\u0440\u0438\u0432\u0435\u0442",
+      "ids": [
+        148489,
+        26125,
+        7921
+      ],
+      "decode": "\u043f\u0440\u0438\u0432\u0435\u0442",
+      "decode_skip_special": "\u043f\u0440\u0438\u0432\u0435\u0442"
+    },
+    {
+      "text": "\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1",
+      "ids": [
+        159391,
+        150666,
+        149706,
+        148513
+      ],
+      "decode": "\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1",
+      "decode_skip_special": "\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1"
+    },
+    {
+      "text": "\u65e5\u672c\u8a9e",
+      "ids": [
+        247359
+      ],
+      "decode": "\u65e5\u672c\u8a9e",
+      "decode_skip_special": "\u65e5\u672c\u8a9e"
+    },
+    {
+      "text": "caf\u0308",
+      "ids": [
+        66469,
+        136,
+        230
+      ],
+      "decode": "caf\u0308",
+      "decode_skip_special": "caf\u0308"
+    },
+    {
+      "text": "\ud83d\ude00",
+      "ids": [
+        169706
+      ],
+      "decode": "\ud83d\ude00",
+      "decode_skip_special": "\ud83d\ude00"
+    },
+    {
+      "text": "\ud83d\ude80",
+      "ids": [
+        9008,
+        248,
+        222
+      ],
+      "decode": "\ud83d\ude80",
+      "decode_skip_special": "\ud83d\ude80"
+    },
+    {
+      "text": "\ud83c\uddf8",
+      "ids": [
+        9008,
+        229,
+        116
+      ],
+      "decode": "\ud83c\uddf8",
+      "decode_skip_special": "\ud83c\uddf8"
+    },
+    {
+      "text": "\u0915\u093e\u092b\u093c\u0940",
+      "ids": [
+        159274,
+        151323,
+        150502,
+        42201
+      ],
+      "decode": "\u0915\u093e\u092b\u093c\u0940",
+      "decode_skip_special": "\u0915\u093e\u092b\u093c\u0940"
+    },
+    {
+      "text": "\ud55c\uad6d\uc5b4",
+      "ids": [
+        174675,
+        30061
+      ],
+      "decode": "\ud55c\uad6d\uc5b4",
+      "decode_skip_special": "\ud55c\uad6d\uc5b4"
+    },
+    {
+      "text": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+      "ids": [
+        179415,
+        151479
+      ],
+      "decode": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+      "decode_skip_special": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"
+    },
+    {
+      "text": "\u0e44\u0e17\u0e22",
+      "ids": [
+        149826
+      ],
+      "decode": "\u0e44\u0e17\u0e22",
+      "decode_skip_special": "\u0e44\u0e17\u0e22"
+    },
+    {
+      "text": "Ti\u1ebfng Vi\u1ec7t",
+      "ids": [
+        43838,
+        151422,
+        169932
+      ],
+      "decode": "Ti\u1ebfng Vi\u1ec7t",
+      "decode_skip_special": "Ti\u1ebfng Vi\u1ec7t"
+    },
+    {
+      "text": "\ud83d\ude80",
+      "ids": [
+        9008,
+        248,
+        222
+      ],
+      "decode": "\ud83d\ude80",
+      "decode_skip_special": "\ud83d\ude80"
+    },
+    {
+      "text": "\ud83d\udc4d",
+      "ids": [
+        9008,
+        239,
+        235
+      ],
+      "decode": "\ud83d\udc4d",
+      "decode_skip_special": "\ud83d\udc4d"
+    },
+    {
+      "text": "\ud83c\udfaf",
+      "ids": [
+        9008,
+        236,
+        107
+      ],
+      "decode": "\ud83c\udfaf",
+      "decode_skip_special": "\ud83c\udfaf"
+    },
+    {
+      "text": "Hello, my friend.",
+      "ids": [
+        9419,
+        11,
+        821,
+        4099,
+        13
+      ],
+      "decode": "Hello, my friend.",
+      "decode_skip_special": "Hello, my friend."
+    },
+    {
+      "text": "a b c",
+      "ids": [
+        64,
+        292,
+        272
+      ],
+      "decode": "a b c",
+      "decode_skip_special": "a b c"
+    },
+    {
+      "text": "x  y",
+      "ids": [
+        87,
+        220,
+        374
+      ],
+      "decode": "x  y",
+      "decode_skip_special": "x  y"
+    },
+    {
+      "text": "word  word2",
+      "ids": [
+        1119,
+        220,
+        3299,
+        17
+      ],
+      "decode": "word  word2",
+      "decode_skip_special": "word  word2"
+    },
+    {
+      "text": "trailing  ",
+      "ids": [
+        371,
+        13868,
+        256
+      ],
+      "decode": "trailing  ",
+      "decode_skip_special": "trailing  "
+    },
+    {
+      "text": "a\nb",
+      "ids": [
+        64,
+        198,
+        65
+      ],
+      "decode": "a\nb",
+      "decode_skip_special": "a\nb"
+    },
+    {
+      "text": "it's a test",
+      "ids": [
+        275,
+        579,
+        264,
+        1228
+      ],
+      "decode": "it's a test",
+      "decode_skip_special": "it's a test"
+    },
+    {
+      "text": "line1\nline2",
+      "ids": [
+        1021,
+        16,
+        198,
+        1021,
+        17
+      ],
+      "decode": "line1\nline2",
+      "decode_skip_special": "line1\nline2"
+    },
+    {
+      "text": "tab\there",
+      "ids": [
+        5999,
+        197,
+        6527
+      ],
+      "decode": "tab\there",
+      "decode_skip_special": "tab\there"
+    },
+    {
+      "text": "  indent",
+      "ids": [
+        220,
+        16984
+      ],
+      "decode": "  indent",
+      "decode_skip_special": "  indent"
+    },
+    {
+      "text": "spaces   and\ttabs",
+      "ids": [
+        42815,
+        256,
+        321,
+        3139,
+        3325
+      ],
+      "decode": "spaces   and\ttabs",
+      "decode_skip_special": "spaces   and\ttabs"
+    },
+    {
+      "text": "caf\u00e9 na\u00efve \u4f60\u597d",
+      "ids": [
+        895,
+        56868,
+        91603,
+        571,
+        220,
+        109266
+      ],
+      "decode": "caf\u00e9 na\u00efve \u4f60\u597d",
+      "decode_skip_special": "caf\u00e9 na\u00efve \u4f60\u597d"
+    },
+    {
+      "text": "\u65e5\u672c\u8a9e\u3068English",
+      "ids": [
+        247359,
+        18602,
+        21874
+      ],
+      "decode": "\u65e5\u672c\u8a9e\u3068English",
+      "decode_skip_special": "\u65e5\u672c\u8a9e\u3068English"
+    },
+    {
+      "text": "Hello world!",
+      "ids": [
+        9419,
+        1814,
+        0
+      ],
+      "decode": "Hello world!",
+      "decode_skip_special": "Hello world!"
+    },
+    {
+      "text": "The quick brown fox jumps over the lazy dog.",
+      "ids": [
+        760,
+        3841,
+        13477,
+        37550,
+        33075,
+        888,
+        279,
+        15217,
+        5388,
+        13
+      ],
+      "decode": "The quick brown fox jumps over the lazy dog.",
+      "decode_skip_special": "The quick brown fox jumps over the lazy dog."
+    },
+    {
+      "text": "a b c d e f g h i j k l m n o p q r s t u v w x y z",
+      "ids": [
+        64,
+        292,
+        272,
+        293,
+        378,
+        281,
+        338,
+        304,
+        585,
+        492,
+        580,
+        324,
+        295,
+        307,
+        296,
+        280,
+        2715,
+        427,
+        274,
+        259,
+        560,
+        343,
+        288,
+        830,
+        374,
+        1110
+      ],
+      "decode": "a b c d e f g h i j k l m n o p q r s t u v w x y z",
+      "decode_skip_special": "a b c d e f g h i j k l m n o p q r s t u v w x y z"
+    },
+    {
+      "text": "1 2 3 4 5 6 7 8 9 10",
+      "ids": [
+        16,
+        220,
+        17,
+        220,
+        18,
+        220,
+        19,
+        220,
+        20,
+        220,
+        21,
+        220,
+        22,
+        220,
+        23,
+        220,
+        24,
+        220,
+        16,
+        15
+      ],
+      "decode": "1 2 3 4 5 6 7 8 9 10",
+      "decode_skip_special": "1 2 3 4 5 6 7 8 9 10"
+    },
+    {
+      "text": ". . . ! ! ?",
+      "ids": [
+        13,
+        641,
+        641,
+        729,
+        729,
+        907
+      ],
+      "decode": ". . . ! ! ?",
+      "decode_skip_special": ". . . ! ! ?"
+    },
+    {
+      "text": "( ) [ ] { } - _",
+      "ids": [
+        7,
+        847,
+        498,
+        2205,
+        313,
+        333,
+        471,
+        696
+      ],
+      "decode": "( ) [ ] { } - _",
+      "decode_skip_special": "( ) [ ] { } - _"
+    },
+    {
+      "text": "\t\tindented",
+      "ids": [
+        197,
+        197,
+        474,
+        15397
+      ],
+      "decode": "\t\tindented",
+      "decode_skip_special": "\t\tindented"
+    },
+    {
+      "text": "line1\nline2\nline3",
+      "ids": [
+        1021,
+        16,
+        198,
+        1021,
+        17,
+        198,
+        1021,
+        18
+      ],
+      "decode": "line1\nline2\nline3",
+      "decode_skip_special": "line1\nline2\nline3"
+    },
+    {
+      "text": "a b\nc d",
+      "ids": [
+        64,
+        292,
+        198,
+        66,
+        293
+      ],
+      "decode": "a b\nc d",
+      "decode_skip_special": "a b\nc d"
+    },
+    {
+      "text": "word word2 word3",
+      "ids": [
+        1119,
+        3299,
+        17,
+        3299,
+        18
+      ],
+      "decode": "word word2 word3",
+      "decode_skip_special": "word word2 word3"
+    },
+    {
+      "text": "x\u00a0y",
+      "ids": [
+        87,
+        3966,
+        88
+      ],
+      "decode": "x\u00a0y",
+      "decode_skip_special": "x\u00a0y"
+    },
+    {
+      "text": "x\u2000y",
+      "ids": [
+        87,
+        373,
+        222,
+        88
+      ],
+      "decode": "x\u2000y",
+      "decode_skip_special": "x\u2000y"
+    },
+    {
+      "text": "x\u000by",
+      "ids": [
+        87,
+        199,
+        88
+      ],
+      "decode": "x\u000by",
+      "decode_skip_special": "x\u000by"
+    },
+    {
+      "text": "x\u2028y",
+      "ids": [
+        87,
+        373,
+        101,
+        88
+      ],
+      "decode": "x\u2028y",
+      "decode_skip_special": "x\u2028y"
+    },
+    {
+      "text": "\u4e2d\u6587\u6d4b\u8bd5",
+      "ids": [
+        99986,
+        99449
+      ],
+      "decode": "\u4e2d\u6587\u6d4b\u8bd5",
+      "decode_skip_special": "\u4e2d\u6587\u6d4b\u8bd5"
+    },
+    {
+      "text": "\u30c6\u30b9\u30c8",
+      "ids": [
+        181801
+      ],
+      "decode": "\u30c6\u30b9\u30c8",
+      "decode_skip_special": "\u30c6\u30b9\u30c8"
+    },
+    {
+      "text": "\u03b1\u03b2\u03b3\u03b4\u03b5\u03b6\u03b7\u03b8",
+      "ids": [
+        18374,
+        49531,
+        57369,
+        180832,
+        216773,
+        85491
+      ],
+      "decode": "\u03b1\u03b2\u03b3\u03b4\u03b5\u03b6\u03b7\u03b8",
+      "decode_skip_special": "\u03b1\u03b2\u03b3\u03b4\u03b5\u03b6\u03b7\u03b8"
+    },
+    {
+      "text": "\u03c0\u03c1\u03c3\u03c4\u03c5\u03c6\u03c7\u03c8",
+      "ids": [
+        46636,
+        36820,
+        42473,
+        155845,
+        82099,
+        86035,
+        151339
+      ],
+      "decode": "\u03c0\u03c1\u03c3\u03c4\u03c5\u03c6\u03c7\u03c8",
+      "decode_skip_special": "\u03c0\u03c1\u03c3\u03c4\u03c5\u03c6\u03c7\u03c8"
+    },
+    {
+      "text": "\u0441\u0440\u0435\u0434\u043d",
+      "ids": [
+        174301,
+        2040
+      ],
+      "decode": "\u0441\u0440\u0435\u0434\u043d",
+      "decode_skip_special": "\u0441\u0440\u0435\u0434\u043d"
+    },
+    {
+      "text": "\u05e2\u05d1\u05e8\u05d9\u05ea",
+      "ids": [
+        83101,
+        151188,
+        151552
+      ],
+      "decode": "\u05e2\u05d1\u05e8\u05d9\u05ea",
+      "decode_skip_special": "\u05e2\u05d1\u05e8\u05d9\u05ea"
+    },
+    {
+      "text": "\u10e5\u10d0\u10e0\u10d7\u10e3\u10da\u10d8",
+      "ids": [
+        154898,
+        164988,
+        162480
+      ],
+      "decode": "\u10e5\u10d0\u10e0\u10d7\u10e3\u10da\u10d8",
+      "decode_skip_special": "\u10e5\u10d0\u10e0\u10d7\u10e3\u10da\u10d8"
+    },
+    {
+      "text": "\u0e01\u0e32\u0e41\u0e1f",
+      "ids": [
+        163593
+      ],
+      "decode": "\u0e01\u0e32\u0e41\u0e1f",
+      "decode_skip_special": "\u0e01\u0e32\u0e41\u0e1f"
+    },
+    {
+      "text": "\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a",
+      "ids": [
+        169496,
+        82619,
+        154892,
+        82619,
+        169350,
+        42788,
+        70036,
+        246,
+        154980,
+        153074
+      ],
+      "decode": "\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a",
+      "decode_skip_special": "\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a"
+    },
+    {
+      "text": "\ud55c\uad6d\uc5b4 \ud14c\uc2a4\ud2b8",
+      "ids": [
+        174675,
+        30061,
+        187792
+      ],
+      "decode": "\ud55c\uad6d\uc5b4 \ud14c\uc2a4\ud2b8",
+      "decode_skip_special": "\ud55c\uad6d\uc5b4 \ud14c\uc2a4\ud2b8"
+    },
+    {
+      "text": "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8",
+      "ids": [
+        247359,
+        15303,
+        210342
+      ],
+      "decode": "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8",
+      "decode_skip_special": "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8"
+    },
+    {
+      "text": "\ud83d\ude00",
+      "ids": [
+        169706
+      ],
+      "decode": "\ud83d\ude00",
+      "decode_skip_special": "\ud83d\ude00"
+    },
+    {
+      "text": "\ud83e\udd13",
+      "ids": [
+        9008,
+        97,
+        241
+      ],
+      "decode": "\ud83e\udd13",
+      "decode_skip_special": "\ud83e\udd13"
+    },
+    {
+      "text": "\ud83c\udfe0",
+      "ids": [
+        9008,
+        237,
+        254
+      ],
+      "decode": "\ud83c\udfe0",
+      "decode_skip_special": "\ud83c\udfe0"
+    },
+    {
+      "text": "\ud83d\udd25",
+      "ids": [
+        9008,
+        242,
+        98
+      ],
+      "decode": "\ud83d\udd25",
+      "decode_skip_special": "\ud83d\udd25"
+    },
+    {
+      "text": "\ud83d\udca8",
+      "ids": [
+        88995,
+        101
+      ],
+      "decode": "\ud83d\udca8",
+      "decode_skip_special": "\ud83d\udca8"
+    },
+    {
+      "text": "<|endoftext|>",
+      "ids": [
+        248044
+      ],
+      "decode": "<|endoftext|>",
+      "decode_skip_special": ""
+    },
+    {
+      "text": " <|endoftext|>",
+      "ids": [
+        220,
+        248044
+      ],
+      "decode": " <|endoftext|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|endoftext|> b",
+      "ids": [
+        248044,
+        292
+      ],
+      "decode": "<|endoftext|> b",
+      "decode_skip_special": " b"
+    },
+    {
+      "text": "a <|endoftext|>",
+      "ids": [
+        64,
+        220,
+        248044
+      ],
+      "decode": "a <|endoftext|>",
+      "decode_skip_special": "a "
+    },
+    {
+      "text": "<|endoftext|> <|endoftext|>",
+      "ids": [
+        248044,
+        220,
+        248044
+      ],
+      "decode": "<|endoftext|> <|endoftext|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|endoftext|>x",
+      "ids": [
+        248044,
+        87
+      ],
+      "decode": "<|endoftext|>x",
+      "decode_skip_special": "x"
+    },
+    {
+      "text": "<|im_start|>",
+      "ids": [
+        248045
+      ],
+      "decode": "<|im_start|>",
+      "decode_skip_special": ""
+    },
+    {
+      "text": " <|im_start|>",
+      "ids": [
+        220,
+        248045
+      ],
+      "decode": " <|im_start|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|im_start|> b",
+      "ids": [
+        248045,
+        292
+      ],
+      "decode": "<|im_start|> b",
+      "decode_skip_special": " b"
+    },
+    {
+      "text": "a <|im_start|>",
+      "ids": [
+        64,
+        220,
+        248045
+      ],
+      "decode": "a <|im_start|>",
+      "decode_skip_special": "a "
+    },
+    {
+      "text": "<|im_start|> <|im_start|>",
+      "ids": [
+        248045,
+        220,
+        248045
+      ],
+      "decode": "<|im_start|> <|im_start|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|im_start|>x",
+      "ids": [
+        248045,
+        87
+      ],
+      "decode": "<|im_start|>x",
+      "decode_skip_special": "x"
+    },
+    {
+      "text": "<|im_end|>",
+      "ids": [
+        248046
+      ],
+      "decode": "<|im_end|>",
+      "decode_skip_special": ""
+    },
+    {
+      "text": " <|im_end|>",
+      "ids": [
+        220,
+        248046
+      ],
+      "decode": " <|im_end|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|im_end|> b",
+      "ids": [
+        248046,
+        292
+      ],
+      "decode": "<|im_end|> b",
+      "decode_skip_special": " b"
+    },
+    {
+      "text": "a <|im_end|>",
+      "ids": [
+        64,
+        220,
+        248046
+      ],
+      "decode": "a <|im_end|>",
+      "decode_skip_special": "a "
+    },
+    {
+      "text": "<|im_end|> <|im_end|>",
+      "ids": [
+        248046,
+        220,
+        248046
+      ],
+      "decode": "<|im_end|> <|im_end|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|im_end|>x",
+      "ids": [
+        248046,
+        87
+      ],
+      "decode": "<|im_end|>x",
+      "decode_skip_special": "x"
+    },
+    {
+      "text": "<|object_ref_start|>",
+      "ids": [
+        248047
+      ],
+      "decode": "<|object_ref_start|>",
+      "decode_skip_special": ""
+    },
+    {
+      "text": " <|object_ref_start|>",
+      "ids": [
+        220,
+        248047
+      ],
+      "decode": " <|object_ref_start|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|object_ref_start|> b",
+      "ids": [
+        248047,
+        292
+      ],
+      "decode": "<|object_ref_start|> b",
+      "decode_skip_special": " b"
+    },
+    {
+      "text": "a <|object_ref_start|>",
+      "ids": [
+        64,
+        220,
+        248047
+      ],
+      "decode": "a <|object_ref_start|>",
+      "decode_skip_special": "a "
+    },
+    {
+      "text": "<|object_ref_start|> <|object_ref_start|>",
+      "ids": [
+        248047,
+        220,
+        248047
+      ],
+      "decode": "<|object_ref_start|> <|object_ref_start|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|object_ref_start|>x",
+      "ids": [
+        248047,
+        87
+      ],
+      "decode": "<|object_ref_start|>x",
+      "decode_skip_special": "x"
+    },
+    {
+      "text": "<|object_ref_end|>",
+      "ids": [
+        248048
+      ],
+      "decode": "<|object_ref_end|>",
+      "decode_skip_special": ""
+    },
+    {
+      "text": " <|object_ref_end|>",
+      "ids": [
+        220,
+        248048
+      ],
+      "decode": " <|object_ref_end|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|object_ref_end|> b",
+      "ids": [
+        248048,
+        292
+      ],
+      "decode": "<|object_ref_end|> b",
+      "decode_skip_special": " b"
+    },
+    {
+      "text": "a <|object_ref_end|>",
+      "ids": [
+        64,
+        220,
+        248048
+      ],
+      "decode": "a <|object_ref_end|>",
+      "decode_skip_special": "a "
+    },
+    {
+      "text": "<|object_ref_end|> <|object_ref_end|>",
+      "ids": [
+        248048,
+        220,
+        248048
+      ],
+      "decode": "<|object_ref_end|> <|object_ref_end|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|object_ref_end|>x",
+      "ids": [
+        248048,
+        87
+      ],
+      "decode": "<|object_ref_end|>x",
+      "decode_skip_special": "x"
+    },
+    {
+      "text": "<|box_start|>",
+      "ids": [
+        248049
+      ],
+      "decode": "<|box_start|>",
+      "decode_skip_special": ""
+    },
+    {
+      "text": " <|box_start|>",
+      "ids": [
+        220,
+        248049
+      ],
+      "decode": " <|box_start|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|box_start|> b",
+      "ids": [
+        248049,
+        292
+      ],
+      "decode": "<|box_start|> b",
+      "decode_skip_special": " b"
+    },
+    {
+      "text": "a <|box_start|>",
+      "ids": [
+        64,
+        220,
+        248049
+      ],
+      "decode": "a <|box_start|>",
+      "decode_skip_special": "a "
+    },
+    {
+      "text": "<|box_start|> <|box_start|>",
+      "ids": [
+        248049,
+        220,
+        248049
+      ],
+      "decode": "<|box_start|> <|box_start|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|box_start|>x",
+      "ids": [
+        248049,
+        87
+      ],
+      "decode": "<|box_start|>x",
+      "decode_skip_special": "x"
+    },
+    {
+      "text": "<|box_end|>",
+      "ids": [
+        248050
+      ],
+      "decode": "<|box_end|>",
+      "decode_skip_special": ""
+    },
+    {
+      "text": " <|box_end|>",
+      "ids": [
+        220,
+        248050
+      ],
+      "decode": " <|box_end|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|box_end|> b",
+      "ids": [
+        248050,
+        292
+      ],
+      "decode": "<|box_end|> b",
+      "decode_skip_special": " b"
+    },
+    {
+      "text": "a <|box_end|>",
+      "ids": [
+        64,
+        220,
+        248050
+      ],
+      "decode": "a <|box_end|>",
+      "decode_skip_special": "a "
+    },
+    {
+      "text": "<|box_end|> <|box_end|>",
+      "ids": [
+        248050,
+        220,
+        248050
+      ],
+      "decode": "<|box_end|> <|box_end|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|box_end|>x",
+      "ids": [
+        248050,
+        87
+      ],
+      "decode": "<|box_end|>x",
+      "decode_skip_special": "x"
+    },
+    {
+      "text": "<|quad_start|>",
+      "ids": [
+        248051
+      ],
+      "decode": "<|quad_start|>",
+      "decode_skip_special": ""
+    },
+    {
+      "text": " <|quad_start|>",
+      "ids": [
+        220,
+        248051
+      ],
+      "decode": " <|quad_start|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|quad_start|> b",
+      "ids": [
+        248051,
+        292
+      ],
+      "decode": "<|quad_start|> b",
+      "decode_skip_special": " b"
+    },
+    {
+      "text": "a <|quad_start|>",
+      "ids": [
+        64,
+        220,
+        248051
+      ],
+      "decode": "a <|quad_start|>",
+      "decode_skip_special": "a "
+    },
+    {
+      "text": "<|quad_start|> <|quad_start|>",
+      "ids": [
+        248051,
+        220,
+        248051
+      ],
+      "decode": "<|quad_start|> <|quad_start|>",
+      "decode_skip_special": " "
+    },
+    {
+      "text": "<|quad_start|>x",
+      "ids": [
+        248051,
+        87
+      ],
+      "decode": "<|quad_start|>x",
+      "decode_skip_special": "x"
+    }
+  ]
+}

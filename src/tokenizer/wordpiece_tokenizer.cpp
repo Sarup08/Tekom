@@ -60,9 +60,16 @@ std::vector<uint32_t> WordPieceTokenizer::split_word(const std::string& word) co
         }
 
         if (!found) {
-            // No match found, use unknown token
+            // No match found, use unknown token. Advance by one UTF-8 code
+            // point, not one byte: a byte advance would split a multi-byte
+            // sequence and emit UNK for each fragment byte. Test longest
+            // lead-byte class first (0xF0 also matches the 0xC0 mask).
+            const unsigned char c = static_cast<unsigned char>(word[pos]);
+            pos += (c & 0xF0) == 0xF0 ? 4
+                 : (c & 0xE0) == 0xE0 ? 3
+                 : (c & 0xC0) == 0xC0 ? 2
+                 : 1;
             tokens.push_back(unk_token_id_);
-            pos++; // Advance by one character to avoid infinite loop
         }
     }
 

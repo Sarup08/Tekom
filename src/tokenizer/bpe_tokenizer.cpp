@@ -130,10 +130,13 @@ BPETokenizer::BPETokenizer(
     std::vector<std::pair<std::string, std::string>> merges,
     uint32_t unk_token_id,
     uint32_t /*end_of_word_token*/,  // reserved, unused by byte-level BPE
-    bool add_bos
+    bool add_bos,
+    BPEOptions opts
 ) : vocab_(std::move(vocab)),
     unk_token_id_(unk_token_id),
-    add_bos_(add_bos) {
+    add_bos_(add_bos),
+    ignore_merges_(opts.ignore_merges),
+    pre_tokenizer_(std::move(opts.pre_tokenizer)) {
     if (vocab_.empty()) {
         throw std::runtime_error("BPETokenizer: vocabulary is empty");
     }
@@ -152,14 +155,61 @@ BPETokenizer::BPETokenizer(
         merge_rank_[std::move(ab)] = i;
     }
 
-    // inverse vocab for decode
+    // inverse vocab for decode (base + added tokens)
     size_t max_id = 0;
     for (const auto& kv : vocab_) {
         if (kv.second + 1 > max_id) max_id = kv.second + 1;
     }
+    for (const auto& at : opts.added_tokens) {
+        if (at.id + 1 > max_id) max_id = static_cast<size_t>(at.id) + 1;
+        if (at.special) special_ids_.insert(at.id);
+    }
     inv_vocab_.resize(max_id);
     for (const auto& kv : vocab_) {
         inv_vocab_[kv.second] = kv.first;
+    }
+    for (const auto& at : opts.added_tokens) {
+        inv_vocab_[at.id] = at.content;  // added tokens override base on id
+    }
+
+    // vocab_size: legacy = base vocab count (unchanged); HF = max id + 1
+    // including specials (pinned: max(base max id, max special id) + 1).
+    if (opts.added_tokens.empty()) {
+        vocab_size_ = vocab_.size();
+    } else {
+        vocab_size_ = max_id;
+    }
+
+    // added-token trie (code points), for the leftmost-longest encode scan
+    if (!opts.added_tokens.empty()) {
+        added_trie_.push_back(AddedTrieNode());
+        for (size_t t = 0; t < opts.added_tokens.size(); ++t) {
+            size_t node = 0;
+            size_t i = 0;
+            while (i < opts.added_tokens[t].content.size()) {
+                size_t n = i;
+                const uint32_t cp = utf8_next(opts.added_tokens[t].content, n);
+                i = n;
+                // NOTE: do not keep a reference/iterator into added_trie_
+                // across emplace_back — the vector may reallocate. `node`
+                // is an index, so re-fetching the child map afterwards is safe.
+                auto it = added_trie_[node].next.find(cp);
+                if (it != added_trie_[node].next.end()) {
+                    node = it->second;
+                } else {
+                    const size_t new_idx = added_trie_.size();
+                    added_trie_.emplace_back();
+                    added_trie_[node].next.emplace(cp, new_idx);
+                    node = new_idx;
+                }
+            }
+            if (added_trie_[node].id >= 0) {
+                throw std::runtime_error(
+                    "BPETokenizer: duplicate added-token content: '" +
+                    opts.added_tokens[t].content + "'");
+            }
+            added_trie_[node].id = static_cast<int>(opts.added_tokens[t].id);
+        }
     }
 }
 
@@ -179,6 +229,50 @@ std::string BPETokenizer::chars_to_bytes(const std::string& s) {
     return out;
 }
 
+// Decode raw UTF-8 bytes to a string, mapping invalid sequences to U+FFFD
+// (the from_utf8_lossy step of huggingface/tokenizers' decode chain).
+std::string lossy_decode_bytes(const unsigned char* data, size_t n) {
+    std::string out;
+    out.reserve(n);
+    for (size_t k = 0; k < n;) {
+        const unsigned char b0 = data[k];
+        if (b0 < 0x80) {
+            out.push_back(static_cast<char>(b0));
+            k += 1;
+            continue;
+        }
+        int len = (b0 & 0xE0) == 0xC0 ? 2 : (b0 & 0xF0) == 0xE0 ? 3 : (b0 & 0xF8) == 0xF0 ? 4 : 0;
+        if (len == 0 || k + static_cast<size_t>(len) > n) {
+            utf8_push(out, 0xFFFD);
+            k += 1;
+            continue;
+        }
+        uint32_t cp = b0;
+        bool ok = true;
+        const uint32_t lo = (len == 2) ? 0x80 : (len == 3) ? 0x800 : 0x10000;
+        cp &= static_cast<uint32_t>((len == 2) ? 0x1F : (len == 3) ? 0x0F : 0x07);
+        cp <<= static_cast<unsigned>(6 * (len - 1));
+        for (size_t t = 1; t < static_cast<size_t>(len); t++) {
+            const unsigned char bt = data[k + t];
+            if ((bt & 0xC0) != 0x80) { ok = false; break; }
+            cp |= static_cast<uint32_t>(bt & 0x3F) <<
+                  static_cast<unsigned>(6 * (len - 1 - static_cast<int>(t)));
+        }
+        // Surrogates (D800..DFFF) are only reachable via a 3-byte sequence
+        // and are invalid UTF-8 (Python: errors='replace'). 4-byte code
+        // points are always >= 0x10000, so a blanket `cp < 0xD800` test
+        // would reject every emoji.
+        if (ok && cp >= lo && cp <= 0x10FFFF &&
+            !(cp >= 0xD800 && cp <= 0xDFFF)) {
+            utf8_push(out, cp);
+        } else {
+            utf8_push(out, 0xFFFD);
+        }
+        k += static_cast<size_t>(len);
+    }
+    return out;
+}
+
 std::string BPETokenizer::bytes_to_chars(const std::string& bytes) {
     static const auto& tbl = byte_inverse();
     std::vector<unsigned char> buf;
@@ -192,41 +286,7 @@ std::string BPETokenizer::bytes_to_chars(const std::string& bytes) {
             if (b != 0xFFFF) buf.push_back(static_cast<unsigned char>(b));
         }
     }
-    // decode UTF-8 bytes, mapping invalid sequences to U+FFFD
-    std::string out;
-    out.reserve(buf.size());
-    for (size_t k = 0; k < buf.size();) {
-        const unsigned char b0 = buf[k];
-        if (b0 < 0x80) {
-            out.push_back(static_cast<char>(b0));
-            k += 1;
-            continue;
-        }
-        int len = (b0 & 0xE0) == 0xC0 ? 2 : (b0 & 0xF0) == 0xE0 ? 3 : (b0 & 0xF8) == 0xF0 ? 4 : 0;
-        if (len == 0 || k + static_cast<size_t>(len) > buf.size()) {
-            utf8_push(out, 0xFFFD);
-            k += 1;
-            continue;
-        }
-        uint32_t cp = b0;
-        bool ok = true;
-        const uint32_t lo = (len == 2) ? 0x80 : (len == 3) ? 0x800 : 0x10000;
-        cp &= static_cast<uint32_t>((len == 2) ? 0x1F : (len == 3) ? 0x0F : 0x07);
-        cp <<= static_cast<unsigned>(6 * (len - 1));
-        for (size_t t = 1; t < static_cast<size_t>(len); t++) {
-            const unsigned char bt = buf[k + t];
-            if ((bt & 0xC0) != 0x80) { ok = false; break; }
-            cp |= static_cast<uint32_t>(bt & 0x3F) <<
-                  static_cast<unsigned>(6 * (len - 1 - static_cast<int>(t)));
-        }
-        if (ok && cp >= lo && cp <= 0x10FFFF && cp < 0xD800) {
-            utf8_push(out, cp);
-        } else {
-            utf8_push(out, 0xFFFD);
-        }
-        k += static_cast<size_t>(len);
-    }
-    return out;
+    return lossy_decode_bytes(buf.data(), buf.size());
 }
 
 // ---------------------------------------------------------------------------
@@ -428,6 +488,92 @@ std::vector<uint32_t> BPETokenizer::bpe_merge(const std::string& s) const {
 // encode / decode
 // ---------------------------------------------------------------------------
 
+std::vector<uint32_t> BPETokenizer::encode_piece(const std::string& piece) const {
+    std::vector<uint32_t> ids;
+    // Pluggable pre-tokenizer (HF `pre_tokenizer`), else the built-in
+    // LLAMA3 scanner (legacy path).
+    std::vector<std::string> pieces =
+        pre_tokenizer_ ? pre_tokenizer_(piece) : pretokenize(piece);
+    for (const auto& p : pieces) {
+        if (p.empty()) continue;
+        const std::string enc = chars_to_bytes(p);
+        if (ignore_merges_) {
+            // Legacy fast path: a whole piece in the vocab is emitted as-is.
+            auto it = vocab_.find(enc);
+            if (it != vocab_.end()) {
+                ids.push_back(it->second);
+                continue;
+            }
+        }
+        // HF (ignore_merges=false): always run the merge loop, even when the
+        // whole piece is in the vocab (pinned tokenizers v0.22.2 semantics).
+        std::vector<uint32_t> merged = bpe_merge(enc);
+        ids.insert(ids.end(), merged.begin(), merged.end());
+    }
+    return ids;
+}
+
+void BPETokenizer::encode_added_scan(const std::string& text,
+                                     std::vector<uint32_t>& ids) const {
+    // Decode text to code points + byte offsets (mirrors find() in
+    // regex_split.cpp); the trie walk is leftmost-longest: at each position
+    // take the deepest terminal reached, else advance one code point. The
+    // gaps between matches go to the pre-tokenizer.
+    std::vector<uint32_t> cps;
+    std::vector<size_t> byte_of;
+    cps.reserve(text.size());
+    byte_of.reserve(text.size());
+    for (size_t i = 0; i < text.size();) {
+        size_t n = i;
+        cps.push_back(utf8_next(text, n));
+        byte_of.push_back(i);
+        i = n;
+    }
+
+    size_t gap_start = 0;  // code-point index
+    size_t i = 0;
+    while (i < cps.size()) {
+        // Walk the trie as far as it goes, remembering the deepest
+        // TERMINAL on the path (leftmost-longest over added tokens: a
+        // shorter match must win when the path continues through a
+        // non-terminal, e.g. tokens "ab" and "abcd" on text "abc").
+        size_t node = 0;
+        int best_id = -1;
+        size_t best_end = i;
+        size_t j = i;
+        while (j < cps.size()) {
+            auto it = added_trie_[node].next.find(cps[j]);
+            if (it == added_trie_[node].next.end()) break;
+            node = it->second;
+            ++j;
+            if (added_trie_[node].id >= 0) {
+                best_id = added_trie_[node].id;
+                best_end = j;
+            }
+        }
+        if (best_id >= 0) {
+            // Flush gap before the match, then emit the match.
+            if (i > gap_start) {
+                std::vector<uint32_t> gap_ids =
+                    encode_piece(text.substr(byte_of[gap_start],
+                                             byte_of[i] - byte_of[gap_start]));
+                ids.insert(ids.end(), gap_ids.begin(), gap_ids.end());
+            }
+            ids.push_back(static_cast<uint32_t>(best_id));
+            i = best_end;
+            gap_start = best_end;
+        } else {
+            ++i;
+        }
+    }
+    if (gap_start < cps.size()) {
+        std::vector<uint32_t> gap_ids =
+            encode_piece(text.substr(byte_of[gap_start],
+                                     text.size() - byte_of[gap_start]));
+        ids.insert(ids.end(), gap_ids.begin(), gap_ids.end());
+    }
+}
+
 std::vector<uint32_t> BPETokenizer::encode(const std::string& text) const {
     std::vector<uint32_t> ids;
     if (add_bos_) {
@@ -437,28 +583,63 @@ std::vector<uint32_t> BPETokenizer::encode(const std::string& text) const {
     }
     if (text.empty()) return ids;
 
-    for (const auto& piece : pretokenize(text)) {
-        const std::string enc = chars_to_bytes(piece);
-        auto it = vocab_.find(enc);
-        if (it != vocab_.end()) {
-            ids.push_back(it->second);
-        } else {
-            std::vector<uint32_t> merged = bpe_merge(enc);
-            ids.insert(ids.end(), merged.begin(), merged.end());
-        }
+    if (added_trie_.empty()) {
+        // Legacy path: no added tokens — the whole text is one piece;
+        // encode_piece applies the pre-tokenizer itself (exactly the
+        // legacy pretokenize → byte-encode → vocab/merge loop).
+        std::vector<uint32_t> piece_ids = encode_piece(text);
+        ids.insert(ids.end(), piece_ids.begin(), piece_ids.end());
+        return ids;
     }
+    // HF path: added-token scan over the full text, gaps through the
+    // pre-tokenizer (pinned pipeline order).
+    encode_added_scan(text, ids);
     return ids;
 }
 
 std::string BPETokenizer::decode(const std::vector<uint32_t>& tokens) const {
-    std::string out;
+    return decode(tokens, false);
+}
+
+std::string BPETokenizer::decode(const std::vector<uint32_t>& tokens,
+                                 bool skip_special_tokens) const {
+    // Pinned ByteLevel decode_chain: per token string — every char in the
+    // GPT-2 byte table -> map each to its byte; otherwise the token's raw
+    // UTF-8 bytes (this is how special tokens such as the control-byte
+    // e-o-f round-trip). Concatenate, then lossy UTF-8 decode. The decoder
+    // `add_prefix_space` option is ignored (oracle-verified).
+    static const auto& tbl = byte_inverse();
+    std::vector<unsigned char> bytes;
+    bytes.reserve(tokens.size() * 4);
     for (uint32_t id : tokens) {
         if (id >= inv_vocab_.size()) continue;
         const std::string& tok = inv_vocab_[id];
-        if (tok.empty() || tok == "<s>") continue;
-        out.append(bytes_to_chars(tok));
+        if (tok.empty() || tok == "<s>") continue;  // legacy BOS skip
+        if (skip_special_tokens && special_ids_.count(id)) continue;
+        size_t i = 0;
+        bool all_byte_chars = true;
+        while (i < tok.size()) {
+            size_t n = i;
+            const uint32_t cp = utf8_next(tok, n);
+            i = n;
+            if (cp >= 512 || tbl[cp] == 0xFFFF) {
+                all_byte_chars = false;
+                break;
+            }
+        }
+        if (all_byte_chars) {
+            i = 0;
+            while (i < tok.size()) {
+                size_t n = i;
+                const uint32_t cp = utf8_next(tok, n);
+                i = n;
+                bytes.push_back(static_cast<unsigned char>(tbl[cp]));
+            }
+        } else {
+            bytes.insert(bytes.end(), tok.begin(), tok.end());
+        }
     }
-    return out;
+    return lossy_decode_bytes(bytes.data(), bytes.size());
 }
 
 } // namespace tekom

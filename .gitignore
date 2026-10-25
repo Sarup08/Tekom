@@ -19,6 +19,7 @@ cmake_install.cmake
 # generator + perf probes that read the reference implementation) — never committed.
 AGENTS_ref.md
 goldenref/
+reference/
 
 # Per-task working plan (single source of truth for the current goal; team-only, never committed)
 .plan.md

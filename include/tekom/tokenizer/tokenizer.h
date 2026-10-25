@@ -26,11 +26,34 @@ public:
     /**
      * @brief Load a tokenizer from a JSON file.
      *
+     * The schema is auto-detected: HuggingFace `tokenizer.json` (root has a
+     * `model` object with `model.type`), the legacy tekom custom schema
+     * (root has a `type` string), or a flat vocab map (e.g. vocab.json).
+     *
      * @param filepath Path to .json tokenizer config file
      * @return Owned tokenizer instance
      * @throws std::runtime_error on file read or parse failure
      */
     static std::unique_ptr<Tokenizer> from_file(const std::string& filepath);
+
+    /**
+     * @brief Load a tokenizer from a JSON file with GGUF metadata hints.
+     *
+     * `pre` / `model` come from the GGUF `tokenizer.ggml.pre` /
+     * `tokenizer.ggml.model` metadata. Schema auto-detection still decides
+     * the parser; the hints only reject what the engine cannot do:
+     * tiktoken tokenizers are a Tier-3 engine and fail with a clear error.
+     *
+     * @param filepath Path to .json tokenizer config file
+     * @param pre GGUF tokenizer.ggml.pre list (e.g. {"llama-bpe"})
+     * @param model GGUF tokenizer.ggml.model (e.g. "llama", "vocab_only")
+     * @return Owned tokenizer instance
+     * @throws std::runtime_error on read/parse failure or tiktoken
+     */
+    static std::unique_ptr<Tokenizer> from_file(
+        const std::string& filepath,
+        const std::vector<std::string>& pre,
+        const std::string& model);
 
     /**
      * @brief Load a tokenizer from a JSON string.
@@ -60,6 +83,19 @@ public:
     std::string decode(const std::vector<uint32_t>& tokens) const override;
 
     /**
+     * @brief Decode, optionally dropping special-token contents first.
+     *
+     * Forwards `skip_special_tokens` to the core tokenizer (only byte-level
+     * BPE with added tokens honors it; other cores ignore it).
+     *
+     * @param tokens Vector of token IDs
+     * @param skip_special_tokens Drop special-token contents before decoding
+     * @return Decoded text string
+     */
+    std::string decode(const std::vector<uint32_t>& tokens,
+                       bool skip_special_tokens) const override;
+
+    /**
      * @brief Get the core tokenizer type.
      * @return Type string from the core tokenizer (e.g., "bpe", "wordpiece", "unigram")
      */
@@ -69,7 +105,7 @@ public:
      * @brief Get the vocabulary size.
      * @return Number of tokens in the vocabulary
      */
-    size_t vocab_size() const;
+    size_t vocab_size() const override;
 
 private:
     std::unique_ptr<INormalizer> normalizer_;
@@ -89,6 +125,16 @@ private:
      * @throws std::runtime_error on invalid configuration
      */
     static std::unique_ptr<Tokenizer> parse_from_json(const JsonValue& json);
+
+    /**
+     * @brief Parse a HuggingFace `tokenizer.json` schema (root `model`
+     *        object with `model.type`).
+     *
+     * @param json Parsed HF tokenizer JSON
+     * @return Configured Tokenizer instance
+     * @throws std::runtime_error on unsupported/invalid configuration
+     */
+    static std::unique_ptr<Tokenizer> parse_from_hf(const JsonValue& json);
 
     /**
      * @brief Apply BOS/EOS post-processing to token IDs.

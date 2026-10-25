@@ -154,10 +154,13 @@ void llama_server::start_async() {
                       config_.model_path.c_str());
         }
 
-        // Detect (and report, not paper over) a tokenizer/model vocab mismatch.
+        // Detect (and report, not paper over) a tokenizer/model vocab
+        // mismatch. Warn only when the tokenizer is LARGER than the model
+        // embedding: HF GGUFs pad n_vocab to a round number above the
+        // tokenizer vocab, so tokenizer < n_vocab is the normal case.
         if (model_->tokenizer() &&
-            model_->tokenizer_vocab_size() != model_->n_vocab()) {
-            LOG_WARN("Tokenizer vocab size (%d) differs from model n_vocab (%d); prompt IDs may "
+            model_->tokenizer_vocab_size() > model_->n_vocab()) {
+            LOG_WARN("Tokenizer vocab size (%d) exceeds model n_vocab (%d); prompt IDs may "
                      "fall outside the model vocabulary",
                      model_->tokenizer_vocab_size(), model_->n_vocab());
         }

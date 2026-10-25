@@ -147,12 +147,13 @@ tekom/
 │       ├── tokenizer/
 │       │   ├── tokenizer_base.h       # ITokenizer interface
 │       │   ├── tokenizer.h            # Tokenizer (default ITokenizer impl)
-│       │   ├── bpe_tokenizer.h        # byte-level GPT-2 BPE (llama-bpe parity)
+│       │   ├── bpe_tokenizer.h        # byte-level GPT-2 BPE (llama-bpe parity + HF BPEOptions)
 │       │   ├── unigram_tokenizer.h    # SentencePiece unigram tokenizer
 │       │   ├── wordpiece_tokenizer.h  # WordPiece tokenizer
+│       │   ├── regex_split.h          # RegexSplitter (PCRE-subset engine, HF Split stage)
 │       │   ├── normalizer.h           # text normalization (INormalizer/...)
 │       │   ├── pretokenizer.h         # pre-tokenization splits
-│       │   ├── json_parser.h          # JsonValue/JsonParser (vocab JSON)
+│       │   ├── json_parser.h          # JsonValue/JsonParser (vocab JSON, \u surrogate pairs)
 │       │   ├── unicode_classes.h      # unicode ranges
 │       │   └── utf8.h                 # UTF-8 decode/encode helpers
 │       └── test/
@@ -200,10 +201,11 @@ tekom/
 │   │   ├── server.cpp                 # HTTP server impl
 │   │   └── web_ui.cpp                 # WebUI impl
 │   ├── tokenizer/
-│   │   ├── bpe_tokenizer.cpp          # BPE tokenizer impl
+│   │   ├── bpe_tokenizer.cpp          # BPE tokenizer impl (legacy + HF BPEOptions)
 │   │   ├── normalizer.cpp             # normalizer impl
 │   │   ├── pretokenizer.cpp           # pretokenizer impl
-│   │   ├── tokenizer.cpp              # Tokenizer impl
+│   │   ├── regex_split.cpp            # RegexSplitter impl (matcher + link_cont)
+│   │   ├── tokenizer.cpp              # Tokenizer impl (HF auto-detect, parse_from_hf)
 │   │   ├── unicode_classes.cpp        # unicode class tables impl
 │   │   ├── unigram_tokenizer.cpp      # unigram tokenizer impl
 │   │   ├── utf8.cpp                   # UTF-8 codec impl
@@ -241,10 +243,19 @@ tekom/
 │   │   ├── test_model_metadata.cpp    # model metadata test
 │   │   └── test_sampling.cpp          # sampling test
 │   ├── tokenizer/
+│   │   ├── test_hf_corpus.cpp         # HF tokenizer.json cross-validation (real Qwen/Cyber, self-skip)
 │   │   ├── test_normalizer_pretokenizer.cpp # normalizer + pretokenizer test
+│   │   ├── test_regex_split.cpp       # RegexSplitter oracle fuzz (699 cases)
 │   │   ├── test_tokenizer.cpp         # Tokenizer test
 │   │   ├── test_tokenizers.cpp        # all tokenizers test
-│   │   └── test_unigram.cpp           # unigram tokenizer test
+│   │   ├── test_unigram.cpp           # unigram tokenizer test
+│   │   ├── test_wordpiece_json_fixes.cpp # T1.1 UNK code-point advance + T1.2 surrogate pairs
+│   │   └── fixtures/
+│   │       ├── gen_regex_cases.py     # regex oracle fuzz generator (regex_cases.inc)
+│   │       ├── gen_hf_corpus.py       # HF corpus generator (tokenizers 0.22.2 oracle)
+│   │       ├── regex_cases.inc        # 699 (pattern, input, spans) triples
+│   │       ├── hf_qwen3.8-27b_corpus.json # 195 encode/decode cases
+│   │       └── hf_cyber-tiel_corpus.json  # 195 encode/decode cases
 │   ├── runtime/
 │   │   ├── golden_data.h              # golden reference values (quant tests)
 │   │   ├── test_async_transformer_executor.cpp # async transformer executor test

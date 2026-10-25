@@ -1,9 +1,113 @@
 #include "tekom/tokenizer/tokenizer.h"
+#include "tekom/tokenizer/regex_split.h"
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 
 namespace tekom {
+
+namespace {
+
+using tokenizer::RegexSplitter;
+using tokenizer::SplitBehavior;
+
+// Build the pluggable BPE pre-tokenizer from an HF `pre_tokenizer` object.
+// Supports a `Sequence` of stages or a single stage (real HF shapes, as in
+// the Qwen/Cyber fixtures):
+//   Sequence{pretokenizers:[...]}
+//   Split{pattern:{Regex:"..."}, behavior:"Isolated"|"Removed", invert:bool}
+//   ByteLevel{add_prefix_space, use_regex}
+// Stages run in order, each over the previous stage's pieces (HF Sequence
+// semantics). shortcut: at most one ByteLevel, applied to the final pieces
+// (the only shape in the validated fixtures: Sequence[Split, ByteLevel]);
+// use_regex=true is the GPT-2 split and is rejected, not approximated.
+std::function<std::vector<std::string>(const std::string&)>
+build_hf_pre_tokenizer(const JsonValue& pt) {
+    std::vector<std::shared_ptr<RegexSplitter>> splitters;
+    std::vector<SplitBehavior> behaviors;
+    bool add_prefix_space = false;
+
+    std::vector<JsonValue> stages;
+    const std::string ptype = pt["type"].as_string();
+    if (ptype == "Sequence") {
+        // Real HF key is "pretokenizers"; "sequence" kept for tolerance.
+        const JsonValue& list = pt.has_key("pretokenizers") ? pt["pretokenizers"]
+                                                            : pt["sequence"];
+        if (!list.is_array()) {
+            throw std::runtime_error(
+                "Tokenizer: Sequence pre_tokenizer needs a 'pretokenizers' array");
+        }
+        for (const auto& s : list.as_array()) stages.push_back(s);
+    } else {
+        stages.push_back(pt);
+    }
+
+    for (const auto& stage : stages) {
+        const std::string stype = stage["type"].as_string();
+        if (stype == "Split") {
+            // pattern is {Regex:"..."} (or {String:"..."} — unsupported).
+            const JsonValue& pattern = stage["pattern"];
+            if (!pattern.is_object() || !pattern.has_key("Regex")) {
+                throw std::runtime_error(
+                    "Tokenizer: only Split patterns of type Regex are supported");
+            }
+            splitters.push_back(
+                std::make_shared<RegexSplitter>(pattern["Regex"].as_string()));
+            SplitBehavior behavior = SplitBehavior::Isolated;
+            const std::string b = stage["behavior"].as_string("Isolated");
+            if (b == "Isolated" || b == "isolated") {
+                behavior = SplitBehavior::Isolated;
+            } else if (b == "Removed" || b == "removed") {
+                behavior = SplitBehavior::Removed;
+            } else {
+                throw std::runtime_error("Tokenizer: unknown Split behavior: " + b);
+            }
+            if (stage["invert"].as_bool(false)) {
+                behavior = (behavior == SplitBehavior::Isolated)
+                               ? SplitBehavior::Removed
+                               : SplitBehavior::Isolated;
+            }
+            behaviors.push_back(behavior);
+        } else if (stype == "ByteLevel") {
+            // HF defaults: add_prefix_space=true, use_regex=true.
+            add_prefix_space = stage["add_prefix_space"].as_bool(true);
+            if (stage["use_regex"].as_bool(true)) {
+                throw std::runtime_error(
+                    "Tokenizer: ByteLevel use_regex=true (GPT-2 split) is not supported");
+            }
+        } else {
+            throw std::runtime_error(
+                "Tokenizer: unsupported pre_tokenizer stage: " + stype);
+        }
+    }
+
+    return [splitters, behaviors, add_prefix_space](const std::string& text)
+        -> std::vector<std::string> {
+        std::vector<std::string> pieces;
+        pieces.push_back(text);
+        for (size_t s = 0; s < splitters.size(); ++s) {
+            std::vector<std::string> next;
+            for (const auto& piece : pieces) {
+                const auto spans = splitters[s]->split(piece, behaviors[s]);
+                for (const auto& [a, b] : spans) {
+                    next.push_back(piece.substr(a, b - a));
+                }
+            }
+            pieces = std::move(next);
+        }
+        if (add_prefix_space) {
+            for (auto& piece : pieces) {
+                if (!piece.empty() && piece.front() != ' ') {
+                    piece.insert(piece.begin(), ' ');
+                }
+            }
+        }
+        return pieces;
+    };
+}
+
+}  // namespace
 
 std::unique_ptr<Tokenizer> Tokenizer::from_file(const std::string& filepath) {
     std::ifstream file(filepath);
@@ -18,6 +122,25 @@ std::unique_ptr<Tokenizer> Tokenizer::from_file(const std::string& filepath) {
     return from_json(json_str);
 }
 
+std::unique_ptr<Tokenizer> Tokenizer::from_file(
+    const std::string& filepath,
+    const std::vector<std::string>& pre,
+    const std::string& model) {
+    // GGUF metadata hints: tiktoken needs a Tier-3 engine — fail loudly
+    // instead of silently mis-tokenizing.
+    if (model == "tiktoken") {
+        throw std::runtime_error(
+            "Tokenizer: tiktoken tokenizers are not supported yet (Tier 3)");
+    }
+    for (const auto& p : pre) {
+        if (p == "tiktoken") {
+            throw std::runtime_error(
+                "Tokenizer: tiktoken pretokenizer is not supported yet (Tier 3)");
+        }
+    }
+    return from_file(filepath);
+}
+
 std::unique_ptr<Tokenizer> Tokenizer::from_json(const std::string& json_str) {
     JsonValue json = JsonParser::parse(json_str);
     return parse_from_json(json);
@@ -28,12 +151,41 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_json(const JsonValue& json) {
         throw std::runtime_error("Tokenizer: JSON root must be an object");
     }
 
+    // Schema auto-detect: HF `tokenizer.json` = root `model` object with a
+    // `model.type` string; otherwise the legacy custom `type` path below.
+    if (json["model"].is_object() && json["model"]["type"].is_string()) {
+        return parse_from_hf(json);
+    }
+
     auto tokenizer = std::make_unique<Tokenizer>();
 
     // Extract type field
     std::string type_str = json["type"].as_string();
     if (type_str.empty()) {
-        throw std::runtime_error("Tokenizer: missing 'type' field in JSON");
+        // Flat vocab map (e.g. HF vocab.json): string -> int at the root.
+        // The "vocab_only" / WordLevel behavior (flat vocab, greedy
+        // longest-match, UNK per code point) is exactly UnigramTokenizer's
+        // algorithm, so it is reused instead of a separate class.
+        const auto& obj = json.as_object();
+        bool flat = !obj.empty();
+        for (const auto& [k, v] : obj) {
+            if (!v.is_number()) {
+                flat = false;
+                break;
+            }
+        }
+        if (!flat) {
+            throw std::runtime_error(
+                "Tokenizer: unrecognized schema (no 'type' or 'model' field)");
+        }
+        std::vector<SentencePiece> pieces;
+        pieces.reserve(obj.size());
+        for (const auto& [k, v] : obj) {
+            pieces.emplace_back(k, static_cast<uint32_t>(v.as_int()));
+        }
+        tokenizer->tokenizer_ =
+            std::make_unique<UnigramTokenizer>(std::move(pieces), 0);
+        return tokenizer;
     }
 
     // Extract common fields
@@ -132,6 +284,167 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_json(const JsonValue& json) {
     return tokenizer;
 }
 
+std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
+    auto tokenizer = std::make_unique<Tokenizer>();
+    const JsonValue& model = json["model"];
+    const std::string mtype = model["type"].as_string();
+
+    // normalizer: null = none; NFC/NFKC = documented pass-through.
+    // shortcut: real Unicode NFC/NFKC is not implemented; LLM prompts are
+    // already NFC in practice. Upgrade = generated Unicode normalization
+    // tables.
+    if (json.has_key("normalizer") && !json["normalizer"].is_null()) {
+        const JsonValue& norm = json["normalizer"];
+        const std::string ntype =
+            norm.is_object() ? norm["type"].as_string() : norm.as_string();
+        if (ntype != "NFC" && ntype != "NFKC") {
+            throw std::runtime_error("HF tokenizer: unsupported normalizer: " + ntype);
+        }
+    }
+
+    // decoder: only ByteLevel occurs for byte-level models; its
+    // add_prefix_space is IGNORED on decode (oracle-verified: decode never
+    // re-adds a prefix space). Parsed for validation, not applied.
+    if (json.has_key("decoder") && !json["decoder"].is_null()) {
+        const std::string dtype = json["decoder"]["type"].as_string();
+        if (dtype != "ByteLevel") {
+            throw std::runtime_error("HF tokenizer: unsupported decoder: " + dtype);
+        }
+    }
+
+    // post_processor: parsed, no-op (single-sequence models only).
+    if (json.has_key("post_processor") && !json["post_processor"].is_null()) {
+        const std::string ptype = json["post_processor"]["type"].as_string();
+        if (ptype != "ByteLevel") {
+            throw std::runtime_error(
+                "HF tokenizer: unsupported post_processor: " + ptype);
+        }
+    }
+
+    if (mtype == "BPE") {
+        const JsonValue& vocab_json = model["vocab"];
+        if (!vocab_json.is_object()) {
+            throw std::runtime_error("HF tokenizer: BPE 'model.vocab' must be an object");
+        }
+        std::unordered_map<std::string, uint32_t> vocab;
+        vocab.reserve(vocab_json.size());
+        for (const auto& [key, value] : vocab_json.as_object()) {
+            vocab[key] = static_cast<uint32_t>(value.as_int());
+        }
+
+        std::vector<std::pair<std::string, std::string>> merges;
+        if (model.has_key("merges")) {
+            const auto& merges_json = model["merges"];
+            if (!merges_json.is_array()) {
+                throw std::runtime_error("HF tokenizer: 'model.merges' must be an array");
+            }
+            merges.reserve(merges_json.size());
+            for (const auto& entry : merges_json.as_array()) {
+                // Two on-wire forms: [["a","b"], ...] (Qwen) and
+                // ["a b", ...] (Mistral-style, e.g. Cyber-Tiel). In
+                // byte-level vocab strings the space byte is always the
+                // character U+0120, so an ASCII space can only be the
+                // separator — splitting at the first one is exact.
+                if (entry.is_array() && entry.size() == 2) {
+                    merges.emplace_back(entry[0].as_string(), entry[1].as_string());
+                } else if (entry.is_string()) {
+                    const std::string s = entry.as_string();
+                    const size_t sp = s.find(' ');
+                    if (sp != std::string::npos && sp > 0 && sp + 1 < s.size()) {
+                        merges.emplace_back(s.substr(0, sp), s.substr(sp + 1));
+                    }
+                }
+            }
+        }
+
+        BPEOptions opts;
+        // HF BPE default is ignore_merges=false (always run the merge loop);
+        // the legacy tekom schema keeps its fast path.
+        opts.ignore_merges = model["ignore_merges"].as_bool(false);
+        if (json.has_key("pre_tokenizer") && !json["pre_tokenizer"].is_null()) {
+            opts.pre_tokenizer = build_hf_pre_tokenizer(json["pre_tokenizer"]);
+        } else {
+            // No pre_tokenizer: the whole text is one piece (HF semantics).
+            // Deliberately NOT the legacy LLAMA3 scanner.
+            opts.pre_tokenizer = [](const std::string& t) {
+                return std::vector<std::string>{t};
+            };
+        }
+        if (json.has_key("added_tokens")) {
+            const auto& added_json = json["added_tokens"];
+            if (!added_json.is_array()) {
+                throw std::runtime_error("HF tokenizer: 'added_tokens' must be an array");
+            }
+            for (const auto& at : added_json.as_array()) {
+                BPEOptions::AddedToken tok;
+                tok.content = at["content"].as_string();
+                tok.id = static_cast<uint32_t>(at["id"].as_int());
+                tok.special = at["special"].as_bool(false);
+                // All added tokens in the validated fixtures have these
+                // false; boundary handling is a documented shortcut in
+                // BPEOptions — fail loudly rather than approximate.
+                if (at["single_word"].as_bool(false) ||
+                    at["lstrip"].as_bool(false) ||
+                    at["rstrip"].as_bool(false) ||
+                    at["normalized"].as_bool(false)) {
+                    throw std::runtime_error(
+                        "HF tokenizer: added-token boundary flags "
+                        "(single_word/lstrip/rstrip/normalized) are not supported");
+                }
+                opts.added_tokens.push_back(std::move(tok));
+            }
+        }
+        tokenizer->tokenizer_ =
+            std::make_unique<BPETokenizer>(std::move(vocab), std::move(merges),
+                                           0, 0, false, std::move(opts));
+    } else if (mtype == "WordPiece") {
+        const JsonValue& vocab_json = model["vocab"];
+        if (!vocab_json.is_object()) {
+            throw std::runtime_error("HF tokenizer: WordPiece 'model.vocab' must be an object");
+        }
+        std::unordered_map<std::string, uint32_t> vocab;
+        vocab.reserve(vocab_json.size());
+        for (const auto& [key, value] : vocab_json.as_object()) {
+            vocab[key] = static_cast<uint32_t>(value.as_int());
+        }
+        const uint32_t unk = static_cast<uint32_t>(model["unk_id"].as_int(0));
+        tokenizer->tokenizer_ = std::make_unique<WordPieceTokenizer>(
+            std::move(vocab), unk, "##", 100);
+    } else if (mtype == "Unigram") {
+        const JsonValue& pieces_json = model["pieces"];
+        if (!pieces_json.is_array()) {
+            throw std::runtime_error("HF tokenizer: Unigram 'model.pieces' must be an array");
+        }
+        std::vector<SentencePiece> pieces;
+        pieces.reserve(pieces_json.size());
+        for (size_t i = 0; i < pieces_json.size(); i++) {
+            pieces.emplace_back(pieces_json[i].as_string(),
+                                static_cast<uint32_t>(i));
+        }
+        const uint32_t unk = static_cast<uint32_t>(model["unk_id"].as_int(0));
+        tokenizer->tokenizer_ =
+            std::make_unique<UnigramTokenizer>(std::move(pieces), unk);
+    } else if (mtype == "WordLevel") {
+        // WordLevel = flat vocab; reuse UnigramTokenizer (greedy
+        // longest-match, UNK per code point — the VocabOnly behavior).
+        const JsonValue& vocab_json = model["vocab"];
+        if (!vocab_json.is_object()) {
+            throw std::runtime_error("HF tokenizer: WordLevel 'model.vocab' must be an object");
+        }
+        std::vector<SentencePiece> pieces;
+        pieces.reserve(vocab_json.size());
+        for (const auto& [key, value] : vocab_json.as_object()) {
+            pieces.emplace_back(key, static_cast<uint32_t>(value.as_int()));
+        }
+        tokenizer->tokenizer_ =
+            std::make_unique<UnigramTokenizer>(std::move(pieces), 0);
+    } else {
+        throw std::runtime_error("HF tokenizer: unsupported model type: " + mtype);
+    }
+
+    return tokenizer;
+}
+
 std::vector<uint32_t> Tokenizer::encode(const std::string& text) const {
     if (!tokenizer_) {
         throw std::runtime_error("Tokenizer: core tokenizer not initialized");
@@ -184,6 +497,11 @@ std::vector<uint32_t> Tokenizer::encode(const std::string& text) const {
 }
 
 std::string Tokenizer::decode(const std::vector<uint32_t>& tokens) const {
+    return decode(tokens, false);
+}
+
+std::string Tokenizer::decode(const std::vector<uint32_t>& tokens,
+                              bool skip_special_tokens) const {
     if (!tokenizer_) {
         throw std::runtime_error("Tokenizer: core tokenizer not initialized");
     }
@@ -197,8 +515,8 @@ std::string Tokenizer::decode(const std::vector<uint32_t>& tokens) const {
         decoded_tokens.pop_back();
     }
 
-    // Core decoder
-    std::string result = tokenizer_->decode(decoded_tokens);
+    // Core decoder (special-token skip forwarded when the core supports it)
+    std::string result = tokenizer_->decode(decoded_tokens, skip_special_tokens);
 
     // Reverse pre-tokenizer: add spaces between word splits (simplified)
     // A full implementation would track split boundaries
