@@ -1,5 +1,6 @@
 #include "tekom/tokenizer/tokenizer.h"
 #include "tekom/tokenizer/regex_split.h"
+#include "tekom/tokenizer/unicode_normalization.h"
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -289,15 +290,19 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
     const JsonValue& model = json["model"];
     const std::string mtype = model["type"].as_string();
 
-    // normalizer: null = none; NFC/NFKC = documented pass-through.
-    // shortcut: real Unicode NFC/NFKC is not implemented; LLM prompts are
-    // already NFC in practice. Upgrade = generated Unicode normalization
-    // tables.
+    // normalizer: null = none; NFC/NFKC = Unicode normalization (port of
+    // CPython's unicodedata.normalize; see unicode_normalization.h).
     if (json.has_key("normalizer") && !json["normalizer"].is_null()) {
         const JsonValue& norm = json["normalizer"];
         const std::string ntype =
             norm.is_object() ? norm["type"].as_string() : norm.as_string();
-        if (ntype != "NFC" && ntype != "NFKC") {
+        if (ntype == "NFC") {
+            tokenizer->normalizer_ =
+                std::make_unique<UnicodeNormalizer>(UnicodeNormalizer::Form::NFC);
+        } else if (ntype == "NFKC") {
+            tokenizer->normalizer_ =
+                std::make_unique<UnicodeNormalizer>(UnicodeNormalizer::Form::NFKC);
+        } else {
             throw std::runtime_error("HF tokenizer: unsupported normalizer: " + ntype);
         }
     }

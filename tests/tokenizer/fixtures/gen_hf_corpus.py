@@ -11,6 +11,7 @@ Output: tests/tokenizer/fixtures/hf_<model>_corpus.json
 import json
 import os
 import sys
+import unicodedata
 from pathlib import Path
 
 try:
@@ -212,40 +213,26 @@ BASE_CASES += [
 ]
 
 
-# Known oracle deviation (tokenizers 0.22.2): its fold-optimized BPE engine
-# encodes "x<U+2000>y" as [87, 373, 224, 88] -- the final token is the byte
-# char for 0x82, a byte absent from the input, and decoding those ids yields
-# U+2002 (lossy). Canonical (classic) BPE merges [â, Ģ, Ģ] -> [âĢ, Ģ] and
-# round-trips exactly; an independent classic-BPE implementation confirms
-# this is the only divergent case in the corpus. The correction applies only
-# when the oracle actually produced the known-bad ids, so regenerating from
-# a fixed oracle (or a different tokenizer) is unaffected.
-CORRECTIONS = {
-    "x\u2000y": {
-        "oracle_ids": [87, 373, 224, 88],
-        "ids": [87, 373, 222, 88],
-        "decode": "x\u2000y",
-        "decode_skip_special": "x\u2000y",
-    },
-}
-
-
 def build_case(tokenizer, text):
     ids = tokenizer.encode(text, add_special_tokens=False).ids
     dec = tokenizer.decode(ids, skip_special_tokens=False)
     dec_skip = tokenizer.decode(ids, skip_special_tokens=True)
-    return {"text": text, "ids": ids, "decode": dec, "decode_skip_special": dec_skip}
+    # NFD variant: the oracle (like tekom) normalizes internally before
+    # BPE, so encoding the NFD form of the text is ground truth for
+    # tekom's UnicodeNormalizer wired into the HF encode path.
+    nfd_text = unicodedata.normalize("NFD", text)
+    return {
+        "text": text,
+        "ids": ids,
+        "decode": dec,
+        "decode_skip_special": dec_skip,
+        "text_nfd": nfd_text,
+        "ids_nfd": tokenizer.encode(nfd_text, add_special_tokens=False).ids,
+    }
 
 
 def build_cases(tokenizer):
     cases = [build_case(tokenizer, s) for s in BASE_CASES]
-    # Documented corrections for known oracle deviations (see CORRECTIONS).
-    for c in cases:
-        corr = CORRECTIONS.get(c["text"])
-        if corr and c["ids"] == corr["oracle_ids"]:
-            c["ids"] = corr["ids"]
-            c["decode"] = corr["decode"]
-            c["decode_skip_special"] = corr["decode_skip_special"]
     # Special-token cases: sample added-token contents (sorted by id for
     # determinism) so the total stays capped near TARGET_TOTAL.
     # tokenizers 0.22.2 has no get_added_vocab(); use to_str() JSON.
