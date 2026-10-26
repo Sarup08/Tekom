@@ -27,6 +27,56 @@ PATTERNS = {
     "qwen": r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+",
     "cyber": r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+",
     "gpt2": r"(?i:'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+)",
+    # tiktoken presets (openai/tiktoken tiktoken_ext/openai_public.py) —
+    # exercise possessive quantifiers (?+ ++ {1,3}+), \s++$ anchor,
+    # \p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{Ll} subclasses and scoped (?i:...).
+    "cl100k": (
+        r"'(?:i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}++|\p{N}{1,3}+"
+        r"| ?[^\s\p{L}\p{N}]++[\r\n]*+|\s++$|\s*[\r\n]|\s+(?!\S)|\s"
+    ),
+    "o200k": (
+        r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?"
+        r"|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?"
+        r"|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+"
+    ),
+    # llama.cpp pre-tokenizer presets (master src/llama-vocab.cpp), combined
+    # into the single alternation form they decompose.
+    "llama_default": (
+        r"(?:[\p{P}\$\+<=>\^~\|]+)"
+        r"|(?:'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S))"
+        r"|(?:\p{N}+)|(?:[0-9][0-9][0-9])"
+    ),
+    "llama_gpt2": r"'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)",
+    "llama_qwen2": (
+        r"(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])"
+        r"|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*"
+        r"|\s*[\r\n]+|\s+(?!\S)|\s+"
+    ),
+    "llama_seed_coder": (
+        r"(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])"
+        r"|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1}| ?[^\s\p{L}\p{N}\r\n]+"
+        r"|\s*[\r\n]+|\s+(?!\S)|\s+"
+    ),
+    "llama_minicpm5": (
+        r"(?:\p{N}{1,3})"
+        r"|(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])"
+        r"|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}+| ?[^\s\p{L}\p{N}]+[\r\n]*"
+        r"|\s*[\r\n]+|\s+(?!\S)|\s+"
+    ),
+    # targeted syntax coverage: lazy quantifiers, possessive, anchors,
+    # unscoped (?i), property subclasses, \P negation.
+    "lazy_star": r"a*?b",
+    "lazy_plus": r"a+?b",
+    "lazy_range": r"x{1,2}?",
+    "possessive": r"a*+b",
+    "anchor_start": r"^a",
+    "anchor_end": r"a$",
+    "global_ci": r"(?i)abc",
+    "class_upper": r"[\p{Lu}]+",
+    "class_lower": r"[\p{Ll}]+",
+    "class_punct": r"[\p{P}]+",
+    "class_symbol": r"[\p{S}]+",
+    "neg_property": r"\P{L}+",
 }
 
 
@@ -273,6 +323,51 @@ def build_inputs():
     ]:
         add(s)
 
+    # New-syntax coverage: $ before final newline, ^ start, lazy/possessive
+    # quantifiers, unscoped (?i), property subclasses (Lu/Ll/P/S/Lo).
+    for s in [
+        "ab",
+        "ab\n",
+        "ab \n",
+        "trailing  \n",
+        "a\n",
+        "x\ny\n",
+        "x\n\n",
+        "\n",
+        "\nab",
+        "aab",
+        "aaab",
+        "aaaab",
+        "a",
+        "b",
+        "aabb",
+        "xx",
+        "xxy",
+        "xxx",
+        "xxxx",
+        "Hello",
+        "HELLO",
+        "hello",
+        "Abc def",
+        "abc DEF",
+        "MiXeD Case",
+        "ABCabc",
+        "abcABC",
+        "a+b=c*d",
+        "a,b;c:d!e",
+        "x$y",
+        "1+2=3",
+        "a|b",
+        "a^b",
+        "~!@#$%^&*",
+        "ABC def 123",
+        "Ünicode Üppercase",
+        "café Café",
+        "a😀b",
+        "😀ab",
+    ]:
+        add(s)
+
     return out
 
 
@@ -334,9 +429,11 @@ def main():
         "inline const RegexCase kRegexCases[] = {",
     ]
 
-    for s in inputs:
-        for name in PATTERNS:
-            rx = compiled[name]
+    # Pattern-major so the C++ fuzz test can reuse one compiled splitter
+    # per pattern (consecutive cases share the pattern).
+    for name in PATTERNS:
+        rx = compiled[name]
+        for s in inputs:
             spans = []
             for m in rx.finditer(s):
                 a, b = m.span()

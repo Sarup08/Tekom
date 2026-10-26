@@ -1,14 +1,17 @@
 // RegexSplitter vs the Python `regex` oracle (leftmost-first PCRE).
 //
 // Coverage:
-//   - fuzz: kRegexCases (tests/tokenizer/fixtures/regex_cases.inc) — 699
+//   - fuzz: kRegexCases (tests/tokenizer/fixtures/regex_cases.inc) — 5896
 //     oracle-generated (pattern, input, byte-spans) triples covering the
-//     Qwen / Cyber-Tiel / GPT-2 pre-tokenizer patterns: alternation, (?i:),
-//     lookaheads, greedy quantifiers, \p{L}\p{N}\p{M}\s\S classes, NFD
-//     unicode, exotic whitespace, empty input.
+//     Qwen / Cyber-Tiel / GPT-2 / cl100k / o200k / llama.cpp preset patterns:
+//     alternation, (?i:) + unscoped (?i), lookaheads, greedy + lazy +
+//     possessive quantifiers, ^/$ anchors, \p{L}\p{N}\p{M}\p{Lu}\p{Lt}\p{Lm}
+//     \p{Ll}\p{Lo}\p{P}\p{S}\s\S + \P classes, NFD unicode, exotic
+//     whitespace, empty input.
 //   - Isolated/Removed split behavior (pieces + gaps reassemble the input).
 //   - synthetic: trailing empty matches (finditer end-of-string semantics),
-//     case-insensitive scope, {n,m} quantifiers, unsupported-construct errors.
+//     case-insensitive scope, {n,m} quantifiers, lazy/possessive/anchors,
+//     unsupported-construct errors.
 //
 // Regenerate the oracle fixture:
 //   /opt/anaconda3/bin/python3 tests/tokenizer/fixtures/gen_regex_cases.py
@@ -33,8 +36,8 @@ using Span = std::pair<std::size_t, std::size_t>;
 using Spans = std::vector<Span>;
 
 TEST(hf_split_oracle_fuzz) {
-    // 699 cases; each pattern repeats 233x, so reuse one compiled splitter
-    // per distinct pattern string.
+    // 5896 cases (22 patterns x 268 inputs, pattern-major); reuse one
+    // compiled splitter per distinct pattern string.
     const RegexCase* last = nullptr;
     RegexSplitter splitter("");
     bool have = false;
@@ -76,7 +79,7 @@ TEST(hf_split_oracle_fuzz) {
         CHECK(reassembled == c.input);
         ++checked;
     }
-    CHECK(checked == 699);
+    CHECK(checked == sizeof(kRegexCases) / sizeof(kRegexCases[0]));
 }
 
 TEST(hf_split_trailing_empty_match) {
@@ -162,15 +165,67 @@ TEST(hf_split_unicode_class) {
     CHECK(letter_only.find("a\U0001F600b") == exp4);
 }
 
+TEST(hf_split_new_syntax) {
+    // Lazy quantifiers: fewest repetitions first, expand on failure.
+    Spans exp;
+    exp.push_back({0, 4});
+    CHECK(RegexSplitter("a+?b").find("aaab") == exp);
+    Spans exp2;
+    exp2.push_back({0, 1});
+    exp2.push_back({1, 2});
+    exp2.push_back({2, 3});
+    CHECK(RegexSplitter("x{1,2}?").find("xxx") == exp2);
+
+    // Possessive: accepted, behaves as greedy here (a*+b over "aaab" ->
+    // consumes all a's, then b).
+    CHECK(RegexSplitter("a*+b").find("aaab") == exp);
+
+    // Anchors: ^ at start only; $ at end, and before a final newline.
+    Spans exp3;
+    exp3.push_back({0, 1});
+    CHECK(RegexSplitter("^a").find("abc") == exp3);
+    CHECK(RegexSplitter("^a").find("bac").empty());
+    CHECK(RegexSplitter("a$").find("a\n") == exp3);
+    CHECK(RegexSplitter("a$").find("ab").empty());
+    CHECK(RegexSplitter("a$").find("a\nb").empty());
+
+    // Unscoped (?i): case-insensitivity for the rest of the pattern.
+    Spans exp4;
+    exp4.push_back({0, 3});
+    CHECK(RegexSplitter("(?i)abc").find("aBc") == exp4);
+    Spans exp5;
+    exp5.push_back({1, 4});
+    CHECK(RegexSplitter("(?i)abc").find("xabc") == exp5);
+
+    // Property subclasses (o200k letter classes, llama.cpp punct/symbol).
+    Spans exp6;
+    exp6.push_back({0, 3});
+    CHECK(RegexSplitter("[\\p{Lu}]+").find("ABCabc") == exp6);
+    Spans exp7;
+    exp7.push_back({3, 6});
+    CHECK(RegexSplitter("[\\p{Ll}]+").find("ABCabc") == exp7);
+    Spans exp8;
+    exp8.push_back({1, 2});
+    CHECK(RegexSplitter("[\\p{P}]+").find("a,b") == exp8);
+    CHECK(RegexSplitter("[\\p{S}]+").find("a+b") == exp8);
+
+    // \P{...} negated property: the comma and the space are non-letters.
+    Spans exp9;
+    exp9.push_back({1, 2});
+    exp9.push_back({3, 4});
+    CHECK(RegexSplitter("\\P{L}+").find("a,b c") == exp9);
+}
+
 TEST(hf_split_unsupported_throws) {
-    // Lazy quantifier, dot wildcard, global (?i), negated \P, empty class.
-    EXPECT_THROW(RegexSplitter r("a??"), std::runtime_error);
+    // Dot wildcard, empty class, inverted any, inverted range, multiple
+    // repeat, unsupported flag. (Lazy, possessive, (?i), \P and ^/$ are now
+    // supported — see hf_split_new_syntax.)
     EXPECT_THROW(RegexSplitter r("a."), std::runtime_error);
-    EXPECT_THROW(RegexSplitter r("(?i)a"), std::runtime_error);
-    EXPECT_THROW(RegexSplitter r("\\P{L}"), std::runtime_error);
     EXPECT_THROW(RegexSplitter r("[]"), std::runtime_error);
-    // Inverted range.
+    EXPECT_THROW(RegexSplitter r("[^]"), std::runtime_error);
     EXPECT_THROW(RegexSplitter r("[z-a]"), std::runtime_error);
+    EXPECT_THROW(RegexSplitter r("a**"), std::runtime_error);
+    EXPECT_THROW(RegexSplitter r("(?m)a"), std::runtime_error);
 }
 
 TEST_MAIN()

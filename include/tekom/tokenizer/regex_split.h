@@ -3,13 +3,17 @@
 // RegexSplitter — a small regex engine for the HF `Split` pre-tokenizer.
 //
 // Implements the subset of PCRE / Python-`regex` semantics that the
-// tokenizer.json pre-tokenizer patterns in the wild need (Qwen, Cyber-Tiel,
-// GPT-2 ByteLevel):
+// tokenizer.json / tiktoken / llama.cpp pre-tokenizer patterns in the wild
+// need (Qwen, Cyber-Tiel, GPT-2, cl100k, o200k, llama.cpp presets):
 //   - alternation |, capturing and non-capturing groups, (?i: ...) scope
+//     and unscoped (?i)
 //   - lookaheads (?=...) and (?!...)
-//   - greedy quantifiers ? * + {n} {n,m} (lazy/possessive: unsupported)
+//   - greedy AND lazy quantifiers ? * + {n} {n,} {n,m} (and {n,m}?);
+//     possessive (trailing +) is accepted and treated as greedy
+//   - anchors ^ and $ ($ also matches before a final newline, as in Python)
 //   - character classes with ranges, escapes \n \r \t \f \v \\ \] \^ \- and
-//     the property classes \s \S \p{L} \p{N} \p{M}
+//     the property classes \s \S \p{L} \p{N} \p{M} \p{Lu} \p{Lt} \p{Lm}
+//     \p{Lo} \p{P} \p{S} and their \P{...} negations
 //
 // Semantics are leftmost-first (PCRE backtracking), matching Python's
 // `regex` module. As in finditer, an empty match advances the search by one

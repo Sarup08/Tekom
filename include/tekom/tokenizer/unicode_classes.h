@@ -1,13 +1,13 @@
 #pragma once
 //
-// Unicode general-category range tables used by the BPE pretokenizer.
+// Unicode general-category range tables used by the regex splitter.
 //
-// The LLAMA3 pretokenizer regex uses \p{L} (letter) and \p{N} (number),
-// which std::regex does not support. These tables are the exact code-point
-// sets matched by those property classes (generated from the `regex`
-// module's Unicode tables; see the generator note in
-// src/tokenizer/unicode_classes.cpp). Lookups are binary searches over
-// (first, last) ranges.
+// HF pre-tokenizer, tiktoken and llama.cpp preset regexes use property
+// classes (\p{L}, \p{Lu}, \p{N}, \p{M}, \p{P}, \p{S}, ...) which
+// std::regex does not support. These tables are the exact code-point sets
+// matched by those classes (generated from the `regex` module's Unicode
+// tables; see the generator note in src/tokenizer/unicode_classes.cpp).
+// Lookups are binary searches over (first, last) ranges.
 //
 #include <cstddef>
 #include <cstdint>
@@ -32,6 +32,24 @@ extern const std::size_t kNumberRangeCount;
 extern const Range kMarkRanges[];
 extern const std::size_t kMarkRangeCount;
 
+// Letter subcategories (o200k / FLINT / GPT4O pre-tokenizer letter classes).
+extern const Range kUpperLetterRanges[];
+extern const std::size_t kUpperLetterRangeCount;
+extern const Range kTitleCaseRanges[];
+extern const std::size_t kTitleCaseRangeCount;
+extern const Range kLowerLetterRanges[];
+extern const std::size_t kLowerLetterRangeCount;
+extern const Range kModifierLetterRanges[];
+extern const std::size_t kModifierLetterRangeCount;
+extern const Range kOtherLetterRanges[];
+extern const std::size_t kOtherLetterRangeCount;
+
+// \p{P} / \p{S} (llama.cpp default / DeepSeek-3 / Spark2.5 presets).
+extern const Range kPunctRanges[];
+extern const std::size_t kPunctRangeCount;
+extern const Range kSymbolRanges[];
+extern const std::size_t kSymbolRangeCount;
+
 inline bool in_ranges(const Range* ranges, std::size_t count, uint32_t cp) {
     std::size_t lo = 0, hi = count;
     while (lo < hi) {
@@ -54,6 +72,27 @@ inline bool is_number(uint32_t cp) {
 }
 inline bool is_mark(uint32_t cp) {
     return in_ranges(kMarkRanges, kMarkRangeCount, cp);
+}
+inline bool is_upper_letter(uint32_t cp) {
+    return in_ranges(kUpperLetterRanges, kUpperLetterRangeCount, cp);
+}
+inline bool is_titlecase(uint32_t cp) {
+    return in_ranges(kTitleCaseRanges, kTitleCaseRangeCount, cp);
+}
+inline bool is_lowercase(uint32_t cp) {
+    return in_ranges(kLowerLetterRanges, kLowerLetterRangeCount, cp);
+}
+inline bool is_modifier_letter(uint32_t cp) {
+    return in_ranges(kModifierLetterRanges, kModifierLetterRangeCount, cp);
+}
+inline bool is_other_letter(uint32_t cp) {
+    return in_ranges(kOtherLetterRanges, kOtherLetterRangeCount, cp);
+}
+inline bool is_punct(uint32_t cp) {
+    return in_ranges(kPunctRanges, kPunctRangeCount, cp);
+}
+inline bool is_symbol(uint32_t cp) {
+    return in_ranges(kSymbolRanges, kSymbolRangeCount, cp);
 }
 
 // Decode one UTF-8 code point at s[i]; advances i by the sequence length.

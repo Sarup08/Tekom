@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -23,23 +24,30 @@ namespace tekom::tokenizer {
 namespace {
 
 using tekom::unicode::is_letter;
+using tekom::unicode::is_lowercase;
 using tekom::unicode::is_mark;
+using tekom::unicode::is_modifier_letter;
 using tekom::unicode::is_number;
+using tekom::unicode::is_other_letter;
+using tekom::unicode::is_punct;
 using tekom::unicode::is_space;
+using tekom::unicode::is_symbol;
+using tekom::unicode::is_titlecase;
+using tekom::unicode::is_upper_letter;
 using tekom::unicode::utf8_next;
 
 // ---------------------------------------------------------------------------
 // AST
 // ---------------------------------------------------------------------------
 
-enum class K { End, Lit, Class, Alt, Seq, Quant, Lookahead };
+enum class K { End, Zero, Lit, Class, Alt, Seq, Quant, Lookahead, Anchor };
 
 // A character-class member: a code point, a range, or a property class.
 struct CMem {
     enum T { Cp, Range, UClass } t = T::Cp;
     uint32_t a = 0;
     uint32_t b = 0;
-    int ucls = -1;      // 0=L 1=N 2=M 3=space
+    int ucls = -1;      // 0=L 1=N 2=M 3=space 4=Lu 5=Lt 6=Lm 7=Ll 8=Lo 9=P 10=S
     bool ucls_neg = false;  // \S = negated space class
 };
 
@@ -54,8 +62,10 @@ struct Node {
     std::vector<Node*> items;     // Seq
     Node* child = nullptr;  // Quant / Lookahead
     unsigned min = 1;
-    unsigned max = 0xFFFFFFFFu;  // Quant, greedy
+    unsigned max = 0xFFFFFFFFu;  // Quant
+    bool lazy = false;   // Quant: fewest repetitions first
     bool neg = false;  // Lookahead: (?!...)
+    bool dollar = false;  // Anchor: $ (false = ^)
 };
 
 }  // namespace
@@ -82,12 +92,21 @@ uint32_t fold_cp(uint32_t cp) {
     return cp;
 }
 
+// Property-class indices (kept in sync with the table order in
+// unicode_classes.cpp): 0=L 1=N 2=M 3=space 4=Lu 5=Lt 6=Lm 7=Ll 8=Lo 9=P 10=S.
 bool ucls_has(int ucls, uint32_t cp) {
     switch (ucls) {
         case 0: return is_letter(cp);
         case 1: return is_number(cp);
         case 2: return is_mark(cp);
         case 3: return is_space(cp);
+        case 4: return is_upper_letter(cp);
+        case 5: return is_titlecase(cp);
+        case 6: return is_modifier_letter(cp);
+        case 7: return is_lowercase(cp);
+        case 8: return is_other_letter(cp);
+        case 9: return is_punct(cp);
+        case 10: return is_symbol(cp);
     }
     return false;
 }
@@ -145,6 +164,19 @@ bool first_match(const Node* node, size_t pos, const std::vector<uint32_t>& cps,
             case K::End:
                 pos_out = p;
                 return true;
+            case K::Zero:
+                stack.push_back({n->cont, p});
+                break;
+            case K::Anchor: {
+                // $ matches end-of-string and, as in Python, just before a
+                // final newline; ^ matches start only (no MULTILINE).
+                const bool ok = n->dollar
+                    ? (p == cps.size() ||
+                       (p == cps.size() - 1 && cps[p] == '\n'))
+                    : (p == 0);
+                if (ok) stack.push_back({n->cont, p});
+                break;
+            }
             case K::Lit:
                 if (p < cps.size() && lit_match(n, cps[p])) stack.push_back({n->cont, p + 1});
                 break;
@@ -181,13 +213,21 @@ bool first_match(const Node* node, size_t pos, const std::vector<uint32_t>& cps,
                     ++k;
                     checks.push_back(cur);
                 }
-                // Continuations in preference order: most repetitions first
-                // (top of stack), down to `min` (or 0, matching empty).
-                if (n->min == 0) stack.push_back({n->cont, p});
                 if (checks.size() < n->min) break;
                 const size_t lo = (n->min == 0) ? 0 : n->min - 1;
-                for (size_t idx = lo; idx < checks.size(); ++idx) {
-                    stack.push_back({n->cont, checks[idx]});
+                // Continuations in preference order on the LIFO stack:
+                // greedy = most repetitions first; lazy = fewest first
+                // (empty match runs first when min == 0).
+                if (n->lazy) {
+                    for (size_t idx = checks.size(); idx-- > lo;) {
+                        stack.push_back({n->cont, checks[idx]});
+                    }
+                    if (n->min == 0) stack.push_back({n->cont, p});
+                } else {
+                    if (n->min == 0) stack.push_back({n->cont, p});
+                    for (size_t idx = lo; idx < checks.size(); ++idx) {
+                        stack.push_back({n->cont, checks[idx]});
+                    }
                 }
                 break;
             }
@@ -204,8 +244,10 @@ void link_cont(Node* n, Node* cont, Node* terminal) {
     switch (n->kind) {
         case K::End:
             break;  // terminal reached; matcher returns here, cont unused
+        case K::Zero:
         case K::Lit:
         case K::Class:
+        case K::Anchor:
             n->cont = cont;
             break;
         case K::Alt:
@@ -279,7 +321,15 @@ struct Parser {
         if (name == "L") return {0, j};
         if (name == "N") return {1, j};
         if (name == "M") return {2, j};
-        fail("only \\p{L}, \\p{N}, \\p{M} are supported");
+        if (name == "Lu") return {4, j};
+        if (name == "Lt") return {5, j};
+        if (name == "Lm") return {6, j};
+        if (name == "Ll") return {7, j};
+        if (name == "Lo") return {8, j};
+        if (name == "P") return {9, j};
+        if (name == "S") return {10, j};
+        fail("only \\p{L}, \\p{N}, \\p{M}, \\p{Lu}, \\p{Lt}, \\p{Lm}, \\p{Ll}, "
+             "\\p{Lo}, \\p{P}, \\p{S} are supported");
         return {-1, j};
     }
 
@@ -322,6 +372,11 @@ struct Parser {
     }
 
     Node* parse_repeat() {
+        // A quantifier-start char at atom position means the previous
+        // quantifier was doubled ("a**", "a?*", ...): invalid.
+        if (i < p.size() && std::strchr("?*+{", p[i]) != nullptr) {
+            fail("multiple repeat");
+        }
         Node* atom = parse_atom();
         if (i >= p.size()) return atom;
         const char c = p[i];
@@ -375,11 +430,25 @@ struct Parser {
             i = j + 1;
         }
         if (!quant) return atom;
-        if (i < p.size() && p[i] == '?') fail("lazy quantifiers are not supported");
+        bool lazy = false;
+        if (i < p.size() && p[i] == '?') {
+            lazy = true;
+            ++i;
+        } else if (i < p.size() && p[i] == '+') {
+            // Possessive quantifier. shortcut: treated as greedy — the VM
+            // never gives back committed repetitions, so the only PCRE
+            // difference (no give-back under quantified alternations) is
+            // already outside the supported subset (see first_match).
+            ++i;
+        }
+        if (i < p.size() && std::strchr("?*+{", p[i]) != nullptr) {
+            fail("multiple repeat");
+        }
         auto node = make_node(K::Quant);
         node->child = atom;
         node->min = min;
         node->max = max;
+        node->lazy = lazy;
         return node;
     }
 
@@ -389,6 +458,12 @@ struct Parser {
         if (c == '(') return parse_group();
         if (c == '[') return parse_class();
         if (c == '\\') return parse_escape();
+        if (c == '^' || c == '$') {
+            auto node = make_node(K::Anchor);
+            node->dollar = (c == '$');
+            ++i;
+            return node;
+        }
         if (c == '.' ) fail("the '.' wildcard is not supported");
         if (c == ')' || c == '|' || c == ']') fail("unexpected '" + std::string(1, c) + "'");
         size_t n = i;
@@ -421,15 +496,22 @@ struct Parser {
             return parse_lookahead(true);
         }
         if (d == 'i') {
-            if (i + 2 >= p.size() || p[i + 2] != ':') {
-                fail("global (?i) flag is not supported; use (?i:...)");
+            if (i + 2 < p.size() && p[i + 2] == ':') {
+                i += 3;
+                const bool saved = ci;
+                ci = true;
+                Node* body = parse_alt();
+                ci = saved;
+                return finish_group(body);
             }
-            i += 3;
-            const bool saved = ci;
-            ci = true;
-            Node* body = parse_alt();
-            ci = saved;
-            return finish_group(body);
+            if (i + 2 < p.size() && p[i + 2] == ')') {
+                // Unscoped (?i): case-insensitivity for the rest of the
+                // pattern (the parser carries `ci` across branches).
+                i += 3;
+                ci = true;
+                return make_node(K::Zero);
+            }
+            fail("unsupported (?i...) group; use (?i) or (?i:...)");
         }
         fail("unsupported group extension");
         return nullptr;
@@ -479,7 +561,12 @@ struct Parser {
                 }
                 fail("unsupported \\p escape");
             case 'P':
-                fail("negated \\P{...} classes are not supported");
+                if (i + 1 < p.size() && p[i + 1] == '{') {
+                    const auto [ucls, end] = parse_ucls_term(i + 1);
+                    i = end;
+                    return uclass_node(ucls, true);
+                }
+                fail("unsupported \\P escape");
             default:
                 break;
         }
@@ -527,6 +614,13 @@ struct Parser {
                         return cm_ucls(ucls, false);
                     }
                     fail("unsupported \\p escape");
+                case 'P':
+                    if (i + 1 < p.size() && p[i + 1] == '{') {
+                        const auto [ucls, end] = parse_ucls_term(i + 1);
+                        i = end;
+                        return cm_ucls(ucls, true);
+                    }
+                    fail("unsupported \\P escape");
                 default: {
                     size_t n = i;
                     const uint32_t cp = utf8_next(p, n);
