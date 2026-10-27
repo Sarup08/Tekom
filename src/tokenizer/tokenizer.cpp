@@ -28,6 +28,7 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
     std::vector<std::shared_ptr<RegexSplitter>> splitters;
     std::vector<SplitBehavior> behaviors;
     bool add_prefix_space = false;
+    std::shared_ptr<RegexSplitter> gpt2_splitter;
 
     std::vector<JsonValue> stages;
     const std::string ptype = pt["type"].as_string();
@@ -72,10 +73,14 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
             behaviors.push_back(behavior);
         } else if (stype == "ByteLevel") {
             // HF defaults: add_prefix_space=true, use_regex=true.
+            // Pinned order (tokenizers v0.22.2 byte_level.rs):
+            // add_prefix_space -> GPT-2 regex split (Isolated) -> byte map
+            // (the byte map is the BPE core's chars_to_bytes, per piece).
             add_prefix_space = stage["add_prefix_space"].as_bool(true);
-            if (stage["use_regex"].as_bool(true)) {
-                throw std::runtime_error(
-                    "Tokenizer: ByteLevel use_regex=true (GPT-2 split) is not supported");
+            if (stage["use_regex"].as_bool(true) && !gpt2_splitter) {
+                // bitcannon GPT2_REGEX_STR (tokenizers workspace member).
+                gpt2_splitter = std::make_shared<RegexSplitter>(
+                    R"('s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+)");
             }
         } else {
             throw std::runtime_error(
@@ -83,14 +88,24 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
         }
     }
 
-    return [splitters, behaviors, add_prefix_space](const std::string& text)
-        -> std::vector<std::string> {
+    return [splitters, behaviors, add_prefix_space, gpt2_splitter](
+               const std::string& text) -> std::vector<std::string> {
         std::vector<std::string> pieces;
         pieces.push_back(text);
         for (size_t s = 0; s < splitters.size(); ++s) {
             std::vector<std::string> next;
             for (const auto& piece : pieces) {
                 const auto spans = splitters[s]->split(piece, behaviors[s]);
+                for (const auto& [a, b] : spans) {
+                    next.push_back(piece.substr(a, b - a));
+                }
+            }
+            pieces = std::move(next);
+        }
+        if (gpt2_splitter) {
+            std::vector<std::string> next;
+            for (const auto& piece : pieces) {
+                const auto spans = gpt2_splitter->split(piece, SplitBehavior::Isolated);
                 for (const auto& [a, b] : spans) {
                     next.push_back(piece.substr(a, b - a));
                 }
@@ -152,9 +167,12 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_json(const JsonValue& json) {
         throw std::runtime_error("Tokenizer: JSON root must be an object");
     }
 
-    // Schema auto-detect: HF `tokenizer.json` = root `model` object with a
-    // `model.type` string; otherwise the legacy custom `type` path below.
-    if (json["model"].is_object() && json["model"]["type"].is_string()) {
+    // Schema auto-detect: HF `tokenizer.json` = root `model` object;
+    // otherwise the legacy custom `type` path below. Some real-world files
+    // omit `model.type` (gpt2/bart/roberta/bert/t5 in this world), so the
+    // model object's presence + vocab is the dispatch test.
+    if (json["model"].is_object() &&
+        (json["model"]["type"].is_string() || json["model"].has_key("vocab"))) {
         return parse_from_hf(json);
     }
 
@@ -288,7 +306,22 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_json(const JsonValue& json) {
 std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
     auto tokenizer = std::make_unique<Tokenizer>();
     const JsonValue& model = json["model"];
-    const std::string mtype = model["type"].as_string();
+    // `model.type` is missing in some real files (gpt2/bart/roberta/bert/t5
+    // in this world). Infer it: merges => BPE; token->int vocab =>
+    // WordPiece; id->token vocab => Unigram.
+    std::string mtype = model["type"].as_string();
+    if (mtype.empty() && model.has_key("vocab")) {
+        if (model.has_key("merges")) {
+            mtype = "BPE";
+        } else {
+            // Distinguish by vocab direction (first entry is enough: HF
+            // keeps vocabs homogeneous).
+            bool wordpiece = false;
+            const auto& obj = model["vocab"].as_object();
+            if (!obj.empty()) wordpiece = obj.begin()->second.is_number();
+            mtype = wordpiece ? "WordPiece" : "Unigram";
+        }
+    }
 
     // normalizer: null = none; NFC/NFKC = Unicode normalization (port of
     // CPython's unicodedata.normalize; see unicode_normalization.h).
@@ -385,16 +418,22 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
                 tok.content = at["content"].as_string();
                 tok.id = static_cast<uint32_t>(at["id"].as_int());
                 tok.special = at["special"].as_bool(false);
-                // All added tokens in the validated fixtures have these
-                // false; boundary handling is a documented shortcut in
-                // BPEOptions — fail loudly rather than approximate.
+                // `normalized` (HF semantics): false = the content must be
+                // run through the tokenizer's normalizer before use (done
+                // below, matching what tokenizers does at construction);
+                // true = use the content as-is. The boundary flags
+                // single_word/lstrip/rstrip stay unsupported (item 7) —
+                // fail loudly rather than approximate.
                 if (at["single_word"].as_bool(false) ||
                     at["lstrip"].as_bool(false) ||
-                    at["rstrip"].as_bool(false) ||
-                    at["normalized"].as_bool(false)) {
+                    at["rstrip"].as_bool(false)) {
                     throw std::runtime_error(
                         "HF tokenizer: added-token boundary flags "
-                        "(single_word/lstrip/rstrip/normalized) are not supported");
+                        "(single_word/lstrip/rstrip) are not supported");
+                }
+                if (!at["normalized"].as_bool(false) && tokenizer->normalizer_) {
+                    tok.content =
+                        tokenizer->normalizer_->normalize(tok.content).text;
                 }
                 opts.added_tokens.push_back(std::move(tok));
             }

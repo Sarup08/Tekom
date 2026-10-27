@@ -25,3 +25,6 @@ reference/
 .plan.md
 
 .claude/
+
+# Python bytecode (fixture generators import each other)
+__pycache__/

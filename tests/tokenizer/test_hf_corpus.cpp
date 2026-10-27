@@ -11,7 +11,8 @@
 //
 // Self-skips (and passes) when the real tokenizer.json is absent, so fresh
 // checkouts without the HF cache stay green; set HF_TOKENIZER_QWEN /
-// HF_TOKENIZER_CYBER to point at other tokenizer.json files.
+// HF_TOKENIZER_CYBER / HF_TOKENIZER_GPT2 to point at other tokenizer.json
+// files.
 //
 // Regenerate the corpora:
 //   /opt/anaconda3/bin/python3 tests/tokenizer/fixtures/gen_hf_corpus.py
@@ -110,8 +111,13 @@ std::string ids_str(const std::vector<uint32_t>& ids) {
 bool run_model(const char* model_name, const char* env_var,
                const char* default_path, size_t expected_vocab_size) {
     const char* env = std::getenv(env_var);
-    const std::string tokenizer_path =
-        (env && *env) ? env : default_path;
+    std::string tokenizer_path = (env && *env) ? env : default_path;
+    if (read_file(tokenizer_path).empty()) {
+        // Repo-relative defaults (reference/oracle/...) work from the repo
+        // root; from build/ they need the ../ prefix.
+        const std::string up = std::string("../") + tokenizer_path;
+        if (!read_file(up).empty()) tokenizer_path = up;
+    }
 
     const std::string tokenizer_json = read_file(tokenizer_path);
     if (tokenizer_json.empty()) {
@@ -200,6 +206,15 @@ TEST(hf_corpus_cyber) {
               "/Users/sarup/.cache/huggingface/hub/peculiar-ragdoll/"
               "Cyber-Tiel-Coder-35B-A3B-MLX-oQ4e-MTP/tokenizer.json",
               248070);
+}
+
+TEST(hf_corpus_gpt2) {
+    // GPT-2: 50256 base tokens + 1 added (newline, id 50256) -> 50257.
+    // Exercises the ByteLevel use_regex GPT-2 split (item 8) and the
+    // added-token scan. Source: reference/oracle/gpt2.json (gitignored;
+    // self-skips on fresh checkouts).
+    run_model("gpt2", "HF_TOKENIZER_GPT2", "reference/oracle/gpt2.json",
+              50257);
 }
 
 TEST_MAIN()

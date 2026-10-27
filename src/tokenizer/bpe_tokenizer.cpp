@@ -208,7 +208,16 @@ BPETokenizer::BPETokenizer(
                     "BPETokenizer: duplicate added-token content: '" +
                     opts.added_tokens[t].content + "'");
             }
-            added_trie_[node].id = static_cast<int>(opts.added_tokens[t].id);
+            // Pinned (tokenizers BPE add_tokens): content that is already
+            // in the model's vocab — looked up in its byte-encoded form
+            // (gpt2: "\n" -> "Ċ" -> id 198, not the declared 50256) —
+            // reuses the vocab id. The declared id stays valid for decode
+            // (inv_vocab_ / special_ids_ above keep it).
+            uint32_t eff_id = opts.added_tokens[t].id;
+            const auto vit =
+                vocab_.find(chars_to_bytes(opts.added_tokens[t].content));
+            if (vit != vocab_.end()) eff_id = vit->second;
+            added_trie_[node].id = static_cast<int>(eff_id);
         }
     }
 }
