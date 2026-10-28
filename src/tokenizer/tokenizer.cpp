@@ -29,6 +29,7 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
     std::vector<SplitBehavior> behaviors;
     bool add_prefix_space = false;
     std::shared_ptr<RegexSplitter> gpt2_splitter;
+    int fixed_len = 0;  // 0 = no FixedLength stage present
 
     std::vector<JsonValue> stages;
     const std::string ptype = pt["type"].as_string();
@@ -82,13 +83,27 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
                 gpt2_splitter = std::make_shared<RegexSplitter>(
                     R"('s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+)");
             }
+        } else if (stype == "FixedLength") {
+            // CLM stage (pinned v0.22.2 fixed_length.rs): chunk each piece
+            // into N unicode characters. Absent length defaults to 5.
+            // length 0 = whole piece as one split; empty piece -> no splits.
+            // Applied after add_prefix_space, which is part of the earlier
+            // ByteLevel stage in the sequences that actually carry a
+            // FixedLength (e.g. [ByteLevel, FixedLength]).
+            // shortcut: assumes FixedLength is the last stage; real-world
+            // sequences place it there.
+            fixed_len = static_cast<int>(stage["length"].as_int(5));
+            if (fixed_len < 0) {
+                throw std::runtime_error(
+                    "Tokenizer: FixedLength pre_tokenizer needs length >= 0");
+            }
         } else {
             throw std::runtime_error(
                 "Tokenizer: unsupported pre_tokenizer stage: " + stype);
         }
     }
 
-    return [splitters, behaviors, add_prefix_space, gpt2_splitter](
+    return [splitters, behaviors, add_prefix_space, gpt2_splitter, fixed_len](
                const std::string& text) -> std::vector<std::string> {
         std::vector<std::string> pieces;
         pieces.push_back(text);
@@ -118,6 +133,27 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
                     piece.insert(piece.begin(), ' ');
                 }
             }
+        }
+        if (fixed_len > 0) {
+            // FixedLength: chunk each piece into N unicode characters
+            // (pinned v0.22.2 fixed_length.rs); empty piece -> no splits.
+            std::vector<std::string> next;
+            for (const auto& piece : pieces) {
+                if (piece.empty()) continue;
+                size_t i = 0;
+                while (i < piece.size()) {
+                    size_t j = i, count = 0;
+                    while (j < piece.size() && count < (size_t)fixed_len) {
+                        size_t adv = j;
+                        (void)unicode::utf8_next(piece, adv);
+                        j = adv;
+                        ++count;
+                    }
+                    next.push_back(piece.substr(i, j - i));
+                    i = j;
+                }
+            }
+            pieces = std::move(next);
         }
         return pieces;
     };

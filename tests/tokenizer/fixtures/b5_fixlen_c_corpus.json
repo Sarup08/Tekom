@@ -1,0 +1,178 @@
+{
+  "model": "b5-fixlen-c",
+  "cases": [
+    {
+      "text": "",
+      "ids": [],
+      "decode": "",
+      "decode_skip_special": ""
+    },
+    {
+      "text": "a",
+      "ids": [
+        97
+      ],
+      "decode": "a",
+      "decode_skip_special": "a"
+    },
+    {
+      "text": "abc",
+      "ids": [
+        97,
+        98,
+        99
+      ],
+      "decode": "abc",
+      "decode_skip_special": "abc"
+    },
+    {
+      "text": "abcd",
+      "ids": [
+        97,
+        98,
+        99,
+        100
+      ],
+      "decode": "abcd",
+      "decode_skip_special": "abcd"
+    },
+    {
+      "text": "abcdefgh",
+      "ids": [
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104
+      ],
+      "decode": "abcdefgh",
+      "decode_skip_special": "abcdefgh"
+    },
+    {
+      "text": "h\u00e9llo",
+      "ids": [
+        104,
+        195,
+        169,
+        108,
+        108,
+        111
+      ],
+      "decode": "h\u00e9llo",
+      "decode_skip_special": "h\u00e9llo"
+    },
+    {
+      "text": "hello world",
+      "ids": [
+        104,
+        101,
+        108,
+        108,
+        111,
+        32,
+        119,
+        111,
+        114,
+        108,
+        100
+      ],
+      "decode": "hello world",
+      "decode_skip_special": "hello world"
+    },
+    {
+      "text": "Hi \ud83d\udc4b there",
+      "ids": [
+        72,
+        105,
+        32,
+        240,
+        160,
+        146,
+        140,
+        32,
+        116,
+        104,
+        101,
+        114,
+        101
+      ],
+      "decode": "Hi \ud83d\udc4b there",
+      "decode_skip_special": "Hi \ud83d\udc4b there"
+    },
+    {
+      "text": "\u4f60\u597d\u4e16\u754c\u597d",
+      "ids": [
+        228,
+        189,
+        173,
+        229,
+        165,
+        189,
+        228,
+        184,
+        151,
+        231,
+        150,
+        141,
+        229,
+        165,
+        189
+      ],
+      "decode": "\u4f60\u597d\u4e16\u754c\u597d",
+      "decode_skip_special": "\u4f60\u597d\u4e16\u754c\u597d"
+    },
+    {
+      "text": "a  b",
+      "ids": [
+        97,
+        32,
+        32,
+        98
+      ],
+      "decode": "a  b",
+      "decode_skip_special": "a  b"
+    },
+    {
+      "text": "x\ty\nz",
+      "ids": [
+        120,
+        9,
+        121,
+        10,
+        122
+      ],
+      "decode": "x\ty\nz",
+      "decode_skip_special": "x\ty\nz"
+    },
+    {
+      "text": "\ud83d\ude42\ud83d\ude42\ud83d\ude42\ud83d\ude42\ud83d\ude42",
+      "ids": [
+        240,
+        160,
+        154,
+        131,
+        240,
+        160,
+        154,
+        131,
+        240,
+        160,
+        154,
+        131,
+        240,
+        160,
+        154,
+        131,
+        240,
+        160,
+        154,
+        131
+      ],
+      "decode": "\ud83d\ude42\ud83d\ude42\ud83d\ude42\ud83d\ude42\ud83d\ude42",
+      "decode_skip_special": "\ud83d\ude42\ud83d\ude42\ud83d\ude42\ud83d\ude42\ud83d\ude42"
+    }
+  ]
+}
