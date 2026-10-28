@@ -151,9 +151,9 @@ public:
      *   - b in '!'..'~' (0x21..0x7E)          -> chr(b)
      *   - b in 0xA1..0xAC, 0xAE..0xFF         -> chr(b)
      *   - all other bytes                      -> chr(256 + n) where n is
-     *     the index of the byte among the remaining 67 bytes, in
-     *     ascending order (so space 0x20 -> U+0120 'Ġ', newline 0x0A ->
-     *     U+010A 'Ċ')
+     *     the index of the byte among the remaining 68 bytes (incl. 0x7F),
+     *     in ascending order (so space 0x20 -> U+0120 'Ġ', newline 0x0A ->
+     *     U+010A 'Ċ', soft hyphen 0xAD -> U+0143)
      *
      * @param s Input UTF-8 string
      * @return Byte-level character string (UTF-8)

@@ -1,0 +1,162 @@
+{
+  "model": "b7-merge-chain",
+  "cases": [
+    {
+      "text": "",
+      "ids": [],
+      "decode": "",
+      "decode_skip_special": ""
+    },
+    {
+      "text": "a",
+      "ids": [
+        97
+      ],
+      "decode": "a",
+      "decode_skip_special": "a"
+    },
+    {
+      "text": "ab",
+      "ids": [
+        256
+      ],
+      "decode": "ab",
+      "decode_skip_special": "ab"
+    },
+    {
+      "text": "abc",
+      "ids": [
+        257
+      ],
+      "decode": "abc",
+      "decode_skip_special": "abc"
+    },
+    {
+      "text": "abcdefghijklmnop",
+      "ids": [
+        270
+      ],
+      "decode": "abcdefghijklmnop",
+      "decode_skip_special": "abcdefghijklmnop"
+    },
+    {
+      "text": "abcdefghijklmnopqrstuv",
+      "ids": [
+        276
+      ],
+      "decode": "abcdefghijklmnopqrstuv",
+      "decode_skip_special": "abcdefghijklmnopqrstuv"
+    },
+    {
+      "text": "qabcdefghijklmnop",
+      "ids": [
+        113,
+        270
+      ],
+      "decode": "qabcdefghijklmnop",
+      "decode_skip_special": "qabcdefghijklmnop"
+    },
+    {
+      "text": "abcdefghijklmnopq",
+      "ids": [
+        271
+      ],
+      "decode": "abcdefghijklmnopq",
+      "decode_skip_special": "abcdefghijklmnopq"
+    },
+    {
+      "text": "abcdefghijklmnopabcdefghijklmnop",
+      "ids": [
+        270,
+        270
+      ],
+      "decode": "abcdefghijklmnopabcdefghijklmnop",
+      "decode_skip_special": "abcdefghijklmnopabcdefghijklmnop"
+    },
+    {
+      "text": "abcdefghijklmnopqrstuvabcdefghijklmnopqrstuv",
+      "ids": [
+        276,
+        276
+      ],
+      "decode": "abcdefghijklmnopqrstuvabcdefghijklmnopqrstuv",
+      "decode_skip_special": "abcdefghijklmnopqrstuvabcdefghijklmnopqrstuv"
+    },
+    {
+      "text": "qrstuv",
+      "ids": [
+        281
+      ],
+      "decode": "qrstuv",
+      "decode_skip_special": "qrstuv"
+    },
+    {
+      "text": "qrstuvabcdefghijklmnop",
+      "ids": [
+        281,
+        270
+      ],
+      "decode": "qrstuvabcdefghijklmnop",
+      "decode_skip_special": "qrstuvabcdefghijklmnop"
+    },
+    {
+      "text": "ponmlkjihgfedcba",
+      "ids": [
+        112,
+        111,
+        110,
+        109,
+        108,
+        107,
+        106,
+        105,
+        104,
+        103,
+        102,
+        101,
+        100,
+        99,
+        98,
+        97
+      ],
+      "decode": "ponmlkjihgfedcba",
+      "decode_skip_special": "ponmlkjihgfedcba"
+    },
+    {
+      "text": "aaaaaaaaaaaaaaa",
+      "ids": [
+        97,
+        97,
+        97,
+        97,
+        97,
+        97,
+        97,
+        97,
+        97,
+        97,
+        97,
+        97,
+        97,
+        97,
+        97
+      ],
+      "decode": "aaaaaaaaaaaaaaa",
+      "decode_skip_special": "aaaaaaaaaaaaaaa"
+    },
+    {
+      "text": "a b c abcdefghijklmnop",
+      "ids": [
+        97,
+        32,
+        98,
+        32,
+        99,
+        32,
+        270
+      ],
+      "decode": "a b c abcdefghijklmnop",
+      "decode_skip_special": "a b c abcdefghijklmnop"
+    }
+  ]
+}

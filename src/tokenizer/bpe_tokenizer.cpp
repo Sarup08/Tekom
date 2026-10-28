@@ -1,6 +1,7 @@
 #include "tekom/tokenizer/bpe_tokenizer.h"
 #include "tekom/tokenizer/unicode_classes.h"
 #include <algorithm>
+#include <queue>
 #include <stdexcept>
 
 namespace tekom {
@@ -470,21 +471,87 @@ std::vector<uint32_t> BPETokenizer::bpe_merge(const std::string& s) const {
         i = j;
     }
 
-    while (cur.size() > 1) {
-        size_t best = SIZE_MAX;
-        size_t best_idx = SIZE_MAX;
-        for (size_t k = 0; k + 1 < cur.size(); k++) {
-            std::string pair = cur[k];
-            pair.append(cur[k + 1]);
-            auto it = merge_rank_.find(pair);
-            if (it != merge_rank_.end() && it->second < best) {
-                best = it->second;
-                best_idx = k;
-            }
+    if (cur.size() > 1) {
+        // Deterministic min-heap merge (replaces the O(n^2) per-step linear
+        // rescan). Heap key = (rank, origin), origin = index of the LEFT
+        // piece in the initial char array. Origins are strictly increasing
+        // along the list, so equal ranks resolve leftmost — exactly what the
+        // rescan did. (Well-formed BPE assigns a unique rank to every pair,
+        // so the tie-break is determinism insurance, not semantics.)
+        // Pieces live in a stable node pool (doubly linked, never freed
+        // during the call: indices in an index-based heap go stale when
+        // erases shift pieces left). Entries are lazily invalidated by node
+        // version counters: an entry is stale once either side changed or
+        // the two nodes are no longer adjacent. Only the two pairs adjacent
+        // to a merge are re-pushed, so the heap's LIVE entries are always
+        // exactly the set of rankable adjacent pairs and the popped winner
+        // matches the rescan's choice.
+        struct Node {
+            std::string s;
+            uint32_t ver = 0;
+            size_t origin = 0;
+            Node* prev = nullptr;
+            Node* next = nullptr;
+            bool alive = true;
+        };
+        std::vector<Node> pool(cur.size());
+        for (size_t k = 0; k < pool.size(); k++) {
+            pool[k].s = std::move(cur[k]);
+            pool[k].origin = k;
+            if (k > 0) pool[k].prev = &pool[k - 1];
+            if (k + 1 < pool.size()) pool[k].next = &pool[k + 1];
         }
-        if (best_idx == SIZE_MAX) break;
-        cur[best_idx].append(cur[best_idx + 1]);
-        cur.erase(std::next(cur.begin(), static_cast<int>(best_idx) + 1));
+        struct Entry {
+            size_t rank;
+            size_t origin;
+            Node* l;
+            Node* r;
+            uint32_t lv;
+            uint32_t rv;
+        };
+        auto better = [](const Entry& a, const Entry& b) {
+            if (a.rank != b.rank) return a.rank > b.rank;  // min-heap on rank
+            return a.origin > b.origin;                    // then leftmost
+        };
+        std::priority_queue<Entry, std::vector<Entry>, decltype(better)> pq(
+            better);
+        auto push = [&](Node* l) {
+            Node* r = l->next;
+            if (!r) return;
+            std::string pair = l->s;
+            pair.append(r->s);
+            auto it = merge_rank_.find(pair);
+            if (it == merge_rank_.end()) return;
+            pq.push(Entry{it->second, l->origin, l, r, l->ver, r->ver});
+        };
+        for (Node* l = &pool[0]; l->next; l = l->next) push(l);
+        while (!pq.empty()) {
+            Entry e = pq.top();
+            pq.pop();
+            if (!e.l->alive || !e.r->alive || e.l->next != e.r ||
+                e.l->ver != e.lv || e.r->ver != e.rv) {
+                continue;  // stale: a side was merged since this push
+            }
+            e.l->s.append(e.r->s);
+            e.l->ver++;
+            e.r->alive = false;
+            e.r->ver++;
+            if (e.r->next) e.r->next->prev = e.l;
+            e.l->next = e.r->next;
+            if (e.l->prev) push(e.l->prev);  // pair (prev, l)
+            push(e.l);                       // pair (l, next)
+        }
+        // Collect the final pieces by walking the live list (the pieces
+        // were moved into the pool above). pool[0] (the original head)
+        // can never die — a node dies only as a merge's RIGHT side — so
+        // its next-chain is exactly the live pieces.
+        std::vector<uint32_t> ids;
+        ids.reserve(cur.size());
+        for (Node* p = &pool[0]; p; p = p->next) {
+            auto it = vocab_.find(p->s);
+            ids.push_back(it != vocab_.end() ? it->second : unk_token_id_);
+        }
+        return ids;
     }
 
     std::vector<uint32_t> ids;
