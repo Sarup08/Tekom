@@ -180,15 +180,26 @@ BPETokenizer::BPETokenizer(
         vocab_size_ = max_id;
     }
 
-    // added-token trie (code points), for the leftmost-longest encode scan
+    // added-token trie (code points), for the leftmost-longest encode scan.
+    // Terminals index into added_tokens_, which carries the EFFECTIVE encode
+    // id: pinned (tokenizers BPE add_tokens) — content already in the model's
+    // vocab in its byte-encoded form (gpt2: "\n" -> "Ċ" -> id 198, not the
+    // declared 50256) reuses the vocab id. The declared id stays valid for
+    // decode (inv_vocab_ / special_ids_ above keep it).
     if (!opts.added_tokens.empty()) {
+        added_tokens_.reserve(opts.added_tokens.size());
+        for (const auto& at : opts.added_tokens) {
+            added_tokens_.push_back(at);
+            const auto vit = vocab_.find(chars_to_bytes(at.content));
+            if (vit != vocab_.end()) added_tokens_.back().id = vit->second;
+        }
         added_trie_.push_back(AddedTrieNode());
-        for (size_t t = 0; t < opts.added_tokens.size(); ++t) {
+        for (size_t t = 0; t < added_tokens_.size(); ++t) {
             size_t node = 0;
             size_t i = 0;
-            while (i < opts.added_tokens[t].content.size()) {
+            while (i < added_tokens_[t].content.size()) {
                 size_t n = i;
-                const uint32_t cp = utf8_next(opts.added_tokens[t].content, n);
+                const uint32_t cp = utf8_next(added_tokens_[t].content, n);
                 i = n;
                 // NOTE: do not keep a reference/iterator into added_trie_
                 // across emplace_back — the vector may reallocate. `node`
@@ -206,18 +217,9 @@ BPETokenizer::BPETokenizer(
             if (added_trie_[node].id >= 0) {
                 throw std::runtime_error(
                     "BPETokenizer: duplicate added-token content: '" +
-                    opts.added_tokens[t].content + "'");
+                    added_tokens_[t].content + "'");
             }
-            // Pinned (tokenizers BPE add_tokens): content that is already
-            // in the model's vocab — looked up in its byte-encoded form
-            // (gpt2: "\n" -> "Ċ" -> id 198, not the declared 50256) —
-            // reuses the vocab id. The declared id stays valid for decode
-            // (inv_vocab_ / special_ids_ above keep it).
-            uint32_t eff_id = opts.added_tokens[t].id;
-            const auto vit =
-                vocab_.find(chars_to_bytes(opts.added_tokens[t].content));
-            if (vit != vocab_.end()) eff_id = vit->second;
-            added_trie_[node].id = static_cast<int>(eff_id);
+            added_trie_[node].id = static_cast<int>(t);
         }
     }
 }
@@ -539,43 +541,82 @@ void BPETokenizer::encode_added_scan(const std::string& text,
         i = n;
     }
 
+    const size_t n = cps.size();
+    // unicode \w for single_word: letters, digits, underscore (pinned v0.22.2
+    // added_vocabulary.rs; oracle-verified incl. digits/underscore/NBSP).
+    const auto is_word = [](uint32_t c) {
+        return c == '_' || unicode::is_letter(c) || unicode::is_number(c);
+    };
+
     size_t gap_start = 0;  // code-point index
     size_t i = 0;
-    while (i < cps.size()) {
+    while (i < n) {
         // Walk the trie as far as it goes, remembering the deepest
         // TERMINAL on the path (leftmost-longest over added tokens: a
         // shorter match must win when the path continues through a
         // non-terminal, e.g. tokens "ab" and "abcd" on text "abc").
         size_t node = 0;
-        int best_id = -1;
+        int best_tok = -1;
         size_t best_end = i;
         size_t j = i;
-        while (j < cps.size()) {
+        while (j < n) {
             auto it = added_trie_[node].next.find(cps[j]);
             if (it == added_trie_[node].next.end()) break;
             node = it->second;
             ++j;
             if (added_trie_[node].id >= 0) {
-                best_id = added_trie_[node].id;
+                best_tok = added_trie_[node].id;
                 best_end = j;
             }
         }
-        if (best_id >= 0) {
+        if (best_tok >= 0) {
+            const BPEOptions::AddedToken& at =
+                added_tokens_[static_cast<size_t>(best_tok)];
+            // single_word: the chars adjacent to the CONTENT (not the
+            // lstrip/rstrip-extended span) must not be \w, else the match
+            // is discarded and the scan jumps PAST the discarded match —
+            // oracle-verified: no retry of a shorter prefix at the same
+            // start ("f o!" + "f o" on "f o!x" yields no added match).
+            if (at.single_word) {
+                const bool prev_word =
+                    i > 0 && is_word(cps[i - 1]);
+                const bool next_word =
+                    best_end < n && is_word(cps[best_end]);
+                if (prev_word || next_word) {
+                    i = best_end;
+                    continue;
+                }
+            }
+            // lstrip: absorb the preceding whitespace run (the trailing
+            // whitespace of the current gap; clamped at the previous match
+            // end by construction). rstrip: absorb the following run.
+            size_t start = i;
+            if (at.lstrip) {
+                while (start > gap_start && unicode::is_space(cps[start - 1])) {
+                    --start;
+                }
+            }
+            size_t end = best_end;
+            if (at.rstrip) {
+                while (end < n && unicode::is_space(cps[end])) {
+                    ++end;
+                }
+            }
             // Flush gap before the match, then emit the match.
-            if (i > gap_start) {
+            if (start > gap_start) {
                 std::vector<uint32_t> gap_ids =
                     encode_piece(text.substr(byte_of[gap_start],
-                                             byte_of[i] - byte_of[gap_start]));
+                                             byte_of[start] - byte_of[gap_start]));
                 ids.insert(ids.end(), gap_ids.begin(), gap_ids.end());
             }
-            ids.push_back(static_cast<uint32_t>(best_id));
-            i = best_end;
-            gap_start = best_end;
+            ids.push_back(at.id);
+            i = end;
+            gap_start = end;
         } else {
             ++i;
         }
     }
-    if (gap_start < cps.size()) {
+    if (gap_start < n) {
         std::vector<uint32_t> gap_ids =
             encode_piece(text.substr(byte_of[gap_start],
                                      text.size() - byte_of[gap_start]));

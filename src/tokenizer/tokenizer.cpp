@@ -421,16 +421,13 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
                 // `normalized` (HF semantics): false = the content must be
                 // run through the tokenizer's normalizer before use (done
                 // below, matching what tokenizers does at construction);
-                // true = use the content as-is. The boundary flags
-                // single_word/lstrip/rstrip stay unsupported (item 7) —
-                // fail loudly rather than approximate.
-                if (at["single_word"].as_bool(false) ||
-                    at["lstrip"].as_bool(false) ||
-                    at["rstrip"].as_bool(false)) {
-                    throw std::runtime_error(
-                        "HF tokenizer: added-token boundary flags "
-                        "(single_word/lstrip/rstrip) are not supported");
-                }
+                // true = use the content as-is. Boundary flags
+                // single_word/lstrip/rstrip are honored in
+                // BPETokenizer::encode_added_scan (pinned v0.22.2
+                // added_vocabulary.rs semantics).
+                tok.single_word = at["single_word"].as_bool(false);
+                tok.lstrip = at["lstrip"].as_bool(false);
+                tok.rstrip = at["rstrip"].as_bool(false);
                 if (!at["normalized"].as_bool(false) && tokenizer->normalizer_) {
                     tok.content =
                         tokenizer->normalizer_->normalize(tok.content).text;

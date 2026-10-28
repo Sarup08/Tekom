@@ -32,16 +32,20 @@ struct BPEOptions {
         std::string content;
         uint32_t id = 0;
         bool special = false;
+        // Boundary flags (pinned v0.22.2 added_vocabulary.rs semantics; see
+        // encode_added_scan): single_word = match only when both adjacent
+        // chars are not unicode \w (else the match is discarded and the
+        // scan jumps past it); lstrip = absorb the preceding whitespace
+        // run into the token; rstrip = absorb the following one.
+        bool single_word = false;
+        bool lstrip = false;
+        bool rstrip = false;
     };
     /// Added tokens (HF `added_tokens`), any order. When non-empty, encode()
     /// first scans the full text for these with leftmost-longest priority
     /// (all of them, special or not — pinned Python-API semantics) and sends
     /// the unmatched gaps to the pre-tokenizer. Empty = legacy path (no
     /// added-token scan). `special` is only used by decode(skip_special_tokens).
-    ///
-    /// shortcut: single_word/lstrip/rstrip/normalized must all be false (true
-    /// for every token in the validated Qwen/Cyber fixtures); boundary
-    /// handling is not implemented. Upgrade when a fixture sets them.
     std::vector<AddedToken> added_tokens;
 };
 
@@ -183,12 +187,18 @@ private:
     std::unordered_set<uint32_t> special_ids_;
 
     /// Added-token trie (code point -> child), built when added tokens are
-    /// present; `id` >= 0 marks a terminal with its token index.
+    /// present; `id` >= 0 marks a terminal with its index into added_tokens_.
     struct AddedTrieNode {
         std::map<uint32_t, size_t> next;
         int id = -1;
     };
     std::vector<AddedTrieNode> added_trie_;
+    /// Added tokens with their EFFECTIVE encode id (a token whose
+    /// byte-encoded content is already in the vocab reuses the vocab id —
+    /// pinned tokenizers BPE add_tokens semantics). The trie terminals
+    /// index into this vector; the declared id stays in inv_vocab_ for
+    /// decode/skip_special.
+    std::vector<BPEOptions::AddedToken> added_tokens_;
 
     /**
      * @brief Run the BPE merge loop on a byte-level character string.
