@@ -2,9 +2,11 @@
 #include "tekom/tokenizer/regex_split.h"
 #include "tekom/tokenizer/unicode_normalization.h"
 #include <fstream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace tekom {
 
@@ -386,10 +388,152 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
         }
     }
 
-    // post_processor: parsed, no-op (single-sequence models only).
+    // post_processor: pair/single templates (pinned v0.22.2, oracle-
+    // verified):
+    //   RobertaProcessing(sep, cls): single = CLS A SEP,
+    //                                pair   = CLS A SEP SEP B SEP
+    //   BertProcessing(sep, cls):    single = CLS A SEP,
+    //                                pair   = CLS A SEP B SEP
+    //   TemplateProcessing: generic piece arrays —
+    //     {"Sequence":{"id":"A"|"B"}} = whole sequence,
+    //     {"SpecialToken":{"id":"<content>"|"n"}} = fixed token IDs
+    //     (string resolved against added_tokens).
+    // trim_offsets / add_prefix_space fields are parsed for validation but
+    // not applied: offsets are not tracked, and real files carry the
+    // matching setting on the pre_tokenizer. type_id is ignored (single
+    // vocab). The template REPLACES the legacy BOS/EOS append in encode;
+    // it is applied unconditionally (the engine always uses
+    // add_special_tokens semantics).
     if (json.has_key("post_processor") && !json["post_processor"].is_null()) {
-        const std::string ptype = json["post_processor"]["type"].as_string();
-        if (ptype != "ByteLevel") {
+        const JsonValue& pp = json["post_processor"];
+        const std::string ptype = pp["type"].as_string();
+
+        auto special_id = [&](const std::string& content) -> uint32_t {
+            if (json.has_key("added_tokens")) {
+                for (const auto& at : json["added_tokens"].as_array()) {
+                    if (at["content"].as_string() == content) {
+                        return static_cast<uint32_t>(at["id"].as_int());
+                    }
+                }
+            }
+            throw std::runtime_error("HF tokenizer: post_processor special "
+                                     "token '" + content +
+                                     "' not found in added_tokens");
+        };
+        auto pair_id = [&](const std::string& key) -> uint32_t {
+            const JsonValue& s = pp[key];
+            if (!s.is_array() || s.size() < 2 || !s[1].is_number()) {
+                throw std::runtime_error("HF tokenizer: post_processor '" +
+                                         key + "' must be [string, id]");
+            }
+            return static_cast<uint32_t>(s[1].as_int());
+        };
+
+        if (ptype == "ByteLevel") {
+            // gpt2.json carries the decoder hint under post_processor;
+            // validated, not applied (no-op for template purposes).
+        } else if (ptype == "RobertaProcessing" || ptype == "BertProcessing") {
+            Tokenizer::PpPiece seq_a;
+            seq_a.is_seq = true;
+            Tokenizer::PpPiece seq_b;
+            seq_b.is_seq = true;
+            seq_b.seq = 1;
+            Tokenizer::PpPiece cls;
+            cls.ids.push_back(pair_id("cls"));
+            Tokenizer::PpPiece sep;
+            sep.ids.push_back(pair_id("sep"));
+            tokenizer->pp_single_ = {cls, seq_a, sep};
+            if (ptype == "RobertaProcessing") {
+                // roberta doubles the SEP between the sequences.
+                tokenizer->pp_pair_ = {cls, seq_a, sep, sep, seq_b, sep};
+            } else {
+                tokenizer->pp_pair_ = {cls, seq_a, sep, seq_b, sep};
+            }
+        } else if (ptype == "TemplateProcessing") {
+            // `special_tokens` table (1.0 spelling): identifier ->
+            // {ids: [...], id, tokens}. A SpecialToken piece references a
+            // table entry and expands to ALL its ids; the added_tokens
+            // content lookup is the fallback for tables that omit an entry.
+            std::map<std::string, std::vector<uint32_t>> special_table;
+            if (pp.has_key("special_tokens") && pp["special_tokens"].is_object()) {
+                for (const auto& [name, entry] : pp["special_tokens"].as_object()) {
+                    std::vector<uint32_t> ids;
+                    if (entry.has_key("ids") && entry["ids"].is_array()) {
+                        for (const auto& idv : entry["ids"].as_array()) {
+                            ids.push_back(static_cast<uint32_t>(idv.as_int()));
+                        }
+                    }
+                    special_table.emplace(name, std::move(ids));
+                }
+            }
+            auto resolve_special = [&](const std::string& name) {
+                std::vector<uint32_t> ids;
+                auto it = special_table.find(name);
+                if (it != special_table.end() && !it->second.empty()) {
+                    return it->second;
+                }
+                ids.push_back(special_id(name));
+                return ids;
+            };
+            auto parse_pieces = [&](const std::string& key) {
+                std::vector<Tokenizer::PpPiece> out;
+                if (!pp.has_key(key)) return out;
+                const JsonValue& arr = pp[key];
+                if (!arr.is_array()) {
+                    throw std::runtime_error("HF tokenizer: TemplateProcessing '" +
+                                             key + "' must be an array");
+                }
+                bool saw_a = false, saw_b = false;
+                for (const auto& piece : arr.as_array()) {
+                    if (piece.has_key("Sequence")) {
+                        const std::string sid =
+                            piece["Sequence"]["id"].as_string();
+                        Tokenizer::PpPiece p;
+                        p.is_seq = true;
+                        if (sid == "A") {
+                            saw_a = true;
+                        } else if (sid == "B") {
+                            p.seq = 1;
+                            saw_b = true;
+                        } else {
+                            throw std::runtime_error(
+                                "HF tokenizer: unknown template sequence: " + sid);
+                        }
+                        out.push_back(p);
+                    } else if (piece.has_key("SpecialToken")) {
+                        const JsonValue& idv = piece["SpecialToken"]["id"];
+                        Tokenizer::PpPiece p;
+                        if (idv.is_number()) {
+                            p.ids.push_back(static_cast<uint32_t>(idv.as_int()));
+                        } else {
+                            p.ids = resolve_special(idv.as_string());
+                        }
+                        out.push_back(p);
+                    } else {
+                        throw std::runtime_error(
+                            "HF tokenizer: template piece has neither "
+                            "'Sequence' nor 'SpecialToken'");
+                    }
+                }
+                if (!saw_a) {
+                    throw std::runtime_error(
+                        "HF tokenizer: TemplateProcessing '" + key +
+                        "' does not reference sequence A");
+                }
+                if (key == "pair" && !saw_b) {
+                    throw std::runtime_error(
+                        "HF tokenizer: TemplateProcessing 'pair' does not "
+                        "reference sequence B");
+                }
+                return out;
+            };
+            tokenizer->pp_single_ = parse_pieces("single");
+            tokenizer->pp_pair_ = parse_pieces("pair");
+            if (tokenizer->pp_single_.empty()) {
+                throw std::runtime_error(
+                    "HF tokenizer: TemplateProcessing needs a 'single' template");
+            }
+        } else {
             throw std::runtime_error(
                 "HF tokenizer: unsupported post_processor: " + ptype);
         }
@@ -522,11 +666,7 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
     return tokenizer;
 }
 
-std::vector<uint32_t> Tokenizer::encode(const std::string& text) const {
-    if (!tokenizer_) {
-        throw std::runtime_error("Tokenizer: core tokenizer not initialized");
-    }
-
+std::vector<uint32_t> Tokenizer::core_encode(const std::string& text) const {
     std::string current_text = text;
 
     // Step 1: Normalizer
@@ -566,11 +706,63 @@ std::vector<uint32_t> Tokenizer::encode(const std::string& text) const {
             tokens.insert(tokens.end(), split_tokens.begin(), split_tokens.end());
         }
     }
+    return tokens;
+}
 
-    // Step 4: Post-processor (BOS always when id > 0; EOS only when
-    // "add_eos" was set)
+std::vector<uint32_t> Tokenizer::encode(const std::string& text) const {
+    if (!tokenizer_) {
+        throw std::runtime_error("Tokenizer: core tokenizer not initialized");
+    }
+
+    std::vector<uint32_t> tokens = core_encode(text);
+
+    // Step 4: Post-processor. An HF post_processor template (pinned
+    // v0.22.2: applied iff add_special_tokens, which the engine always
+    // uses) owns special-token insertion and replaces the legacy BOS/EOS
+    // append; the top-level bos/eos fields are null in such files anyway.
+    if (!pp_single_.empty()) {
+        return apply_pp_template(pp_single_, tokens, {});
+    }
+    // Step 4 (legacy): BOS always when id > 0; EOS only when
+    // "add_eos" was set
     return apply_post_processor(tokens, bos_token_id_,
                                 add_eos_ ? eos_token_id_ : 0);
+}
+
+std::vector<uint32_t> Tokenizer::encode_pair(const std::string& primary,
+                                             const std::string& secondary) const {
+    if (!tokenizer_) {
+        throw std::runtime_error("Tokenizer: core tokenizer not initialized");
+    }
+
+    std::vector<uint32_t> a = core_encode(primary);
+    const std::vector<uint32_t> b = core_encode(secondary);
+    if (!pp_single_.empty()) {
+        if (pp_pair_.empty()) {
+            throw std::runtime_error(
+                "Tokenizer: encode_pair: post_processor has no pair template");
+        }
+        return apply_pp_template(pp_pair_, a, b);
+    }
+    // No HF post_processor: the oracle concatenates the sequences.
+    a.insert(a.end(), b.begin(), b.end());
+    return a;
+}
+
+std::vector<uint32_t> Tokenizer::apply_pp_template(
+    const std::vector<PpPiece>& tmpl,
+    const std::vector<uint32_t>& primary,
+    const std::vector<uint32_t>& secondary) const {
+    std::vector<uint32_t> out;
+    for (const auto& p : tmpl) {
+        if (p.is_seq) {
+            const auto& src = (p.seq == 0) ? primary : secondary;
+            out.insert(out.end(), src.begin(), src.end());
+        } else {
+            out.insert(out.end(), p.ids.begin(), p.ids.end());
+        }
+    }
+    return out;
 }
 
 std::string Tokenizer::decode(const std::vector<uint32_t>& tokens) const {

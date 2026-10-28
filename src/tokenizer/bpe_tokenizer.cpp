@@ -11,8 +11,9 @@ namespace tekom {
 // Canonical table shared by openai/gpt-2 encoder.py, huggingface/tokenizers
 // (bytes_char) and llama.cpp's byte-level BPE:
 //   - '!'..'~' (0x21..0x7E), 0xA1..0xAC, 0xAE..0xFF map to themselves
-//   - the remaining 67 bytes map to U+0100..U+0142 in ascending byte order
-//     (space 0x20 -> U+0120 'Ġ', newline 0x0A -> U+010A 'Ċ')
+//   - the remaining 68 bytes (incl. 0x7F) map to U+0100..U+0143 in ascending
+//     byte order (space 0x20 -> U+0120 'Ġ', newline 0x0A -> U+010A 'Ċ',
+//     0xAD soft hyphen -> U+0143)
 const std::array<uint32_t, 256>& BPETokenizer::byte_table() {
     static const std::array<uint32_t, 256> t = [] {
         std::array<uint32_t, 256> tbl{};
@@ -664,7 +665,7 @@ std::string BPETokenizer::decode(const std::vector<uint32_t>& tokens,
     for (uint32_t id : tokens) {
         if (id >= inv_vocab_.size()) continue;
         const std::string& tok = inv_vocab_[id];
-        if (tok.empty() || tok == "<s>") continue;  // legacy BOS skip
+        if (tok.empty()) continue;
         if (skip_special_tokens && special_ids_.count(id)) continue;
         size_t i = 0;
         bool all_byte_chars = true;

@@ -1,0 +1,2317 @@
+{
+  "models": {
+    "pp_tmpl": {
+      "cases": [
+        {
+          "text": "",
+          "ids": [
+            256,
+            257
+          ],
+          "decode": "[CLS][SEP]",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "a",
+          "ids": [
+            256,
+            97,
+            257
+          ],
+          "decode": "[CLS]a[SEP]",
+          "decode_skip_special": "a"
+        },
+        {
+          "text": "b",
+          "ids": [
+            256,
+            98,
+            257
+          ],
+          "decode": "[CLS]b[SEP]",
+          "decode_skip_special": "b"
+        },
+        {
+          "text": "hello",
+          "ids": [
+            256,
+            104,
+            101,
+            108,
+            108,
+            111,
+            257
+          ],
+          "decode": "[CLS]hello[SEP]",
+          "decode_skip_special": "hello"
+        },
+        {
+          "text": "world",
+          "ids": [
+            256,
+            119,
+            111,
+            114,
+            108,
+            100,
+            257
+          ],
+          "decode": "[CLS]world[SEP]",
+          "decode_skip_special": "world"
+        },
+        {
+          "text": " leading",
+          "ids": [
+            256,
+            32,
+            108,
+            101,
+            97,
+            100,
+            105,
+            110,
+            103,
+            257
+          ],
+          "decode": "[CLS] leading[SEP]",
+          "decode_skip_special": " leading"
+        },
+        {
+          "text": "trailing ",
+          "ids": [
+            256,
+            116,
+            114,
+            97,
+            105,
+            108,
+            105,
+            110,
+            103,
+            32,
+            257
+          ],
+          "decode": "[CLS]trailing [SEP]",
+          "decode_skip_special": "trailing "
+        },
+        {
+          "text": "a b c",
+          "ids": [
+            256,
+            97,
+            32,
+            98,
+            32,
+            99,
+            257
+          ],
+          "decode": "[CLS]a b c[SEP]",
+          "decode_skip_special": "a b c"
+        },
+        {
+          "text": "x  y",
+          "ids": [
+            256,
+            120,
+            32,
+            32,
+            121,
+            257
+          ],
+          "decode": "[CLS]x  y[SEP]",
+          "decode_skip_special": "x  y"
+        },
+        {
+          "text": "it's",
+          "ids": [
+            256,
+            105,
+            116,
+            39,
+            115,
+            257
+          ],
+          "decode": "[CLS]it's[SEP]",
+          "decode_skip_special": "it's"
+        },
+        {
+          "text": "don't",
+          "ids": [
+            256,
+            100,
+            111,
+            110,
+            39,
+            116,
+            257
+          ],
+          "decode": "[CLS]don't[SEP]",
+          "decode_skip_special": "don't"
+        },
+        {
+          "text": "o'clock",
+          "ids": [
+            256,
+            111,
+            39,
+            99,
+            108,
+            111,
+            99,
+            107,
+            257
+          ],
+          "decode": "[CLS]o'clock[SEP]",
+          "decode_skip_special": "o'clock"
+        },
+        {
+          "text": "123456",
+          "ids": [
+            256,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            257
+          ],
+          "decode": "[CLS]123456[SEP]",
+          "decode_skip_special": "123456"
+        },
+        {
+          "text": "1.5",
+          "ids": [
+            256,
+            49,
+            46,
+            53,
+            257
+          ],
+          "decode": "[CLS]1.5[SEP]",
+          "decode_skip_special": "1.5"
+        },
+        {
+          "text": "-",
+          "ids": [
+            256,
+            45,
+            257
+          ],
+          "decode": "[CLS]-[SEP]",
+          "decode_skip_special": "-"
+        },
+        {
+          "text": "--",
+          "ids": [
+            256,
+            45,
+            45,
+            257
+          ],
+          "decode": "[CLS]--[SEP]",
+          "decode_skip_special": "--"
+        },
+        {
+          "text": "...",
+          "ids": [
+            256,
+            46,
+            46,
+            46,
+            257
+          ],
+          "decode": "[CLS]...[SEP]",
+          "decode_skip_special": "..."
+        },
+        {
+          "text": "(x)",
+          "ids": [
+            256,
+            40,
+            120,
+            41,
+            257
+          ],
+          "decode": "[CLS](x)[SEP]",
+          "decode_skip_special": "(x)"
+        },
+        {
+          "text": "a-b-c",
+          "ids": [
+            256,
+            97,
+            45,
+            98,
+            45,
+            99,
+            257
+          ],
+          "decode": "[CLS]a-b-c[SEP]",
+          "decode_skip_special": "a-b-c"
+        },
+        {
+          "text": "caf\u00e9",
+          "ids": [
+            256,
+            99,
+            97,
+            102,
+            195,
+            169,
+            257
+          ],
+          "decode": "[CLS]caf\u00e9[SEP]",
+          "decode_skip_special": "caf\u00e9"
+        },
+        {
+          "text": "na\u00efve",
+          "ids": [
+            256,
+            110,
+            97,
+            195,
+            175,
+            118,
+            101,
+            257
+          ],
+          "decode": "[CLS]na\u00efve[SEP]",
+          "decode_skip_special": "na\u00efve"
+        },
+        {
+          "text": "\u4f60\u597d",
+          "ids": [
+            256,
+            228,
+            189,
+            160,
+            229,
+            165,
+            189,
+            257
+          ],
+          "decode": "[CLS]\u4f60\u597d[SEP]",
+          "decode_skip_special": "\u4f60\u597d"
+        },
+        {
+          "text": "\u043f\u0440\u0438\u0432\u0435\u0442",
+          "ids": [
+            256,
+            208,
+            191,
+            209,
+            128,
+            208,
+            184,
+            208,
+            178,
+            208,
+            181,
+            209,
+            130,
+            257
+          ],
+          "decode": "[CLS]\u043f\u0440\u0438\u0432\u0435\u0442[SEP]",
+          "decode_skip_special": "\u043f\u0440\u0438\u0432\u0435\u0442"
+        },
+        {
+          "text": "\u65e5\u672c\u8a9e",
+          "ids": [
+            256,
+            230,
+            151,
+            165,
+            230,
+            156,
+            172,
+            232,
+            170,
+            158,
+            257
+          ],
+          "decode": "[CLS]\u65e5\u672c\u8a9e[SEP]",
+          "decode_skip_special": "\u65e5\u672c\u8a9e"
+        },
+        {
+          "text": "\ud83d\ude00",
+          "ids": [
+            256,
+            240,
+            159,
+            152,
+            128,
+            257
+          ],
+          "decode": "[CLS]\ud83d\ude00[SEP]",
+          "decode_skip_special": "\ud83d\ude00"
+        },
+        {
+          "text": "Hello, my friend.",
+          "ids": [
+            256,
+            72,
+            101,
+            108,
+            108,
+            111,
+            44,
+            32,
+            109,
+            121,
+            32,
+            102,
+            114,
+            105,
+            101,
+            110,
+            100,
+            46,
+            257
+          ],
+          "decode": "[CLS]Hello, my friend.[SEP]",
+          "decode_skip_special": "Hello, my friend."
+        },
+        {
+          "text": "The quick brown fox jumps over the lazy dog.",
+          "ids": [
+            256,
+            84,
+            104,
+            101,
+            32,
+            113,
+            117,
+            105,
+            99,
+            107,
+            32,
+            98,
+            114,
+            111,
+            119,
+            110,
+            32,
+            102,
+            111,
+            120,
+            32,
+            106,
+            117,
+            109,
+            112,
+            115,
+            32,
+            111,
+            118,
+            101,
+            114,
+            32,
+            116,
+            104,
+            101,
+            32,
+            108,
+            97,
+            122,
+            121,
+            32,
+            100,
+            111,
+            103,
+            46,
+            257
+          ],
+          "decode": "[CLS]The quick brown fox jumps over the lazy dog.[SEP]",
+          "decode_skip_special": "The quick brown fox jumps over the lazy dog."
+        },
+        {
+          "text": "a\nb",
+          "ids": [
+            256,
+            97,
+            10,
+            98,
+            257
+          ],
+          "decode": "[CLS]a\nb[SEP]",
+          "decode_skip_special": "a\nb"
+        },
+        {
+          "text": "line1\nline2",
+          "ids": [
+            256,
+            108,
+            105,
+            110,
+            101,
+            49,
+            10,
+            108,
+            105,
+            110,
+            101,
+            50,
+            257
+          ],
+          "decode": "[CLS]line1\nline2[SEP]",
+          "decode_skip_special": "line1\nline2"
+        },
+        {
+          "text": "tab\there",
+          "ids": [
+            256,
+            116,
+            97,
+            98,
+            9,
+            104,
+            101,
+            114,
+            101,
+            257
+          ],
+          "decode": "[CLS]tab\there[SEP]",
+          "decode_skip_special": "tab\there"
+        },
+        {
+          "text": "x\u00a0y",
+          "ids": [
+            256,
+            120,
+            194,
+            160,
+            121,
+            257
+          ],
+          "decode": "[CLS]x\u00a0y[SEP]",
+          "decode_skip_special": "x\u00a0y"
+        },
+        {
+          "text": "  indent",
+          "ids": [
+            256,
+            32,
+            32,
+            105,
+            110,
+            100,
+            101,
+            110,
+            116,
+            257
+          ],
+          "decode": "[CLS]  indent[SEP]",
+          "decode_skip_special": "  indent"
+        },
+        {
+          "text": "word  word2",
+          "ids": [
+            256,
+            119,
+            111,
+            114,
+            100,
+            32,
+            32,
+            119,
+            111,
+            114,
+            100,
+            50,
+            257
+          ],
+          "decode": "[CLS]word  word2[SEP]",
+          "decode_skip_special": "word  word2"
+        },
+        {
+          "text": ". . . ! ! ?",
+          "ids": [
+            256,
+            46,
+            32,
+            46,
+            32,
+            46,
+            32,
+            33,
+            32,
+            33,
+            32,
+            63,
+            257
+          ],
+          "decode": "[CLS]. . . ! ! ?[SEP]",
+          "decode_skip_special": ". . . ! ! ?"
+        },
+        {
+          "text": "\u03b1\u03b2\u03b3\u03b4\u03b5",
+          "ids": [
+            256,
+            206,
+            177,
+            206,
+            178,
+            206,
+            179,
+            206,
+            180,
+            206,
+            181,
+            257
+          ],
+          "decode": "[CLS]\u03b1\u03b2\u03b3\u03b4\u03b5[SEP]",
+          "decode_skip_special": "\u03b1\u03b2\u03b3\u03b4\u03b5"
+        },
+        {
+          "text": "\ud55c\uad6d\uc5b4",
+          "ids": [
+            256,
+            237,
+            149,
+            156,
+            234,
+            181,
+            173,
+            236,
+            150,
+            180,
+            257
+          ],
+          "decode": "[CLS]\ud55c\uad6d\uc5b4[SEP]",
+          "decode_skip_special": "\ud55c\uad6d\uc5b4"
+        },
+        {
+          "text": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+          "ids": [
+            256,
+            216,
+            167,
+            217,
+            132,
+            216,
+            185,
+            216,
+            177,
+            216,
+            168,
+            217,
+            138,
+            216,
+            169,
+            257
+          ],
+          "decode": "[CLS]\u0627\u0644\u0639\u0631\u0628\u064a\u0629[SEP]",
+          "decode_skip_special": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"
+        },
+        {
+          "text": "caf\u0308",
+          "ids": [
+            256,
+            99,
+            97,
+            102,
+            204,
+            136,
+            257
+          ],
+          "decode": "[CLS]caf\u0308[SEP]",
+          "decode_skip_special": "caf\u0308"
+        },
+        {
+          "text": "[CLS]",
+          "ids": [
+            256,
+            256,
+            257
+          ],
+          "decode": "[CLS][CLS][SEP]",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "[SEP]",
+          "ids": [
+            256,
+            257,
+            257
+          ],
+          "decode": "[CLS][SEP][SEP]",
+          "decode_skip_special": ""
+        }
+      ],
+      "pairs": [
+        {
+          "a": "a",
+          "b": "b",
+          "ids": [
+            256,
+            97,
+            257,
+            98,
+            257
+          ],
+          "decode": "[CLS]a[SEP]b[SEP]",
+          "decode_skip_special": "ab"
+        },
+        {
+          "a": "b",
+          "b": "hello",
+          "ids": [
+            256,
+            98,
+            257,
+            104,
+            101,
+            108,
+            108,
+            111,
+            257
+          ],
+          "decode": "[CLS]b[SEP]hello[SEP]",
+          "decode_skip_special": "bhello"
+        },
+        {
+          "a": "hello",
+          "b": "world",
+          "ids": [
+            256,
+            104,
+            101,
+            108,
+            108,
+            111,
+            257,
+            119,
+            111,
+            114,
+            108,
+            100,
+            257
+          ],
+          "decode": "[CLS]hello[SEP]world[SEP]",
+          "decode_skip_special": "helloworld"
+        },
+        {
+          "a": "world",
+          "b": " leading",
+          "ids": [
+            256,
+            119,
+            111,
+            114,
+            108,
+            100,
+            257,
+            32,
+            108,
+            101,
+            97,
+            100,
+            105,
+            110,
+            103,
+            257
+          ],
+          "decode": "[CLS]world[SEP] leading[SEP]",
+          "decode_skip_special": "world leading"
+        },
+        {
+          "a": " leading",
+          "b": "trailing ",
+          "ids": [
+            256,
+            32,
+            108,
+            101,
+            97,
+            100,
+            105,
+            110,
+            103,
+            257,
+            116,
+            114,
+            97,
+            105,
+            108,
+            105,
+            110,
+            103,
+            32,
+            257
+          ],
+          "decode": "[CLS] leading[SEP]trailing [SEP]",
+          "decode_skip_special": " leadingtrailing "
+        },
+        {
+          "a": "trailing ",
+          "b": "a b c",
+          "ids": [
+            256,
+            116,
+            114,
+            97,
+            105,
+            108,
+            105,
+            110,
+            103,
+            32,
+            257,
+            97,
+            32,
+            98,
+            32,
+            99,
+            257
+          ],
+          "decode": "[CLS]trailing [SEP]a b c[SEP]",
+          "decode_skip_special": "trailing a b c"
+        },
+        {
+          "a": "a b c",
+          "b": "x  y",
+          "ids": [
+            256,
+            97,
+            32,
+            98,
+            32,
+            99,
+            257,
+            120,
+            32,
+            32,
+            121,
+            257
+          ],
+          "decode": "[CLS]a b c[SEP]x  y[SEP]",
+          "decode_skip_special": "a b cx  y"
+        },
+        {
+          "a": "x  y",
+          "b": "it's",
+          "ids": [
+            256,
+            120,
+            32,
+            32,
+            121,
+            257,
+            105,
+            116,
+            39,
+            115,
+            257
+          ],
+          "decode": "[CLS]x  y[SEP]it's[SEP]",
+          "decode_skip_special": "x  yit's"
+        },
+        {
+          "a": "it's",
+          "b": "don't",
+          "ids": [
+            256,
+            105,
+            116,
+            39,
+            115,
+            257,
+            100,
+            111,
+            110,
+            39,
+            116,
+            257
+          ],
+          "decode": "[CLS]it's[SEP]don't[SEP]",
+          "decode_skip_special": "it'sdon't"
+        },
+        {
+          "a": "don't",
+          "b": "o'clock",
+          "ids": [
+            256,
+            100,
+            111,
+            110,
+            39,
+            116,
+            257,
+            111,
+            39,
+            99,
+            108,
+            111,
+            99,
+            107,
+            257
+          ],
+          "decode": "[CLS]don't[SEP]o'clock[SEP]",
+          "decode_skip_special": "don'to'clock"
+        },
+        {
+          "a": "",
+          "b": "a",
+          "ids": [
+            256,
+            257,
+            97,
+            257
+          ],
+          "decode": "[CLS][SEP]a[SEP]",
+          "decode_skip_special": "a"
+        },
+        {
+          "a": "a",
+          "b": "",
+          "ids": [
+            256,
+            97,
+            257,
+            257
+          ],
+          "decode": "[CLS]a[SEP][SEP]",
+          "decode_skip_special": "a"
+        },
+        {
+          "a": "a",
+          "b": "a",
+          "ids": [
+            256,
+            97,
+            257,
+            97,
+            257
+          ],
+          "decode": "[CLS]a[SEP]a[SEP]",
+          "decode_skip_special": "aa"
+        }
+      ]
+    },
+    "roberta": {
+      "cases": [
+        {
+          "text": "",
+          "ids": [
+            0,
+            2
+          ],
+          "decode": "<s></s>",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "a",
+          "ids": [
+            0,
+            102,
+            2
+          ],
+          "decode": "<s>a</s>",
+          "decode_skip_special": "a"
+        },
+        {
+          "text": "b",
+          "ids": [
+            0,
+            428,
+            2
+          ],
+          "decode": "<s>b</s>",
+          "decode_skip_special": "b"
+        },
+        {
+          "text": "hello",
+          "ids": [
+            0,
+            42891,
+            2
+          ],
+          "decode": "<s>hello</s>",
+          "decode_skip_special": "hello"
+        },
+        {
+          "text": "world",
+          "ids": [
+            0,
+            8331,
+            2
+          ],
+          "decode": "<s>world</s>",
+          "decode_skip_special": "world"
+        },
+        {
+          "text": " leading",
+          "ids": [
+            0,
+            981,
+            2
+          ],
+          "decode": "<s> leading</s>",
+          "decode_skip_special": " leading"
+        },
+        {
+          "text": "trailing ",
+          "ids": [
+            0,
+            9738,
+            7022,
+            1437,
+            2
+          ],
+          "decode": "<s>trailing </s>",
+          "decode_skip_special": "trailing "
+        },
+        {
+          "text": "a b c",
+          "ids": [
+            0,
+            102,
+            741,
+            740,
+            2
+          ],
+          "decode": "<s>a b c</s>",
+          "decode_skip_special": "a b c"
+        },
+        {
+          "text": "x  y",
+          "ids": [
+            0,
+            1178,
+            1437,
+            1423,
+            2
+          ],
+          "decode": "<s>x  y</s>",
+          "decode_skip_special": "x  y"
+        },
+        {
+          "text": "it's",
+          "ids": [
+            0,
+            405,
+            18,
+            2
+          ],
+          "decode": "<s>it's</s>",
+          "decode_skip_special": "it's"
+        },
+        {
+          "text": "don't",
+          "ids": [
+            0,
+            7254,
+            75,
+            2
+          ],
+          "decode": "<s>don't</s>",
+          "decode_skip_special": "don't"
+        },
+        {
+          "text": "o'clock",
+          "ids": [
+            0,
+            139,
+            108,
+            17036,
+            2
+          ],
+          "decode": "<s>o'clock</s>",
+          "decode_skip_special": "o'clock"
+        },
+        {
+          "text": "123456",
+          "ids": [
+            0,
+            19644,
+            34781,
+            2
+          ],
+          "decode": "<s>123456</s>",
+          "decode_skip_special": "123456"
+        },
+        {
+          "text": "1.5",
+          "ids": [
+            0,
+            134,
+            4,
+            245,
+            2
+          ],
+          "decode": "<s>1.5</s>",
+          "decode_skip_special": "1.5"
+        },
+        {
+          "text": "-",
+          "ids": [
+            0,
+            12,
+            2
+          ],
+          "decode": "<s>-</s>",
+          "decode_skip_special": "-"
+        },
+        {
+          "text": "--",
+          "ids": [
+            0,
+            5579,
+            2
+          ],
+          "decode": "<s>--</s>",
+          "decode_skip_special": "--"
+        },
+        {
+          "text": "...",
+          "ids": [
+            0,
+            734,
+            2
+          ],
+          "decode": "<s>...</s>",
+          "decode_skip_special": "..."
+        },
+        {
+          "text": "(x)",
+          "ids": [
+            0,
+            1640,
+            1178,
+            43,
+            2
+          ],
+          "decode": "<s>(x)</s>",
+          "decode_skip_special": "(x)"
+        },
+        {
+          "text": "a-b-c",
+          "ids": [
+            0,
+            102,
+            12,
+            428,
+            12,
+            438,
+            2
+          ],
+          "decode": "<s>a-b-c</s>",
+          "decode_skip_special": "a-b-c"
+        },
+        {
+          "text": "caf\u00e9",
+          "ids": [
+            0,
+            438,
+            2001,
+            1140,
+            2
+          ],
+          "decode": "<s>caf\u00e9</s>",
+          "decode_skip_special": "caf\u00e9"
+        },
+        {
+          "text": "na\u00efve",
+          "ids": [
+            0,
+            2133,
+            48350,
+            2
+          ],
+          "decode": "<s>na\u00efve</s>",
+          "decode_skip_special": "na\u00efve"
+        },
+        {
+          "text": "\u4f60\u597d",
+          "ids": [
+            0,
+            47856,
+            21402,
+            48975,
+            10809,
+            2
+          ],
+          "decode": "<s>\u4f60\u597d</s>",
+          "decode_skip_special": "\u4f60\u597d"
+        },
+        {
+          "text": "\u043f\u0440\u0438\u0432\u0435\u0442",
+          "ids": [
+            0,
+            25417,
+            9470,
+            24269,
+            35328,
+            42907,
+            25482,
+            35555,
+            2
+          ],
+          "decode": "<s>\u043f\u0440\u0438\u0432\u0435\u0442</s>",
+          "decode_skip_special": "\u043f\u0440\u0438\u0432\u0435\u0442"
+        },
+        {
+          "text": "\u65e5\u672c\u8a9e",
+          "ids": [
+            0,
+            47954,
+            8210,
+            44636,
+            11582,
+            48537,
+            17772,
+            2
+          ],
+          "decode": "<s>\u65e5\u672c\u8a9e</s>",
+          "decode_skip_special": "\u65e5\u672c\u8a9e"
+        },
+        {
+          "text": "\ud83d\ude00",
+          "ids": [
+            0,
+            18636,
+            7471,
+            2
+          ],
+          "decode": "<s>\ud83d\ude00</s>",
+          "decode_skip_special": "\ud83d\ude00"
+        },
+        {
+          "text": "Hello, my friend.",
+          "ids": [
+            0,
+            31414,
+            6,
+            127,
+            1441,
+            4,
+            2
+          ],
+          "decode": "<s>Hello, my friend.</s>",
+          "decode_skip_special": "Hello, my friend."
+        },
+        {
+          "text": "The quick brown fox jumps over the lazy dog.",
+          "ids": [
+            0,
+            133,
+            2119,
+            6219,
+            23602,
+            13855,
+            81,
+            5,
+            22414,
+            2335,
+            4,
+            2
+          ],
+          "decode": "<s>The quick brown fox jumps over the lazy dog.</s>",
+          "decode_skip_special": "The quick brown fox jumps over the lazy dog."
+        },
+        {
+          "text": "a\nb",
+          "ids": [
+            0,
+            102,
+            50118,
+            428,
+            2
+          ],
+          "decode": "<s>a\nb</s>",
+          "decode_skip_special": "a\nb"
+        },
+        {
+          "text": "line1\nline2",
+          "ids": [
+            0,
+            1902,
+            134,
+            50118,
+            1902,
+            176,
+            2
+          ],
+          "decode": "<s>line1\nline2</s>",
+          "decode_skip_special": "line1\nline2"
+        },
+        {
+          "text": "tab\there",
+          "ids": [
+            0,
+            34108,
+            50117,
+            10859,
+            2
+          ],
+          "decode": "<s>tab\there</s>",
+          "decode_skip_special": "tab\there"
+        },
+        {
+          "text": "x\u00a0y",
+          "ids": [
+            0,
+            1178,
+            50141,
+            219,
+            2
+          ],
+          "decode": "<s>x\u00a0y</s>",
+          "decode_skip_special": "x\u00a0y"
+        },
+        {
+          "text": "  indent",
+          "ids": [
+            0,
+            1437,
+            42959,
+            2
+          ],
+          "decode": "<s>  indent</s>",
+          "decode_skip_special": "  indent"
+        },
+        {
+          "text": "word  word2",
+          "ids": [
+            0,
+            14742,
+            1437,
+            2136,
+            176,
+            2
+          ],
+          "decode": "<s>word  word2</s>",
+          "decode_skip_special": "word  word2"
+        },
+        {
+          "text": ". . . ! ! ?",
+          "ids": [
+            0,
+            4,
+            479,
+            479,
+            27785,
+            27785,
+            17487,
+            2
+          ],
+          "decode": "<s>. . . ! ! ?</s>",
+          "decode_skip_special": ". . . ! ! ?"
+        },
+        {
+          "text": "\u03b1\u03b2\u03b3\u03b4\u03b5",
+          "ids": [
+            0,
+            44721,
+            47328,
+            48381,
+            41335,
+            20024,
+            47016,
+            2
+          ],
+          "decode": "<s>\u03b1\u03b2\u03b3\u03b4\u03b5</s>",
+          "decode_skip_special": "\u03b1\u03b2\u03b3\u03b4\u03b5"
+        },
+        {
+          "text": "\ud55c\uad6d\uc5b4",
+          "ids": [
+            0,
+            48589,
+            48,
+            46873,
+            8906,
+            12410,
+            43998,
+            25448,
+            20024,
+            2
+          ],
+          "decode": "<s>\ud55c\uad6d\uc5b4</s>",
+          "decode_skip_special": "\ud55c\uad6d\uc5b4"
+        },
+        {
+          "text": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+          "ids": [
+            0,
+            43321,
+            41688,
+            29434,
+            41117,
+            26174,
+            38419,
+            2
+          ],
+          "decode": "<s>\u0627\u0644\u0639\u0631\u0628\u064a\u0629</s>",
+          "decode_skip_special": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"
+        },
+        {
+          "text": "caf\u0308",
+          "ids": [
+            0,
+            438,
+            2001,
+            44025,
+            23133,
+            2
+          ],
+          "decode": "<s>caf\u0308</s>",
+          "decode_skip_special": "caf\u0308"
+        },
+        {
+          "text": "<s>",
+          "ids": [
+            0,
+            0,
+            2
+          ],
+          "decode": "<s><s></s>",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "<pad>",
+          "ids": [
+            0,
+            1,
+            2
+          ],
+          "decode": "<s><pad></s>",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "</s>",
+          "ids": [
+            0,
+            2,
+            2
+          ],
+          "decode": "<s></s></s>",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "<unk>",
+          "ids": [
+            0,
+            3,
+            2
+          ],
+          "decode": "<s><unk></s>",
+          "decode_skip_special": ""
+        }
+      ],
+      "pairs": [
+        {
+          "a": "a",
+          "b": "b",
+          "ids": [
+            0,
+            102,
+            2,
+            2,
+            428,
+            2
+          ],
+          "decode": "<s>a</s></s>b</s>",
+          "decode_skip_special": "ab"
+        },
+        {
+          "a": "b",
+          "b": "hello",
+          "ids": [
+            0,
+            428,
+            2,
+            2,
+            42891,
+            2
+          ],
+          "decode": "<s>b</s></s>hello</s>",
+          "decode_skip_special": "bhello"
+        },
+        {
+          "a": "hello",
+          "b": "world",
+          "ids": [
+            0,
+            42891,
+            2,
+            2,
+            8331,
+            2
+          ],
+          "decode": "<s>hello</s></s>world</s>",
+          "decode_skip_special": "helloworld"
+        },
+        {
+          "a": "world",
+          "b": " leading",
+          "ids": [
+            0,
+            8331,
+            2,
+            2,
+            981,
+            2
+          ],
+          "decode": "<s>world</s></s> leading</s>",
+          "decode_skip_special": "world leading"
+        },
+        {
+          "a": " leading",
+          "b": "trailing ",
+          "ids": [
+            0,
+            981,
+            2,
+            2,
+            9738,
+            7022,
+            1437,
+            2
+          ],
+          "decode": "<s> leading</s></s>trailing </s>",
+          "decode_skip_special": " leadingtrailing "
+        },
+        {
+          "a": "trailing ",
+          "b": "a b c",
+          "ids": [
+            0,
+            9738,
+            7022,
+            1437,
+            2,
+            2,
+            102,
+            741,
+            740,
+            2
+          ],
+          "decode": "<s>trailing </s></s>a b c</s>",
+          "decode_skip_special": "trailing a b c"
+        },
+        {
+          "a": "a b c",
+          "b": "x  y",
+          "ids": [
+            0,
+            102,
+            741,
+            740,
+            2,
+            2,
+            1178,
+            1437,
+            1423,
+            2
+          ],
+          "decode": "<s>a b c</s></s>x  y</s>",
+          "decode_skip_special": "a b cx  y"
+        },
+        {
+          "a": "x  y",
+          "b": "it's",
+          "ids": [
+            0,
+            1178,
+            1437,
+            1423,
+            2,
+            2,
+            405,
+            18,
+            2
+          ],
+          "decode": "<s>x  y</s></s>it's</s>",
+          "decode_skip_special": "x  yit's"
+        },
+        {
+          "a": "it's",
+          "b": "don't",
+          "ids": [
+            0,
+            405,
+            18,
+            2,
+            2,
+            7254,
+            75,
+            2
+          ],
+          "decode": "<s>it's</s></s>don't</s>",
+          "decode_skip_special": "it'sdon't"
+        },
+        {
+          "a": "don't",
+          "b": "o'clock",
+          "ids": [
+            0,
+            7254,
+            75,
+            2,
+            2,
+            139,
+            108,
+            17036,
+            2
+          ],
+          "decode": "<s>don't</s></s>o'clock</s>",
+          "decode_skip_special": "don'to'clock"
+        },
+        {
+          "a": "",
+          "b": "a",
+          "ids": [
+            0,
+            2,
+            2,
+            102,
+            2
+          ],
+          "decode": "<s></s></s>a</s>",
+          "decode_skip_special": "a"
+        },
+        {
+          "a": "a",
+          "b": "",
+          "ids": [
+            0,
+            102,
+            2,
+            2,
+            2
+          ],
+          "decode": "<s>a</s></s></s>",
+          "decode_skip_special": "a"
+        },
+        {
+          "a": "a",
+          "b": "a",
+          "ids": [
+            0,
+            102,
+            2,
+            2,
+            102,
+            2
+          ],
+          "decode": "<s>a</s></s>a</s>",
+          "decode_skip_special": "aa"
+        }
+      ]
+    },
+    "bart": {
+      "cases": [
+        {
+          "text": "",
+          "ids": [
+            0,
+            2
+          ],
+          "decode": "<s></s>",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "a",
+          "ids": [
+            0,
+            102,
+            2
+          ],
+          "decode": "<s>a</s>",
+          "decode_skip_special": "a"
+        },
+        {
+          "text": "b",
+          "ids": [
+            0,
+            428,
+            2
+          ],
+          "decode": "<s>b</s>",
+          "decode_skip_special": "b"
+        },
+        {
+          "text": "hello",
+          "ids": [
+            0,
+            42891,
+            2
+          ],
+          "decode": "<s>hello</s>",
+          "decode_skip_special": "hello"
+        },
+        {
+          "text": "world",
+          "ids": [
+            0,
+            8331,
+            2
+          ],
+          "decode": "<s>world</s>",
+          "decode_skip_special": "world"
+        },
+        {
+          "text": " leading",
+          "ids": [
+            0,
+            981,
+            2
+          ],
+          "decode": "<s> leading</s>",
+          "decode_skip_special": " leading"
+        },
+        {
+          "text": "trailing ",
+          "ids": [
+            0,
+            9738,
+            7022,
+            1437,
+            2
+          ],
+          "decode": "<s>trailing </s>",
+          "decode_skip_special": "trailing "
+        },
+        {
+          "text": "a b c",
+          "ids": [
+            0,
+            102,
+            741,
+            740,
+            2
+          ],
+          "decode": "<s>a b c</s>",
+          "decode_skip_special": "a b c"
+        },
+        {
+          "text": "x  y",
+          "ids": [
+            0,
+            1178,
+            1437,
+            1423,
+            2
+          ],
+          "decode": "<s>x  y</s>",
+          "decode_skip_special": "x  y"
+        },
+        {
+          "text": "it's",
+          "ids": [
+            0,
+            405,
+            18,
+            2
+          ],
+          "decode": "<s>it's</s>",
+          "decode_skip_special": "it's"
+        },
+        {
+          "text": "don't",
+          "ids": [
+            0,
+            7254,
+            75,
+            2
+          ],
+          "decode": "<s>don't</s>",
+          "decode_skip_special": "don't"
+        },
+        {
+          "text": "o'clock",
+          "ids": [
+            0,
+            139,
+            108,
+            17036,
+            2
+          ],
+          "decode": "<s>o'clock</s>",
+          "decode_skip_special": "o'clock"
+        },
+        {
+          "text": "123456",
+          "ids": [
+            0,
+            19644,
+            34781,
+            2
+          ],
+          "decode": "<s>123456</s>",
+          "decode_skip_special": "123456"
+        },
+        {
+          "text": "1.5",
+          "ids": [
+            0,
+            134,
+            4,
+            245,
+            2
+          ],
+          "decode": "<s>1.5</s>",
+          "decode_skip_special": "1.5"
+        },
+        {
+          "text": "-",
+          "ids": [
+            0,
+            12,
+            2
+          ],
+          "decode": "<s>-</s>",
+          "decode_skip_special": "-"
+        },
+        {
+          "text": "--",
+          "ids": [
+            0,
+            5579,
+            2
+          ],
+          "decode": "<s>--</s>",
+          "decode_skip_special": "--"
+        },
+        {
+          "text": "...",
+          "ids": [
+            0,
+            734,
+            2
+          ],
+          "decode": "<s>...</s>",
+          "decode_skip_special": "..."
+        },
+        {
+          "text": "(x)",
+          "ids": [
+            0,
+            1640,
+            1178,
+            43,
+            2
+          ],
+          "decode": "<s>(x)</s>",
+          "decode_skip_special": "(x)"
+        },
+        {
+          "text": "a-b-c",
+          "ids": [
+            0,
+            102,
+            12,
+            428,
+            12,
+            438,
+            2
+          ],
+          "decode": "<s>a-b-c</s>",
+          "decode_skip_special": "a-b-c"
+        },
+        {
+          "text": "caf\u00e9",
+          "ids": [
+            0,
+            438,
+            2001,
+            1140,
+            2
+          ],
+          "decode": "<s>caf\u00e9</s>",
+          "decode_skip_special": "caf\u00e9"
+        },
+        {
+          "text": "na\u00efve",
+          "ids": [
+            0,
+            2133,
+            48350,
+            2
+          ],
+          "decode": "<s>na\u00efve</s>",
+          "decode_skip_special": "na\u00efve"
+        },
+        {
+          "text": "\u4f60\u597d",
+          "ids": [
+            0,
+            47856,
+            21402,
+            48975,
+            10809,
+            2
+          ],
+          "decode": "<s>\u4f60\u597d</s>",
+          "decode_skip_special": "\u4f60\u597d"
+        },
+        {
+          "text": "\u043f\u0440\u0438\u0432\u0435\u0442",
+          "ids": [
+            0,
+            25417,
+            9470,
+            24269,
+            35328,
+            42907,
+            25482,
+            35555,
+            2
+          ],
+          "decode": "<s>\u043f\u0440\u0438\u0432\u0435\u0442</s>",
+          "decode_skip_special": "\u043f\u0440\u0438\u0432\u0435\u0442"
+        },
+        {
+          "text": "\u65e5\u672c\u8a9e",
+          "ids": [
+            0,
+            47954,
+            8210,
+            44636,
+            11582,
+            48537,
+            17772,
+            2
+          ],
+          "decode": "<s>\u65e5\u672c\u8a9e</s>",
+          "decode_skip_special": "\u65e5\u672c\u8a9e"
+        },
+        {
+          "text": "\ud83d\ude00",
+          "ids": [
+            0,
+            18636,
+            7471,
+            2
+          ],
+          "decode": "<s>\ud83d\ude00</s>",
+          "decode_skip_special": "\ud83d\ude00"
+        },
+        {
+          "text": "Hello, my friend.",
+          "ids": [
+            0,
+            31414,
+            6,
+            127,
+            1441,
+            4,
+            2
+          ],
+          "decode": "<s>Hello, my friend.</s>",
+          "decode_skip_special": "Hello, my friend."
+        },
+        {
+          "text": "The quick brown fox jumps over the lazy dog.",
+          "ids": [
+            0,
+            133,
+            2119,
+            6219,
+            23602,
+            13855,
+            81,
+            5,
+            22414,
+            2335,
+            4,
+            2
+          ],
+          "decode": "<s>The quick brown fox jumps over the lazy dog.</s>",
+          "decode_skip_special": "The quick brown fox jumps over the lazy dog."
+        },
+        {
+          "text": "a\nb",
+          "ids": [
+            0,
+            102,
+            50118,
+            428,
+            2
+          ],
+          "decode": "<s>a\nb</s>",
+          "decode_skip_special": "a\nb"
+        },
+        {
+          "text": "line1\nline2",
+          "ids": [
+            0,
+            1902,
+            134,
+            50118,
+            1902,
+            176,
+            2
+          ],
+          "decode": "<s>line1\nline2</s>",
+          "decode_skip_special": "line1\nline2"
+        },
+        {
+          "text": "tab\there",
+          "ids": [
+            0,
+            34108,
+            50117,
+            10859,
+            2
+          ],
+          "decode": "<s>tab\there</s>",
+          "decode_skip_special": "tab\there"
+        },
+        {
+          "text": "x\u00a0y",
+          "ids": [
+            0,
+            1178,
+            50141,
+            219,
+            2
+          ],
+          "decode": "<s>x\u00a0y</s>",
+          "decode_skip_special": "x\u00a0y"
+        },
+        {
+          "text": "  indent",
+          "ids": [
+            0,
+            1437,
+            42959,
+            2
+          ],
+          "decode": "<s>  indent</s>",
+          "decode_skip_special": "  indent"
+        },
+        {
+          "text": "word  word2",
+          "ids": [
+            0,
+            14742,
+            1437,
+            2136,
+            176,
+            2
+          ],
+          "decode": "<s>word  word2</s>",
+          "decode_skip_special": "word  word2"
+        },
+        {
+          "text": ". . . ! ! ?",
+          "ids": [
+            0,
+            4,
+            479,
+            479,
+            27785,
+            27785,
+            17487,
+            2
+          ],
+          "decode": "<s>. . . ! ! ?</s>",
+          "decode_skip_special": ". . . ! ! ?"
+        },
+        {
+          "text": "\u03b1\u03b2\u03b3\u03b4\u03b5",
+          "ids": [
+            0,
+            44721,
+            47328,
+            48381,
+            41335,
+            20024,
+            47016,
+            2
+          ],
+          "decode": "<s>\u03b1\u03b2\u03b3\u03b4\u03b5</s>",
+          "decode_skip_special": "\u03b1\u03b2\u03b3\u03b4\u03b5"
+        },
+        {
+          "text": "\ud55c\uad6d\uc5b4",
+          "ids": [
+            0,
+            48589,
+            48,
+            46873,
+            8906,
+            12410,
+            43998,
+            25448,
+            20024,
+            2
+          ],
+          "decode": "<s>\ud55c\uad6d\uc5b4</s>",
+          "decode_skip_special": "\ud55c\uad6d\uc5b4"
+        },
+        {
+          "text": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+          "ids": [
+            0,
+            43321,
+            41688,
+            29434,
+            41117,
+            26174,
+            38419,
+            2
+          ],
+          "decode": "<s>\u0627\u0644\u0639\u0631\u0628\u064a\u0629</s>",
+          "decode_skip_special": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"
+        },
+        {
+          "text": "caf\u0308",
+          "ids": [
+            0,
+            438,
+            2001,
+            44025,
+            23133,
+            2
+          ],
+          "decode": "<s>caf\u0308</s>",
+          "decode_skip_special": "caf\u0308"
+        },
+        {
+          "text": "<s>",
+          "ids": [
+            0,
+            0,
+            2
+          ],
+          "decode": "<s><s></s>",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "<pad>",
+          "ids": [
+            0,
+            1,
+            2
+          ],
+          "decode": "<s><pad></s>",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "</s>",
+          "ids": [
+            0,
+            2,
+            2
+          ],
+          "decode": "<s></s></s>",
+          "decode_skip_special": ""
+        },
+        {
+          "text": "<unk>",
+          "ids": [
+            0,
+            3,
+            2
+          ],
+          "decode": "<s><unk></s>",
+          "decode_skip_special": ""
+        }
+      ],
+      "pairs": [
+        {
+          "a": "a",
+          "b": "b",
+          "ids": [
+            0,
+            102,
+            2,
+            2,
+            428,
+            2
+          ],
+          "decode": "<s>a</s></s>b</s>",
+          "decode_skip_special": "ab"
+        },
+        {
+          "a": "b",
+          "b": "hello",
+          "ids": [
+            0,
+            428,
+            2,
+            2,
+            42891,
+            2
+          ],
+          "decode": "<s>b</s></s>hello</s>",
+          "decode_skip_special": "bhello"
+        },
+        {
+          "a": "hello",
+          "b": "world",
+          "ids": [
+            0,
+            42891,
+            2,
+            2,
+            8331,
+            2
+          ],
+          "decode": "<s>hello</s></s>world</s>",
+          "decode_skip_special": "helloworld"
+        },
+        {
+          "a": "world",
+          "b": " leading",
+          "ids": [
+            0,
+            8331,
+            2,
+            2,
+            981,
+            2
+          ],
+          "decode": "<s>world</s></s> leading</s>",
+          "decode_skip_special": "world leading"
+        },
+        {
+          "a": " leading",
+          "b": "trailing ",
+          "ids": [
+            0,
+            981,
+            2,
+            2,
+            9738,
+            7022,
+            1437,
+            2
+          ],
+          "decode": "<s> leading</s></s>trailing </s>",
+          "decode_skip_special": " leadingtrailing "
+        },
+        {
+          "a": "trailing ",
+          "b": "a b c",
+          "ids": [
+            0,
+            9738,
+            7022,
+            1437,
+            2,
+            2,
+            102,
+            741,
+            740,
+            2
+          ],
+          "decode": "<s>trailing </s></s>a b c</s>",
+          "decode_skip_special": "trailing a b c"
+        },
+        {
+          "a": "a b c",
+          "b": "x  y",
+          "ids": [
+            0,
+            102,
+            741,
+            740,
+            2,
+            2,
+            1178,
+            1437,
+            1423,
+            2
+          ],
+          "decode": "<s>a b c</s></s>x  y</s>",
+          "decode_skip_special": "a b cx  y"
+        },
+        {
+          "a": "x  y",
+          "b": "it's",
+          "ids": [
+            0,
+            1178,
+            1437,
+            1423,
+            2,
+            2,
+            405,
+            18,
+            2
+          ],
+          "decode": "<s>x  y</s></s>it's</s>",
+          "decode_skip_special": "x  yit's"
+        },
+        {
+          "a": "it's",
+          "b": "don't",
+          "ids": [
+            0,
+            405,
+            18,
+            2,
+            2,
+            7254,
+            75,
+            2
+          ],
+          "decode": "<s>it's</s></s>don't</s>",
+          "decode_skip_special": "it'sdon't"
+        },
+        {
+          "a": "don't",
+          "b": "o'clock",
+          "ids": [
+            0,
+            7254,
+            75,
+            2,
+            2,
+            139,
+            108,
+            17036,
+            2
+          ],
+          "decode": "<s>don't</s></s>o'clock</s>",
+          "decode_skip_special": "don'to'clock"
+        },
+        {
+          "a": "",
+          "b": "a",
+          "ids": [
+            0,
+            2,
+            2,
+            102,
+            2
+          ],
+          "decode": "<s></s></s>a</s>",
+          "decode_skip_special": "a"
+        },
+        {
+          "a": "a",
+          "b": "",
+          "ids": [
+            0,
+            102,
+            2,
+            2,
+            2
+          ],
+          "decode": "<s>a</s></s></s>",
+          "decode_skip_special": "a"
+        },
+        {
+          "a": "a",
+          "b": "a",
+          "ids": [
+            0,
+            102,
+            2,
+            2,
+            102,
+            2
+          ],
+          "decode": "<s>a</s></s>a</s>",
+          "decode_skip_special": "aa"
+        }
+      ]
+    }
+  }
+}

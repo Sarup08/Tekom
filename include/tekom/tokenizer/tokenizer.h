@@ -75,6 +75,23 @@ public:
     std::vector<uint32_t> encode(const std::string& text) const override;
 
     /**
+     * @brief Encode a (primary, secondary) pair through the full pipeline.
+     *
+     * Each sequence runs normalizer → pre_tokenizer → core, then the HF
+     * post_processor PAIR template is applied (pinned v0.22.2: the
+     * post-processor only runs when add_special_tokens is set, which this
+     * engine always uses). Without an HF post_processor the two encoded
+     * sequences are simply concatenated (oracle behavior).
+     *
+     * @param primary First sequence
+     * @param secondary Second sequence
+     * @return Vector of token IDs
+     * @throws std::runtime_error if the post_processor has no pair template
+     */
+    std::vector<uint32_t> encode_pair(const std::string& primary,
+                                      const std::string& secondary) const;
+
+    /**
      * @brief Decode token IDs through the reverse pipeline.
      *
      * @param tokens Vector of token IDs
@@ -116,6 +133,36 @@ private:
     // True when the JSON sets "add_eos": true (EOS is appended on encode)
     bool add_eos_ = false;
     // Post-processor is inline (BOS/EOS appending) rather than a separate interface
+
+    // One HF post_processor template piece: either a whole sequence
+    // (is_seq=true, seq = 0 primary / 1 secondary) or a run of fixed
+    // token IDs (special tokens).
+    struct PpPiece {
+        bool is_seq = false;
+        int seq = 0;
+        std::vector<uint32_t> ids;
+    };
+    // HF post_processor (RobertaProcessing / BertProcessing /
+    // TemplateProcessing). When pp_single_ is non-empty, encode/encode_pair
+    // apply these templates INSTEAD of the legacy BOS/EOS append (the
+    // template owns special-token insertion). type_id in the JSON is
+    // ignored: the engine is single-vocab.
+    std::vector<PpPiece> pp_single_;
+    std::vector<PpPiece> pp_pair_;
+
+    /**
+     * @brief Encode text through steps 1-3 (normalizer, pre_tokenizer, core).
+     *        No post-processing; shared by encode() and encode_pair().
+     */
+    std::vector<uint32_t> core_encode(const std::string& text) const;
+
+    /**
+     * @brief Apply an HF post_processor template to the encoded sequences.
+     */
+    std::vector<uint32_t> apply_pp_template(
+        const std::vector<PpPiece>& tmpl,
+        const std::vector<uint32_t>& primary,
+        const std::vector<uint32_t>& secondary) const;
 
     /**
      * @brief Parse tokenizer configuration from a JsonValue.
