@@ -124,6 +124,7 @@ add_library(tekom_tokenizer STATIC
     src/tokenizer/bpe_tokenizer.cpp
     src/tokenizer/wordpiece_tokenizer.cpp
     src/tokenizer/unigram_tokenizer.cpp
+    src/tokenizer/sentencepiece.cpp
     src/tokenizer/tokenizer.cpp
 )
 target_link_libraries(tekom_tokenizer PRIVATE tekom_core)
@@ -205,6 +206,7 @@ add_library(tekom STATIC
     src/tokenizer/bpe_tokenizer.cpp
     src/tokenizer/wordpiece_tokenizer.cpp
     src/tokenizer/unigram_tokenizer.cpp
+    src/tokenizer/sentencepiece.cpp
     src/tokenizer/tokenizer.cpp
     src/util/util.cpp
 )

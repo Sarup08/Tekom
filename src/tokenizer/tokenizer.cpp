@@ -1,6 +1,8 @@
 #include "tekom/tokenizer/tokenizer.h"
 #include "tekom/tokenizer/regex_split.h"
+#include "tekom/tokenizer/sentencepiece.h"
 #include "tekom/tokenizer/unicode_normalization.h"
+#include <cctype>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -164,6 +166,29 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
 }  // namespace
 
 std::unique_ptr<Tokenizer> Tokenizer::from_file(const std::string& filepath) {
+    // SentencePiece binary .model sidecar: self-contained engine (its own
+    // nmt_nfkc normalization), no JSON pipeline — wrap the core only.
+    {
+        const std::string kSuffix = ".model";
+        if (filepath.size() >= kSuffix.size()) {
+            bool spm = true;
+            for (size_t i = 0; i < kSuffix.size(); i++) {
+                const char a =
+                    static_cast<char>(std::tolower(static_cast<unsigned char>(
+                        filepath[filepath.size() - kSuffix.size() + i])));
+                if (a != kSuffix[i]) {
+                    spm = false;
+                    break;
+                }
+            }
+            if (spm) {
+                auto tokenizer = std::make_unique<Tokenizer>();
+                tokenizer->tokenizer_ =
+                    SentencePieceTokenizer::from_file(filepath);
+                return tokenizer;
+            }
+        }
+    }
     std::ifstream file(filepath);
     if (!file.is_open()) {
         throw std::runtime_error("Tokenizer: cannot open file: " + filepath);

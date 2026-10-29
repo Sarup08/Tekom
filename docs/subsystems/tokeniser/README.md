@@ -8,7 +8,8 @@ normalizer → pre-tokenizer → core tokeniser → post-processor (BOS/EOS)
 ```
 
 Three core algorithms are supported and selected at load time — BPE, WordPiece, and
-Unigram — plus a small Unicode/UTF-8 toolkit.
+Unigram — plus a SentencePiece BPE engine for binary `.model` sidecars and a small
+Unicode/UTF-8 toolkit.
 
 > **Naming note:** the source folders use the American spelling `tokenizer`
 > (`src/tokenizer/`, `include/tekom/tokenizer/`) even though the doc lives under
@@ -27,9 +28,10 @@ Unigram — plus a small Unicode/UTF-8 toolkit.
 | `include/tekom/tokenizer/unicode_classes.h` / `src/tokenizer/unicode_classes.cpp` | Generated full-Unicode `\p{L}` / `\p{N}` range tables + `\s` predicate used by the BPE pre-tokenizer (`std::regex` has no Unicode property classes). |
 | `include/tekom/tokenizer/wordpiece_tokenizer.h` | WordPiece tokenizer (longest-match-first). |
 | `include/tekom/tokenizer/unigram_tokenizer.h` | Unigram tokenizer (greedy longest-match). |
+| `include/tekom/tokenizer/sentencepiece.h` / `src/tokenizer/sentencepiece.cpp` | SentencePiece BPE engine for binary `.model` files — self-contained: own `nmt_nfkc` normalization, BPE merge heap, byte-fallback post-pass, pinned `DecodeOptimized`. |
 | `include/tekom/tokenizer/json_parser.h` | Standalone JSON parser used to load configs. |
 | `src/tokenizer/utf8.cpp` | `utf8_decode` / `utf8_encode` / `utf8_validate`. |
-| `src/tokenizer/{normalizer,pretokenizer,unicode_classes,bpe_tokenizer,wordpiece_tokenizer,unigram_tokenizer}.cpp` | Implementations. |
+| `src/tokenizer/{normalizer,pretokenizer,unicode_classes,bpe_tokenizer,wordpiece_tokenizer,unigram_tokenizer,sentencepiece}.cpp` | Implementations. |
 
 ## Build
 
@@ -46,6 +48,12 @@ pipeline. It is created from a JSON config via `Tokenizer::from_file` /
 `from_json`, which call `parse_from_json`. **Schema auto-detection** picks the
 loader:
 
+- **SentencePiece `.model` binary** — a case-insensitive `.model` suffix routes
+  `from_file` to `SentencePieceTokenizer::from_file` before any JSON is read. The
+  core is wrapped in the `Tokenizer` facade with the default (absent) normalizer /
+  pre-tokenizer / post-processor, because the SPM engine owns its normalization
+  end-to-end (the GGUF-aware overload delegates here; the `pre`/`model` hints are
+  irrelevant for `.model`).
 - **HuggingFace `tokenizer.json`** — the root has a `model` object with a
   `model.type` string → `parse_from_hf`. Supports `BPE` (vocab + merges,
   `ignore_merges`, `added_tokens`, plus the optional `pre_tokenizer` /
@@ -194,6 +202,45 @@ byte-level errors.
   and advances one codepoint.
 - Constructor rejects empty/`text`, duplicate token strings, and duplicate IDs.
 
+**SentencePiece BPE** (`sentencepiece.*`) — for binary `.model` sidecars
+(pinned sentencepiece 0.2.2 semantics, oracle-verified against the SPM wheel):
+- `parse_spm_model` reads the `ModelProto` wire format with a minimal proto2
+  reader (pieces, `trainer_spec` `model_type`/`byte_fallback`/`unk_surface`,
+  `normalizer_spec` name + the three bool flags — proto2 omits default-true bools
+  from the file, so absent flags read as true). Load-time validation mirrors SPM:
+  non-empty, NUL-free, unique pieces; at most one `<unk>`; byte pieces only when
+  `byte_fallback` (then all 256 `<0xXX>` must be present); and `<unk>` or
+  `byte_fallback` required. Unsupported (throws loudly): non-BPE `model_type`,
+  normalizer names other than `nmt_nfkc`/`identity`/absent, non-empty
+  denormalizer specs.
+- `encode` = normalize → BPE model → processor post-pass:
+  - **`nmt_nfkc` normalizer**: tekom's real NFKC (cross-char composition, with the
+    SPM-specific FULLWIDTH TILDE `U+FF5E` exclusion restored via the origin-index
+    map) + the NMT code-point map (a fixed Unicode-whitespace set → `' '`;
+    controls `0x01–0x08`, `0x0B` — VT is dropped, not whitespace — `0x0E–0x1F`,
+    `0x7F`, `0x8F`, `0x9F` dropped) + the NMT whitespace rules (drop the leading
+    run, prepend the space symbol, collapse internal runs to one, strip the
+    trailing run; the symbol is `U+2581` when `escape_whitespaces`, else `' '`).
+  - **BPE model**: initial split is the longest `USER_DEFINED` prefix (frozen —
+    never merged) else one UTF-8 char; the merge heap is keyed (piece score
+    desc, leftmost) with lazy invalidation by node versions (the node-pool
+    machinery of the HF BPE core); a pair merges only when its concatenation is a
+    vocab piece of type NORMAL/USER_DEFINED/UNUSED (CONTROL/UNKNOWN/BYTE results
+    never merge). UNUSED merge results are recorded in `rev_merge`, and final
+    UNUSED pieces are re-segmented through it (left-first pre-order, depth-capped
+    at 100 like the reference).
+  - **post-pass**: an OOV char (id == `unk_id`) becomes its UTF-8 bytes as
+    `<0xXX>` piece IDs when `byte_fallback` is on, else a UNK token with
+    consecutive UNKs fused into one; CONTROL pieces pass through and reset the
+    UNK run.
+- `decode` (pinned `DecodeOptimized`): byte pieces accumulate in a byte queue
+  flushed as UTF-8 (invalid/incomplete bytes → one U+FFFD each) at the next
+  non-byte piece and at the end; CONTROL ids are skipped; the leading space symbol
+  is consumed on the first piece (and never yields a leading space when
+  `remove_extra_whitespaces` is on); remaining space symbols become `' '`; an UNK
+  id emits `unk_surface` (default `" ⁇ "`).
+- `vocab_size()` is the piece count.
+
 ### 5. UTF-8 helpers (`utf8.*`)
 
 `utf8_decode(pos, valid)` returns a `uint32` codepoint and validates overlong
@@ -245,7 +292,7 @@ INormalizer::normalize        # lowercasing / stripping, byte offsets tracked
       ▼
 IPreTokenizer::pre_tokenize   # whitespace / digit splits
       ▼
-core ITokenizer::encode       # bpe_encode / split_word / unigram longest-match
+core ITokenizer::encode       # bpe_encode / split_word / unigram longest-match / spm bpe
       ▼
 apply_post_processor          # prepend BOS, append EOS
       ▼
@@ -271,9 +318,6 @@ token IDs (uint32_t)
 - **WordPiece `max_chars_per_word`** caps prefix length; unknown prefixes fall back
   to the unk ID one character at a time.
 - **`json_parser.h`** is a known high-complexity hotspot (cognitive complexity ≥ 18).
-- **HF normalizer is a pass-through.** `NFC`/`NFKC` are accepted (and validated) but
-  not applied — LLM prompt text is already NFC in practice. `shortcut:` no real
-  Unicode normalization tables; upgrade = generated NFKC/NFC decomposition tables.
 - **Added-token boundary flags throw.** `single_word`/`lstrip`/`rstrip`/`normalized`
   are all false in the validated Qwen/Cyber fixtures; any `true` fails loudly
   instead of approximating boundary handling. `shortcut:` implement the HF
@@ -295,6 +339,10 @@ token IDs (uint32_t)
   in the 390-case corpus. tekom follows the canonical lossless result; the corpus
   generator carries a documented correction (see `gen_hf_corpus.py:CORRECTIONS`)
   that applies only when the oracle produces the known-bad ids.
+- **SentencePiece engine covers BPE only.** UNIGRAM/WORD/CHAR `model_type`s,
+  normalizer names other than `nmt_nfkc`/`identity`/absent, and non-empty
+  denormalizer specs throw at load; there is no NBest encode and no BPE-dropout
+  sampling (the deterministic `alpha=0` path only).
 - **HF validation against real tokenizers.** `tests/tokenizer/test_hf_corpus.cpp`
   loads the real Qwen3.8-27B / Cyber-Tiel `tokenizer.json` files (local HF cache,
   overridable via `HF_TOKENIZER_QWEN` / `HF_TOKENIZER_CYBER`) and checks
