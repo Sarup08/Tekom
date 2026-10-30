@@ -1,0 +1,453 @@
+{
+ "model": "tk_a",
+ "cases": [
+  {
+   "text": "",
+   "ids": [],
+   "decode": "",
+   "decode_skip_special": ""
+  },
+  {
+   "text": "hello",
+   "ids": [
+    15339
+   ],
+   "decode": "hello",
+   "decode_skip_special": "hello"
+  },
+  {
+   "text": "hello world",
+   "ids": [
+    15339,
+    1917
+   ],
+   "decode": "hello world",
+   "decode_skip_special": "hello world"
+  },
+  {
+   "text": "  leading and trailing  ",
+   "ids": [
+    220,
+    6522,
+    323,
+    28848,
+    256
+   ],
+   "decode": "  leading and trailing  ",
+   "decode_skip_special": "  leading and trailing  "
+  },
+  {
+   "text": "Don't stop",
+   "ids": [
+    8161,
+    956,
+    3009
+   ],
+   "decode": "Don't stop",
+   "decode_skip_special": "Don't stop"
+  },
+  {
+   "text": "don't",
+   "ids": [
+    15357,
+    956
+   ],
+   "decode": "don't",
+   "decode_skip_special": "don't"
+  },
+  {
+   "text": "I'll be there",
+   "ids": [
+    40,
+    3358,
+    387,
+    1070
+   ],
+   "decode": "I'll be there",
+   "decode_skip_special": "I'll be there"
+  },
+  {
+   "text": "the quick brown fox jumps over the lazy dog",
+   "ids": [
+    1820,
+    4062,
+    14198,
+    39935,
+    35308,
+    927,
+    279,
+    16053,
+    5679
+   ],
+   "decode": "the quick brown fox jumps over the lazy dog",
+   "decode_skip_special": "the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "text": "123 456 789",
+   "ids": [
+    4513,
+    220,
+    10961,
+    220,
+    16474
+   ],
+   "decode": "123 456 789",
+   "decode_skip_special": "123 456 789"
+  },
+  {
+   "text": "1234567",
+   "ids": [
+    4513,
+    10961,
+    22
+   ],
+   "decode": "1234567",
+   "decode_skip_special": "1234567"
+  },
+  {
+   "text": "a b c",
+   "ids": [
+    64,
+    293,
+    272
+   ],
+   "decode": "a b c",
+   "decode_skip_special": "a b c"
+  },
+  {
+   "text": "multi   spaces",
+   "ids": [
+    27364,
+    256,
+    12908
+   ],
+   "decode": "multi   spaces",
+   "decode_skip_special": "multi   spaces"
+  },
+  {
+   "text": "tab\there",
+   "ids": [
+    6323,
+    197,
+    6881
+   ],
+   "decode": "tab\there",
+   "decode_skip_special": "tab\there"
+  },
+  {
+   "text": "newline\nsplit",
+   "ids": [
+    90302,
+    198,
+    7105
+   ],
+   "decode": "newline\nsplit",
+   "decode_skip_special": "newline\nsplit"
+  },
+  {
+   "text": "crlf\r\nend",
+   "ids": [
+    66,
+    2438,
+    69,
+    319,
+    408
+   ],
+   "decode": "crlf\r\nend",
+   "decode_skip_special": "crlf\r\nend"
+  },
+  {
+   "text": "  !",
+   "ids": [
+    220,
+    758
+   ],
+   "decode": "  !",
+   "decode_skip_special": "  !"
+  },
+  {
+   "text": "!!",
+   "ids": [
+    3001
+   ],
+   "decode": "!!",
+   "decode_skip_special": "!!"
+  },
+  {
+   "text": "quote 'single' and \"double\"",
+   "ids": [
+    3022,
+    364,
+    15698,
+    6,
+    323,
+    330,
+    4429,
+    1
+   ],
+   "decode": "quote 'single' and \"double\"",
+   "decode_skip_special": "quote 'single' and \"double\""
+  },
+  {
+   "text": "héllo wörld",
+   "ids": [
+    71,
+    19010,
+    385,
+    289,
+    9603,
+    509
+   ],
+   "decode": "héllo wörld",
+   "decode_skip_special": "héllo wörld"
+  },
+  {
+   "text": "café résumé naïve",
+   "ids": [
+    936,
+    59958,
+    9517,
+    1264,
+    978,
+    95980,
+    588
+   ],
+   "decode": "café résumé naïve",
+   "decode_skip_special": "café résumé naïve"
+  },
+  {
+   "text": "日本語テキスト",
+   "ids": [
+    9080,
+    22656,
+    45918,
+    252,
+    57933,
+    62903,
+    71634
+   ],
+   "decode": "日本語テキスト",
+   "decode_skip_special": "日本語テキスト"
+  },
+  {
+   "text": "한국어",
+   "ids": [
+    24486,
+    89059,
+    255,
+    32179
+   ],
+   "decode": "한국어",
+   "decode_skip_special": "한국어"
+  },
+  {
+   "text": "русский текст",
+   "ids": [
+    20346,
+    2297,
+    80112,
+    12415,
+    71995
+   ],
+   "decode": "русский текст",
+   "decode_skip_special": "русский текст"
+  },
+  {
+   "text": "中文文本测试",
+   "ids": [
+    16325,
+    17161,
+    17161,
+    22656,
+    82805
+   ],
+   "decode": "中文文本测试",
+   "decode_skip_special": "中文文本测试"
+  },
+  {
+   "text": "mixed 中文 and English 🎉",
+   "ids": [
+    57785,
+    73958,
+    17161,
+    323,
+    6498,
+    11410,
+    236,
+    231
+   ],
+   "decode": "mixed 中文 and English 🎉",
+   "decode_skip_special": "mixed 中文 and English 🎉"
+  },
+  {
+   "text": "emoji 😀🚀 go",
+   "ids": [
+    38623,
+    91416,
+    9468,
+    248,
+    222,
+    733
+   ],
+   "decode": "emoji 😀🚀 go",
+   "decode_skip_special": "emoji 😀🚀 go"
+  },
+  {
+   "text": "symbols: .,;:!?()[]{}@#$%^&*",
+   "ids": [
+    68526,
+    25,
+    662,
+    11,
+    26,
+    25,
+    58490,
+    368,
+    1318,
+    6390,
+    31,
+    49177,
+    46999,
+    5,
+    9
+   ],
+   "decode": "symbols: .,;:!?()[]{}@#$%^&*",
+   "decode_skip_special": "symbols: .,;:!?()[]{}@#$%^&*"
+  },
+  {
+   "text": "code: if (x < 10) { return x; }",
+   "ids": [
+    1889,
+    25,
+    422,
+    320,
+    87,
+    366,
+    220,
+    605,
+    8,
+    314,
+    471,
+    865,
+    26,
+    335
+   ],
+   "decode": "code: if (x < 10) { return x; }",
+   "decode_skip_special": "code: if (x < 10) { return x; }"
+  },
+  {
+   "text": "URL: https://example.com/path?q=1",
+   "ids": [
+    3222,
+    25,
+    3788,
+    1129,
+    8858,
+    916,
+    52076,
+    44882,
+    28,
+    16
+   ],
+   "decode": "URL: https://example.com/path?q=1",
+   "decode_skip_special": "URL: https://example.com/path?q=1"
+  },
+  {
+   "text": "math: a^2 + b^2 = c^2",
+   "ids": [
+    10590,
+    25,
+    264,
+    61,
+    17,
+    489,
+    293,
+    61,
+    17,
+    284,
+    272,
+    61,
+    17
+   ],
+   "decode": "math: a^2 + b^2 = c^2",
+   "decode_skip_special": "math: a^2 + b^2 = c^2"
+  },
+  {
+   "text": "camelCase and snake_case and kebab-case",
+   "ids": [
+    94421,
+    4301,
+    323,
+    26332,
+    19640,
+    323,
+    2004,
+    48822,
+    39585
+   ],
+   "decode": "camelCase and snake_case and kebab-case",
+   "decode_skip_special": "camelCase and snake_case and kebab-case"
+  },
+  {
+   "text": "longwordunbrokenword longwordunbrokenword",
+   "ids": [
+    4930,
+    1178,
+    359,
+    50009,
+    1178,
+    1317,
+    1178,
+    359,
+    50009,
+    1178
+   ],
+   "decode": "longwordunbrokenword longwordunbrokenword",
+   "decode_skip_special": "longwordunbrokenword longwordunbrokenword"
+  },
+  {
+   "text": "a</s />b",
+   "ids": [
+    64,
+    50256,
+    65
+   ],
+   "decode": "a</s />b",
+   "decode_skip_special": "ab"
+  },
+  {
+   "text": "</s />",
+   "ids": [
+    50256
+   ],
+   "decode": "</s />",
+   "decode_skip_special": ""
+  },
+  {
+   "text": "x</s />y",
+   "ids": [
+    87,
+    50256,
+    88
+   ],
+   "decode": "x</s />y",
+   "decode_skip_special": "xy"
+  },
+  {
+   "text": "x<|endofprompt|>y",
+   "ids": [
+    87,
+    27,
+    91,
+    408,
+    1073,
+    41681,
+    91,
+    29,
+    88
+   ],
+   "decode": "x<|endofprompt|>y",
+   "decode_skip_special": "x<|endofprompt|>y"
+  }
+ ]
+}

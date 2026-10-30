@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 #include <functional>
+#include <optional>
 #include <cstdint>
 #include <memory>
 #include <array>
@@ -28,6 +29,25 @@ struct BPEOptions {
     /// `model.ignore_merges` (false for the Qwen/Cyber fixtures, i.e. always
     /// run the merge loop — pinned tokenizers v0.22.2 semantics).
     bool ignore_merges = true;
+    /// HF JSON path (as opposed to the legacy/embedded construction).
+    /// Selects the pinned 0.22.2 `merge_word` resolution for pieces the merge
+    /// loop leaves out of the vocab (see append_piece_ids); the legacy path
+    /// keeps its one-unk-per-piece behavior.
+    bool hf_mode = false;
+    /// HF `model.byte_fallback` (default false): an out-of-vocab char emits
+    /// its UTF-8 bytes as `<0xXX>` token IDs (uppercase hex, all-or-nothing
+    /// per char) when every byte has one in the vocab; else falls through to
+    /// UNK. Pinned 0.22.2 merge_word (byte chars may be 2 UTF-8 bytes:
+    /// U+010A -> `<0xC4><0x8A>`, not `<0x0A>`).
+    bool byte_fallback = false;
+    /// HF `model.unk_token` resolved to its vocab ID. nullopt = absent:
+    /// out-of-vocab chars are silently DROPPED (pinned 0.22.2 merge_word).
+    /// When set, overrides the ctor `unk_token_id` (legacy 0 = none).
+    std::optional<uint32_t> hf_unk_id;
+    /// true = the HF file carries no decoder: 0.22.2's default decode is to
+    /// join the token strings with " " (oracle-verified). false (default,
+    /// legacy path) = the ByteLevel-decoder byte concatenation.
+    bool decode_join_space = false;
     /// One HF added token.
     struct AddedToken {
         std::string content;
@@ -180,6 +200,10 @@ private:
     uint32_t unk_token_id_;
     bool add_bos_;
     bool ignore_merges_;
+    bool hf_mode_;
+    bool byte_fallback_;
+    std::optional<uint32_t> hf_unk_id_;
+    bool decode_join_space_;
     size_t vocab_size_ = 0;
     /// Pluggable pre-tokenizer (HF `pre_tokenizer`); null = built-in
     /// LLAMA3 scanner (legacy path)
@@ -200,6 +224,11 @@ private:
     /// is the EFFECTIVE encode id, matching added_tokens_).
     std::vector<AddedTokenSpec> added_specs_;
 
+    /// Map one final merge-loop piece to IDs (pinned 0.22.2 `merge_word` for
+    /// the HF path; see BPEOptions). Legacy path: one `unk_token_id_` for a
+    /// missing piece (llama.cpp behavior, unchanged).
+    void append_piece_ids(const std::string& piece,
+                          std::vector<uint32_t>& ids) const;
     /**
      * @brief Run the BPE merge loop on a byte-level character string.
      *

@@ -350,9 +350,9 @@ bool llama_model::load_tokenizer(const std::string& model_path) {
     std::cout << "[llama_model] Loading tokenizer from: " << tokenizer_path << std::endl;
 
     try {
-        // GGUF hints (tokenizer.ggml.pre / .model): let the loader reject
-        // what the engine cannot do (tiktoken) and keep the rest
-        // schema-auto-detected.
+        // GGUF hints (tokenizer.ggml.pre / .model): informational for the
+        // sidecar path (schema auto-detection decides); tiktoken files load
+        // as plain byte-level BPE with byte_fallback=false.
         tokenizer_ = Tokenizer::from_file(tokenizer_path, meta_.tokenizer_pre,
                                           meta_.tokenizer_model);
         tokenizer_vocab_size_ = static_cast<int32_t>(tokenizer_->vocab_size());

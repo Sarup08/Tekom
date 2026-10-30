@@ -302,18 +302,12 @@ std::unique_ptr<Tokenizer> Tokenizer::from_file(
     const std::string& filepath,
     const std::vector<std::string>& pre,
     const std::string& model) {
-    // GGUF metadata hints: tiktoken needs a Tier-3 engine — fail loudly
-    // instead of silently mis-tokenizing.
-    if (model == "tiktoken") {
-        throw std::runtime_error(
-            "Tokenizer: tiktoken tokenizers are not supported yet (Tier 3)");
-    }
-    for (const auto& p : pre) {
-        if (p == "tiktoken") {
-            throw std::runtime_error(
-                "Tokenizer: tiktoken pretokenizer is not supported yet (Tier 3)");
-        }
-    }
+    // GGUF metadata hints: tiktoken files are plain byte-level BPE with
+    // byte_fallback=false (the engine supports them, B10); the hints are
+    // informational for the sidecar path. The GGUF-embedded (no-sidecar)
+    // tiktoken build is a separate entry point (B11).
+    (void)pre;
+    (void)model;
     return from_file(filepath);
 }
 
@@ -702,9 +696,45 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
         }
 
         BPEOptions opts;
+        opts.hf_mode = true;
         // HF BPE default is ignore_merges=false (always run the merge loop);
         // the legacy tekom schema keeps its fast path.
         opts.ignore_merges = model["ignore_merges"].as_bool(false);
+        // model.byte_fallback (default false): out-of-vocab chars decode to
+        // per-byte <0xXX> ids (pinned 0.22.2 merge_word; see
+        // BPETokenizer::append_piece_ids).
+        opts.byte_fallback = model["byte_fallback"].as_bool(false);
+        // No decoder in the file: 0.22.2's default decode is a " "-join of
+        // the token strings; a present decoder keeps the byte-concatenation
+        // path (oracle-verified).
+        if (!json.has_key("decoder") || json["decoder"].is_null()) {
+            opts.decode_join_space = true;
+        }
+        // model.unk_token is a STRING piece (its id comes from the vocab);
+        // missing from the vocab is a load error (pinned
+        // UnkTokenOutOfVocabulary). Absent/null = no UNK: out-of-vocab chars
+        // are silently dropped on encode.
+        if (model.has_key("unk_token") && !model["unk_token"].is_null()) {
+            const std::string unk = model["unk_token"].as_string();
+            const auto it = vocab.find(unk);
+            if (it == vocab.end()) {
+                throw std::runtime_error("HF tokenizer: BPE unk_token '" +
+                                         unk + "' not in vocabulary");
+            }
+            opts.hf_unk_id = it->second;
+        }
+        // continuing_subword_prefix / end_of_word_suffix: null or empty in
+        // every real file (whisper/qwen carry ""); non-empty is rejected
+        // rather than approximated (pinned: applied per char before merging).
+        for (const char* k : {"continuing_subword_prefix",
+                              "end_of_word_suffix"}) {
+            if (model.has_key(k) && !model[k].is_null() &&
+                !model[k].as_string().empty()) {
+                throw std::runtime_error(
+                    "HF tokenizer: BPE '" + std::string(k) +
+                    "' is not supported (must be null or empty)");
+            }
+        }
         if (json.has_key("pre_tokenizer") && !json["pre_tokenizer"].is_null()) {
             opts.pre_tokenizer = build_hf_pre_tokenizer(json["pre_tokenizer"]);
         } else {

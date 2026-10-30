@@ -1,0 +1,25 @@
+{
+ "version": "1.0",
+ "truncation": null,
+ "padding": null,
+ "added_tokens": [],
+ "normalizer": null,
+ "pre_tokenizer": null,
+ "post_processor": null,
+ "decoder": null,
+ "model": {
+  "type": "BPE",
+  "dropout": 0.0,
+  "unk_token": null,
+  "continuing_subword_prefix": null,
+  "end_of_word_suffix": null,
+  "fuse_unk": false,
+  "byte_fallback": false,
+  "ignore_merges": false,
+  "vocab": {
+   "a": 0,
+   "b": 1
+  },
+  "merges": []
+ }
+}

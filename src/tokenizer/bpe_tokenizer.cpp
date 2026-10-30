@@ -138,6 +138,10 @@ BPETokenizer::BPETokenizer(
     unk_token_id_(unk_token_id),
     add_bos_(add_bos),
     ignore_merges_(opts.ignore_merges),
+    hf_mode_(opts.hf_mode),
+    byte_fallback_(opts.byte_fallback),
+    hf_unk_id_(opts.hf_unk_id),
+    decode_join_space_(opts.decode_join_space),
     pre_tokenizer_(std::move(opts.pre_tokenizer)) {
     if (vocab_.empty()) {
         throw std::runtime_error("BPETokenizer: vocabulary is empty");
@@ -533,8 +537,7 @@ std::vector<uint32_t> BPETokenizer::bpe_merge(const std::string& s) const {
         std::vector<uint32_t> ids;
         ids.reserve(cur.size());
         for (Node* p = &pool[0]; p; p = p->next) {
-            auto it = vocab_.find(p->s);
-            ids.push_back(it != vocab_.end() ? it->second : unk_token_id_);
+            append_piece_ids(p->s, ids);
         }
         return ids;
     }
@@ -542,10 +545,68 @@ std::vector<uint32_t> BPETokenizer::bpe_merge(const std::string& s) const {
     std::vector<uint32_t> ids;
     ids.reserve(cur.size());
     for (const auto& piece : cur) {
-        auto it = vocab_.find(piece);
-        ids.push_back(it != vocab_.end() ? it->second : unk_token_id_);
+        append_piece_ids(piece, ids);
     }
     return ids;
+}
+
+void BPETokenizer::append_piece_ids(const std::string& piece,
+                                    std::vector<uint32_t>& ids) const {
+    auto it = vocab_.find(piece);
+    if (it != vocab_.end()) {
+        ids.push_back(it->second);
+        return;
+    }
+    if (!hf_mode_) {
+        // Legacy path (llama.cpp): one UNK per missing piece.
+        ids.push_back(unk_token_id_);
+        return;
+    }
+    // Pinned 0.22.2 merge_word: a missing piece resolves per CHAR (the
+    // reference resolves each char before merging; on files the reference
+    // accepts — merge results must be in the vocab — the per-char result is
+    // ID-identical). continuing_subword_prefix / end_of_word_suffix are
+    // null or empty in every real file (the parser rejects non-empty).
+    for (size_t i = 0; i < piece.size();) {
+        size_t j = i;
+        utf8_next(piece, j);
+        const std::string ch = piece.substr(i, j - i);
+        const auto c = vocab_.find(ch);
+        if (c != vocab_.end()) {
+            ids.push_back(c->second);
+            i = j;
+            continue;
+        }
+        if (byte_fallback_) {
+            // Each UTF-8 byte of the char -> <0xXX> (UPPERCASE hex); all or
+            // nothing per char (pinned: U+010A -> <0xC4><0x8A>).
+            static const char kHex[] = "0123456789ABCDEF";
+            bool all = true;
+            std::vector<uint32_t> byte_ids;
+            byte_ids.reserve(j - i);
+            for (size_t k = i; k < j; ++k) {
+                const unsigned char b = static_cast<unsigned char>(piece[k]);
+                const std::string bt =
+                    std::string("<0x") + kHex[b >> 4] + kHex[b & 0xF] + ">";
+                const auto bi = vocab_.find(bt);
+                if (bi == vocab_.end()) {
+                    all = false;
+                    break;
+                }
+                byte_ids.push_back(bi->second);
+            }
+            if (all) {
+                ids.insert(ids.end(), byte_ids.begin(), byte_ids.end());
+                i = j;
+                continue;
+            }
+        }
+        if (hf_unk_id_) {
+            ids.push_back(*hf_unk_id_);
+        }
+        // no unk_token: the char is silently dropped (pinned).
+        i = j;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -617,6 +678,22 @@ std::string BPETokenizer::decode(const std::vector<uint32_t>& tokens) const {
 
 std::string BPETokenizer::decode(const std::vector<uint32_t>& tokens,
                                  bool skip_special_tokens) const {
+    if (decode_join_space_) {
+        // No decoder in the HF file: the 0.22.2 default is to join the
+        // token strings with " " (oracle-verified).
+        std::string out;
+        bool first = true;
+        for (uint32_t id : tokens) {
+            if (id >= inv_vocab_.size()) continue;
+            const std::string& tok = inv_vocab_[id];
+            if (tok.empty()) continue;
+            if (skip_special_tokens && special_ids_.count(id)) continue;
+            if (!first) out += " ";
+            out += tok;
+            first = false;
+        }
+        return out;
+    }
     // Pinned ByteLevel decode_chain: per token string — every char in the
     // GPT-2 byte table -> map each to its byte; otherwise the token's raw
     // UTF-8 bytes (this is how special tokens such as the control-byte

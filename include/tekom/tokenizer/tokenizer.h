@@ -41,14 +41,16 @@ public:
      *
      * `pre` / `model` come from the GGUF `tokenizer.ggml.pre` /
      * `tokenizer.ggml.model` metadata. Schema auto-detection still decides
-     * the parser; the hints only reject what the engine cannot do:
-     * tiktoken tokenizers are a Tier-3 engine and fail with a clear error.
+     * the parser; the hints are informational for the sidecar path (tiktoken
+     * files are plain byte-level BPE with byte_fallback=false and load
+     * normally; the GGUF-embedded no-sidecar build is a separate entry
+     * point).
      *
      * @param filepath Path to .json tokenizer config file
      * @param pre GGUF tokenizer.ggml.pre list (e.g. {"llama-bpe"})
      * @param model GGUF tokenizer.ggml.model (e.g. "llama", "vocab_only")
      * @return Owned tokenizer instance
-     * @throws std::runtime_error on read/parse failure or tiktoken
+     * @throws std::runtime_error on read/parse failure
      */
     static std::unique_ptr<Tokenizer> from_file(
         const std::string& filepath,

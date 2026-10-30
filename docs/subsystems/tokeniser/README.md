@@ -107,10 +107,11 @@ format-agnostic.
 
 **`from_file(filepath, pre, model)`** — the GGUF-aware overload. `pre` / `model`
 come from the GGUF `tokenizer.ggml.pre` / `tokenizer.ggml.model` metadata. Schema
-auto-detection still decides the parser; the hints only reject what the engine
-cannot do: a `tiktoken` model or pre-tokenizer throws a clear Tier-3 error
-instead of silently mis-tokenizing. `llama_model::load_tokenizer` passes the
-metadata through.
+auto-detection still decides the parser; the hints are informational for the
+sidecar path — a tiktoken file is plain byte-level BPE with
+`byte_fallback=false` (supported, see the BPE `BPEOptions` section), so no hint
+is rejected. The GGUF-embedded (no-sidecar) tiktoken build is a separate entry
+point (roadmap B11). `llama_model::load_tokenizer` passes the metadata through.
 
 ### 2. Normalizers (`normalizer.*`)
 
@@ -188,6 +189,26 @@ byte-level errors.
 - `ignore_merges` — HF default `false` (always run the merge loop, even when the
   whole piece is in the vocab — pinned `tokenizers` v0.22.2 semantics); the legacy
   tekom schema keeps the `true` fast path.
+- `byte_fallback` (HF default `false`) + `unk_token` — a final piece outside the
+  vocab is resolved **per char** (pinned 0.22.2 `merge_word`): a char in the
+  vocab keeps its own id; else `byte_fallback` emits the char's UTF-8 bytes as
+  `<0xXX>` ids (UPPERCASE hex, all-or-nothing per char — a byte char may be 2
+  UTF-8 bytes: `U+010A` → `<0xC4><0x8A>`, not `<0x0A>`); else the `unk_token` id
+  (a STRING piece resolved through the vocab — absent from the vocab is a load
+  error); with no `unk_token` the char is silently dropped. The legacy
+  one-unk-per-piece behavior (llama.cpp) is unchanged on the embedded path. On
+  files the reference accepts, the per-char result is ID-identical to it (the
+  wheel rejects at load any merge whose result is outside the vocab, so missing
+  pieces only occur on wheel-rejected files).
+- `continuing_subword_prefix` / `end_of_word_suffix` — null or empty in every
+  real file (whisper/qwen carry `""`); non-empty is a load error rather than an
+  approximation (pinned: applied per char before merging).
+- **tiktoken files are plain `type:"BPE"` + `byte_fallback:false`** with
+  `pre_tokenizer` `Sequence[Split(pattern), ByteLevel(use_regex=false)]` (the
+  `ByteLevel` stage always byte-encodes with the GPT-2 table; `use_regex` only
+  gates the GPT-2 regex split) — they load through this path with no tiktoken-
+  specific engine (oracle-verified against python `tiktoken` on the
+  `tk_a`/`tk_b` cl100k/o200k fixtures, `test_tiktoken`).
 - `added_tokens` — the HF `added_tokens` list. When non-empty, `encode` first
   does a leftmost-longest scan of the (normalized) text over an added-token
   codepoint trie (shared `added_token_scan.h`, used by the Unigram-Viterbi core
@@ -205,6 +226,8 @@ byte-level errors.
   UTF-8-decode (invalid sequences → U+FFFD, matching `errors='replace'`). The
   decoder's `add_prefix_space` is ignored (oracle-verified: decode never re-adds a
   prefix space). `skip_special_tokens=true` drops the IDs in `special_ids_` first.
+  A file with **no decoder** uses the 0.22.2 default instead: the token strings
+  joined with a single space (oracle-verified).
 - `vocab_size()` — legacy = base `vocab_.size()` (unchanged); with added tokens =
   `max(base max id, max added id) + 1`.
 
@@ -355,8 +378,15 @@ token IDs (uint32_t)
   `regex_cases.inc` oracle fuzz (Qwen / Cyber-Tiel / GPT-2 patterns); a behavioral
   difference would show up there first.
 - **Three MiniCPM merges have results outside the vocab** (LaTeX escapes
-  `\\n`, `\\nu`, `\\neq`). They are ranked and can fire, in which case the merged
-  piece emits UNK — identical to llama.cpp.
+  `\\n`, `\\nu`, `\\neq`). They are ranked and can fire: the legacy/embedded
+  path emits one UNK for the merged piece (identical to llama.cpp); the HF
+  JSON path resolves the missing piece per char (see the `BPEOptions`
+  section). The 0.22.2 wheel rejects such files at load ("Token `ac` out of
+  vocabulary"), so the corner is only reachable on files the wheel won't load.
+- **The tiktoken preset patterns/specials are not engine constants yet.** The
+  HF `tokenizer.json` path fully supports tiktoken files (see the BPE
+  `BPEOptions` section); the GGUF-embedded (no-sidecar) tiktoken build wires
+  the cl100k/o200k patterns and special ids as engine constants (roadmap B11).
 - **Decode skips split boundaries.** `Tokenizer::decode` does not restore whitespace
   between original splits; it returns the raw core decode.
 - **Unigram-Viterbi is deterministic best-path only.** The `tokenizers` Unigram

@@ -1,0 +1,36 @@
+{
+ "model": "tk_e",
+ "cases": [
+  {
+   "text": "a",
+   "ids": [
+    0
+   ],
+   "decode": "a",
+   "decode_skip_special": "a"
+  },
+  {
+   "text": "azb",
+   "ids": [
+    0,
+    1
+   ],
+   "decode": "a b",
+   "decode_skip_special": "a b"
+  },
+  {
+   "text": "zz",
+   "ids": [],
+   "decode": "",
+   "decode_skip_special": ""
+  },
+  {
+   "text": "b",
+   "ids": [
+    1
+   ],
+   "decode": "b",
+   "decode_skip_special": "b"
+  }
+ ]
+}
