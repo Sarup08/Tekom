@@ -27,11 +27,13 @@ Unicode/UTF-8 toolkit.
 | `include/tekom/tokenizer/regex_split.h` / `src/tokenizer/regex_split.cpp` | `RegexSplitter` — the PCRE-subset regex engine (find/split with Isolated/Removed semantics) used by the HF `pre_tokenizer` Split stage and the LLAMA3 scanner. |
 | `include/tekom/tokenizer/unicode_classes.h` / `src/tokenizer/unicode_classes.cpp` | Generated full-Unicode `\p{L}` / `\p{N}` range tables + `\s` predicate used by the BPE pre-tokenizer (`std::regex` has no Unicode property classes). |
 | `include/tekom/tokenizer/wordpiece_tokenizer.h` | WordPiece tokenizer (longest-match-first). |
-| `include/tekom/tokenizer/unigram_tokenizer.h` | Unigram tokenizer (greedy longest-match). |
+| `include/tekom/tokenizer/unigram_tokenizer.h` | Unigram tokenizer (greedy longest-match; legacy flat schema + WordLevel). |
+| `include/tekom/tokenizer/unigram_viterbi.h` / `src/tokenizer/unigram_viterbi.cpp` | HF `type:"Unigram"` core — Viterbi best path (pinned tokenizers 0.22.x `encode_optimized`). |
+| `include/tekom/tokenizer/added_token_scan.h` | Shared leftmost-longest added-token scan (0.22.2 `SpecialSegmentIterator`) used by the BPE and Unigram-Viterbi cores. |
 | `include/tekom/tokenizer/sentencepiece.h` / `src/tokenizer/sentencepiece.cpp` | SentencePiece BPE engine for binary `.model` files — self-contained: own `nmt_nfkc` normalization, BPE merge heap, byte-fallback post-pass, pinned `DecodeOptimized`. |
 | `include/tekom/tokenizer/json_parser.h` | Standalone JSON parser used to load configs. |
 | `src/tokenizer/utf8.cpp` | `utf8_decode` / `utf8_encode` / `utf8_validate`. |
-| `src/tokenizer/{normalizer,pretokenizer,unicode_classes,bpe_tokenizer,wordpiece_tokenizer,unigram_tokenizer,sentencepiece}.cpp` | Implementations. |
+| `src/tokenizer/{normalizer,pretokenizer,unicode_classes,unicode_normalization,bpe_tokenizer,wordpiece_tokenizer,unigram_tokenizer,sentencepiece}.cpp` | Implementations. |
 
 ## Build
 
@@ -58,20 +60,27 @@ loader:
   `model.type` string → `parse_from_hf`. Supports `BPE` (vocab + merges,
   `ignore_merges`, `added_tokens`, plus the optional `pre_tokenizer` /
   `normalizer` / `decoder` / `post_processor` objects), `WordPiece` (vocab +
-  `unk_id`), `Unigram` (`pieces` + `unk_id`), and `WordLevel` (flat vocab,
-  mapped onto `UnigramTokenizer` — greedy longest-match, UNK per code point, the
-  VocabOnly behavior). A flat `string → int` root object (e.g. an HF `vocab.json`)
-  also maps to `UnigramTokenizer`.
+  `unk_id`), `Unigram` (0.22.x schema: `vocab` as `[[token, score], ...]` pairs —
+  a `{token: ...}` map form is accepted leniently with zero scores — `unk_id`
+  u32/null, `byte_fallback`; encoded by the Viterbi best path, see the
+  Unigram-Viterbi core below), and `WordLevel` (flat vocab, mapped onto
+  `UnigramTokenizer` — greedy longest-match, UNK per code point, the VocabOnly
+  behavior). A flat `string → int` root object (e.g. an HF `vocab.json`) also maps
+  to `UnigramTokenizer`.
 - **Legacy tekom custom schema** — the root has a `type` string
   (`bpe` / `wordpiece` / `unigram`) → the original dispatch below.
 
 `parse_from_json` / `parse_from_hf` (both):
 
 - For the HF path: a `null`/`NFC`/`NFKC` `normalizer` is accepted (real
-  normalization is a documented pass-through — see Gaps); `decoder` must be
-  `ByteLevel` (its options are parsed, not applied — decode never re-adds a
-  prefix space); `post_processor` must be `ByteLevel` (no-op for single
-  sequences); `model.merges` accepts both the `[[a, b], ...]` (Qwen) and the
+  normalization, `unicode_normalization.*`); any other type (e.g. SPM's
+  `Precompiled`) throws; `decoder` must be `ByteLevel` (options parsed, not
+  applied — decode never re-adds a prefix space) or `Metaspace` (fully applied by
+  the Unigram-Viterbi core); `post_processor` must be `ByteLevel` (validated,
+  no-op), `RobertaProcessing`, `BertProcessing`, or `TemplateProcessing` — the
+  template replaces the legacy BOS/EOS append in `encode` and is applied
+  unconditionally (the engine always uses `add_special_tokens` semantics);
+  `model.merges` accepts both the `[[a, b], ...]` (Qwen) and the
   `["a b", ...]` (Mistral-style, e.g. Cyber-Tiel) wire forms — in byte-level
   vocab strings the space byte is always `U+0120`, so the ASCII space in the
   string form can only be the separator.
@@ -89,8 +98,9 @@ loader:
      `add_eos` was set (and its ID is > 0).
 - `decode(tokens)` strips BOS/EOS, runs the core decoder, then returns the text
   (whitespace recovery between words is noted as simplified).
-  `decode(tokens, skip_special_tokens)` forwards the flag to the core (only
-  byte-level BPE with added tokens honors it; other cores ignore it).
+  `decode(tokens, skip_special_tokens)` forwards the flag to the core (byte-level
+  BPE and Unigram-Viterbi honor it — special added-token IDs are dropped; the
+  other cores ignore it).
 
 The core tokeniser is polymorphic through `ITokenizer`, so the orchestrator is
 format-agnostic.
@@ -142,9 +152,10 @@ byte-level errors.
   `U+0120`), so pieces are strings of "byte characters" and merges never cross
   byte boundaries.
 - `encode` fast path: if the whole byte-encoded piece is in the vocab it is one
-  token (the `ignore_merges` behavior); otherwise `bpe_merge` runs the classical
-  leftmost-min-rank merge loop (O(n²) scan per iteration, tie-broken leftmost —
-  the same deterministic order as the reference).
+  token (the `ignore_merges` behavior); otherwise `bpe_merge` runs the
+  leftmost-min-rank merge loop as a deterministic min-heap keyed
+  (rank, leftmost origin) with lazy invalidation — the same merge order as the
+  reference at O(n log n).
 - `merge_rank_` is an `unordered_map<string, size_t>` keyed by the **concatenation** of the
   pair (`left + right`); every merge entry from the JSON is ranked with no
   vocabulary filter (llama.cpp behavior — three LaTeX-escape merges in MiniCPM
@@ -158,23 +169,35 @@ byte-level errors.
 **BPE `BPEOptions` — the HF `tokenizer.json` path** (loaded via
 `Tokenizer::parse_from_hf`, see the orchestrator section):
 - `pre_tokenizer` — a pluggable `std::vector<std::string>(const std::string&)`
-  built from the HF `pre_tokenizer` object (a `Sequence` of `Split`/`ByteLevel`
-  stages, or a single stage). `Split` compiles its `pattern.Regex` through
-  `RegexSplitter` with `Isolated`/`Removed` behavior (and `invert` = behavior
-  flip); `ByteLevel` applies `add_prefix_space` and rejects `use_regex=true`
-  (the GPT-2 split) rather than approximating it. A `null`/absent `pre_tokenizer`
-  means the whole text is one piece (HF semantics) — deliberately **not** the
-  legacy LLAMA3 scanner.
+  built from the HF `pre_tokenizer` object (a `Sequence` of stages, or a single
+  stage; each stage turns a piece into pieces, in order). `Split` compiles its
+  `pattern.Regex` through `RegexSplitter` with `Isolated`/`Removed` behavior
+  (and `invert` = behavior flip); `WhitespaceSplit` splits at each Unicode
+  whitespace char with the delimiters removed (a `\s` Removed split — t5's first
+  stage); `Metaspace` replaces `' '` with its replacement char, prepends it per
+  `prepend_scheme` (always/first/never; `add_prefix_space:false` with any other
+  scheme is a load error, as in the reference deserializer), then splits on the
+  replacement char merged-with-next (text before the first delimiter drops; t5's
+  second stage); `ByteLevel` records `add_prefix_space` and, for
+  `use_regex=true`, the GPT-2 bitcannon regex split — applied after the stages,
+  before the prefix space (oracle-equivalent to the reference's prefix-then-split
+  order; real gpt2.json validates it); `FixedLength` chunks each piece into
+  `length` unicode chars (default 5; length 0 = whole piece — the CLM stage). A
+  `null`/absent `pre_tokenizer` means the whole text is one piece (HF semantics)
+  — deliberately **not** the legacy LLAMA3 scanner.
 - `ignore_merges` — HF default `false` (always run the merge loop, even when the
   whole piece is in the vocab — pinned `tokenizers` v0.22.2 semantics); the legacy
   tekom schema keeps the `true` fast path.
-- `added_tokens` — the HF `added_tokens` list (content/id/special). When non-empty,
-  `encode` first does a leftmost-longest scan of the full text over an added-token
-  codepoint trie, emitting matched token IDs and sending the unmatched gaps to the
-  pre-tokenizer (pinned pipeline order). `special` is only consulted by
-  `decode(skip_special_tokens)`. All four boundary flags
-  (`single_word`/`lstrip`/`rstrip`/`normalized`) must be false in the validated
-  fixtures; any `true` throws (documented shortcut — see Gaps).
+- `added_tokens` — the HF `added_tokens` list. When non-empty, `encode` first
+  does a leftmost-longest scan of the (normalized) text over an added-token
+  codepoint trie (shared `added_token_scan.h`, used by the Unigram-Viterbi core
+  too), emitting matched token IDs and sending the unmatched gaps to the
+  pre-tokenizer (pinned 0.22.2 pipeline order). `special` is only consulted by
+  `decode(skip_special_tokens)`. Boundary flags are honored: `single_word` (both
+  adjacent chars must not be unicode `\w` = letter/digit/`_`, else the match is
+  discarded and the scan jumps past it — no shorter-prefix retry), `lstrip` /
+  `rstrip` (absorb the adjacent whitespace run), and `normalized` (when false,
+  the content is run through the normalizer at load, as the reference does).
 - `decode(tokens, skip_special_tokens)` — the pinned ByteLevel `decode_chain`: per
   token, if **every** character is a GPT-2 byte-table character, map each to its
   byte; otherwise emit the token's raw UTF-8 bytes (this is how the control-byte
@@ -196,7 +219,33 @@ byte-level errors.
 - `decode` joins continuations without a space and separates word starts with a
   single space.
 
-**Unigram** (`unigram_tokenizer.*`)
+**Unigram-Viterbi** (`unigram_viterbi.*`) — the HF `type:"Unigram"` core
+(pinned tokenizers 0.22.x `encode_optimized`, deterministic alpha=0 path;
+oracle-verified against the 0.22.2 wheel on the `uv_a`–`uv_d` corpora):
+- `encode` = added-token scan (when the file has `added_tokens`) → pre-tokenizer
+  → Viterbi best path over each piece: DP over UTF-8 byte positions; candidates
+  are vocab tokens matching a prefix, in increasing length (a map prefix-extension
+  is an exact equivalent of the reference trie walk); a node updates only on a
+  STRICTLY better score (ties keep the first, i.e. shortest, candidate). No vocab
+  token for the next char adds one UNK edge scored `min_score − 10`; missing
+  `unk_id` there is an encode error, and a strictly better path already landing
+  on the same node suppresses the insertion (matching the reference).
+- Backtrack fuses consecutive UNKs into one string; result strings map to ids:
+  vocab hit → its id; miss (only fused-UNK strings) → per-byte `<0xXX>` ids when
+  `byte_fallback` covers every byte (UPPERCASE hex), else one unk id (error if
+  there is no `unk_id`).
+- `decode` (pinned 0.22.2 `decode_tokens`): out-of-range ids drop silently;
+  special added-token ids drop under `skip_special_tokens`; added-token content
+  overrides the model string at the same id; then the decoder — no decoder: join
+  the strings with a single space; `Metaspace`: every replacement char becomes
+  `' '`, except all occurrences in the first decoded token, which drop when
+  `prepend_scheme` is not `never`.
+- Constructor validation mirrors the reference `Unigram::from()`: `unk_id` with
+  an empty vocab, an out-of-range `unk_id`, and empty or duplicate token strings
+  throw.
+
+**Unigram (legacy greedy)** (`unigram_tokenizer.*`) — the flat tekom
+`type:"unigram"` schema and the HF `WordLevel` mapping:
 - Greedy longest-match: at each byte position it extends a candidate character by
   character until the longest vocab match is found; on no match it emits the unk ID
   and advances one codepoint.
@@ -257,9 +306,9 @@ share. It supports the constructs the real Qwen / Cyber-Tiel / GPT-2
 pre-tokenizer patterns use: alternation, `(?i:...)` scoped case-insensitivity,
 `\p{L}` / `\p{N}` / `\p{M}` / `\s` / `\S` property classes (via the
 `unicode_classes.*` tables), lookaheads, greedy `+`/`*`/`{n,m}` quantifiers, and
-character classes. It **throws** on unsupported constructs (lazy quantifiers,
-unscoped global flags, `\P`, empty or inverted classes) rather than
-approximating them.
+character classes. It **throws** on unsupported constructs (the `.` wildcard,
+ranges involving `\p`/`\s` classes, inverted class ranges, other group
+extensions) rather than approximating them.
 
 - `find(text)` returns the leftmost-first match spans (byte offsets), including
   the trailing empty match `finditer` reports at end-of-string.
@@ -292,7 +341,7 @@ INormalizer::normalize        # lowercasing / stripping, byte offsets tracked
       ▼
 IPreTokenizer::pre_tokenize   # whitespace / digit splits
       ▼
-core ITokenizer::encode       # bpe_encode / split_word / unigram longest-match / spm bpe
+core ITokenizer::encode       # bpe_encode / split_word / unigram viterbi / unigram longest-match / spm bpe
       ▼
 apply_post_processor          # prepend BOS, append EOS
       ▼
@@ -301,11 +350,8 @@ token IDs (uint32_t)
 
 ## Gaps / caveats
 
-- **BPE merge loop is O(n²) per iteration** (linear scan for the min-rank pair),
-  matching the reference implementation's determinism at the cost of speed; fine
-  at prompt scale.
 - **The BPE pre-tokenizer is a hand-rolled equivalent of the LLAMA3 regex**, not a
-  regex engine. It was validated against Python's `regex` module on the 699-case
+  regex engine. It was validated against Python's `regex` module on the 5896-case
   `regex_cases.inc` oracle fuzz (Qwen / Cyber-Tiel / GPT-2 patterns); a behavioral
   difference would show up there first.
 - **Three MiniCPM merges have results outside the vocab** (LaTeX escapes
@@ -313,23 +359,28 @@ token IDs (uint32_t)
   piece emits UNK — identical to llama.cpp.
 - **Decode skips split boundaries.** `Tokenizer::decode` does not restore whitespace
   between original splits; it returns the raw core decode.
-- **Unigram has no probability scoring.** It does greedy longest-match, not the
-  sampled decoding real Unigram tokenizers use.
+- **Unigram-Viterbi is deterministic best-path only.** The `tokenizers` Unigram
+  model also has NBest (`alpha > 0`) and sampling modes; tekm implements the
+  deterministic alpha=0 path (what `encode()` returns by default). The map-form
+  `vocab` is accepted leniently (the wheel rejects it) with zero scores. The
+  `Precompiled` normalizer throws, so real SPM-trained unigram files (t5/mt5)
+  cannot load yet — roadmap C2 owns the real-file validation (the `t5_corpus`
+  test slot self-skips on that throw and runs once the normalizer lands).
 - **WordPiece `max_chars_per_word`** caps prefix length; unknown prefixes fall back
   to the unk ID one character at a time.
 - **`json_parser.h`** is a known high-complexity hotspot (cognitive complexity ≥ 18).
-- **Added-token boundary flags throw.** `single_word`/`lstrip`/`rstrip`/`normalized`
-  are all false in the validated Qwen/Cyber fixtures; any `true` fails loudly
-  instead of approximating boundary handling. `shortcut:` implement the HF
-  boundary rules when a fixture sets them.
-- **`ByteLevel use_regex=true` throws.** That is the GPT-2 split (a different
-  regex) and is rejected rather than approximated. The validated fixtures use
-  `use_regex=false`.
-- **`RegexSplitter` is a PCRE subset.** Lazy quantifiers, unscoped global flags,
-  `\P`, and empty/inverted classes throw; the supported set is pinned by the 699-case
-  `regex_cases.inc` oracle fuzz (Qwen / Cyber-Tiel / GPT-2 patterns).
-- **HF decode `add_prefix_space` is ignored** on decode (oracle-verified); only the
-  pre-tokenizer's prefix space affects encode.
+- **`FixedLength` is assumed to be the last pre-tokenizer stage** (the only shape in
+  real sequences, e.g. `[ByteLevel, FixedLength]`); a stage after it would run on
+  the chunks, which real files never do. `shortcut:` run later stages per chunk
+  when a real file places FixedLength mid-sequence.
+- **`RegexSplitter` is a PCRE subset.** The `.` wildcard, ranges involving
+  property classes, inverted class ranges, and other group extensions throw; the
+  supported set (incl. lazy quantifiers, unscoped flags, `\P{...}`, empty/inverted
+  classes) is pinned by the 5896-case `regex_cases.inc` oracle fuzz
+  (Qwen / Cyber-Tiel / GPT-2 patterns).
+- **The ByteLevel decoder's `add_prefix_space` is ignored** on decode
+  (oracle-verified); the Metaspace decoder applies its prepend scheme instead
+  (first-token replacement drop).
 - **One known divergence from the `tokenizers` 0.22.2 oracle.** 0.22.2's
   fold-optimized BPE engine encodes `x<U+2000>y` as `[87, 373, 224, 88]`, whose
   final token is the byte char for `0x82` — a byte absent from the input — and

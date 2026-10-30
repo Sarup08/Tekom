@@ -1,0 +1,123 @@
+{
+ "model": "uv_b",
+ "cases": [
+  {
+   "text": "",
+   "ids": [],
+   "decode": "",
+   "decode_skip_special": ""
+  },
+  {
+   "text": "hello",
+   "ids": [
+    2
+   ],
+   "decode": "hello",
+   "decode_skip_special": "hello"
+  },
+  {
+   "text": "hello world",
+   "ids": [
+    2,
+    3
+   ],
+   "decode": "hello world",
+   "decode_skip_special": "hello world"
+  },
+  {
+   "text": "  hello  ",
+   "ids": [
+    1,
+    2,
+    1,
+    1
+   ],
+   "decode": " hello  ",
+   "decode_skip_special": " hello  "
+  },
+  {
+   "text": "a",
+   "ids": [
+    1,
+    6
+   ],
+   "decode": "a",
+   "decode_skip_special": "a"
+  },
+  {
+   "text": "héllo",
+   "ids": [
+    1,
+    113,
+    204,
+    178,
+    117,
+    117,
+    120
+   ],
+   "decode": "<0x68><0xC3><0xA9><0x6C><0x6C><0x6F>",
+   "decode_skip_special": "<0x68><0xC3><0xA9><0x6C><0x6C><0x6F>"
+  },
+  {
+   "text": "☃",
+   "ids": [
+    1,
+    235,
+    161,
+    140
+   ],
+   "decode": "<0xE2><0x98><0x83>",
+   "decode_skip_special": "<0xE2><0x98><0x83>"
+  },
+  {
+   "text": "☃☃",
+   "ids": [
+    1,
+    235,
+    161,
+    140,
+    235,
+    161,
+    140
+   ],
+   "decode": "<0xE2><0x98><0x83><0xE2><0x98><0x83>",
+   "decode_skip_special": "<0xE2><0x98><0x83><0xE2><0x98><0x83>"
+  },
+  {
+   "text": "hello☃",
+   "ids": [
+    2,
+    235,
+    161,
+    140
+   ],
+   "decode": "hello<0xE2><0x98><0x83>",
+   "decode_skip_special": "hello<0xE2><0x98><0x83>"
+  },
+  {
+   "text": "a b c",
+   "ids": [
+    1,
+    6,
+    1,
+    7,
+    1,
+    8
+   ],
+   "decode": "a b c",
+   "decode_skip_special": "a b c"
+  },
+  {
+   "text": "a  b",
+   "ids": [
+    1,
+    6,
+    1,
+    1,
+    7
+   ],
+   "decode": "a  b",
+   "decode_skip_special": "a  b"
+  }
+ ]
+}

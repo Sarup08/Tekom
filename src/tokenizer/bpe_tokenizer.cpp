@@ -195,34 +195,19 @@ BPETokenizer::BPETokenizer(
             const auto vit = vocab_.find(chars_to_bytes(at.content));
             if (vit != vocab_.end()) added_tokens_.back().id = vit->second;
         }
-        added_trie_.push_back(AddedTrieNode());
-        for (size_t t = 0; t < added_tokens_.size(); ++t) {
-            size_t node = 0;
-            size_t i = 0;
-            while (i < added_tokens_[t].content.size()) {
-                size_t n = i;
-                const uint32_t cp = utf8_next(added_tokens_[t].content, n);
-                i = n;
-                // NOTE: do not keep a reference/iterator into added_trie_
-                // across emplace_back — the vector may reallocate. `node`
-                // is an index, so re-fetching the child map afterwards is safe.
-                auto it = added_trie_[node].next.find(cp);
-                if (it != added_trie_[node].next.end()) {
-                    node = it->second;
-                } else {
-                    const size_t new_idx = added_trie_.size();
-                    added_trie_.emplace_back();
-                    added_trie_[node].next.emplace(cp, new_idx);
-                    node = new_idx;
-                }
-            }
-            if (added_trie_[node].id >= 0) {
-                throw std::runtime_error(
-                    "BPETokenizer: duplicate added-token content: '" +
-                    added_tokens_[t].content + "'");
-            }
-            added_trie_[node].id = static_cast<int>(t);
+        // Shared leftmost-longest scan machinery (see added_token_scan.h).
+        added_specs_.reserve(added_tokens_.size());
+        for (const auto& at : added_tokens_) {
+            AddedTokenSpec spec;
+            spec.content = at.content;
+            spec.id = at.id;
+            spec.special = at.special;
+            spec.single_word = at.single_word;
+            spec.lstrip = at.lstrip;
+            spec.rstrip = at.rstrip;
+            added_specs_.push_back(std::move(spec));
         }
+        added_trie_ = build_added_token_trie(added_specs_);
     }
 }
 
@@ -594,102 +579,13 @@ std::vector<uint32_t> BPETokenizer::encode_piece(const std::string& piece) const
 
 void BPETokenizer::encode_added_scan(const std::string& text,
                                      std::vector<uint32_t>& ids) const {
-    // Decode text to code points + byte offsets (mirrors find() in
-    // regex_split.cpp); the trie walk is leftmost-longest: at each position
-    // take the deepest terminal reached, else advance one code point. The
-    // gaps between matches go to the pre-tokenizer.
-    std::vector<uint32_t> cps;
-    std::vector<size_t> byte_of;
-    cps.reserve(text.size());
-    byte_of.reserve(text.size());
-    for (size_t i = 0; i < text.size();) {
-        size_t n = i;
-        cps.push_back(utf8_next(text, n));
-        byte_of.push_back(i);
-        i = n;
-    }
-
-    const size_t n = cps.size();
-    // unicode \w for single_word: letters, digits, underscore (pinned v0.22.2
-    // added_vocabulary.rs; oracle-verified incl. digits/underscore/NBSP).
-    const auto is_word = [](uint32_t c) {
-        return c == '_' || unicode::is_letter(c) || unicode::is_number(c);
-    };
-
-    size_t gap_start = 0;  // code-point index
-    size_t i = 0;
-    while (i < n) {
-        // Walk the trie as far as it goes, remembering the deepest
-        // TERMINAL on the path (leftmost-longest over added tokens: a
-        // shorter match must win when the path continues through a
-        // non-terminal, e.g. tokens "ab" and "abcd" on text "abc").
-        size_t node = 0;
-        int best_tok = -1;
-        size_t best_end = i;
-        size_t j = i;
-        while (j < n) {
-            auto it = added_trie_[node].next.find(cps[j]);
-            if (it == added_trie_[node].next.end()) break;
-            node = it->second;
-            ++j;
-            if (added_trie_[node].id >= 0) {
-                best_tok = added_trie_[node].id;
-                best_end = j;
-            }
-        }
-        if (best_tok >= 0) {
-            const BPEOptions::AddedToken& at =
-                added_tokens_[static_cast<size_t>(best_tok)];
-            // single_word: the chars adjacent to the CONTENT (not the
-            // lstrip/rstrip-extended span) must not be \w, else the match
-            // is discarded and the scan jumps PAST the discarded match —
-            // oracle-verified: no retry of a shorter prefix at the same
-            // start ("f o!" + "f o" on "f o!x" yields no added match).
-            if (at.single_word) {
-                const bool prev_word =
-                    i > 0 && is_word(cps[i - 1]);
-                const bool next_word =
-                    best_end < n && is_word(cps[best_end]);
-                if (prev_word || next_word) {
-                    i = best_end;
-                    continue;
-                }
-            }
-            // lstrip: absorb the preceding whitespace run (the trailing
-            // whitespace of the current gap; clamped at the previous match
-            // end by construction). rstrip: absorb the following run.
-            size_t start = i;
-            if (at.lstrip) {
-                while (start > gap_start && unicode::is_space(cps[start - 1])) {
-                    --start;
-                }
-            }
-            size_t end = best_end;
-            if (at.rstrip) {
-                while (end < n && unicode::is_space(cps[end])) {
-                    ++end;
-                }
-            }
-            // Flush gap before the match, then emit the match.
-            if (start > gap_start) {
-                std::vector<uint32_t> gap_ids =
-                    encode_piece(text.substr(byte_of[gap_start],
-                                             byte_of[start] - byte_of[gap_start]));
-                ids.insert(ids.end(), gap_ids.begin(), gap_ids.end());
-            }
-            ids.push_back(at.id);
-            i = end;
-            gap_start = end;
-        } else {
-            ++i;
-        }
-    }
-    if (gap_start < n) {
-        std::vector<uint32_t> gap_ids =
-            encode_piece(text.substr(byte_of[gap_start],
-                                     text.size() - byte_of[gap_start]));
-        ids.insert(ids.end(), gap_ids.begin(), gap_ids.end());
-    }
+    // Shared leftmost-longest added-token scan (pinned v0.22.2 semantics;
+    // see added_token_scan.h): gaps go to the pre-tokenizer + merge loop.
+    added_token_scan(text, added_specs_, added_trie_,
+                     [this](const std::string& gap) {
+                         return encode_piece(gap);
+                     },
+                     ids);
 }
 
 std::vector<uint32_t> BPETokenizer::encode(const std::string& text) const {

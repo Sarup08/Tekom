@@ -2,6 +2,7 @@
 #include "tekom/tokenizer/regex_split.h"
 #include "tekom/tokenizer/sentencepiece.h"
 #include "tekom/tokenizer/unicode_normalization.h"
+#include "tekom/tokenizer/unigram_viterbi.h"
 #include <cctype>
 #include <fstream>
 #include <map>
@@ -17,20 +18,28 @@ namespace {
 using tokenizer::RegexSplitter;
 using tokenizer::SplitBehavior;
 
-// Build the pluggable BPE pre-tokenizer from an HF `pre_tokenizer` object.
+// Build the pluggable HF pre-tokenizer from a `pre_tokenizer` object.
 // Supports a `Sequence` of stages or a single stage (real HF shapes, as in
-// the Qwen/Cyber fixtures):
+// the Qwen / Cyber / t5 fixtures):
 //   Sequence{pretokenizers:[...]}
 //   Split{pattern:{Regex:"..."}, behavior:"Isolated"|"Removed", invert:bool}
+//   WhitespaceSplit — split at Unicode whitespace, delimiters removed
+//   Metaspace{replacement, prepend_scheme, add_prefix_space, split}
 //   ByteLevel{add_prefix_space, use_regex}
-// Stages run in order, each over the previous stage's pieces (HF Sequence
-// semantics). shortcut: at most one ByteLevel, applied to the final pieces
-// (the only shape in the validated fixtures: Sequence[Split, ByteLevel]);
-// use_regex=true is the GPT-2 split and is rejected, not approximated.
+//   FixedLength{length}
+// Per-piece stages run in order, each over the previous stage's pieces (HF
+// Sequence semantics). ByteLevel's GPT-2 regex split (use_regex=true) and
+// add_prefix_space, and FixedLength's chunking, apply to the FINAL pieces.
+// shortcut: at most one effective ByteLevel (first use_regex=true wins the
+// GPT-2 split; the last sets add_prefix_space) and FixedLength last — the
+// only shapes in the validated fixtures.
 std::function<std::vector<std::string>(const std::string&)>
 build_hf_pre_tokenizer(const JsonValue& pt) {
-    std::vector<std::shared_ptr<RegexSplitter>> splitters;
-    std::vector<SplitBehavior> behaviors;
+    // One stage turns a single piece into zero or more pieces; is_first
+    // marks the first piece of the current list (the Metaspace "first"
+    // prepend scheme is the only stage that uses it).
+    using Stage = std::function<std::vector<std::string>(const std::string&, bool)>;
+    std::vector<Stage> stage_fns;
     bool add_prefix_space = false;
     std::shared_ptr<RegexSplitter> gpt2_splitter;
     int fixed_len = 0;  // 0 = no FixedLength stage present
@@ -59,8 +68,6 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
                 throw std::runtime_error(
                     "Tokenizer: only Split patterns of type Regex are supported");
             }
-            splitters.push_back(
-                std::make_shared<RegexSplitter>(pattern["Regex"].as_string()));
             SplitBehavior behavior = SplitBehavior::Isolated;
             const std::string b = stage["behavior"].as_string("Isolated");
             if (b == "Isolated" || b == "isolated") {
@@ -75,7 +82,98 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
                                ? SplitBehavior::Removed
                                : SplitBehavior::Isolated;
             }
-            behaviors.push_back(behavior);
+            auto sp =
+                std::make_shared<RegexSplitter>(pattern["Regex"].as_string());
+            stage_fns.push_back([sp, behavior](const std::string& piece,
+                                               bool) -> std::vector<std::string> {
+                std::vector<std::string> out;
+                for (const auto& [a, b2] : sp->split(piece, behavior)) {
+                    out.push_back(piece.substr(a, b2 - a));
+                }
+                return out;
+            });
+        } else if (stype == "WhitespaceSplit") {
+            // Pinned 0.22.1 whitespace.rs: split at each Unicode whitespace
+            // char with the delimiters REMOVED — a one-char \s regex with
+            // the Removed behavior is equivalent (empty pieces drop).
+            auto sp = std::make_shared<RegexSplitter>("\\s");
+            stage_fns.push_back([sp](const std::string& piece,
+                                     bool) -> std::vector<std::string> {
+                std::vector<std::string> out;
+                for (const auto& [a, b2] : sp->split(piece, SplitBehavior::Removed)) {
+                    out.push_back(piece.substr(a, b2 - a));
+                }
+                return out;
+            });
+        } else if (stype == "Metaspace") {
+            // Pinned 0.22.1 metaspace.rs (pre-tokenizer): replace each ' '
+            // with the replacement char, prepend it per scheme, then split
+            // on the replacement char MergedWithNext (the delimiter merges
+            // with the following text; the text before the first delimiter
+            // drops; empty pieces drop). A bare trailing "▁" survives as a
+            // one-char piece (t5 uses this for end-of-word spaces).
+            const std::string replacement = stage["replacement"].as_string();
+            if (replacement.empty()) {
+                throw std::runtime_error(
+                    "Tokenizer: Metaspace pre_tokenizer needs a replacement");
+            }
+            std::string scheme = stage["prepend_scheme"].as_string("always");
+            if (scheme != "always" && scheme != "first" && scheme != "never") {
+                throw std::runtime_error(
+                    "Tokenizer: unknown Metaspace prepend_scheme: " + scheme);
+            }
+            if (stage.has_key("add_prefix_space") &&
+                stage["add_prefix_space"].is_bool() &&
+                !stage["add_prefix_space"].as_bool()) {
+                // 0.22.1 deserializer: Some(false) must match "never".
+                if (scheme != "never") {
+                    throw std::runtime_error(
+                        "Tokenizer: Metaspace add_prefix_space does not "
+                        "match declared prepend_scheme");
+                }
+                scheme = "never";
+            }
+            const bool split = stage["split"].as_bool(true);
+            const size_t rep_len = replacement.size();
+            stage_fns.push_back(
+                [replacement, scheme, split, rep_len](const std::string& piece,
+                                                      bool is_first)
+                    -> std::vector<std::string> {
+                    std::string norm;
+                    norm.reserve(piece.size() + rep_len);
+                    for (char c : piece) {
+                        if (c == ' ') {
+                            norm.append(replacement);
+                        } else {
+                            norm.push_back(c);
+                        }
+                    }
+                    if (norm.compare(0, rep_len, replacement) != 0 &&
+                        (scheme == "always" || (scheme == "first" && is_first))) {
+                        norm.insert(norm.begin(), replacement.begin(),
+                                    replacement.end());
+                    }
+                    if (!split) return {norm};
+                    std::vector<std::string> out;
+                    size_t i = 0;
+                    bool any = false;
+                    while (i < norm.size()) {
+                        if (norm.compare(i, rep_len, replacement) == 0) {
+                            any = true;
+                            size_t j = i + rep_len;
+                            while (j < norm.size() &&
+                                   norm.compare(j, rep_len, replacement) != 0) {
+                                ++j;
+                            }
+                            out.push_back(norm.substr(i, j - i));
+                            i = j;
+                        } else {
+                            ++i;
+                        }
+                    }
+                    if (!any) out.push_back(norm);  // no delimiter: whole piece
+                    return out;
+                });
         } else if (stype == "ByteLevel") {
             // HF defaults: add_prefix_space=true, use_regex=true.
             // Pinned order (tokenizers v0.22.2 byte_level.rs):
@@ -107,17 +205,16 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
         }
     }
 
-    return [splitters, behaviors, add_prefix_space, gpt2_splitter, fixed_len](
+    return [stage_fns, add_prefix_space, gpt2_splitter, fixed_len](
                const std::string& text) -> std::vector<std::string> {
         std::vector<std::string> pieces;
         pieces.push_back(text);
-        for (size_t s = 0; s < splitters.size(); ++s) {
+        for (const auto& st : stage_fns) {
             std::vector<std::string> next;
-            for (const auto& piece : pieces) {
-                const auto spans = splitters[s]->split(piece, behaviors[s]);
-                for (const auto& [a, b] : spans) {
-                    next.push_back(piece.substr(a, b - a));
-                }
+            for (size_t i = 0; i < pieces.size(); ++i) {
+                if (pieces[i].empty()) continue;  // no split to transform
+                auto sub = st(pieces[i], next.empty());
+                next.insert(next.end(), sub.begin(), sub.end());
             }
             pieces = std::move(next);
         }
@@ -378,10 +475,13 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
             mtype = "BPE";
         } else {
             // Distinguish by vocab direction (first entry is enough: HF
-            // keeps vocabs homogeneous).
+            // keeps vocabs homogeneous). A pair-array vocab (Unigram's
+            // 0.22.x form) has no direction — it is Unigram by exclusion.
             bool wordpiece = false;
-            const auto& obj = model["vocab"].as_object();
-            if (!obj.empty()) wordpiece = obj.begin()->second.is_number();
+            if (model["vocab"].is_object()) {
+                const auto& obj = model["vocab"].as_object();
+                if (!obj.empty()) wordpiece = obj.begin()->second.is_number();
+            }
             mtype = wordpiece ? "WordPiece" : "Unigram";
         }
     }
@@ -406,9 +506,10 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
     // decoder: only ByteLevel occurs for byte-level models; its
     // add_prefix_space is IGNORED on decode (oracle-verified: decode never
     // re-adds a prefix space). Parsed for validation, not applied.
+    // Metaspace (unigram files) is fully parsed by the Unigram branch.
     if (json.has_key("decoder") && !json["decoder"].is_null()) {
         const std::string dtype = json["decoder"]["type"].as_string();
-        if (dtype != "ByteLevel") {
+        if (dtype != "ByteLevel" && dtype != "Metaspace") {
             throw std::runtime_error("HF tokenizer: unsupported decoder: " + dtype);
         }
     }
@@ -657,19 +758,97 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
         tokenizer->tokenizer_ = std::make_unique<WordPieceTokenizer>(
             std::move(vocab), unk, "##", 100);
     } else if (mtype == "Unigram") {
-        const JsonValue& pieces_json = model["pieces"];
-        if (!pieces_json.is_array()) {
-            throw std::runtime_error("HF tokenizer: Unigram 'model.pieces' must be an array");
+        // 0.22.x HF schema: vocab is [[token, score], ...] (a map form is
+        // rejected by the tokenizers wheel; tekom accepts it leniently with
+        // zero scores — the Viterbi then ties on every path and the strict->
+        // update keeps the first candidate seen, i.e. increasing prefix
+        // length, which is deterministic).
+        const JsonValue& vocab_json = model["vocab"];
+        std::vector<std::pair<std::string, double>> vocab;
+        if (vocab_json.is_array()) {
+            vocab.reserve(vocab_json.size());
+            for (const auto& entry : vocab_json.as_array()) {
+                if (!entry.is_array() || entry.size() != 2 ||
+                    !entry[0].is_string()) {
+                    throw std::runtime_error(
+                        "HF tokenizer: Unigram 'model.vocab' entries must be "
+                        "[token, score] pairs");
+                }
+                vocab.emplace_back(entry[0].as_string(), entry[1].as_double());
+            }
+        } else if (vocab_json.is_object()) {
+            for (const auto& [tok, score] : vocab_json.as_object()) {
+                vocab.emplace_back(tok, 0.0);
+            }
+        } else {
+            throw std::runtime_error(
+                "HF tokenizer: Unigram 'model.vocab' must be an array or object");
         }
-        std::vector<SentencePiece> pieces;
-        pieces.reserve(pieces_json.size());
-        for (size_t i = 0; i < pieces_json.size(); i++) {
-            pieces.emplace_back(pieces_json[i].as_string(),
-                                static_cast<uint32_t>(i));
+
+        // unk_id: u32 or null (absent == null).
+        std::optional<uint32_t> unk_id;
+        if (model.has_key("unk_id") && !model["unk_id"].is_null()) {
+            unk_id = static_cast<uint32_t>(model["unk_id"].as_int());
         }
-        const uint32_t unk = static_cast<uint32_t>(model["unk_id"].as_int(0));
-        tokenizer->tokenizer_ =
-            std::make_unique<UnigramTokenizer>(std::move(pieces), unk);
+
+        UnigramViterbiOptions opts;
+        opts.byte_fallback = model["byte_fallback"].as_bool(false);
+        if (json.has_key("pre_tokenizer") && !json["pre_tokenizer"].is_null()) {
+            opts.pre_tokenizer = build_hf_pre_tokenizer(json["pre_tokenizer"]);
+        } else {
+            // No pre_tokenizer: the whole text is one piece (HF semantics).
+            opts.pre_tokenizer = [](const std::string& t) {
+                return std::vector<std::string>{t};
+            };
+        }
+        // decoder: real unigram files carry a Metaspace decoder or none
+        // (0.22.2 decode: decoder chain, else join the strings with " ").
+        if (json.has_key("decoder") && !json["decoder"].is_null()) {
+            const JsonValue& dec = json["decoder"];
+            if (dec["type"].as_string() != "Metaspace") {
+                throw std::runtime_error(
+                    "HF tokenizer: unsupported Unigram decoder: " +
+                    dec["type"].as_string());
+            }
+            opts.decode_join_space = false;
+            opts.metaspace_replacement = dec["replacement"].as_string();
+            std::string scheme = dec["prepend_scheme"].as_string("always");
+            if (scheme != "always" && scheme != "first" && scheme != "never") {
+                throw std::runtime_error(
+                    "HF tokenizer: unknown Metaspace prepend_scheme: " + scheme);
+            }
+            if (dec.has_key("add_prefix_space") && dec["add_prefix_space"].is_bool() &&
+                !dec["add_prefix_space"].as_bool()) {
+                if (scheme != "never") {
+                    throw std::runtime_error(
+                        "HF tokenizer: Metaspace decoder add_prefix_space "
+                        "does not match declared prepend_scheme");
+                }
+                scheme = "never";
+            }
+            opts.metaspace_keep_first = (scheme == "never");
+        }
+        // added_tokens (all of them — the 0.22.2 pipeline scans for them
+        // before the pre-tokenizer; the special flag drives decode skip).
+        if (json.has_key("added_tokens")) {
+            const auto& added_json = json["added_tokens"];
+            if (!added_json.is_array()) {
+                throw std::runtime_error(
+                    "HF tokenizer: 'added_tokens' must be an array");
+            }
+            for (const auto& at : added_json.as_array()) {
+                AddedTokenSpec spec;
+                spec.content = at["content"].as_string();
+                spec.id = static_cast<uint32_t>(at["id"].as_int());
+                spec.special = at["special"].as_bool(false);
+                spec.single_word = at["single_word"].as_bool(false);
+                spec.lstrip = at["lstrip"].as_bool(false);
+                spec.rstrip = at["rstrip"].as_bool(false);
+                opts.added_tokens.push_back(std::move(spec));
+            }
+        }
+        tokenizer->tokenizer_ = std::make_unique<UnigramViterbiTokenizer>(
+            std::move(vocab), unk_id, std::move(opts));
     } else if (mtype == "WordLevel") {
         // WordLevel = flat vocab; reuse UnigramTokenizer (greedy
         // longest-match, UNK per code point — the VocabOnly behavior).

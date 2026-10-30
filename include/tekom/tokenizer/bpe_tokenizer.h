@@ -1,4 +1,5 @@
 #pragma once
+#include "tekom/tokenizer/added_token_scan.h"
 #include "tekom/tokenizer/tokenizer_base.h"
 #include <unordered_map>
 #include <unordered_set>
@@ -188,17 +189,16 @@ private:
 
     /// Added-token trie (code point -> child), built when added tokens are
     /// present; `id` >= 0 marks a terminal with its index into added_tokens_.
-    struct AddedTrieNode {
-        std::map<uint32_t, size_t> next;
-        int id = -1;
-    };
-    std::vector<AddedTrieNode> added_trie_;
+    std::vector<AddedTokenTrieNode> added_trie_;
     /// Added tokens with their EFFECTIVE encode id (a token whose
     /// byte-encoded content is already in the vocab reuses the vocab id —
     /// pinned tokenizers BPE add_tokens semantics). The trie terminals
     /// index into this vector; the declared id stays in inv_vocab_ for
     /// decode/skip_special.
     std::vector<BPEOptions::AddedToken> added_tokens_;
+    /// Specs for the shared scan (the trie terminals index these; the id
+    /// is the EFFECTIVE encode id, matching added_tokens_).
+    std::vector<AddedTokenSpec> added_specs_;
 
     /**
      * @brief Run the BPE merge loop on a byte-level character string.
