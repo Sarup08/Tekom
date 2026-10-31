@@ -343,7 +343,28 @@ bool llama_model::load_tokenizer(const std::string& model_path) {
     std::string tokenizer_path = ModelLoader::find_tokenizer_file(model_path);
 
     if (tokenizer_path.empty()) {
-        std::cerr << "[llama_model] No tokenizer file found for model: " << model_path << std::endl;
+        // No sidecar: fall back to the tokenizer embedded in the GGUF
+        // (tokenizer.ggml.* metadata).
+        const bool is_gguf = model_path.size() > 5 &&
+            model_path.compare(model_path.size() - 5, 5, ".gguf") == 0;
+        if (is_gguf) {
+            try {
+                tokenizer_ = Tokenizer::from_gguf_file(model_path);
+                tokenizer_vocab_size_ =
+                    static_cast<int32_t>(tokenizer_->vocab_size());
+                std::cout << "[llama_model] No tokenizer sidecar; using "
+                             "GGUF-embedded tokenizer. Vocab size: "
+                          << tokenizer_vocab_size_ << std::endl;
+                return true;
+            } catch (const std::exception& e) {
+                std::cerr << "[llama_model] Failed to build embedded "
+                             "tokenizer: "
+                          << e.what() << std::endl;
+                return false;
+            }
+        }
+        std::cerr << "[llama_model] No tokenizer file found for model: "
+                  << model_path << std::endl;
         return false;
     }
 

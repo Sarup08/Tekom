@@ -135,10 +135,87 @@ struct ParserState {
 
 } // namespace gguf_internal
 
+namespace {
+// Reverse the metadata reader's string-array flattening (["a","b"] with
+// only " and \ escaped); every other byte (commas, newlines, non-ASCII)
+// is preserved verbatim.
+std::vector<std::string> parse_gguf_string_array(const std::string& csv) {
+    if (csv.size() < 2 || csv.front() != '[' || csv.back() != ']') {
+        throw std::runtime_error("GGUF: not a string array");
+    }
+    std::vector<std::string> out;
+    std::string cur;
+    bool in_str = false;
+    for (size_t i = 1; i + 1 < csv.size(); ++i) {
+        const char c = csv[i];
+        if (!in_str) {
+            if (c == '"') in_str = true;
+            continue;
+        }
+        if (c == '\\') {
+            // The writer escapes only quotes and backslashes.
+            cur += csv[i + 1];
+            ++i;
+            continue;
+        }
+        if (c == '"') {
+            in_str = false;
+            out.push_back(std::move(cur));
+            cur.clear();
+            continue;
+        }
+        cur += c;
+    }
+    if (in_str) {
+        throw std::runtime_error("GGUF: unterminated string in array");
+    }
+    return out;
+}
+
+std::vector<float> parse_gguf_float_array(const std::string& csv) {
+    if (csv.size() < 2 || csv.front() != '[' || csv.back() != ']' ||
+        csv.find('"') != std::string::npos) {
+        throw std::runtime_error("GGUF: not a float array");
+    }
+    std::vector<float> out;
+    std::string cur;
+    for (size_t i = 1; i + 1 < csv.size(); ++i) {
+        if (csv[i] == ',') {
+            out.push_back(std::stof(cur));
+            cur.clear();
+            continue;
+        }
+        cur += csv[i];
+    }
+    if (!cur.empty()) out.push_back(std::stof(cur));
+    return out;
+}
+}  // namespace
+
 std::map<std::string, std::string> GgufParser::get_metadata(const std::string& filepath) {
     MappedFile file(filepath);
     auto parsed = parse_header(file.bytes(), file.size);
     return parsed.metadata;
+}
+
+std::vector<std::string> GgufParser::get_string_array(const std::string& filepath,
+                                                      const std::string& key) {
+    auto metadata = get_metadata(filepath);
+    auto it = metadata.find(key);
+    if (it == metadata.end()) {
+        throw std::runtime_error("GGUF: metadata key not found: " + key);
+    }
+    return parse_gguf_string_array(it->second);
+}
+
+std::vector<float> GgufParser::get_float_array(const std::string& filepath,
+                                               const std::string& key) {
+    auto metadata = get_metadata(filepath);
+    auto it = metadata.find(key);
+    if (it == metadata.end()) {
+        throw std::runtime_error("GGUF: metadata key not found: " + key);
+    }
+    return parse_gguf_float_array(it->second);
 }
 
 std::vector<std::string> GgufParser::list_tensors(const std::string& filepath) {

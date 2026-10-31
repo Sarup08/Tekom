@@ -58,6 +58,64 @@ public:
         const std::string& model);
 
     /**
+     * @brief GGUF-embedded tokenizer data (tokenizer.ggml.* metadata).
+     *
+     * Assembled by the caller from GgufParser (string/float arrays plus
+     * the scalar keys); consumed by from_gguf. `*_set` marks an explicitly
+     * present bool key (absent bools fall back to the llama.cpp preset
+     * defaults inside from_gguf); special ids of -1 mean "absent from the
+     * metadata".
+     */
+    struct GgufTokenizerData {
+        std::string model;                       // tokenizer.ggml.model
+        std::string pre;                         // tokenizer.ggml.pre (first)
+        std::vector<std::string> tokens;         // tokenizer.ggml.tokens
+        std::vector<std::string> merges;         // tokenizer.ggml.merges
+        std::vector<float> scores;               // tokenizer.ggml.scores
+        int32_t bos_id = -1;                     // tokenizer.ggml.bos_token_id
+        int32_t eos_id = -1;                     // tokenizer.ggml.eos_token_id
+        int32_t unk_id = -1;                     // tokenizer.ggml.unknown_token_id
+        int32_t pad_id = -1;                     // tokenizer.ggml.padding_token_id
+        int32_t sep_id = -1;                     // tokenizer.ggml.seperator_token_id (sic)
+        bool add_bos_set = false, add_bos = false;   // ...add_bos_token
+        bool add_eos_set = false, add_eos = false;   // ...add_eos_token
+        bool add_sep_set = false, add_sep = false;   // ...add_sep_token
+    };
+
+    /**
+     * @brief Build a tokenizer from GGUF-embedded metadata (no sidecar).
+     *
+     * Pinned to llama.cpp's vocab init: model "gpt2" / "llama" / "tiktoken"
+     * -> byte-level BPE with the pre-tokenizer preset selected by `pre`
+     * (llama-bpe -> the built-in LLAMA3 scanner; gpt2 / cl100k_base /
+     * qwen2 / qwen35 / minicpm5 -> their pinned regexes; empty/"default"
+     * -> llama.cpp's 4-regex fallback; unknown -> throw); "bert" ->
+     * WordPiece with the phantom-space (WPM) scheme; "vocab_only" ->
+     * per-codepoint vocab lookup (OOV throws). model "llama" WITH scores
+     * is the Llama-4 SPM format and throws (score-BPE path not
+     * implemented).
+     *
+     * @param d GGUF tokenizer metadata (see GgufTokenizerData)
+     * @return Owned tokenizer instance
+     * @throws std::runtime_error on empty/unknown/unsupported input
+     */
+    static std::unique_ptr<Tokenizer> from_gguf(const GgufTokenizerData& d);
+
+    /**
+     * @brief Build a tokenizer from the GGUF-embedded metadata of a file.
+     *
+     * Assembles GgufTokenizerData from the file's tokenizer.ggml.* keys via
+     * GgufParser, then calls from_gguf. This is the no-sidecar load path
+     * (llama_model::load_tokenizer falls back to it).
+     *
+     * @param filepath Path to a .gguf file
+     * @return Owned tokenizer instance
+     * @throws std::runtime_error if the file has no embedded tokenizer or
+     *       from_gguf rejects the metadata
+     */
+    static std::unique_ptr<Tokenizer> from_gguf_file(const std::string& filepath);
+
+    /**
      * @brief Load a tokenizer from a JSON string.
      *
      * @param json_str JSON string with tokenizer configuration
@@ -134,6 +192,11 @@ private:
     uint32_t eos_token_id_ = 0;
     // True when the JSON sets "add_eos": true (EOS is appended on encode)
     bool add_eos_ = false;
+    // BOS is appended whenever the id is > 0 (legacy JSON semantics);
+    // from_gguf narrows this to the GGUF add_bos_token flag.
+    bool add_bos_ = true;
+    // GGUF bert: append this id (add_sep_token) after the post-processor.
+    uint32_t sep_id_ = 0;
     // Post-processor is inline (BOS/EOS appending) rather than a separate interface
 
     // One HF post_processor template piece: either a whole sequence

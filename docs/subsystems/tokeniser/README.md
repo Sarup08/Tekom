@@ -110,8 +110,58 @@ come from the GGUF `tokenizer.ggml.pre` / `tokenizer.ggml.model` metadata. Schem
 auto-detection still decides the parser; the hints are informational for the
 sidecar path — a tiktoken file is plain byte-level BPE with
 `byte_fallback=false` (supported, see the BPE `BPEOptions` section), so no hint
-is rejected. The GGUF-embedded (no-sidecar) tiktoken build is a separate entry
-point (roadmap B11). `llama_model::load_tokenizer` passes the metadata through.
+is rejected. `llama_model::load_tokenizer` passes the metadata through.
+
+**`from_gguf_file(path)` / `from_gguf(data)`** — the GGUF-embedded (no-sidecar)
+build: a single assembly point that reads `GgufParser` metadata into
+`GgufTokenizerData` and dispatches on `tokenizer.ggml.model`.
+`llama_model::load_tokenizer` falls back to it when no sidecar exists and the
+file is a `.gguf` (a build error becomes the load error).
+
+- `tokenizer.ggml.pre` is a **plain string** in real GGUFs (gguf-py
+  `add_tokenizer_pre` writes a string; verified on MiniCPM5-1B) but a string
+  array per the GGUF spec — both forms are accepted.
+- Model dispatch:
+  - `gpt2` / `llama` / `tiktoken` → byte-level BPE with a preset pre-tokenizer
+    (below). `model=llama` with a non-empty `tokenizer.ggml.scores` array is the
+    Llama-4 SPM GGUF format → throw (use the HF sidecar).
+  - `bert` → WordPiece WPM, see the WordPiece core section (phantom-space
+    greedy raw-subword matching, llama.cpp reference).
+  - `vocab_only` → legacy flat vocab: each UTF-8 code point maps to its token
+    (llama.cpp dropped this type); an absent code point throws.
+  - Empty token list, unknown model, or unknown `pre` → throw.
+- Pre-preset map (llama.cpp's pre-tokenizer selection, pinned at main):
+  - `llama-bpe` / `llama3` / `llama-v3` / `falcon3` / `falcon-h1` / `midm-2.0` /
+    `jina-v5-nano` / `lfm2` → the built-in LLAMA3 scanner (null pre-tokenizer)
+    + `ignore_merges` + `add_bos` default true.
+  - `gpt2` / `gpt-2` / `phi-2` / `jina-es` / `jina-de` / `gigachat` /
+    `jina-v2-es` / `jina-v2-de` / `a.x-4.0` / `mellum` / `modern-bert` / `mpt` /
+    `olmo` / `jais` / `trillion` / `granite-docling` → the GPT2 regex
+    (`'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)`).
+  - `cl100k_base` → the tiktoken cl100k pattern (literal from
+    `reference/tiktoken/tiktoken_ext/openai_public.py`).
+  - `qwen2` / `deepseek-r1-qwen` / `kormo` / `f2llmv2` → QWEN2; `qwen35` →
+    QWEN35 (letter runs may include `\p{M}` marks).
+  - `minicpm5` → two regexes (`\p{N}{1,3}` first, then the letter/punct
+    pattern) + `ignore_merges`.
+  - empty / `default` → llama.cpp's degraded 4-regex fallback (it warns that
+    generation quality degrades).
+  - unknown → throw.
+  Multi-regex presets apply each regex in order over every current piece,
+  **keeping matches and gaps** (a full partition, like llama.cpp
+  `unicode_regex_split_stl`).
+- Special-id defaults (metadata overrides; an id ≥ `n_tokens` is treated as
+  absent): `gpt2` bos=11 eos=11; `llama` bos=1 eos=2 unk=0; `tiktoken` none;
+  `bert` bos=101 eos=102 sep=102 unk=100 with `add_bos` / `add_sep` default
+  true; `vocab_only` none.
+- BOS plumbing: BPE takes it through the core `BPEOptions.bos_id` (id-based,
+  0 allowed; the orchestrator's `add_bos` stays off there); WPM / vocab_only
+  take it through the orchestrator's `add_bos_` / `sep_id_`. Decode strips a
+  leading BOS only when its id > 0 — an id-0 BOS decodes to its literal token
+  text (matches llama.cpp).
+- Gaps: `tokenizer.ggml.normalizer` is ignored; WPM lowercasing is ASCII-only
+  (see the WordPiece core section); `clean_spaces` / per-model normalizers are
+  not applied on the BPE path; BOS/EOS are never deduped.
 
 ### 2. Normalizers (`normalizer.*`)
 
@@ -241,6 +291,26 @@ byte-level errors.
   byte (T1.1).
 - `decode` joins continuations without a space and separates word starts with a
   single space.
+- **GGUF-embedded mode** (`gguf_wpm=true`, the `from_gguf` `model=bert` path —
+  mirrors llama.cpp `llm_tokenizer_wpm_session` pinned at main): real bert
+  GGUFs bake the markers into the stored token text (word-start tokens carry
+  the `▁` phantom space; continuation tokens may be bare), so the marker
+  synthesis above would miss them. Instead:
+  - `encode` first runs llama.cpp's word preprocessing: whitespace ends a
+    word; a punctuation / ASCII symbol (`< 0x7F`) / CJK code point becomes a
+    single-char word; NUL / U+FFFD / control code points drop. Lowercasing is
+    the ASCII-only normalizer applied upstream (Unicode lowercasing,
+    strip_accents, clean_text, handle_chinese_chars are not applied).
+  - Subwords are greedy longest matches over the **raw substrings** of
+    `▁ + word` (candidate length capped at the longest vocab token); no
+    `##` is synthesized. An unmatched fragment discards the whole word, which
+    yields a single unk.
+  - `decode` unescapes `▁` to a space (leading space stripped); the unk token
+    and bare continuation tokens pass through verbatim (llama.cpp keeps `##`
+    in decoded text too — no test coverage; parity with the reference).
+  - Verified against the nomic-embed-text-v1.5 GGUF (30522 vocab): 5 corpus
+    texts encode to exactly the HF-sidecar wheel ids (continuations like
+    `##45`/`##1` stored bare in the GGUF).
 
 **Unigram-Viterbi** (`unigram_viterbi.*`) — the HF `type:"Unigram"` core
 (pinned tokenizers 0.22.x `encode_optimized`, deterministic alpha=0 path;
@@ -383,10 +453,11 @@ token IDs (uint32_t)
   JSON path resolves the missing piece per char (see the `BPEOptions`
   section). The 0.22.2 wheel rejects such files at load ("Token `ac` out of
   vocabulary"), so the corner is only reachable on files the wheel won't load.
-- **The tiktoken preset patterns/specials are not engine constants yet.** The
-  HF `tokenizer.json` path fully supports tiktoken files (see the BPE
-  `BPEOptions` section); the GGUF-embedded (no-sidecar) tiktoken build wires
-  the cl100k/o200k patterns and special ids as engine constants (roadmap B11).
+- **The tiktoken preset patterns/specials are engine constants only on the
+  GGUF-embedded path.** The HF `tokenizer.json` path fully supports tiktoken
+  files (see the BPE `BPEOptions` section); `from_gguf` wires the cl100k
+  pattern as an engine constant for `pre=cl100k_base` (the o200k pattern and
+  the per-model special ids are not wired yet).
 - **Decode skips split boundaries.** `Tokenizer::decode` does not restore whitespace
   between original splits; it returns the raw core decode.
 - **Unigram-Viterbi is deterministic best-path only.** The `tokenizers` Unigram

@@ -1,0 +1,285 @@
+{
+ "tokens": [
+  "<s>",
+  "</s>",
+  "Ġ",
+  "a",
+  "r",
+  "e",
+  "b",
+  "w",
+  "o",
+  "l",
+  "d",
+  "y",
+  "u",
+  ",",
+  "h",
+  "he",
+  "ll",
+  "Ġw"
+ ],
+ "merges": [
+  "h e",
+  "l l",
+  "Ġ w"
+ ],
+ "texts": {
+  "hello world": {
+   "nobos": [
+    15,
+    16,
+    8,
+    17,
+    8,
+    4,
+    9,
+    10
+   ],
+   "bos": [
+    0,
+    15,
+    16,
+    8,
+    17,
+    8,
+    4,
+    9,
+    10
+   ]
+  },
+  "how are you": {
+   "nobos": [
+    14,
+    8,
+    7,
+    2,
+    3,
+    4,
+    5,
+    2,
+    11,
+    8,
+    12
+   ],
+   "bos": [
+    0,
+    14,
+    8,
+    7,
+    2,
+    3,
+    4,
+    5,
+    2,
+    11,
+    8,
+    12
+   ]
+  },
+  "hellohello": {
+   "nobos": [
+    15,
+    16,
+    8,
+    15,
+    16,
+    8
+   ],
+   "bos": [
+    0,
+    15,
+    16,
+    8,
+    15,
+    16,
+    8
+   ]
+  },
+  "a, b": {
+   "nobos": [
+    3,
+    13,
+    2,
+    6
+   ],
+   "bos": [
+    0,
+    3,
+    13,
+    2,
+    6
+   ]
+  }
+ },
+ "nasty": [
+  "a,b",
+  "q\"t",
+  "b\\k",
+  "l\nn",
+  "héllo",
+  "Ġ t"
+ ],
+ "real": {
+  "minicpm5": {
+   "gguf": "/Users/sarup/.cache/huggingface/hub/models--openbmb--MiniCPM5-1B-GGUF/snapshots/3d55fac80935ae6456986ad2384b5cbcc4d6c948/MiniCPM5-1B-Q8_0.gguf",
+   "texts": {
+    "hello world": [
+     59800,
+     1782
+    ],
+    "The quick brown fox jumps over the lazy dog.": [
+     608,
+     4052,
+     9987,
+     37484,
+     37154,
+     871,
+     285,
+     37123,
+     5570,
+     35
+    ],
+    "1234567890 and 42": [
+     5645,
+     12740,
+     17371,
+     37,
+     316,
+     242,
+     2189
+    ],
+    "OpenAI's GPT-4 model is great!": [
+     22141,
+     6241,
+     468,
+     49167,
+     34,
+     41,
+     1327,
+     357,
+     1997,
+     22
+    ],
+    "line1\nline2": [
+     1424,
+     38,
+     220,
+     1424,
+     39
+    ]
+   }
+  },
+  "nomic": {
+   "gguf": "/Users/sarup/.cache/huggingface/hub/models--nomic-ai--nomic-embed-text-v1.5-GGUF/snapshots/0188c9bf409793f810680a5a431e7b899c46104c/nomic-embed-text-v1.5.Q8_0.gguf",
+   "texts": {
+    "hello world": [
+     7592,
+     2088
+    ],
+    "The quick brown fox jumps over the lazy dog.": [
+     1996,
+     4248,
+     2829,
+     4419,
+     14523,
+     2058,
+     1996,
+     13971,
+     3899,
+     1012
+    ],
+    "1234567890 and 42": [
+     13138,
+     19961,
+     2575,
+     2581,
+     2620,
+     21057,
+     1998,
+     4413
+    ],
+    "OpenAI's GPT-4 model is great!": [
+     2330,
+     4886,
+     1005,
+     1055,
+     14246,
+     2102,
+     1011,
+     1018,
+     2944,
+     2003,
+     2307,
+     999
+    ],
+    "line1\nline2": [
+     2240,
+     2487,
+     2240,
+     2475
+    ]
+   },
+   "cls": 101,
+   "sep": 102,
+   "unk": 100
+  },
+  "qwen35": {
+   "gguf": "/Users/sarup/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-MTP-GGUF/snapshots/86835bf9949e4d14d6860f7910b1340ad4f271a9/Qwen3.5-4B-UD-Q4_K_XL.gguf",
+   "texts": {
+    "hello world": [
+     14556,
+     1814
+    ],
+    "The quick brown fox jumps over the lazy dog.": [
+     760,
+     3841,
+     13477,
+     37550,
+     33075,
+     888,
+     279,
+     15217,
+     5388,
+     13
+    ],
+    "1234567890 and 42": [
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     15,
+     321,
+     220,
+     19,
+     17
+    ],
+    "OpenAI's GPT-4 model is great!": [
+     4841,
+     15015,
+     579,
+     469,
+     2737,
+     12,
+     19,
+     1558,
+     369,
+     2172,
+     0
+    ],
+    "line1\nline2": [
+     1021,
+     16,
+     198,
+     1021,
+     17
+    ]
+   }
+  }
+ }
+}

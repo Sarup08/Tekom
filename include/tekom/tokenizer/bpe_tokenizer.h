@@ -48,6 +48,10 @@ struct BPEOptions {
     /// join the token strings with " " (oracle-verified). false (default,
     /// legacy path) = the ByteLevel-decoder byte concatenation.
     bool decode_join_space = false;
+    /// GGUF path: explicit BOS ID (tokenizer.ggml.bos_token_id). When set,
+    /// encode() prepends this ID directly instead of resolving the "<s>"
+    /// vocab string (llama.cpp behavior: the id comes from metadata).
+    std::optional<uint32_t> bos_id;
     /// One HF added token.
     struct AddedToken {
         std::string content;
@@ -204,6 +208,7 @@ private:
     bool byte_fallback_;
     std::optional<uint32_t> hf_unk_id_;
     bool decode_join_space_;
+    std::optional<uint32_t> bos_id_;
     size_t vocab_size_ = 0;
     /// Pluggable pre-tokenizer (HF `pre_tokenizer`); null = built-in
     /// LLAMA3 scanner (legacy path)

@@ -1,8 +1,10 @@
 #include "tekom/tokenizer/tokenizer.h"
+#include "tekom/ir/gguf_parser.h"
 #include "tekom/tokenizer/regex_split.h"
 #include "tekom/tokenizer/sentencepiece.h"
 #include "tekom/tokenizer/unicode_normalization.h"
 #include "tekom/tokenizer/unigram_viterbi.h"
+#include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <map>
@@ -260,6 +262,153 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
     };
 }
 
+// ---------------------------------------------------------------------------
+// GGUF-embedded presets (pinned llama.cpp main f1168ac: src/llama-vocab.cpp
+// pre selection L2455-2765, preset regexes L284-600).
+//
+// llama.cpp applies each preset regex in order to every current piece and
+// keeps matches AND gaps (std::regex_iterator boundaries: the text is fully
+// partitioned, nothing is dropped). find() yields the match spans; the gaps
+// are re-inserted below.
+std::function<std::vector<std::string>(const std::string&)>
+gguf_split_pre(std::initializer_list<const char*> patterns) {
+    // shared_ptr (not unique_ptr): the returned std::function requires a
+    // copy-constructible capture (C++17).
+    std::vector<std::shared_ptr<RegexSplitter>> splitters;
+    splitters.reserve(patterns.size());
+    for (const char* p : patterns) {
+        splitters.push_back(std::make_shared<RegexSplitter>(p));
+    }
+    return [splitters = std::move(splitters)](
+               const std::string& text) -> std::vector<std::string> {
+        std::vector<std::string> cur;
+        cur.push_back(text);
+        for (const auto& sp : splitters) {
+            std::vector<std::string> next;
+            for (const auto& piece : cur) {
+                size_t pos = 0;
+                for (const auto& [a, b] : sp->find(piece)) {
+                    if (a > pos) next.push_back(piece.substr(pos, a - pos));
+                    next.push_back(piece.substr(a, b - a));
+                    pos = b;
+                }
+                if (pos < piece.size()) next.push_back(piece.substr(pos));
+            }
+            cur = std::move(next);
+        }
+        return cur;
+    };
+}
+
+// Pre-tokenizer preset selection (tokenizer.ggml.pre). Null pre_tokenizer =
+// the built-in LLAMA3 scanner (BPEOptions default). add_bos / ignore_merges
+// carry llama.cpp's per-preset defaults (metadata keys override in
+// from_gguf).
+struct GgufBpePreset {
+    std::function<std::vector<std::string>(const std::string&)> pre_tokenizer;
+    bool ignore_merges = false;
+    bool add_bos = false;
+};
+
+GgufBpePreset gguf_bpe_preset(const std::string& pre) {
+    GgufBpePreset p;
+    if (pre == "llama-bpe" || pre == "llama3" || pre == "llama-v3" ||
+        pre == "falcon3" || pre == "falcon-h1" || pre == "midm-2.0" ||
+        pre == "jina-v5-nano" || pre == "lfm2") {
+        p.ignore_merges = true;
+        p.add_bos = true;
+    } else if (pre == "gpt2" || pre == "gpt-2" || pre == "phi-2" ||
+               pre == "jina-es" || pre == "jina-de" || pre == "gigachat" ||
+               pre == "jina-v2-es" || pre == "jina-v2-de" ||
+               pre == "a.x-4.0" || pre == "mellum" || pre == "modern-bert" ||
+               pre == "mpt" || pre == "olmo" || pre == "jais" ||
+               pre == "trillion" || pre == "granite-docling") {
+        p.pre_tokenizer = gguf_split_pre({
+            R"('s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S))",
+        });
+    } else if (pre == "cl100k_base") {
+        p.pre_tokenizer = gguf_split_pre({
+            R"('(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}++|\p{N}{1,3}+| ?[^\s\p{L}\p{N}]++[\r\n]*+|\s++$|\s*[\r\n]|\s+(?!\S)|\s)",
+        });
+    } else if (pre == "qwen2" || pre == "deepseek-r1-qwen" ||
+               pre == "kormo" || pre == "f2llmv2") {
+        p.pre_tokenizer = gguf_split_pre({
+            R"((?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)",
+        });
+    } else if (pre == "qwen35") {
+        p.pre_tokenizer = gguf_split_pre({
+            R"((?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)",
+        });
+    } else if (pre == "minicpm5") {
+        p.pre_tokenizer = gguf_split_pre({
+            R"(\p{N}{1,3})",
+            R"((?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}+| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)",
+        });
+        p.ignore_merges = true;
+    } else if (pre.empty() || pre == "default") {
+        // llama.cpp's degraded fallback (it warns: generation quality
+        // degrades; consider regenerating the model).
+        p.pre_tokenizer = gguf_split_pre({
+            R"([\p{P}\$\+<=>\^~\|]+)",
+            R"('s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S))",
+            R"(\p{N}+)",
+            R"([0-9][0-9][0-9])",
+        });
+    } else {
+        throw std::runtime_error(
+            "Tokenizer::from_gguf: unknown pre-tokenizer: '" + pre + "'");
+    }
+    return p;
+}
+
+// Legacy GGUF model="vocab_only": the token list is the whole vocab and each
+// UTF-8 code point maps to its token (llama.cpp dropped this type). A code
+// point missing from the vocab throws.
+class VocabOnlyTokenizer : public ITokenizer {
+public:
+    explicit VocabOnlyTokenizer(std::unordered_map<std::string, uint32_t> vocab)
+        : vocab_(std::move(vocab)) {
+        reverse_.reserve(vocab_.size());
+        for (const auto& [s, id] : vocab_) {
+            reverse_.emplace(id, s);
+        }
+    }
+
+    std::vector<uint32_t> encode(const std::string& text) const override {
+        std::vector<uint32_t> ids;
+        size_t i = 0;
+        while (i < text.size()) {
+            size_t p = i;
+            unicode::utf8_next(text, p);
+            const std::string cp(text, i, p - i);
+            auto it = vocab_.find(cp);
+            if (it == vocab_.end()) {
+                throw std::runtime_error(
+                    "VocabOnlyTokenizer: code point not in vocab: " + cp);
+            }
+            ids.push_back(it->second);
+            i = p;
+        }
+        return ids;
+    }
+
+    std::string decode(const std::vector<uint32_t>& tokens) const override {
+        std::string out;
+        for (uint32_t id : tokens) {
+            auto it = reverse_.find(id);
+            if (it != reverse_.end()) out += it->second;
+        }
+        return out;
+    }
+
+    std::string type() const override { return "vocab_only"; }
+    size_t vocab_size() const override { return vocab_.size(); }
+
+private:
+    std::unordered_map<std::string, uint32_t> vocab_;
+    std::unordered_map<uint32_t, std::string> reverse_;
+};
+
 }  // namespace
 
 std::unique_ptr<Tokenizer> Tokenizer::from_file(const std::string& filepath) {
@@ -305,10 +454,192 @@ std::unique_ptr<Tokenizer> Tokenizer::from_file(
     // GGUF metadata hints: tiktoken files are plain byte-level BPE with
     // byte_fallback=false (the engine supports them, B10); the hints are
     // informational for the sidecar path. The GGUF-embedded (no-sidecar)
-    // tiktoken build is a separate entry point (B11).
+    // build is Tokenizer::from_gguf.
     (void)pre;
     (void)model;
     return from_file(filepath);
+}
+
+std::unique_ptr<Tokenizer> Tokenizer::from_gguf(const GgufTokenizerData& d) {
+    if (d.tokens.empty()) {
+        throw std::runtime_error("Tokenizer::from_gguf: empty token list");
+    }
+    const size_t n_tokens = d.tokens.size();
+
+    // GGUF tokens are index-addressed (id = list position). Decode is
+    // id-indexed; the string map (first occurrence wins on duplicates)
+    // serves the encode lookups, like llama.cpp.
+    std::unordered_map<std::string, uint32_t> vocab;
+    vocab.reserve(n_tokens);
+    for (size_t i = 0; i < n_tokens; ++i) {
+        vocab.emplace(d.tokens[i], static_cast<uint32_t>(i));
+    }
+
+    // Special ids: -1 = absent from the metadata, the llama.cpp per-model
+    // default applies, and an out-of-range id is treated as absent.
+    auto in_range = [n_tokens](int32_t id) -> std::optional<uint32_t> {
+        if (id < 0 || static_cast<size_t>(id) >= n_tokens) return std::nullopt;
+        return static_cast<uint32_t>(id);
+    };
+    auto id_or = [in_range](int32_t meta, int32_t def) {
+        return in_range(meta >= 0 ? meta : def);
+    };
+
+    auto tok = std::make_unique<Tokenizer>();
+
+    if (d.model == "gpt2" || d.model == "llama" || d.model == "tiktoken") {
+        if (d.model == "llama" && !d.scores.empty()) {
+            throw std::runtime_error(
+                "Tokenizer::from_gguf: model=llama with token scores is the "
+                "Llama-4 SPM GGUF format (not supported; use the HF sidecar)");
+        }
+        const GgufBpePreset preset = gguf_bpe_preset(d.pre);
+
+        // llama.cpp per-model special-id defaults (metadata overrides).
+        const int32_t def_bos =
+            d.model == "gpt2" ? 11 : d.model == "llama" ? 1 : -1;
+        const int32_t def_eos =
+            d.model == "gpt2" ? 11 : d.model == "llama" ? 2 : -1;
+        const int32_t def_unk = d.model == "llama" ? 0 : -1;
+        const auto bos = id_or(d.bos_id, def_bos);
+        const auto eos = id_or(d.eos_id, def_eos);
+        const auto unk = id_or(d.unk_id, def_unk);
+
+        std::vector<std::pair<std::string, std::string>> merges;
+        merges.reserve(d.merges.size());
+        for (const auto& m : d.merges) {
+            const size_t sp = m.find(' ');
+            if (sp == std::string::npos || sp == 0 || sp + 1 >= m.size()) {
+                throw std::runtime_error(
+                    "Tokenizer::from_gguf: malformed merge: '" + m + "'");
+            }
+            merges.emplace_back(m.substr(0, sp), m.substr(sp + 1));
+        }
+
+        const bool add_bos = d.add_bos_set ? d.add_bos : preset.add_bos;
+        BPEOptions opts;
+        opts.pre_tokenizer = preset.pre_tokenizer;  // null = built-in LLAMA3
+        opts.ignore_merges = preset.ignore_merges;
+        if (add_bos && bos) {
+            opts.bos_id = *bos;
+        }
+        tok->tokenizer_ = std::make_unique<BPETokenizer>(
+            std::move(vocab), std::move(merges), unk ? *unk : 0, 0,
+            add_bos && static_cast<bool>(bos), std::move(opts));
+
+        // BOS is the core's job (id-based, 0 allowed); the orchestrator
+        // handles EOS, which llama.cpp BPE never auto-appends.
+        tok->add_bos_ = false;
+        tok->bos_token_id_ = bos ? *bos : 0;  // decode() strips a leading BOS
+        tok->eos_token_id_ = eos ? *eos : 0;
+        tok->add_eos_ = d.add_eos_set ? d.add_eos : false;
+        return tok;
+    }
+
+    if (d.model == "bert") {
+        // llama.cpp per-model special-id defaults (metadata overrides).
+        const auto bos = id_or(d.bos_id, 101);
+        const auto eos = id_or(d.eos_id, 102);
+        const auto unk = id_or(d.unk_id, 100);
+        const auto sep = id_or(d.sep_id, 102);
+
+        // Longest vocab token (bytes) caps the WordPiece candidate scan.
+        size_t max_tok = 0;
+        for (const auto& [s, id] : vocab) {
+            (void)id;
+            max_tok = std::max(max_tok, s.size());
+        }
+
+        // llama.cpp WPM (llm_tokenizer_wpm_session::tokenize): words are
+        // pre-split on whitespace/punctuation/ASCII symbols/CJK, each
+        // word's subwords are greedy longest matches over the raw
+        // substrings of "<phantom-space>word" (markers are baked into the
+        // stored token text), and an unmatched fragment discards the word
+        // (a single unk). The scores array is not used (WordPiece has no
+        // merge scores).
+        tok->tokenizer_ = std::make_unique<WordPieceTokenizer>(
+            std::move(vocab), unk ? *unk : 100, "##", max_tok,
+            std::string("\xe2\x96\x81"), true, true);
+
+        // llama.cpp WPM preprocess defaults (no tokenizer.ggml.normalizer
+        // key in real bert GGUFs): lowercase=true, nfc=false,
+        // strip_accents=true. Only the ASCII lowercase half is available
+        // in this engine; Unicode lowercasing / strip_accents /
+        // clean_text / handle_chinese_chars are not applied (documented
+        // divergence).
+        tok->normalizer_ = std::make_unique<LowercaseNormalizer>();
+
+        tok->add_bos_ = d.add_bos_set ? d.add_bos : true;  // WPM defaults
+        tok->bos_token_id_ = bos ? *bos : 0;
+        tok->eos_token_id_ = eos ? *eos : 0;
+        tok->add_eos_ = d.add_eos_set ? d.add_eos : false;
+        if (d.add_sep_set ? d.add_sep : true) {
+            tok->sep_id_ = sep ? *sep : 0;
+        }
+        return tok;
+    }
+
+    if (d.model == "vocab_only") {
+        tok->tokenizer_ = std::make_unique<VocabOnlyTokenizer>(std::move(vocab));
+        tok->add_bos_ = false;  // no special tokens (llama.cpp: all NULL)
+        return tok;
+    }
+
+    throw std::runtime_error(
+        "Tokenizer::from_gguf: unsupported tokenizer model: '" + d.model + "'");
+}
+
+std::unique_ptr<Tokenizer> Tokenizer::from_gguf_file(
+    const std::string& filepath) {
+    auto meta = GgufParser::get_metadata(filepath);
+    const auto find = [&meta](const char* key) -> const std::string* {
+        auto it = meta.find(key);
+        return it == meta.end() ? nullptr : &it->second;
+    };
+    if (!find("tokenizer.ggml.model") || !find("tokenizer.ggml.tokens")) {
+        throw std::runtime_error(
+            "Tokenizer::from_gguf_file: no embedded tokenizer: " + filepath);
+    }
+    GgufTokenizerData d;
+    d.model = *find("tokenizer.ggml.model");
+    // pre is a plain string in real GGUFs (gguf-py writes add_string) but
+    // a string array in the GGUF spec; accept both.
+    if (auto it = meta.find("tokenizer.ggml.pre"); it != meta.end()) {
+        if (!it->second.empty() && it->second.front() == '[') {
+            auto arr = GgufParser::get_string_array(filepath, "tokenizer.ggml.pre");
+            if (!arr.empty()) d.pre = arr.front();
+        } else {
+            d.pre = it->second;
+        }
+    }
+    d.tokens = GgufParser::get_string_array(filepath, "tokenizer.ggml.tokens");
+    if (meta.count("tokenizer.ggml.merges")) {
+        d.merges = GgufParser::get_string_array(filepath, "tokenizer.ggml.merges");
+    }
+    if (meta.count("tokenizer.ggml.scores")) {
+        d.scores = GgufParser::get_float_array(filepath, "tokenizer.ggml.scores");
+    }
+    const auto id_key = [&find](const char* key) -> int32_t {
+        const auto* v = find(key);
+        return v ? static_cast<int32_t>(std::stoll(*v)) : -1;
+    };
+    const auto bool_key = [&find](const char* key) -> std::pair<bool, bool> {
+        const auto* v = find(key);
+        return v ? std::make_pair(true, *v == "true")
+                 : std::make_pair(false, false);
+    };
+    d.bos_id = id_key("tokenizer.ggml.bos_token_id");
+    d.eos_id = id_key("tokenizer.ggml.eos_token_id");
+    d.unk_id = id_key("tokenizer.ggml.unknown_token_id");
+    d.pad_id = id_key("tokenizer.ggml.padding_token_id");
+    d.sep_id = id_key("tokenizer.ggml.seperator_token_id");
+    auto [s, v] = bool_key("tokenizer.ggml.add_bos_token");
+    d.add_bos_set = s; d.add_bos = v;
+    std::tie(s, v) = bool_key("tokenizer.ggml.add_eos_token");
+    d.add_eos_set = s; d.add_eos = v;
+    std::tie(s, v) = bool_key("tokenizer.ggml.add_sep_token");
+    d.add_sep_set = s; d.add_sep = v;
+    return from_gguf(d);
 }
 
 std::unique_ptr<Tokenizer> Tokenizer::from_json(const std::string& json_str) {
@@ -957,10 +1288,15 @@ std::vector<uint32_t> Tokenizer::encode(const std::string& text) const {
     if (!pp_single_.empty()) {
         return apply_pp_template(pp_single_, tokens, {});
     }
-    // Step 4 (legacy): BOS always when id > 0; EOS only when
-    // "add_eos" was set
-    return apply_post_processor(tokens, bos_token_id_,
-                                add_eos_ ? eos_token_id_ : 0);
+    // Step 4 (legacy): BOS when id > 0 (add_bos_ narrows it on the GGUF
+    // path); EOS only when "add_eos" was set
+    auto result = apply_post_processor(tokens,
+                                       add_bos_ ? bos_token_id_ : 0,
+                                       add_eos_ ? eos_token_id_ : 0);
+    if (sep_id_ > 0) {
+        result.push_back(sep_id_);
+    }
+    return result;
 }
 
 std::vector<uint32_t> Tokenizer::encode_pair(const std::string& primary,

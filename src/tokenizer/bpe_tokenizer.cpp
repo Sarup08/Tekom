@@ -142,6 +142,7 @@ BPETokenizer::BPETokenizer(
     byte_fallback_(opts.byte_fallback),
     hf_unk_id_(opts.hf_unk_id),
     decode_join_space_(opts.decode_join_space),
+    bos_id_(opts.bos_id),
     pre_tokenizer_(std::move(opts.pre_tokenizer)) {
     if (vocab_.empty()) {
         throw std::runtime_error("BPETokenizer: vocabulary is empty");
@@ -652,9 +653,15 @@ void BPETokenizer::encode_added_scan(const std::string& text,
 std::vector<uint32_t> BPETokenizer::encode(const std::string& text) const {
     std::vector<uint32_t> ids;
     if (add_bos_) {
-        // Convention for byte-level BPE models: BOS is the "<s>" token
-        auto it = vocab_.find("<s>");
-        if (it != vocab_.end()) ids.push_back(it->second);
+        // GGUF path: the BOS id comes from the metadata (may be 0, e.g.
+        // MiniCPM5 where "<s>" is token 0 and add_bos is false anyway).
+        if (bos_id_) {
+            ids.push_back(*bos_id_);
+        } else {
+            // Convention for byte-level BPE models: BOS is the "<s>" token
+            auto it = vocab_.find("<s>");
+            if (it != vocab_.end()) ids.push_back(it->second);
+        }
     }
     if (text.empty()) return ids;
 
