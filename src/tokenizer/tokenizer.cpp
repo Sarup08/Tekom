@@ -1357,9 +1357,12 @@ std::string Tokenizer::decode(const std::vector<uint32_t>& tokens,
     // Core decoder (special-token skip forwarded when the core supports it)
     std::string result = tokenizer_->decode(decoded_tokens, skip_special_tokens);
 
-    // Reverse pre-tokenizer: add spaces between word splits (simplified)
-    // A full implementation would track split boundaries
-    // For now, we just return the decoded text
+    // No reverse pre-tokenizer pass: whitespace is carried in the tokens
+    // themselves — the GPT-2 byte char U+0120 (0x20) for byte-level BPE,
+    // U+2581 for SentencePiece, literal space tokens otherwise — so the
+    // core decoder above already restores it. Nothing is lost at this
+    // layer; round-trip space preservation is pinned in
+    // tests/tokenizer/test_decode_whitespace.cpp.
 
     return result;
 }
