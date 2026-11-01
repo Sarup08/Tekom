@@ -155,6 +155,29 @@ public:
                        bool skip_special_tokens) const override;
 
     /**
+     * @brief True when decode() uses the ByteLevel byte chain (per-token
+     *        byte-table mapping + lossy UTF-8 decode) rather than the
+     *        no-decoder " " join.
+     */
+    bool uses_byte_chain_decoder() const { return !decode_join_space_; }
+
+    /**
+     * @brief Append ONE token's contribution to the ByteLevel decode
+     *        chain's raw byte buffer (item 14).
+     *
+     * Same per-token rule as decode(): out-of-range and empty contents
+     * contribute nothing; special tokens contribute nothing when
+     * `skip_special_tokens` is set; all-byte-char contents map each
+     * character to its byte, anything else emits its raw UTF-8 bytes.
+     *
+     * @param id Token ID
+     * @param skip_special_tokens Drop special-token contents
+     * @param out Raw byte buffer to append to
+     */
+    void decode_token_bytes(uint32_t id, bool skip_special_tokens,
+                            std::string& out) const;
+
+    /**
      * @brief Get tokenizer type.
      * @return "bpe"
      */
@@ -293,5 +316,18 @@ private:
     /// Codepoint -> byte table (256 entries); 0xFFFFF = not a byte char
     static const std::array<uint16_t, 512>& byte_inverse();
 };
+
+/**
+ * @brief Lossy UTF-8 decode of a raw byte buffer (item 14).
+ *
+ * Valid sequences decode to their characters; invalid sequences map to
+ * U+FFFD — one per invalid start byte or maximal subpart (pinned to
+ * huggingface/tokenizers' from_utf8_lossy, which the ByteLevel decode
+ * chain uses). Trailing TRUNCATED sequences map to one U+FFFD per
+ * remaining byte. Shared by the BPE decode chain and the orchestrator's
+ * streaming decoder (which relies on it for exact chunked == whole
+ * output).
+ */
+std::string lossy_decode_bytes(const unsigned char* data, size_t n);
 
 } // namespace tekom

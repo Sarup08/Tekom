@@ -706,38 +706,44 @@ std::string BPETokenizer::decode(const std::vector<uint32_t>& tokens,
     // UTF-8 bytes (this is how special tokens such as the control-byte
     // e-o-f round-trip). Concatenate, then lossy UTF-8 decode. The decoder
     // `add_prefix_space` option is ignored (oracle-verified).
-    static const auto& tbl = byte_inverse();
-    std::vector<unsigned char> bytes;
+    std::string bytes;
     bytes.reserve(tokens.size() * 4);
     for (uint32_t id : tokens) {
-        if (id >= inv_vocab_.size()) continue;
-        const std::string& tok = inv_vocab_[id];
-        if (tok.empty()) continue;
-        if (skip_special_tokens && special_ids_.count(id)) continue;
-        size_t i = 0;
-        bool all_byte_chars = true;
+        decode_token_bytes(id, skip_special_tokens, bytes);
+    }
+    return lossy_decode_bytes(reinterpret_cast<const unsigned char*>(bytes.data()),
+                              bytes.size());
+}
+
+void BPETokenizer::decode_token_bytes(uint32_t id, bool skip_special_tokens,
+                                      std::string& out) const {
+    if (id >= inv_vocab_.size()) return;
+    const std::string& tok = inv_vocab_[id];
+    if (tok.empty()) return;
+    if (skip_special_tokens && special_ids_.count(id)) return;
+    static const auto& tbl = byte_inverse();
+    size_t i = 0;
+    bool all_byte_chars = true;
+    while (i < tok.size()) {
+        size_t n = i;
+        const uint32_t cp = utf8_next(tok, n);
+        i = n;
+        if (cp >= 512 || tbl[cp] == 0xFFFF) {
+            all_byte_chars = false;
+            break;
+        }
+    }
+    if (all_byte_chars) {
+        i = 0;
         while (i < tok.size()) {
             size_t n = i;
             const uint32_t cp = utf8_next(tok, n);
             i = n;
-            if (cp >= 512 || tbl[cp] == 0xFFFF) {
-                all_byte_chars = false;
-                break;
-            }
+            out.push_back(static_cast<char>(static_cast<unsigned char>(tbl[cp])));
         }
-        if (all_byte_chars) {
-            i = 0;
-            while (i < tok.size()) {
-                size_t n = i;
-                const uint32_t cp = utf8_next(tok, n);
-                i = n;
-                bytes.push_back(static_cast<unsigned char>(tbl[cp]));
-            }
-        } else {
-            bytes.insert(bytes.end(), tok.begin(), tok.end());
-        }
+    } else {
+        out += tok;
     }
-    return lossy_decode_bytes(bytes.data(), bytes.size());
 }
 
 } // namespace tekom

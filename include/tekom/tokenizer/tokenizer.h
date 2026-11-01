@@ -196,6 +196,82 @@ public:
                        bool skip_special_tokens) const override;
 
     /**
+     * @brief Streaming (chunked) decoder (item 14).
+     *
+     * Feeds a token sequence in chunks as it is generated:
+     *   - begin(tokens)  consumes the FIRST chunk;
+     *   - append(tokens) consumes each following chunk;
+     *   - finish() consumes nothing and flushes the tail.
+     * Every call returns the text that became complete because of that
+     * call; the concatenation of all returned strings is EXACTLY
+     * decode(all tokens, skip_special_tokens) for the same tokens —
+     * including a leading BOS (position 0 of the overall sequence,
+     * stripped whenever it is fed, even after empty earlier chunks)
+     * and a trailing EOS (stripped at finish).
+     *
+     * For a byte-chain BPE core (byte-level BPE with a ByteLevel
+     * decoder), text is returned as soon as it is SETTLED: complete
+     * lossy-decode units (valid UTF-8 sequences, complete-length
+     * invalid ones, and stray bytes) emit immediately; only a sequence
+     * truncated at the chunk edge is held until the next append/
+     * finish. A final EOS token is held back until a later chunk proves
+     * it is not the last token (it then decodes normally); an EOS mid-
+     * sequence is never stripped.
+     *
+     * All other cores (WordPiece, Unigram, SentencePiece, and
+     * decoder-less space-join BPE) use a documented whole-decode
+     * fallback: begin/append return "" and finish() returns the whole
+     * decode of all tokens fed — their decoders carry cross-token state
+     * (e.g. the SPM byte queue) that a per-byte stream cannot express.
+     *
+     * One stream belongs to one consumer (not thread-safe). begin()
+     * exactly once, then append() any number of times, then finish().
+     */
+    class DecodeStream {
+    public:
+        std::string begin(const std::vector<uint32_t>& tokens);
+        std::string append(const std::vector<uint32_t>& tokens);
+        std::string finish();
+
+    private:
+        friend class Tokenizer;
+        std::string feed(const std::vector<uint32_t>& tokens, bool first);
+
+        bool byte_chain_ = false;
+        const ITokenizer* core_ = nullptr;    // whole-decode fallback target
+        const BPETokenizer* bpe_ = nullptr;   // byte-chain target
+        uint32_t bos_id_ = 0;
+        uint32_t eos_id_ = 0;
+        bool skip_special_ = false;
+        bool begun_ = false;
+        bool finished_ = false;              // finish() has been called
+        // True once a non-empty chunk has been fed: the BOS strip is
+        // gated on the OVERALL sequence start, not the first chunk.
+        bool seq_started_ = false;
+        // byte-chain state:
+        std::string bytes_;                  // accumulated raw bytes
+        size_t consumed_ = 0;                // bytes already emitted
+        // True when the last fed token is an EOS held back: its bytes
+        // are flushed by the next feed (it was not last) or dropped by
+        // finish() (it was the final token).
+        bool eos_pending_ = false;
+        // whole-decode fallback state:
+        std::vector<uint32_t> pending_ids_;
+    };
+
+    /**
+     * @brief Create a streaming decoder for this tokenizer (see
+     *        DecodeStream). The stream borrows the tokenizer's core; it
+     *        must not outlive the tokenizer.
+     *
+     * @param skip_special_tokens Forwarded to the core decode
+     * @return Owned stream
+     * @throws std::runtime_error if the core tokenizer is not initialized
+     */
+    std::unique_ptr<DecodeStream> decode_stream(
+        bool skip_special_tokens = false) const;
+
+    /**
      * @brief Get the core tokenizer type.
      * @return Type string from the core tokenizer (e.g., "bpe", "wordpiece", "unigram")
      */

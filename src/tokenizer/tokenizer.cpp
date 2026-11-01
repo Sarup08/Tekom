@@ -1419,6 +1419,152 @@ std::string Tokenizer::decode(const std::vector<uint32_t>& tokens,
     return result;
 }
 
+std::unique_ptr<Tokenizer::DecodeStream> Tokenizer::decode_stream(
+        bool skip_special_tokens) const {
+    if (!tokenizer_) {
+        throw std::runtime_error("Tokenizer: core tokenizer not initialized");
+    }
+    auto stream = std::make_unique<DecodeStream>();
+    stream->core_ = tokenizer_.get();
+    stream->bos_id_ = bos_token_id_;
+    stream->eos_id_ = eos_token_id_;
+    stream->skip_special_ = skip_special_tokens;
+    // Incremental byte-level output is only sound for the byte-chain
+    // decode (per-token byte mapping + lossy UTF-8 at the end). Every
+    // other core buffers and whole-decodes at finish() (documented
+    // fallback; see DecodeStream).
+    const auto* bpe = dynamic_cast<const BPETokenizer*>(tokenizer_.get());
+    if (bpe && bpe->uses_byte_chain_decoder()) {
+        stream->byte_chain_ = true;
+        stream->bpe_ = bpe;
+    }
+    return stream;
+}
+
+std::string Tokenizer::DecodeStream::begin(const std::vector<uint32_t>& tokens) {
+    return feed(tokens, true);
+}
+
+std::string Tokenizer::DecodeStream::append(const std::vector<uint32_t>& tokens) {
+    if (!begun_) {
+        throw std::runtime_error("DecodeStream: append() before begin()");
+    }
+    return feed(tokens, false);
+}
+
+std::string Tokenizer::DecodeStream::feed(const std::vector<uint32_t>& tokens,
+                                          bool first) {
+    if (finished_) {
+        throw std::runtime_error(
+            "DecodeStream: begin()/append() after finish()");
+    }
+    if (first) {
+        if (begun_) {
+            throw std::runtime_error("DecodeStream: begin() called twice");
+        }
+        begun_ = true;
+    }
+    // Leading BOS: position 0 of the OVERALL sequence, not of the first
+    // chunk — the whole decode strips the front of the full sequence, so
+    // an empty begin() must not disable the strip.
+    size_t start = 0;
+    if (!seq_started_ && bos_id_ > 0 && !tokens.empty() &&
+        tokens[0] == bos_id_) {
+        start = 1;
+    }
+    if (!tokens.empty()) {
+        seq_started_ = true;
+    }
+
+    if (!byte_chain_) {
+        // Whole-decode fallback: buffer, emit nothing until finish().
+        auto it = tokens.begin();
+        if (start) ++it;
+        pending_ids_.insert(pending_ids_.end(), it, tokens.end());
+        return "";
+    }
+
+    for (size_t i = start; i < tokens.size(); ++i) {
+        if (eos_id_ > 0 && tokens[i] == eos_id_) {
+            // The whole decode strips a FINAL EOS before the byte
+            // mapping. Hold the token's bytes back until a later token
+            // proves the EOS was not last (flush them, where they decode
+            // normally); finish() drops a still-pending EOS.
+            if (eos_pending_) {
+                bpe_->decode_token_bytes(eos_id_, skip_special_, bytes_);
+            }
+            eos_pending_ = true;
+            continue;
+        }
+        if (eos_pending_) {
+            bpe_->decode_token_bytes(eos_id_, skip_special_, bytes_);
+            eos_pending_ = false;
+        }
+        bpe_->decode_token_bytes(tokens[i], skip_special_, bytes_);
+    }
+
+    // Emit the largest prefix [consumed_, p) whose lossy decode is
+    // SETTLED: walk units forward from consumed_ (always a unit
+    // boundary). A multi-byte start whose sequence does not yet fit in
+    // the buffer is the first unsettled byte — future bytes decide
+    // between a valid character, a complete-length invalid unit (one
+    // U+FFFD), and per-byte replacement. Every emitted unit — valid,
+    // complete-invalid, or a stray byte — is self-contained, so decoding
+    // the emitted prefix alone reproduces the whole decode's output for
+    // it, and concatenating the chunks equals the whole decode byte for
+    // byte. (Scanning only the buffer tail is NOT enough: a complete-
+    // length invalid unit may start earlier and straddle a naive hold
+    // point, e.g. C3 C3 = one U+FFFD in the whole decode.)
+    const size_t n = bytes_.size();
+    size_t p = consumed_;
+    while (p < n) {
+        const unsigned char b0 = static_cast<unsigned char>(bytes_[p]);
+        const int len = (b0 & 0xE0) == 0xC0 ? 2
+                        : (b0 & 0xF0) == 0xE0 ? 3
+                        : (b0 & 0xF8) == 0xF0 ? 4 : 0;
+        if (len >= 2 && p + static_cast<size_t>(len) > n) {
+            break;  // truncated at the end: hold until more bytes arrive
+        }
+        p += (len >= 2) ? static_cast<size_t>(len) : 1;
+    }
+    std::string out;
+    if (p > consumed_) {
+        out = lossy_decode_bytes(
+            reinterpret_cast<const unsigned char*>(bytes_.data()) + consumed_,
+            p - consumed_);
+    }
+    consumed_ = p;
+    return out;
+}
+
+std::string Tokenizer::DecodeStream::finish() {
+    if (finished_) {
+        throw std::runtime_error("DecodeStream: finish() called twice");
+    }
+    finished_ = true;
+    if (!byte_chain_) {
+        // Mirror the whole decode: strip a trailing EOS (last token of
+        // the sequence), then whole-decode everything fed.
+        if (eos_id_ > 0 && !pending_ids_.empty() &&
+            pending_ids_.back() == eos_id_) {
+            pending_ids_.pop_back();
+        }
+        std::string out = core_->decode(pending_ids_, skip_special_);
+        pending_ids_.clear();
+        return out;
+    }
+    // A pending trailing EOS (held back by feed) was the final token:
+    // drop it, exactly what the whole decode strips. Its bytes never
+    // entered bytes_, so there is nothing to retract and consumed_ can
+    // never exceed the buffer size.
+    std::string out = lossy_decode_bytes(
+        reinterpret_cast<const unsigned char*>(bytes_.data()) + consumed_,
+        bytes_.size() - consumed_);
+    bytes_.clear();
+    consumed_ = 0;
+    return out;
+}
+
 std::string Tokenizer::type() const {
     if (tokenizer_) {
         return tokenizer_->type();
