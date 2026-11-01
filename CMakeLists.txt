@@ -300,9 +300,15 @@ target_link_libraries(bench_gemv PRIVATE tekom)
 target_compile_options(bench_gemv PRIVATE -O2)
 set_target_properties(bench_gemv PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BENCH_OUTPUT_DIR})
 
+add_executable(bench_tokenize benchmarks/tokenizer/bench_tokenize.cpp)
+target_link_libraries(bench_tokenize PRIVATE tekom)
+target_compile_options(bench_tokenize PRIVATE -O2)
+set_target_properties(bench_tokenize PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BENCH_OUTPUT_DIR})
+
 # `make bench` builds every benchmark executable (DEPENDS) then runs each one.
 # Not a CTest entry: benchmarks are timing measurements, not pass/fail gates.
 add_custom_target(bench
     COMMAND ${BENCH_OUTPUT_DIR}/bench_gemv
-    DEPENDS bench_gemv
+    COMMAND ${BENCH_OUTPUT_DIR}/bench_tokenize
+    DEPENDS bench_gemv bench_tokenize
 )
