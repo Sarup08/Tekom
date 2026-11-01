@@ -6,8 +6,11 @@
 #include "tekom/tokenizer/wordpiece_tokenizer.h"
 #include "tekom/tokenizer/unigram_tokenizer.h"
 #include "tekom/tokenizer/json_parser.h"
+#include <list>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <cstdint>
 
@@ -152,6 +155,26 @@ public:
                                       const std::string& secondary) const;
 
     /**
+     * @brief Maximum number of entries in the encode() LRU cache (item 13).
+     */
+    static constexpr std::size_t kEncodeCacheMaxEntries = 1024;
+
+    /**
+     * @brief Statistics for the encode() LRU cache (item 13): current entry
+     *        count and hit/miss totals since construction.
+     */
+    struct EncodeCacheStats {
+        std::size_t size = 0;
+        std::uint64_t hits = 0;
+        std::uint64_t misses = 0;
+    };
+
+    /**
+     * @brief Report encode() cache statistics (thread-safe snapshot).
+     */
+    EncodeCacheStats encode_cache_stats() const;
+
+    /**
      * @brief Decode token IDs through the reverse pipeline.
      *
      * @param tokens Vector of token IDs
@@ -215,11 +238,42 @@ private:
     std::vector<PpPiece> pp_single_;
     std::vector<PpPiece> pp_pair_;
 
+    // LRU cache for encode() (item 13). Key = NORMALIZED text: every
+    // pipeline stage after the normalizer is a pure function of it, so a
+    // hit returns the final ids without re-normalizing or re-encoding.
+    // Value = FINAL ids (after the post-processor). encode_pair()
+    // deliberately bypasses the cache (its pair template differs). Bounded
+    // by kEncodeCacheMaxEntries (entry count, not bytes); thread-safe; the
+    // members are mutable because encode() is const.
+    struct EncodeCacheEntry {
+        std::string key;
+        std::vector<uint32_t> ids;
+    };
+    mutable std::mutex encode_cache_mutex_;
+    mutable std::list<EncodeCacheEntry> encode_cache_lru_;
+    mutable std::unordered_map<std::string, std::list<EncodeCacheEntry>::iterator>
+        encode_cache_index_;
+    mutable std::uint64_t encode_cache_hits_ = 0;
+    mutable std::uint64_t encode_cache_misses_ = 0;
+
     /**
      * @brief Encode text through steps 1-3 (normalizer, pre_tokenizer, core).
      *        No post-processing; shared by encode() and encode_pair().
      */
     std::vector<uint32_t> core_encode(const std::string& text) const;
+
+    /**
+     * @brief Normalizer step only (pipeline step 1); identity when no
+     *        normalizer is set.
+     */
+    std::string normalize_text(const std::string& text) const;
+
+    /**
+     * @brief Pipeline steps 2-3 (pre_tokenizer, core) from ALREADY
+     *        normalized text; the second half of core_encode(), shared
+     *        with the encode() cache path.
+     */
+    std::vector<uint32_t> core_encode_normalized(const std::string& text) const;
 
     /**
      * @brief Apply an HF post_processor template to the encoded sequences.

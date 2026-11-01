@@ -1231,14 +1231,22 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
     return tokenizer;
 }
 
-std::vector<uint32_t> Tokenizer::core_encode(const std::string& text) const {
-    std::string current_text = text;
-
-    // Step 1: Normalizer
-    if (normalizer_) {
-        NormalizationResult result = normalizer_->normalize(current_text);
-        current_text = std::move(result.text);
+std::string Tokenizer::normalize_text(const std::string& text) const {
+    if (!normalizer_) {
+        return text;
     }
+    NormalizationResult result = normalizer_->normalize(text);
+    return std::move(result.text);
+}
+
+std::vector<uint32_t> Tokenizer::core_encode(const std::string& text) const {
+    // Step 1: Normalizer, then steps 2-3 on the result.
+    return core_encode_normalized(normalize_text(text));
+}
+
+std::vector<uint32_t> Tokenizer::core_encode_normalized(
+        const std::string& text) const {
+    std::string current_text = text;
 
     // Step 2: Pre-tokenizer
     std::vector<std::string> splits;
@@ -1279,24 +1287,68 @@ std::vector<uint32_t> Tokenizer::encode(const std::string& text) const {
         throw std::runtime_error("Tokenizer: core tokenizer not initialized");
     }
 
-    std::vector<uint32_t> tokens = core_encode(text);
+    // LRU cache (item 13): keyed by the NORMALIZED text — every stage after
+    // the normalizer is a pure function of it, so a hit returns the final
+    // ids without re-running the pipeline.
+    const std::string key = normalize_text(text);
+    {
+        std::lock_guard<std::mutex> lock(encode_cache_mutex_);
+        const auto it = encode_cache_index_.find(key);
+        if (it != encode_cache_index_.end()) {
+            ++encode_cache_hits_;
+            encode_cache_lru_.splice(encode_cache_lru_.begin(),
+                                     encode_cache_lru_, it->second);
+            return it->second->ids;
+        }
+        ++encode_cache_misses_;
+    }
+
+    std::vector<uint32_t> tokens = core_encode_normalized(key);
 
     // Step 4: Post-processor. An HF post_processor template (pinned
     // v0.22.2: applied iff add_special_tokens, which the engine always
     // uses) owns special-token insertion and replaces the legacy BOS/EOS
     // append; the top-level bos/eos fields are null in such files anyway.
     if (!pp_single_.empty()) {
-        return apply_pp_template(pp_single_, tokens, {});
+        tokens = apply_pp_template(pp_single_, tokens, {});
+    } else {
+        // Step 4 (legacy): BOS when id > 0 (add_bos_ narrows it on the
+        // GGUF path); EOS only when "add_eos" was set
+        tokens = apply_post_processor(tokens,
+                                      add_bos_ ? bos_token_id_ : 0,
+                                      add_eos_ ? eos_token_id_ : 0);
+        if (sep_id_ > 0) {
+            tokens.push_back(sep_id_);
+        }
     }
-    // Step 4 (legacy): BOS when id > 0 (add_bos_ narrows it on the GGUF
-    // path); EOS only when "add_eos" was set
-    auto result = apply_post_processor(tokens,
-                                       add_bos_ ? bos_token_id_ : 0,
-                                       add_eos_ ? eos_token_id_ : 0);
-    if (sep_id_ > 0) {
-        result.push_back(sep_id_);
+
+    {
+        std::lock_guard<std::mutex> lock(encode_cache_mutex_);
+        if (encode_cache_index_.find(key) != encode_cache_index_.end()) {
+            // A concurrent encode() of the same text won the insert race;
+            // its entry is at the front and our ids are deterministically
+            // equal, so just return ours.
+            return tokens;
+        }
+        if (encode_cache_lru_.size() >= kEncodeCacheMaxEntries) {
+            const std::string lru_key = encode_cache_lru_.back().key;
+            encode_cache_lru_.pop_back();
+            encode_cache_index_.erase(lru_key);
+        }
+        encode_cache_lru_.push_front(EncodeCacheEntry{key, tokens});
+        encode_cache_index_.emplace(encode_cache_lru_.front().key,
+                                    encode_cache_lru_.begin());
     }
-    return result;
+    return tokens;
+}
+
+Tokenizer::EncodeCacheStats Tokenizer::encode_cache_stats() const {
+    std::lock_guard<std::mutex> lock(encode_cache_mutex_);
+    EncodeCacheStats s;
+    s.size = encode_cache_lru_.size();
+    s.hits = encode_cache_hits_;
+    s.misses = encode_cache_misses_;
+    return s;
 }
 
 std::vector<uint32_t> Tokenizer::encode_pair(const std::string& primary,
