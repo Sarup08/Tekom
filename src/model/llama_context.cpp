@@ -851,7 +851,9 @@ void llama_context::emergency_purge() {
 }
 
 void llama_context::apply_rope(float* key_data, int32_t position, int32_t n_head, int32_t head_dim) const {
-    // Standard RoPE: rotate pairs of dimensions by position-dependent angle
+    // Consecutive-pair RoPE (must match TransformerExecutor::apply_rope —
+    // the llama.cpp LLM_ARCH_LLAMA/MINICPM convention): dimension 2d pairs
+    // with 2d+1, both rotated by the same angle.
     float freq = model_->rope_freq_base();
     for (int32_t h = 0; h < n_head; ++h) {
         float* head = key_data + h * head_dim;
@@ -864,7 +866,7 @@ void llama_context::apply_rope(float* key_data, int32_t position, int32_t n_head
             float x0 = head[2 * d];
             float x1 = head[2 * d + 1];
             head[2 * d] = x0 * cos_val - x1 * sin_val;
-            head[2 * d + 1] = x0 * sin_val + x1 * cos_val;
+            head[2 * d + 1] = x1 * cos_val + x0 * sin_val;
         }
     }
 }
@@ -911,10 +913,11 @@ void llama_context::apply_rope_yarn(float* key_data, int32_t position, int32_t n
             float cos_val = std::cos(angle);
             float sin_val = std::sin(angle);
 
+            // Consecutive-pair RoPE (see apply_rope above).
             float x0 = head[2 * d];
             float x1 = head[2 * d + 1];
             head[2 * d] = x0 * cos_val - x1 * sin_val;
-            head[2 * d + 1] = x0 * sin_val + x1 * cos_val;
+            head[2 * d + 1] = x1 * cos_val + x0 * sin_val;
         }
     }
 }
@@ -928,7 +931,10 @@ void llama_context::apply_rope_to_cached_keys(int32_t position) {
     // Note: The TransformerExecutor also applies RoPE internally during
     // attention computation. This method handles the cache consistency
     // layer for components outside the executor.
-    int32_t head_dim = model_->n_embd() / model_->n_head();
+    // The KV cache view holds the true head_dim (derived from the O
+    // projection at context setup); n_embd/n_head is wrong for archs where
+    // n_head*head_dim != n_embd (e.g. MiniCPM5: 16*128=2048 != 1536).
+    int32_t head_dim = kv_cache_.head_dim();
     for (int32_t layer = 0; layer < kv_cache_.n_layer(); ++layer) {
         for (int32_t h = 0; h < kv_cache_.n_head_kv(); ++h) {
             float* key = kv_cache_.key_ptr(position, layer);

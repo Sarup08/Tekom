@@ -76,6 +76,10 @@ finer decomposition), so the scheduler runs the whole layer as one op.
     dispatch** (`execute_attention` / `compute_attention`) because the CPU flash kernel
     accumulates `+=` into scratch that `std::malloc` does not zero-initialize; the Metal
     kernel zeros its own output, so the pre-zero is required for CPU/GPU parity.
+    **Layout contract (all backends): Q/Out are token-major
+    `[batch, seq_q, n_heads, head_dim]`, K/V are token-major
+    `[batch, seq_k, n_kv_heads, head_dim]`** — the CPU reference in
+    `cpu_backend.h` is the normative implementation.
 6. Reshape attention output back to `[n_tokens, n_embd]`
    (`attention_to_embd`).
 7. O projection (`weight_dispatcher_->dispatch_gemm`).
@@ -93,7 +97,10 @@ the execution throws if any are missing.
 RoPE is computed **on the host** (in-place per-head pair rotation using
 `std::cos`/`std::sin`), not offloaded as a GPU kernel. It validates dimensions
 (`head_dim` even, `positions.size() == n_tokens`, tensor sizes) before rotating Q
-and K. Frequency uses `rope_freq_base`/`rope_freq_scale` from config.
+and K. Frequency uses `rope_freq_base`/`rope_freq_scale` from config. Pairing
+convention: llama.cpp "normal RoPE" — consecutive dimension pairs `(2d, 2d+1)` —
+see the RoPE section of `docs/subsystems/model/README.md` for the MiniCPM5-1B
+evidence and the `rope_numerical` unit test that pins it.
 
 ### 4. Compute/transfer overlap — `LayerExecutionScheduler`
 
@@ -181,6 +188,15 @@ project_lm_head (dispatch_gemm) → logits
   by elementwise kernels; a quantized norm throws loudly (real GGUFs store them F32).
 - **RoPE is a host computation.** `apply_rope` rotates in place on the CPU, serialized
   with the rest of the layer, so it does not overlap with attention.
+- **Flash-attention kernels are pinned only by the contract, not by tests.** No test
+  calls `dispatch_flash_attention` directly, so a kernel that violates the token-major
+  layout (step 5 of `execute_attention`) compiles clean and passes the suite while
+  silently scrambling multi-token attention. The Metal `flash_attention_v2` kernel did
+  exactly that — head-major `[b, H, seq, dim]` indexing that coincides with the
+  contract only at `seq_q==1 && seq_k==1` — fixed 2026-11-01 during MiniCPM5-1B e2e.
+  The CUDA `dispatch_flash_attention` also indexes head-major, but its per-head
+  slicing assumes contiguous per-head blocks, so it needs a different fix
+  (per-head gather/transpose) — unverified on this machine (no CUDA device).
 - **The GPU "plan" is a single op.** `build_gpu_layer_plan` wraps the whole layer in
   one `LayerOp`, so the scheduler's multi-stream double buffering does not yet
   decompose or overlap the internal kernel launches — execution is effectively
