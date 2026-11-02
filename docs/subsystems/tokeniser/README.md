@@ -96,11 +96,28 @@ loader:
   3. **Core tokeniser** — runs on each split's text and concatenates the IDs.
   4. **Post-processor** — prepends BOS (when its ID is > 0); appends EOS only if
      `add_eos` was set (and its ID is > 0).
-- `decode(tokens)` strips BOS/EOS, runs the core decoder, then returns the text
-  (whitespace recovery between words is noted as simplified).
+- `decode(tokens)` strips BOS/EOS, runs the core decoder, then returns the text.
+  Whitespace is carried in the tokens themselves (GPT-2 byte char `U+0120` for
+  byte-level BPE, `U+2581`/`' '` for SentencePiece, literal space tokens
+  otherwise), so nothing is lost at the orchestrator (item 11, pinned by
+  `test_decode_whitespace`).
   `decode(tokens, skip_special_tokens)` forwards the flag to the core (byte-level
   BPE and Unigram-Viterbi honor it — special added-token IDs are dropped; the
   other cores ignore it).
+- `encode(text)` is LRU-cached (item 13): the key is the **normalized** text
+  (every pipeline stage after the normalizer is a pure function of it) and the
+  value is the final post-processed IDs; 1024-entry count bound, thread-safe,
+  with an `encode_cache_stats()` size/hits/misses accessor. `encode_pair`
+  deliberately bypasses the cache (its pair template differs).
+- `decode_stream()` (item 14) — the streaming (chunked) decoder for generated
+  tokens: `begin` / `append` / `finish` each return the text that became
+  complete because of that call, and the concatenation of all returned strings
+  is EXACTLY `decode(all tokens, skip_special_tokens)` for any chunking. A
+  byte-chain BPE core emits settled lossy-decode units incrementally (only a
+  sequence truncated at the chunk edge is held; a trailing EOS is held until a
+  later chunk proves it is not the final token, matching the whole decode's
+  strip). All other cores use a documented whole-decode fallback (begin/append
+  return `""`; finish() returns the whole decode).
 
 The core tokeniser is polymorphic through `ITokenizer`, so the orchestrator is
 format-agnostic.
@@ -458,8 +475,13 @@ token IDs (uint32_t)
   files (see the BPE `BPEOptions` section); `from_gguf` wires the cl100k
   pattern as an engine constant for `pre=cl100k_base` (the o200k pattern and
   the per-model special ids are not wired yet).
-- **Decode skips split boundaries.** `Tokenizer::decode` does not restore whitespace
-  between original splits; it returns the raw core decode.
+- **Streaming decode holds the final fed token (byte-chain path).** A token
+  only counts as the trailing EOS if it is the LAST token of the sequence, so
+  `decode_stream` keeps that token's bytes back until the next chunk proves it
+  was not final (or finish() drops it) — streamed output can lag the token
+  stream by one token. Fallback cores (non-byte-chain) return no text until
+  finish(). Chunked output is otherwise byte-exact to the whole decode for
+  every split (incl. malformed byte streams — `test_decode_stream`).
 - **Unigram-Viterbi is deterministic best-path only.** The `tokenizers` Unigram
   model also has NBest (`alpha > 0`) and sampling modes; tekm implements the
   deterministic alpha=0 path (what `encode()` returns by default). The map-form

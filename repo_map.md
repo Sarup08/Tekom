@@ -148,13 +148,17 @@ tekom/
 │       │   ├── tokenizer_base.h       # ITokenizer interface
 │       │   ├── tokenizer.h            # Tokenizer (default ITokenizer impl)
 │       │   ├── bpe_tokenizer.h        # byte-level GPT-2 BPE (llama-bpe parity + HF BPEOptions)
+│       │   ├── added_token_scan.h     # shared added-token scan (trie + boundary flags)
 │       │   ├── unigram_tokenizer.h    # SentencePiece unigram tokenizer
+│       │   ├── unigram_viterbi.h      # probability unigram Viterbi (HF Unigram core)
+│       │   ├── sentencepiece.h        # SPM .model binary reader + SPM BPE core
 │       │   ├── wordpiece_tokenizer.h  # WordPiece tokenizer
 │       │   ├── regex_split.h          # RegexSplitter (PCRE-subset engine, HF Split stage)
 │       │   ├── normalizer.h           # text normalization (INormalizer/...)
 │       │   ├── pretokenizer.h         # pre-tokenization splits
 │       │   ├── json_parser.h          # JsonValue/JsonParser (vocab JSON, \u surrogate pairs)
 │       │   ├── unicode_classes.h      # unicode ranges
+│       │   ├── unicode_normalization.h # NFC/NFKC (CPython-algorithm port, generated tables)
 │       │   └── utf8.h                 # UTF-8 decode/encode helpers
 │       └── test/
 │           ├── test_common.h          # shared test framework (TestRegistry)
@@ -205,9 +209,12 @@ tekom/
 │   │   ├── normalizer.cpp             # normalizer impl
 │   │   ├── pretokenizer.cpp           # pretokenizer impl
 │   │   ├── regex_split.cpp            # RegexSplitter impl (matcher + link_cont)
+│   │   ├── sentencepiece.cpp          # SPM .model reader + SPM BPE core
 │   │   ├── tokenizer.cpp              # Tokenizer impl (HF auto-detect, parse_from_hf)
 │   │   ├── unicode_classes.cpp        # unicode class tables impl
+│   │   ├── unicode_normalization.cpp  # NFC/NFKC tables impl
 │   │   ├── unigram_tokenizer.cpp      # unigram tokenizer impl
+│   │   ├── unigram_viterbi.cpp        # probability unigram Viterbi impl
 │   │   ├── utf8.cpp                   # UTF-8 codec impl
 │   │   └── wordpiece_tokenizer.cpp    # WordPiece tokenizer impl
 │   ├── util/
@@ -220,15 +227,11 @@ tekom/
 │   │   ├── test_gguf_parser.cpp       # GGUF parser test
 │   │   ├── test_gguf_stderr.cpp       # GGUF stderr behavior
 │   │   ├── test_json_parser.cpp       # JSON parser test
-│   │   ├── test_normalizer_pretokenizer.cpp # normalizer + pretokenizer test
 │   │   ├── test_rope_asan.cpp         # RoPE under ASan
 │   │   ├── test_simple.cpp            # minimal smoke test
 │   │   ├── test_str.cpp               # string ops test
-│   │   ├── test_tokenizer.cpp         # Tokenizer test
-│   │   ├── test_tokenizers.cpp        # all tokenizers test
 │   │   ├── test_transformer_executor.cpp # transformer executor test
 │   │   ├── test_trunc.cpp             # truncation test
-│   │   ├── test_unigram.cpp           # unigram tokenizer test
 │   │   └── test_utf8.cpp              # UTF-8 codec test
 │   ├── backend/                       # empty
 │   ├── parser/
@@ -243,17 +246,29 @@ tekom/
 │   │   ├── test_model_metadata.cpp    # model metadata test
 │   │   └── test_sampling.cpp          # sampling test
 │   ├── tokenizer/
+│   │   ├── test_b4_flags.cpp          # B4: added-token boundary flags (single_word/lstrip/rstrip) vs oracle corpus
+│   │   ├── test_b5_fixlen.cpp         # B5: FixedLength (CLM) pre-tokenizer vs oracle fixtures
+│   │   ├── test_b6_pair.cpp           # B6: HF post-processor templates (Roberta/Template) vs oracle corpus
+│   │   ├── test_b7_merge.cpp          # B7: BPE merge loop (min-heap) vs oracle fixtures
+│   │   ├── test_decode_stream.cpp     # item 14: decode_stream begin/append/finish — any chunking = whole decode
+│   │   ├── test_decode_whitespace.cpp # item 11: decode whitespace round-trip (whitespace carried in tokens)
+│   │   ├── test_encode_cache.cpp      # item 13: LRU encode cache (1024 entries, normalized-text key)
+│   │   ├── test_gguf_embedded.cpp     # B11: GGUF-embedded tokenizer (from_gguf, byte-BPE presets, WPM, vocab_only)
 │   │   ├── test_hf_corpus.cpp         # HF tokenizer.json cross-validation (real Qwen/Cyber, self-skip)
 │   │   ├── test_normalizer_pretokenizer.cpp # normalizer + pretokenizer test
-│   │   ├── test_regex_split.cpp       # RegexSplitter oracle fuzz (699 cases)
+│   │   ├── test_regex_split.cpp       # RegexSplitter oracle fuzz (5896 cases)
+│   │   ├── test_spm_bpe.cpp           # B8: SentencePiece BPE .model vs oracle fixtures
+│   │   ├── test_tiktoken.cpp          # tiktoken-style BPE (byte_fallback:false) vs oracle fixtures
 │   │   ├── test_tokenizer.cpp         # Tokenizer test
 │   │   ├── test_tokenizers.cpp        # all tokenizers test
+│   │   ├── test_unicode_normalization.cpp # NFC/NFKC normalization vs oracle case file
+│   │   ├── test_unigram_viterbi.cpp   # Unigram-Viterbi (HF `type:"Unigram"`) vs oracle fixtures
 │   │   ├── test_unigram.cpp           # unigram tokenizer test
 │   │   ├── test_wordpiece_json_fixes.cpp # T1.1 UNK code-point advance + T1.2 surrogate pairs
-│   │   └── fixtures/
+│   │   └── fixtures/                  # 68 files: oracle corpora, synthetic tokenizers, gen_*.py generators
 │   │       ├── gen_regex_cases.py     # regex oracle fuzz generator (regex_cases.inc)
 │   │       ├── gen_hf_corpus.py       # HF corpus generator (tokenizers 0.22.2 oracle)
-│   │       ├── regex_cases.inc        # 699 (pattern, input, spans) triples
+│   │       ├── regex_cases.inc        # 5896 (pattern, input, spans) triples
 │   │       ├── hf_qwen3.8-27b_corpus.json # 195 encode/decode cases
 │   │       └── hf_cyber-tiel_corpus.json  # 195 encode/decode cases
 │   ├── runtime/
@@ -288,7 +303,8 @@ tekom/
 │   ├── core/                          # empty
 │   ├── backend/                       # empty
 │   ├── runtime/                       # empty
-│   ├── tokenizer/                     # empty
+│   ├── tokenizer/
+│   │   └── bench_tokenize.cpp         # tokenization wall-time benchmark (standalone; not a CTest gate)
 │   ├── model/                         # empty
 │   ├── end_to_end/                    # empty
 │   └── results/                       # empty
