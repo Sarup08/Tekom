@@ -148,15 +148,35 @@ bool lit_match(const Node* n, uint32_t cp) {
 // where this is exact; the committed regex_cases.inc fuzz guards that.
 // Upgrade to a full backtracking VM if a quantified-alternation pattern
 // ever needs to be supported.
+//
+// Backtracking budget for one find()/split() call. The VM's work is
+// quadratic on hostile pattern×text combos (a*b over N a's with no b:
+// find() retries every start position, and each retry re-runs the eager
+// O(N) quantifier loop); Python's re just hangs there instead. Legit
+// tokenizer patterns (class quantifiers) do O(n) work, so fail loudly when
+// the work exceeds base + per-codepoint × input length — and hard-cap it —
+// so a bad client request becomes a 500 after ~a second of CPU, not a
+// wedged server thread.
+constexpr size_t kBacktrackBudgetBase = 100000;
+constexpr size_t kBacktrackBudgetPerCp = 200;
+constexpr size_t kBacktrackBudgetAbsMax = 50000000;
+
 bool first_match(const Node* node, size_t pos, const std::vector<uint32_t>& cps,
-                 size_t& pos_out) {
+                 size_t& pos_out, size_t* work = nullptr) {
     struct Task {
         const Node* n;
         size_t p;
     };
     std::vector<Task> stack;
     stack.push_back({node, pos});
+    const size_t cap = std::min(kBacktrackBudgetBase + kBacktrackBudgetPerCp * cps.size(),
+                                kBacktrackBudgetAbsMax);
     while (!stack.empty()) {
+        if (work) {
+            if (++(*work) > cap) {
+                throw std::runtime_error("regex backtracking budget exceeded");
+            }
+        }
         const Task t = stack.back();
         stack.pop_back();
         const Node* n = t.n;
@@ -197,7 +217,7 @@ bool first_match(const Node* node, size_t pos, const std::vector<uint32_t>& cps,
                 break;
             case K::Lookahead: {
                 size_t q = p;
-                const bool ok = first_match(n->child, p, cps, q);
+                const bool ok = first_match(n->child, p, cps, q, work);
                 if (n->neg ? !ok : ok) stack.push_back({n->cont, p});
                 break;
             }
@@ -209,7 +229,7 @@ bool first_match(const Node* node, size_t pos, const std::vector<uint32_t>& cps,
                 unsigned k = 0;
                 while (k < n->max) {
                     size_t next = cur;
-                    if (!first_match(n->child, cur, cps, next) || next == cur) break;
+                    if (!first_match(n->child, cur, cps, next, work) || next == cur) break;
                     cur = next;
                     ++k;
                     checks.push_back(cur);
@@ -717,13 +737,14 @@ std::vector<std::pair<std::size_t, std::size_t>> RegexSplitter::find(
         return (pos < byte_of.size()) ? byte_of[pos] : text.size();
     };
     size_t search = 0;
+    size_t work = 0;
     // `start` may reach cps.size(): finditer also yields the empty match at
     // the end of the string (e.g. "x*" over "ab" matches at 0, 1, and 2).
     while (search <= cps.size()) {
         bool found = false;
         for (size_t start = search; start <= cps.size(); ++start) {
             size_t end = 0;
-            if (first_match(impl_->root, start, cps, end)) {
+            if (first_match(impl_->root, start, cps, end, &work)) {
                 if (end == start) {
                     out.push_back({byte_at(start), byte_at(start)});
                     search = start + 1;  // empty match: advance one code point

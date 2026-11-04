@@ -427,6 +427,12 @@ extensions) rather than approximating them.
 - `split(text, behavior)` applies a `Split`: `Isolated` keeps the matched
   pieces, `Removed` keeps the unmatched gaps. The two are complementary and
   reassemble the input.
+- **Backtracking budget (audit R2):** one `find()` / `split()` call may do at
+  most `100_000 + 200 × codepoint_count` matcher steps, hard-capped at
+  `50_000_000`. The VM is quadratic on hostile pattern×text combos (`a*b` over
+  N a's with no b); instead of hanging like Python's `re`, it throws
+  `std::runtime_error("regex backtracking budget exceeded")`. Legit tokenizer
+  patterns (class quantifiers) do linear work and stay far under the cap.
 
 It is a move-only pimpl (the compiled matcher state is non-copyable); `find` /
 `split` are the only public entry points.
