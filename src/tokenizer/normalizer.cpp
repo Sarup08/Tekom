@@ -17,24 +17,36 @@ NormalizationResult LowercaseNormalizer::normalize(const std::string& text) cons
         uint32_t cp = utf8_decode(text, pos, valid);
 
         if (!valid) {
-            // Invalid UTF-8, pass through as-is (shouldn't happen with valid input)
-            result += text[input_start];
-            offsets.push_back({result.size() - 1, input_start});
+            // Invalid UTF-8: emit U+FFFD and consume exactly one input byte.
+            // utf8_decode advances pos inconsistently across its failure
+            // modes (not at all when truncated, the full sequence length when
+            // overlong/surrogate), so recompute from input_start instead of
+            // trusting it — the old pass-through looped forever on truncated
+            // sequences and silently dropped bytes on overlong ones.
+            for (size_t b = 0; b < 3; ++b) {
+                offsets.push_back({result.size() + b, input_start});
+            }
+            result += "\xEF\xBF\xBD";
+            pos = input_start + 1;
             continue;
         }
 
         // Check if this is an uppercase ASCII letter
+        std::string encoded;
         if (cp >= 0x41 && cp <= 0x5A) { // A-Z
             // Convert to lowercase (ASCII, so single byte)
-            char lower = static_cast<char>(cp + 32);
-            result += lower;
-            offsets.push_back({result.size() - 1, input_start});
+            encoded = std::string(1, static_cast<char>(cp + 32));
         } else {
             // Pass through unchanged
-            std::string encoded = utf8_encode(cp);
-            result += encoded;
-            offsets.push_back({result.size() - 1, input_start});
+            encoded = utf8_encode(cp);
         }
+        // One offset entry per output byte (normalizer.h contract); the old
+        // one-per-codepoint form left multibyte pass-throughs under-covered
+        // and SequenceNormalizer indexed past the end of the vector.
+        for (size_t b = 0; b < encoded.size(); ++b) {
+            offsets.push_back({result.size() + b, input_start});
+        }
+        result += encoded;
     }
 
     return NormalizationResult(std::move(result), std::move(offsets));

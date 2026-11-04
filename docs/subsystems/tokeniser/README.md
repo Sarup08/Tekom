@@ -188,6 +188,8 @@ threaded through a `SequenceNormalizer` so downstream stages can still locate th
 original input. Concrete normalizers:
 
 - `LowercaseNormalizer` — lowercases ASCII `A–Z`; re-encodes other codepoints.
+  Invalid UTF-8 → one U+FFFD per invalid input byte (exactly one byte consumed,
+  so truncated/overlong sequences can neither loop nor drop bytes).
 - `StripNormalizer` — trims leading/trailing whitespace (Unicode-aware).
 - `SequenceNormalizer` — chains normalizers, composing their byte-offset maps.
 
