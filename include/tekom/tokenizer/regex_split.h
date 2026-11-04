@@ -9,7 +9,8 @@
 //     and unscoped (?i)
 //   - lookaheads (?=...) and (?!...)
 //   - greedy AND lazy quantifiers ? * + {n} {n,} {n,m} (and {n,m}?);
-//     possessive (trailing +) is accepted and treated as greedy
+//     possessive (trailing +, e.g. a++ / a{2,}+) is honored: the quantifier
+//     commits to the maximum repetition count and never gives back
 //   - anchors ^ and $ ($ also matches before a final newline, as in Python)
 //   - character classes with ranges, escapes \n \r \t \f \v \\ \] \^ \- and
 //     the property classes \s \S \p{L} \p{N} \p{M} \p{Lu} \p{Lt} \p{Lm}

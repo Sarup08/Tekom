@@ -64,6 +64,7 @@ struct Node {
     unsigned min = 1;
     unsigned max = 0xFFFFFFFFu;  // Quant
     bool lazy = false;   // Quant: fewest repetitions first
+    bool possessive = false;  // Quant: commit to max, never give back
     bool neg = false;  // Lookahead: (?!...)
     bool dollar = false;  // Anchor: $ (false = ^)
 };
@@ -223,6 +224,10 @@ bool first_match(const Node* node, size_t pos, const std::vector<uint32_t>& cps,
                         stack.push_back({n->cont, checks[idx]});
                     }
                     if (n->min == 0) stack.push_back({n->cont, p});
+                } else if (n->possessive) {
+                    // Possessive: commit to the maximum repetition count; no
+                    // give-back checkpoints (a++a does not match "aa").
+                    stack.push_back({n->cont, checks.empty() ? p : checks.back()});
                 } else {
                     if (n->min == 0) stack.push_back({n->cont, p});
                     for (size_t idx = lo; idx < checks.size(); ++idx) {
@@ -431,14 +436,12 @@ struct Parser {
         }
         if (!quant) return atom;
         bool lazy = false;
+        bool possessive = false;
         if (i < p.size() && p[i] == '?') {
             lazy = true;
             ++i;
         } else if (i < p.size() && p[i] == '+') {
-            // Possessive quantifier. shortcut: treated as greedy — the VM
-            // never gives back committed repetitions, so the only PCRE
-            // difference (no give-back under quantified alternations) is
-            // already outside the supported subset (see first_match).
+            possessive = true;  // a++ / a*+ / a{2,}+ : no give-back
             ++i;
         }
         if (i < p.size() && std::strchr("?*+{", p[i]) != nullptr) {
@@ -449,6 +452,7 @@ struct Parser {
         node->min = min;
         node->max = max;
         node->lazy = lazy;
+        node->possessive = possessive;
         return node;
     }
 
