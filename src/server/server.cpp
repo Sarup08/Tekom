@@ -726,7 +726,13 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
     // Generate
     std::vector<uint32_t> generated;
     if (ctx_) {
-        generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+        try {
+            generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+        } catch (const std::exception& e) {
+            resp.status_code = 500;
+            resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
+            return resp;
+        }
     } else {
         // Demo mode: generate synthetic tokens
         std::mt19937 rng(42);
@@ -838,7 +844,13 @@ http_response llama_server::handle_completions(const http_request& req) {
 
     std::vector<uint32_t> generated;
     if (ctx_) {
-        generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+        try {
+            generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+        } catch (const std::exception& e) {
+            resp.status_code = 500;
+            resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
+            return resp;
+        }
     } else {
         std::mt19937 rng(42);
         for (int32_t i = 0; i < chat_req.max_tokens; ++i) {
@@ -896,7 +908,13 @@ http_response llama_server::handle_messages(const http_request& req) {
 
     std::vector<uint32_t> generated;
     if (ctx_) {
-        generated = ctx_->complete(prompt_tokens, anthropic_req.anthropic_max_tokens, sampling);
+        try {
+            generated = ctx_->complete(prompt_tokens, anthropic_req.anthropic_max_tokens, sampling);
+        } catch (const std::exception& e) {
+            resp.status_code = 500;
+            resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
+            return resp;
+        }
     } else {
         std::mt19937 rng(42);
         for (int32_t i = 0; i < anthropic_req.anthropic_max_tokens; ++i) {
