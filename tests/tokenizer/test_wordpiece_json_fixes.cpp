@@ -84,6 +84,19 @@ TEST(wordpiece_continuation_prefix_path_unchanged) {
     CHECK(wp.encode("ab") == std::vector<uint32_t>({0, 1}));
 }
 
+// --- F13: whole-word-UNK path terminates on invalid bytes -------------------
+
+TEST(wordpiece_invalid_byte_terminates) {
+    // A truncated 2-byte sequence (\xC3 with no continuation byte) used to
+    // spin the code-point scan forever: utf8_decode does not advance pos on
+    // truncated / bad-continuation input. The byte is a one-unit candidate
+    // that is not in the vocab, so the word is one whole-word UNK.
+    WordPieceTokenizer wp(
+        make_vocab({{"a", 0}}), UNK, "##", 100, "", true);
+    CHECK(wp.encode("a\xC3") == std::vector<uint32_t>({UNK}));
+    CHECK(wp.encode("\xF5" "xy") == std::vector<uint32_t>({UNK}));
+}
+
 // --- T1.2: JsonParser surrogate pairs --------------------------------------
 
 TEST(json_surrogate_pair_astral) {

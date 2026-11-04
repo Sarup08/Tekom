@@ -84,11 +84,21 @@ NormalizationResult StripNormalizer::normalize(const std::string& text) const {
     size_t pos = 0;
 
     while (pos < text.size()) {
+        const size_t byte_start = pos;
         uint32_t cp = utf8_decode(text, pos, valid);
-        if (!valid) break;
+        if (!valid) {
+            // Invalid byte: a non-whitespace character (kept in the output),
+            // so this is where the stripped text starts. utf8_decode may not
+            // advance on failure (truncated / bad continuation), so force a
+            // one-byte step — the old break left start at 0, keeping leading
+            // whitespace in the output.
+            pos = byte_start + 1;
+            start = byte_start;
+            break;
+        }
 
         // Check if this is whitespace (space, tab, newline, carriage return, etc.)
-        bool is_ws = (cp == 0x0020 || cp == 0x0009 || cp == 0x000A || cp == 0x000D ||
+        bool is_ws = (cp == 0x0020 || cp == 0x0085 || cp == 0x0009 || cp == 0x000A || cp == 0x000D ||
                       cp == 0x00A0 || cp == 0x1680 || cp == 0x2000 || cp == 0x2001 ||
                       cp == 0x2002 || cp == 0x2003 || cp == 0x2004 || cp == 0x2005 ||
                       cp == 0x2006 || cp == 0x2007 || cp == 0x2008 || cp == 0x2009 ||
@@ -96,7 +106,7 @@ NormalizationResult StripNormalizer::normalize(const std::string& text) const {
                       cp == 0x205F || cp == 0x3000 || cp == 0xFEFF);
 
         if (!is_ws) {
-            start = pos - utf8_encode(cp).size();
+            start = byte_start;
             break;
         }
     }
@@ -107,10 +117,18 @@ NormalizationResult StripNormalizer::normalize(const std::string& text) const {
     size_t last_non_ws = 0;
 
     while (pos < text.size()) {
+        const size_t byte_start = pos;
         uint32_t cp = utf8_decode(text, pos, valid);
-        if (!valid) break;
+        if (!valid) {
+            // Invalid byte: a non-whitespace character — keep it (the old
+            // break truncated the output here) and force a one-byte step
+            // (utf8_decode may not advance on failure; see above).
+            pos = byte_start + 1;
+            last_non_ws = pos;
+            continue;
+        }
 
-        bool is_ws = (cp == 0x0020 || cp == 0x0009 || cp == 0x000A || cp == 0x000D ||
+        bool is_ws = (cp == 0x0020 || cp == 0x0085 || cp == 0x0009 || cp == 0x000A || cp == 0x000D ||
                       cp == 0x00A0 || cp == 0x1680 || cp == 0x2000 || cp == 0x2001 ||
                       cp == 0x2002 || cp == 0x2003 || cp == 0x2004 || cp == 0x2005 ||
                       cp == 0x2006 || cp == 0x2007 || cp == 0x2008 || cp == 0x2009 ||

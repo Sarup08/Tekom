@@ -21,11 +21,12 @@ Unicode/UTF-8 toolkit.
 | --- | --- |
 | `include/tekom/tokenizer/tokenizer.h` / `src/tokenizer/tokenizer.cpp` | `Tokenizer` orchestrator — the JSON-driven pipeline manager. |
 | `include/tekom/tokenizer/tokenizer_base.h` | `ITokenizer` interface (encode/decode/type/vocab_size). |
-| `include/tekom/tokenizer/normalizer.h` | `INormalizer` + Lowercase/Strip/Sequence normalizers. |
+| `include/tekom/tokenizer/normalizer.h` | `INormalizer` + Lowercase/UnicodeLowercase/StripAccents/Bert/Replace/Precompiled/Strip/Sequence normalizers. |
 | `include/tekom/tokenizer/pretokenizer.h` | `IPreTokenizer` + Whitespace/Digits/Sequence pre-tokenizers. |
 | `include/tekom/tokenizer/bpe_tokenizer.h` | Byte-level BPE tokenizer (GPT-2 byte encoding, LLAMA3 pre-tokenizer, `BPEOptions` for the HF pipeline). |
 | `include/tekom/tokenizer/regex_split.h` / `src/tokenizer/regex_split.cpp` | `RegexSplitter` — the PCRE-subset regex engine (find/split with Isolated/Removed semantics) used by the HF `pre_tokenizer` Split stage and the LLAMA3 scanner. |
-| `include/tekom/tokenizer/unicode_classes.h` / `src/tokenizer/unicode_classes.cpp` | Generated full-Unicode `\p{L}` / `\p{N}` range tables + `\s` predicate used by the BPE pre-tokenizer (`std::regex` has no Unicode property classes). |
+| `include/tekom/tokenizer/unicode_classes.h` / `src/tokenizer/unicode_classes.cpp` | Generated full-Unicode `\p{L}` / `\p{N}` / `\p{Mn}` range tables + `\s` predicate used by the BPE pre-tokenizer and the Bert/StripAccents normalizers (`std::regex` has no Unicode property classes). |
+| `include/tekom/tokenizer/unicode_lowercases.h` / `src/tokenizer/unicode_lowercases.cpp` | Generated Unicode simple-lowercase table (1488 entries, wheel-probed) used by `UnicodeLowercaseNormalizer` / `BertNormalizer`. |
 | `include/tekom/tokenizer/wordpiece_tokenizer.h` | WordPiece tokenizer (longest-match-first). |
 | `include/tekom/tokenizer/unigram_tokenizer.h` | Unigram tokenizer (greedy longest-match; legacy flat schema + WordLevel). |
 | `include/tekom/tokenizer/unigram_viterbi.h` / `src/tokenizer/unigram_viterbi.cpp` | HF `type:"Unigram"` core — Viterbi best path (pinned tokenizers 0.22.x `encode_optimized`). |

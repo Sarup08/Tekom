@@ -101,7 +101,12 @@ std::vector<uint32_t> WordPieceTokenizer::split_word(const std::string& word) co
         for (size_t i = 0; i < word.size();) {
             size_t n = i;
             bool v = true;
-            utf8_decode(word, n, v);  // invalid byte -> FFFD, advance 1
+            utf8_decode(word, n, v);
+            // Invalid byte: utf8_decode returns 0 and may not advance pos
+            // (truncated / bad continuation), so force at least a one-byte
+            // step — without it this loop spins forever on e.g. "a\xC3".
+            // The byte counts as a one-unit candidate (not in the vocab).
+            if (n == i) n = i + 1;
             starts.push_back(n);
             i = n;
         }
