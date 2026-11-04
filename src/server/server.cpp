@@ -8,6 +8,10 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <cerrno>
+#include <chrono>
+#ifndef _WIN32
+#include <sys/time.h>
+#endif
 #include <sstream>
 #include <iomanip>
 #include <random>
@@ -910,11 +914,22 @@ http_request llama_server::parse_http_request(const std::string& raw) {
 }
 
 std::string llama_server::read_full_request(int client_fd) {
+    // Bound both a single recv and the whole request: the accept loop is
+    // single-threaded, so a client that stalls mid-request (or advertises a
+    // huge Content-Length) must not be able to wedge it. SO_RCVTIMEO caps each
+    // read; the deadline caps a drip-feed (Slowloris) connection as a whole.
+    timeval tv;
+    tv.tv_sec = 10;
+    tv.tv_usec = 0;
+    setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+
     std::string buffer;
     char buf[4096];
     bool headers_done = false;
 
     while (true) {
+        if (std::chrono::steady_clock::now() > deadline) break;
         ssize_t n = recv(client_fd, buf, sizeof(buf) - 1, 0);
         if (n <= 0) break;
         buf[n] = '\0';
@@ -943,6 +958,18 @@ std::string llama_server::read_full_request(int client_fd) {
                     int content_length = 0;
                     try { content_length = std::stoi(lower.substr(val_start)); } catch (...) {}
 
+                    // A negative Content-Length would cast to SIZE_MAX below
+                    // (an infinite wait): reject it. Anything over the request
+                    // cap gets the same 413 as the buffer cap, but decided up
+                    // front so the body is never read.
+                    if (content_length < 0) {
+                        LOG_ERROR("Malformed Content-Length: %d", content_length);
+                        return std::string();
+                    }
+                    if (content_length > static_cast<int>(MAX_REQUEST_SIZE)) {
+                        throw std::runtime_error("Content-Length exceeds maximum size limit");
+                    }
+
                     size_t body_start = buffer.find("\r\n\r\n");
                     if (body_start == std::string::npos) body_start = buffer.find("\n\n");
                     body_start += 4;
@@ -965,6 +992,18 @@ std::string llama_server::read_full_request(int client_fd) {
                 while (val_start < lower.size() && (lower[val_start] == ' ' || lower[val_start] == '\t')) val_start++;
                 int content_length = 0;
                 try { content_length = std::stoi(lower.substr(val_start)); } catch (...) {}
+
+                // A negative Content-Length would cast to SIZE_MAX below
+                // (an infinite wait): reject it. Anything over the request
+                // cap gets the same 413 as the buffer cap, but decided up
+                // front so the body is never read.
+                if (content_length < 0) {
+                    LOG_ERROR("Malformed Content-Length: %d", content_length);
+                    return std::string();
+                }
+                if (content_length > static_cast<int>(MAX_REQUEST_SIZE)) {
+                    throw std::runtime_error("Content-Length exceeds maximum size limit");
+                }
 
                 size_t body_start = buffer.find("\r\n\r\n");
                 if (body_start == std::string::npos) body_start = buffer.find("\n\n");
@@ -1054,7 +1093,22 @@ void llama_server::server_loop() {
 }
 
 void llama_server::accept_connection(int client_fd) {
-    std::string raw = read_full_request(client_fd);
+    std::string raw;
+    try {
+        raw = read_full_request(client_fd);
+    } catch (const std::exception& e) {
+        // The only throw in read_full_request is the size cap; answer 413
+        // instead of letting it escape into the server thread (terminate).
+        LOG_ERROR("Request rejected: %s", e.what());
+        http_response resp;
+        resp.status_code = 413;
+        resp.status_text = "Payload Too Large";
+        resp.set_text("Request body exceeds the maximum size limit");
+        std::string out = resp.to_raw();
+        send(client_fd, out.c_str(), out.size(), 0);
+        close(client_fd);
+        return;
+    }
     if (raw.empty()) {
         close(client_fd);
         return;
@@ -1066,7 +1120,17 @@ void llama_server::accept_connection(int client_fd) {
         LOG_DEBUG("%s %s", req.method.c_str(), req.path.c_str());
     }
 
-    http_response resp = handle_request(req);
+    http_response resp;
+    try {
+        resp = handle_request(req);
+    } catch (const std::exception& e) {
+        // Any handler escape (e.g. inference) becomes a 500 instead of
+        // killing the server thread.
+        LOG_ERROR("Request handler failed: %s", e.what());
+        resp.status_code = 500;
+        resp.status_text = "Internal Server Error";
+        resp.set_text(std::string("Internal error: ") + e.what());
+    }
     std::string response_raw = resp.to_raw();
 
     send(client_fd, response_raw.c_str(), response_raw.size(), 0);

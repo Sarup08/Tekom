@@ -62,7 +62,7 @@ Embedded HTTP server exposing an OpenAI/Anthropic-compatible API on top of the r
 
 ### Networking (hand-rolled, no library)
 
-- **`read_full_request()`** — loops `recv()` until headers (`\r\n\r\n`) and a `Content-Length`-bounded body are present. Enforces `MAX_REQUEST_SIZE` to bound memory (Slowloris-style protection) and throws if exceeded.
+- **`read_full_request()`** — loops `recv()` until headers (`\r\n\r\n`) and a `Content-Length`-bounded body are present. Enforces `MAX_REQUEST_SIZE` both up front (a `Content-Length` over the cap is rejected as 413 before the body is read) and on the buffered size. Each `recv()` has a `SO_RCVTIMEO` deadline and the whole request a wall-clock deadline, so a stalled or drip-feeding client can't wedge the single-threaded accept loop. Negative `Content-Length` is rejected (it used to cast to `SIZE_MAX`). Any throw from the read/handler path becomes a 413/500 response instead of escaping the server thread.
 - **`parse_http_request()`** — splits request line → `method` + `path` (ignores HTTP version), parses header lines on `:`, extracts body after the header terminator.
 - Single-threaded accept loop: connections are handled synchronously in `accept_connection()`; `n_http_threads` and `parallel` config fields exist but are **not wired** into the current accept/generation path (`parallel` only sizes a `llama_scheduler` that the server never starts).
 

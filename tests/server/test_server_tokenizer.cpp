@@ -9,6 +9,15 @@
 #include <iostream>
 #include <string>
 
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#include <cstring>
+#include <chrono>
+#include <thread>
+
 #include "tekom/test/test_common.h"
 
 using namespace tekom;
@@ -142,6 +151,131 @@ TEST(auth_required) {
 
     auto allowed = server.handle_request(build("Bearer secret-key"));
     CHECK(allowed.status_code == 200);
+}
+
+// --- Group: socket-level request limits (audit F3) ---
+// read_full_request over a real socket: oversized body -> 413 (not terminate),
+// stalled client -> closed by the recv timeout (not a wedged accept loop),
+// malformed Content-Length -> closed immediately. The server must keep
+// accepting connections in every case.
+
+static int open_client(int port) {
+    int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(port));
+    inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    CHECK(::connect(fd, (struct sockaddr*)&addr, sizeof(addr)) == 0);
+    return fd;
+}
+
+static std::string read_until_eof(int fd) {
+    std::string out;
+    char buf[4096];
+    while (true) {
+        ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0) break;
+        out.append(buf, static_cast<size_t>(n));
+    }
+    return out;
+}
+
+static bool recv_eof_within(int fd, int seconds) {
+    struct timeval tv;
+    tv.tv_sec = seconds;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    char c;
+    ssize_t n = ::recv(fd, &c, 1, 0);
+    return n == 0;  // EOF, not a timeout (-1) or data
+}
+
+// Collect bytes until an HTTP status line is visible, or the timeout/EOF.
+// Used for requests that must elicit *some* answer within a bounded time.
+static std::string read_response_within(int fd, int seconds) {
+    struct timeval tv;
+    tv.tv_sec = seconds;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    std::string out;
+    char buf[4096];
+    while (true) {
+        ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0) break;
+        out.append(buf, static_cast<size_t>(n));
+        if (out.find("HTTP/1.1 ") != std::string::npos) break;
+    }
+    return out;
+}
+
+TEST(request_oversize_returns_413) {
+    llama_server::server_config cfg;
+    cfg.port = 18941;
+    llama_server server(cfg);
+    server.start_async();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    // Content-Length over the 10MB cap is rejected the moment the header is
+    // parsed (413, body never read). Headers only: the server must not be left
+    // with unread body data at close (that would RST and race the 413).
+    int fd = open_client(cfg.port);
+    const std::string req = "POST /v1/chat/completions HTTP/1.1\r\nhost: t\r\ncontent-length: 11010048\r\n\r\n";
+    ::send(fd, req.data(), req.size(), 0);
+    std::string resp = read_until_eof(fd);
+    ::close(fd);
+    CHECK(body_contains(resp, "413"));
+
+    // Server still accepts after the 413.
+    int fd2 = open_client(cfg.port);
+    ::send(fd2, "GET / HTTP/1.1\r\nhost: t\r\n\r\n", 25, 0);
+    CHECK(body_contains(read_until_eof(fd2), "HTTP/1.1"));
+    ::close(fd2);
+    server.stop();
+}
+
+TEST(stalled_client_released_and_server_alive) {
+    llama_server::server_config cfg;
+    cfg.port = 18942;
+    llama_server server(cfg);
+    server.start_async();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    // Claim a 1MB body, deliver 10 bytes, then stall: the server must give up
+    // on its recv timeout and finish the (incomplete) request with an HTTP
+    // answer instead of blocking the accept loop.
+    int fd = open_client(cfg.port);
+    const std::string stall = "POST /v1/chat/completions HTTP/1.1\r\nhost: t\r\ncontent-length: 1000000\r\n\r\n0123456789";
+    ::send(fd, stall.data(), stall.size(), 0);
+    CHECK(body_contains(read_response_within(fd, 25), "HTTP/1.1 "));
+    ::close(fd);
+
+    // Server still accepts after the stalled client was dropped.
+    int fd2 = open_client(cfg.port);
+    const std::string req = "POST /v1/completions HTTP/1.1\r\nhost: t\r\ncontent-length: "
+        + std::to_string(69)
+        + "\r\n\r\n{\"messages\":[{\"role\":\"user\",\"content\":\"hello world\"}],\"max_tokens\":2}";
+    ::send(fd2, req.data(), req.size(), 0);
+    CHECK(body_contains(read_until_eof(fd2), "200"));
+    ::close(fd2);
+    server.stop();
+}
+
+TEST(malformed_content_length_closed) {
+    llama_server::server_config cfg;
+    cfg.port = 18943;
+    llama_server server(cfg);
+    server.start_async();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    // "Content-Length: -1" used to cast to SIZE_MAX (infinite wait);
+    // it must now be rejected with an immediate close.
+    int fd = open_client(cfg.port);
+    const std::string bad = "POST /v1/completions HTTP/1.1\r\nhost: t\r\ncontent-length: -1\r\n\r\n";
+    ::send(fd, bad.data(), bad.size(), 0);
+    CHECK(recv_eof_within(fd, 5));
+    ::close(fd);
+    server.stop();
 }
 
 TEST_MAIN();
