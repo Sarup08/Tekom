@@ -1,7 +1,9 @@
 #include "tekom/tokenizer/tokenizer.h"
 #include "tekom/ir/gguf_parser.h"
+#include "tekom/tokenizer/normalizer.h"
 #include "tekom/tokenizer/regex_split.h"
 #include "tekom/tokenizer/sentencepiece.h"
+#include "tekom/tokenizer/unicode_classes.h"
 #include "tekom/tokenizer/unicode_normalization.h"
 #include "tekom/tokenizer/unigram_viterbi.h"
 #include <algorithm>
@@ -20,6 +22,38 @@ namespace {
 using tokenizer::RegexSplitter;
 using tokenizer::SplitBehavior;
 
+// Base64 decode (the HF `Precompiled` normalizer stage carries its
+// charsmap as base64). Throws on invalid characters.
+std::string base64_decode(const std::string& in) {
+    int vals[256];
+    std::fill(vals, vals + 256, -1);
+    for (int i = 0; i < 64; ++i) {
+        const char c = i < 26 ? static_cast<char>('A' + i)
+                    : i < 52 ? static_cast<char>('a' + (i - 26))
+                    : i < 62 ? static_cast<char>('0' + (i - 52))
+                    : (i == 62 ? '+' : '/');
+        vals[static_cast<unsigned char>(c)] = i;
+    }
+    std::string out;
+    int buf = 0, bits = 0;
+    for (const char cc : in) {
+        const unsigned char c = static_cast<unsigned char>(cc);
+        if (c == '=' || c == '\n' || c == '\r' || c == ' ') continue;
+        const int v = vals[c];
+        if (v < 0) {
+            throw std::runtime_error(
+                "HF tokenizer: invalid base64 in precompiled_charsmap");
+        }
+        buf = (buf << 6) | v;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            out += static_cast<char>((buf >> bits) & 0xFF);
+        }
+    }
+    return out;
+}
+
 // Build the pluggable HF pre-tokenizer from a `pre_tokenizer` object.
 // Supports a `Sequence` of stages or a single stage (real HF shapes, as in
 // the Qwen / Cyber / t5 fixtures):
@@ -29,6 +63,7 @@ using tokenizer::SplitBehavior;
 //   Metaspace{replacement, prepend_scheme, add_prefix_space, split}
 //   ByteLevel{add_prefix_space, use_regex}
 //   FixedLength{length}
+//   BertPreTokenizer — the BERT/ALBERT word splitter (see the stage)
 // Per-piece stages run in order, each over the previous stage's pieces (HF
 // Sequence semantics). ByteLevel's GPT-2 regex split (use_regex=true) and
 // add_prefix_space, and FixedLength's chunking, apply to the FINAL pieces.
@@ -91,6 +126,41 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
                 std::vector<std::string> out;
                 for (const auto& [a, b2] : sp->split(piece, behavior)) {
                     out.push_back(piece.substr(a, b2 - a));
+                }
+                return out;
+            });
+        } else if (stype == "BertPreTokenizer") {
+            // Pinned 0.22.2 bert.rs: split on Unicode whitespace
+            // (delimiters removed), then isolate each punctuation char in
+            // every piece — the reference's char-predicate "Isolated"
+            // KEEPS the non-punct runs and splits each punct char off
+            // ("friend!" -> "friend" + "!"), unlike the regex-level
+            // Isolated behavior. is_bert_punc = ASCII punctuation OR
+            // Unicode P; the ASCII arm adds only '^' and '`' (Sk), which
+            // \p{P} alone would miss.
+            auto ws = std::make_shared<RegexSplitter>("\\s");
+            stage_fns.push_back([ws](const std::string& piece,
+                                     bool) -> std::vector<std::string> {
+                std::vector<std::string> out;
+                for (const auto& [a, b2] : ws->split(piece, SplitBehavior::Removed)) {
+                    const std::string seg = piece.substr(a, b2 - a);
+                    std::string run;
+                    size_t i = 0;
+                    while (i < seg.size()) {
+                        size_t n = i;
+                        const uint32_t cp = unicode::utf8_next(seg, n);
+                        if (unicode::is_punct(cp) || cp == 0x5E || cp == 0x60) {
+                            if (!run.empty()) {
+                                out.push_back(run);
+                                run.clear();
+                            }
+                            out.push_back(seg.substr(i, n - i));
+                        } else {
+                            run += seg.substr(i, n - i);
+                        }
+                        i = n;
+                    }
+                    if (!run.empty()) out.push_back(run);
                 }
                 return out;
             });
@@ -260,6 +330,78 @@ build_hf_pre_tokenizer(const JsonValue& pt) {
         }
         return pieces;
     };
+}
+
+// Build a pluggable HF normalizer from a `normalizer` object (or a bare
+// form string). Real HF shapes:
+//   "NFC" | "NFKC" | "NFD" | "NFKD"  (bare string or {type:...})
+//   {type:"BertNormalizer", clean_text, handle_chinese_chars,
+//    strip_accents:null|bool, lowercase}   (strip_accents null follows
+//    lowercase, pinned 0.22.2)
+//   {type:"StripAccents"} / {type:"Lowercase"}
+//   {type:"Replace", pattern:{String|Regex:"..."}, content}
+//   {type:"Precompiled", precompiled_charsmap:"<base64>"}
+//   {type:"Sequence", normalizers:[...]}  (recurses)
+std::unique_ptr<INormalizer> build_hf_normalizer(const JsonValue& norm) {
+    const std::string ntype =
+        norm.is_object() ? norm["type"].as_string() : norm.as_string();
+    if (ntype == "NFC") {
+        return std::make_unique<UnicodeNormalizer>(UnicodeNormalizer::Form::NFC);
+    }
+    if (ntype == "NFKC") {
+        return std::make_unique<UnicodeNormalizer>(UnicodeNormalizer::Form::NFKC);
+    }
+    if (ntype == "NFD") {
+        return std::make_unique<UnicodeNormalizer>(UnicodeNormalizer::Form::NFD);
+    }
+    if (ntype == "NFKD") {
+        return std::make_unique<UnicodeNormalizer>(UnicodeNormalizer::Form::NFKD);
+    }
+    if (ntype == "BertNormalizer") {
+        const bool lower = norm["lowercase"].as_bool(true);
+        const bool strip =
+            norm.has_key("strip_accents") && !norm["strip_accents"].is_null()
+                ? norm["strip_accents"].as_bool()
+                : lower;
+        return std::make_unique<BertNormalizer>(
+            norm["clean_text"].as_bool(true),
+            norm["handle_chinese_chars"].as_bool(true), strip, lower);
+    }
+    if (ntype == "StripAccents") return std::make_unique<StripAccentsNormalizer>();
+    if (ntype == "Lowercase") return std::make_unique<UnicodeLowercaseNormalizer>();
+    if (ntype == "Replace") {
+        const JsonValue& pat = norm["pattern"];
+        bool is_regex = false;
+        std::string pattern;
+        if (pat.is_object() && pat.has_key("String")) {
+            pattern = pat["String"].as_string();
+        } else if (pat.is_object() && pat.has_key("Regex")) {
+            pattern = pat["Regex"].as_string();
+            is_regex = true;
+        } else {
+            throw std::runtime_error(
+                "HF tokenizer: Replace pattern must be {String|Regex:...}");
+        }
+        return std::make_unique<ReplaceNormalizer>(
+            std::move(pattern), norm["content"].as_string(), is_regex);
+    }
+    if (ntype == "Precompiled") {
+        return std::make_unique<PrecompiledNormalizer>(
+            base64_decode(norm["precompiled_charsmap"].as_string()));
+    }
+    if (ntype == "Sequence") {
+        const JsonValue& list = norm.has_key("normalizers") ? norm["normalizers"]
+                                                            : norm["normalizer"];
+        if (!list.is_array()) {
+            throw std::runtime_error(
+                "HF tokenizer: Sequence normalizer needs a 'normalizers' array");
+        }
+        std::vector<std::unique_ptr<INormalizer>> stages;
+        stages.reserve(list.size());
+        for (const auto& s : list.as_array()) stages.push_back(build_hf_normalizer(s));
+        return std::make_unique<SequenceNormalizer>(std::move(stages));
+    }
+    throw std::runtime_error("HF tokenizer: unsupported normalizer: " + ntype);
 }
 
 // ---------------------------------------------------------------------------
@@ -811,30 +953,23 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
         }
     }
 
-    // normalizer: null = none; NFC/NFKC = Unicode normalization (port of
-    // CPython's unicodedata.normalize; see unicode_normalization.h).
+    // normalizer: null = none; see build_hf_normalizer for the supported
+    // types (NFC/NFKC/NFD/NFKD, BertNormalizer, Sequence, Replace,
+    // StripAccents, Lowercase, Precompiled).
     if (json.has_key("normalizer") && !json["normalizer"].is_null()) {
-        const JsonValue& norm = json["normalizer"];
-        const std::string ntype =
-            norm.is_object() ? norm["type"].as_string() : norm.as_string();
-        if (ntype == "NFC") {
-            tokenizer->normalizer_ =
-                std::make_unique<UnicodeNormalizer>(UnicodeNormalizer::Form::NFC);
-        } else if (ntype == "NFKC") {
-            tokenizer->normalizer_ =
-                std::make_unique<UnicodeNormalizer>(UnicodeNormalizer::Form::NFKC);
-        } else {
-            throw std::runtime_error("HF tokenizer: unsupported normalizer: " + ntype);
-        }
+        tokenizer->normalizer_ = build_hf_normalizer(json["normalizer"]);
     }
 
     // decoder: only ByteLevel occurs for byte-level models; its
     // add_prefix_space is IGNORED on decode (oracle-verified: decode never
     // re-adds a prefix space). Parsed for validation, not applied.
     // Metaspace (unigram files) is fully parsed by the Unigram branch.
+    // WordPiece (BERT files, {prefix, cleanup}) is parsed for validation
+    // only: WordPieceTokenizer::decode already joins `##` continuations and
+    // space-separates word starts, which matches the cleanup=true intent.
     if (json.has_key("decoder") && !json["decoder"].is_null()) {
         const std::string dtype = json["decoder"]["type"].as_string();
-        if (dtype != "ByteLevel" && dtype != "Metaspace") {
+        if (dtype != "ByteLevel" && dtype != "Metaspace" && dtype != "WordPiece") {
             throw std::runtime_error("HF tokenizer: unsupported decoder: " + dtype);
         }
     }
@@ -1115,9 +1250,41 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_hf(const JsonValue& json) {
         for (const auto& [key, value] : vocab_json.as_object()) {
             vocab[key] = static_cast<uint32_t>(value.as_int());
         }
-        const uint32_t unk = static_cast<uint32_t>(model["unk_id"].as_int(0));
+        // unk: tokenizers 0.22.x serializes `unk_token` (a STRING piece; the
+        // id comes from the vocab) — a missing-from-vocab token is a load
+        // error, same as the BPE path. `unk_id` (int) is accepted as a
+        // fallback (GGUF-style files); neither present = id 0 (the
+        // reference's default).
+        uint32_t unk = 0;
+        if (model.has_key("unk_token") && !model["unk_token"].is_null()) {
+            const std::string unk_token = model["unk_token"].as_string();
+            const auto it = vocab.find(unk_token);
+            if (it == vocab.end()) {
+                throw std::runtime_error("HF tokenizer: WordPiece unk_token '" +
+                                         unk_token + "' not in vocabulary");
+            }
+            unk = it->second;
+        } else if (model.has_key("unk_id") && !model["unk_id"].is_null()) {
+            unk = static_cast<uint32_t>(model["unk_id"].as_int());
+        }
+        const std::string prefix =
+            model.has_key("continuing_subword_prefix") &&
+                    !model["continuing_subword_prefix"].is_null()
+                ? model["continuing_subword_prefix"].as_string()
+                : "##";
+        const size_t max_chars =
+            static_cast<size_t>(model["max_input_chars_per_word"].as_int(100));
+        WordPieceTokenizer::PreTokenize pre;
+        if (json.has_key("pre_tokenizer") && !json["pre_tokenizer"].is_null()) {
+            pre = build_hf_pre_tokenizer(json["pre_tokenizer"]);
+        }
+        // drop_word_on_oov = the 0.22.2 whole-word-UNK semantics (a word
+        // with any OOV fragment, or longer than max_chars code points, is
+        // one unk).
         tokenizer->tokenizer_ = std::make_unique<WordPieceTokenizer>(
-            std::move(vocab), unk, "##", 100);
+            std::move(vocab), unk, std::move(prefix), max_chars,
+            /*word_start_marker=*/"", /*drop_word_on_oov=*/true,
+            /*gguf_wpm=*/false, std::move(pre));
     } else if (mtype == "Unigram") {
         // 0.22.x HF schema: vocab is [[token, score], ...] (a map form is
         // rejected by the tokenizers wheel; tekom accepts it leniently with

@@ -303,13 +303,14 @@ inline detail::Normalized normalize(const std::vector<uint32_t>& in, bool kf) {
 namespace tekom {
 
 /**
- * @brief Unicode NFC / NFKC normalizer (HF "normalizer" type).
+ * @brief Unicode NFC / NFKC / NFD / NFKD normalizer (HF "normalizer" type).
  *
  * Port of CPython's unicodedata.normalize; see unicode_normalization.h.
+ * NFD / NFKD run the decomposition phase only (no composition).
  */
 class UnicodeNormalizer : public INormalizer {
 public:
-    enum class Form { NFC, NFKC };
+    enum class Form { NFC, NFKC, NFD, NFKD };
 
     explicit UnicodeNormalizer(Form form) : form_(form) {}
 
@@ -324,8 +325,10 @@ public:
             starts.push_back(p);
             cps.push_back(unicode::utf8_next(text, p));
         }
-        const unicode::detail::Normalized n =
-            unicode::normalize(cps, form_ == Form::NFKC);
+        const bool compose = (form_ == Form::NFC || form_ == Form::NFKC);
+        const unicode::detail::Normalized n = compose
+            ? unicode::normalize(cps, form_ == Form::NFKC)
+            : unicode::detail::decompose(cps, form_ == Form::NFKD);
         std::string result;
         result.reserve(text.size());
         std::vector<std::pair<std::size_t, std::size_t>> offsets;

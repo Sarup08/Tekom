@@ -57,29 +57,47 @@ loader:
   end-to-end (the GGUF-aware overload delegates here; the `pre`/`model` hints are
   irrelevant for `.model`).
 - **HuggingFace `tokenizer.json`** — the root has a `model` object with a
-  `model.type` string → `parse_from_hf`. Supports `BPE` (vocab + merges,
-  `ignore_merges`, `added_tokens`, plus the optional `pre_tokenizer` /
-  `normalizer` / `decoder` / `post_processor` objects), `WordPiece` (vocab +
-  `unk_id`), `Unigram` (0.22.x schema: `vocab` as `[[token, score], ...]` pairs —
-  a `{token: ...}` map form is accepted leniently with zero scores — `unk_id`
-  u32/null, `byte_fallback`; encoded by the Viterbi best path, see the
-  Unigram-Viterbi core below), and `WordLevel` (flat vocab, mapped onto
-  `UnigramTokenizer` — greedy longest-match, UNK per code point, the VocabOnly
-  behavior). A flat `string → int` root object (e.g. an HF `vocab.json`) also maps
-  to `UnigramTokenizer`.
+  `model.type` string → `parse_from_hf`. Some real files omit `model.type`;
+  it is then inferred exactly as the 0.22.2 wheel does: `merges` ⇒ BPE;
+  a `token → int` vocab ⇒ WordPiece; a `[[token, score], ...]` pair-array
+  vocab ⇒ Unigram (this is how BERT and ALBERT sidecars load). Supports
+  `BPE` (vocab + merges, `ignore_merges`, `added_tokens`, plus the optional
+  `pre_tokenizer` / `normalizer` / `decoder` / `post_processor` objects),
+  `WordPiece` (vocab + `unk_token` STRING → its vocab id [missing from the
+  vocab is a load error], `unk_id` int as fallback,
+  `continuing_subword_prefix`, `max_input_chars_per_word`, optional
+  `pre_tokenizer` — see the WordPiece core section), `Unigram` (0.22.x schema:
+  `vocab` as `[[token, score], ...]` pairs — a `{token: ...}` map form is
+  accepted leniently with zero scores — `unk_id` u32/null, `byte_fallback`;
+  encoded by the Viterbi best path, see the Unigram-Viterbi core below), and
+  `WordLevel` (flat vocab, mapped onto `UnigramTokenizer` — greedy
+  longest-match, UNK per code point, the VocabOnly behavior). A flat
+  `string → int` root object (e.g. an HF `vocab.json`) also maps to
+  `UnigramTokenizer`.
 - **Legacy tekom custom schema** — the root has a `type` string
   (`bpe` / `wordpiece` / `unigram`) → the original dispatch below.
 
 `parse_from_json` / `parse_from_hf` (both):
 
-- For the HF path: a `null`/`NFC`/`NFKC` `normalizer` is accepted (real
-  normalization, `unicode_normalization.*`); any other type (e.g. SPM's
-  `Precompiled`) throws; `decoder` must be `ByteLevel` (options parsed, not
-  applied — decode never re-adds a prefix space) or `Metaspace` (fully applied by
-  the Unigram-Viterbi core); `post_processor` must be `ByteLevel` (validated,
-  no-op), `RobertaProcessing`, `BertProcessing`, or `TemplateProcessing` — the
-  template replaces the legacy BOS/EOS append in `encode` and is applied
-  unconditionally (the engine always uses `add_special_tokens` semantics);
+- For the HF path: `normalizer` accepts `null`, the bare forms `NFC` /
+  `NFKC` / `NFD` / `NFKD` (real normalization, `unicode_normalization.*`),
+  `BertNormalizer` (clean_text / handle_chinese_chars / strip_accents [null
+  follows lowercase] / lowercase — pinned 0.22.2 bert.rs), `Sequence`
+  (recurses over `normalizers`), `Replace` (`{String|Regex}` pattern),
+  `StripAccents` (NFKD + drop `\p{Mn}`), `Lowercase` (Unicode simple case
+  mapping, wheel-pinned table — distinct from the ASCII-only normalizer the
+  GGUF bert path pins), and `Precompiled` (a sentencepiece
+  `precompiled_charsmap`, base64; the Dart double-array trie is decoded and
+  applied per code point, shortest prefix wins — see the gaps note on
+  grapheme keys). Anything else throws. `decoder` must be `ByteLevel`
+  (options parsed, not applied — decode never re-adds a prefix space),
+  `Metaspace` (fully applied by the Unigram-Viterbi core), or `WordPiece`
+  (BERT files; parsed for validation — `WordPieceTokenizer::decode` already
+  joins `##` continuations and space-separates word starts); `post_processor`
+  must be `ByteLevel` (validated, no-op), `RobertaProcessing`,
+  `BertProcessing`, or `TemplateProcessing` — the template replaces the legacy
+  BOS/EOS append in `encode` and is applied unconditionally (the engine always
+  uses `add_special_tokens` semantics);
   `model.merges` accepts both the `[[a, b], ...]` (Qwen) and the
   `["a b", ...]` (Mistral-style, e.g. Cyber-Tiel) wire forms — in byte-level
   vocab strings the space byte is always `U+0120`, so the ASCII space in the
@@ -330,6 +348,26 @@ byte-level errors.
   - Verified against the nomic-embed-text-v1.5 GGUF (30522 vocab): 5 corpus
     texts encode to exactly the HF-sidecar wheel ids (continuations like
     `##45`/`##1` stored bare in the GGUF).
+- **HF sidecar mode** (`drop_word_on_oov=true`, the `parse_from_hf`
+  `WordPiece` path — pinned tokenizers 0.22.2 `WordPiece::tokenize`):
+  - `unk` = `model.unk_token` (a STRING; its id comes from the vocab, and a
+    token missing from the vocab is a load error) or `model.unk_id` (int
+    fallback); `continuing_subword_prefix` (default `##`) and
+    `max_input_chars_per_word` (default 100) come from the file.
+  - **Whole-word UNK**: a word longer than `max_input_chars_per_word`
+    CODE POINTS, or a word with any OOV fragment, is ONE unk (there is no
+    per-char or fused-UNK mode in 0.22.2). Candidates are the full word
+    remainder shrunk by one code point at a time — char-exact, not
+    byte-capped.
+  - `pre_tokenizer` is the file's (`BertPreTokenizer` = split on Unicode
+    whitespace [removed] then isolate each punctuation char in every piece —
+    including `^` and `` ` ``, which are Sk, not `\p{P}`; any other stage
+    from the pluggable set works). No `pre_tokenizer` = whitespace split.
+  - Verified against the pinned 0.22.2 wheel on the real
+    `bert-base-uncased` sidecar (WordPiece; bare vocab, no `▁` markers) and
+    `albert-base-v2` (loaded as Unigram — the wheel infers the same): 56/56
+    texts encode to exactly the wheel ids, and the committed
+    `wf_bert`/`wf_albert` fixtures (test_wordpiece_hf) pin 20 more.
 
 **Unigram-Viterbi** (`unigram_viterbi.*`) — the HF `type:"Unigram"` core
 (pinned tokenizers 0.22.x `encode_optimized`, deterministic alpha=0 path;
@@ -498,12 +536,18 @@ token IDs (uint32_t)
 - **Unigram-Viterbi is deterministic best-path only.** The `tokenizers` Unigram
   model also has NBest (`alpha > 0`) and sampling modes; tekm implements the
   deterministic alpha=0 path (what `encode()` returns by default). The map-form
-  `vocab` is accepted leniently (the wheel rejects it) with zero scores. The
-  `Precompiled` normalizer throws, so real SPM-trained unigram files (t5/mt5)
-  cannot load yet — roadmap C2 owns the real-file validation (the `t5_corpus`
-  test slot self-skips on that throw and runs once the normalizer lands).
-- **WordPiece `max_chars_per_word`** caps prefix length; unknown prefixes fall back
-  to the unk ID one character at a time.
+  `vocab` is accepted leniently (the wheel rejects it) with zero scores.
+- **`Precompiled` normalizer is applied per code point, not per grapheme
+  cluster.** The sentencepiece Dart double-array is walked byte-by-byte from
+  each code-point start (first/shortest prefix wins), so charts whose keys
+  span multiple code points (grapheme-cluster keys, as sentencepiece itself
+  supports) can miss. Real SPM charts in the wild (BERT/ALBERT) use
+  single-code-point keys only, and the wheel's ALBERT file is covered
+  (56/56 parity incl. its five-mapping charsmap); no corpus has ever needed
+  multi-code-point keys.
+- **WordPiece `max_chars_per_word` (legacy path)** caps prefix length; unknown
+  prefixes fall back to the unk ID one character at a time. The HF sidecar
+  path instead yields ONE whole-word unk (see the WordPiece section).
 - **`json_parser.h`** is a known high-complexity hotspot (cognitive complexity ≥ 18).
 - **`FixedLength` is assumed to be the last pre-tokenizer stage** (the only shape in
   real sequences, e.g. `[ByteLevel, FixedLength]`); a stage after it would run on

@@ -1,5 +1,6 @@
 #include "tekom/tokenizer/wordpiece_tokenizer.h"
 #include "tekom/tokenizer/unicode_classes.h"
+#include "tekom/tokenizer/utf8.h"
 #include <stdexcept>
 #include <sstream>
 #include <algorithm>
@@ -30,13 +31,15 @@ WordPieceTokenizer::WordPieceTokenizer(
     size_t max_chars_per_word,
     std::string word_start_marker,
     bool drop_word_on_oov,
-    bool gguf_wpm
+    bool gguf_wpm,
+    PreTokenize pre_tokenize
 ) : unk_token_id_(unk_token_id),
     continuation_marker_(std::move(continuation_marker)),
     max_chars_per_word_(max_chars_per_word),
     word_start_marker_(std::move(word_start_marker)),
     drop_word_on_oov_(drop_word_on_oov),
-    gguf_wpm_(gguf_wpm) {
+    gguf_wpm_(gguf_wpm),
+    pre_tokenize_(std::move(pre_tokenize)) {
     if (vocab.empty()) {
         throw std::runtime_error("WordPiece tokenizer: vocabulary cannot be empty");
     }
@@ -81,6 +84,52 @@ std::vector<uint32_t> WordPieceTokenizer::split_word(const std::string& word) co
                 return tokens;
             }
             i += matched;
+        }
+        return tokens;
+    }
+
+    if (drop_word_on_oov_) {
+        // tokenizers 0.22.2 WordPiece::tokenize: the WHOLE word is one unk
+        // if it exceeds max_input_chars_per_word code points or any fragment
+        // is OOV (there is no per-char/fused UNK in this mode). Candidates
+        // are the full remainder of the word shrunk by one code point at a
+        // time (char-exact, not byte-capped). Returns empty; encode() turns
+        // that into the single unk.
+        std::vector<size_t> starts;
+        starts.reserve(32);
+        starts.push_back(0);
+        for (size_t i = 0; i < word.size();) {
+            size_t n = i;
+            bool v = true;
+            utf8_decode(word, n, v);  // invalid byte -> FFFD, advance 1
+            starts.push_back(n);
+            i = n;
+        }
+        if (starts.size() - 1 > max_chars_per_word_) {
+            return tokens;
+        }
+        size_t pos = 0;  // index into starts
+        bool first = true;
+        while (pos < starts.size() - 1) {
+            bool found = false;
+            for (size_t end = starts.size() - 1; end > pos; --end) {
+                const std::string candidate =
+                    word.substr(starts[pos], starts[end] - starts[pos]);
+                const std::string to_lookup =
+                    first ? candidate : continuation_marker_ + candidate;
+                auto it = vocab_.find(to_lookup);
+                if (it != vocab_.end()) {
+                    tokens.push_back(it->second);
+                    pos = end;
+                    first = false;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                tokens.clear();
+                return tokens;
+            }
         }
         return tokens;
     }
@@ -141,10 +190,13 @@ std::vector<uint32_t> WordPieceTokenizer::split_word(const std::string& word) co
 std::vector<uint32_t> WordPieceTokenizer::encode(const std::string& text) const {
     std::vector<uint32_t> tokens;
 
-    // Split text into words (llama.cpp WPM word splitting for GGUF-embedded
-    // vocabularies; plain whitespace otherwise).
+    // Split text into words: a pluggable HF pre-tokenizer when set
+    // (BertPreTokenizer etc.); else llama.cpp WPM word splitting for
+    // GGUF-embedded vocabularies; else plain whitespace.
     std::vector<std::string> words;
-    if (gguf_wpm_) {
+    if (pre_tokenize_) {
+        words = pre_tokenize_(text);
+    } else if (gguf_wpm_) {
         words = preprocess_words(text);
     } else {
         std::istringstream iss(text);
@@ -153,6 +205,7 @@ std::vector<uint32_t> WordPieceTokenizer::encode(const std::string& text) const 
     }
 
     for (const std::string& word : words) {
+        if (word.empty()) continue;  // pre-tokenizers may emit empty pieces
         // Split the word into subwords
         auto word_tokens = split_word(word);
 

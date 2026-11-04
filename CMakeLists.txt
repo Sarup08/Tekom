@@ -120,6 +120,7 @@ add_library(tekom_tokenizer STATIC
     src/tokenizer/pretokenizer.cpp
     src/tokenizer/unicode_classes.cpp
     src/tokenizer/unicode_normalization.cpp
+    src/tokenizer/unicode_lowercases.cpp
     src/tokenizer/regex_split.cpp
     src/tokenizer/bpe_tokenizer.cpp
     src/tokenizer/wordpiece_tokenizer.cpp
@@ -203,6 +204,7 @@ add_library(tekom STATIC
     src/tokenizer/pretokenizer.cpp
     src/tokenizer/unicode_classes.cpp
     src/tokenizer/unicode_normalization.cpp
+    src/tokenizer/unicode_lowercases.cpp
     src/tokenizer/regex_split.cpp
     src/tokenizer/bpe_tokenizer.cpp
     src/tokenizer/wordpiece_tokenizer.cpp

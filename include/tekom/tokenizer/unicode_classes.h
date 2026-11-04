@@ -32,6 +32,11 @@ extern const std::size_t kNumberRangeCount;
 extern const Range kMarkRanges[];
 extern const std::size_t kMarkRangeCount;
 
+// \p{Mn} -- nonspacing marks (the subset \p{M} drops for accent stripping;
+// BertNormalizer / StripAccents remove exactly these after decomposition).
+extern const Range kNonspacingMarkRanges[];
+extern const std::size_t kNonspacingMarkRangeCount;
+
 // Letter subcategories (o200k / FLINT / GPT4O pre-tokenizer letter classes).
 extern const Range kUpperLetterRanges[];
 extern const std::size_t kUpperLetterRangeCount;
@@ -72,6 +77,9 @@ inline bool is_number(uint32_t cp) {
 }
 inline bool is_mark(uint32_t cp) {
     return in_ranges(kMarkRanges, kMarkRangeCount, cp);
+}
+inline bool is_mark_nonspacing(uint32_t cp) {
+    return in_ranges(kNonspacingMarkRanges, kNonspacingMarkRangeCount, cp);
 }
 inline bool is_upper_letter(uint32_t cp) {
     return in_ranges(kUpperLetterRanges, kUpperLetterRangeCount, cp);
