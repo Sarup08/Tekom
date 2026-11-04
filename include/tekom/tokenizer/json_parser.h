@@ -206,10 +206,21 @@ public:
 private:
     const std::string& data_;
     size_t pos_;
+    size_t depth_;
 
-    explicit JsonParser(const std::string& json) : data_(json), pos_(0) {}
+    // Nesting ceiling: real tokenizer.json files are 3-4 levels deep; 256 is a
+    // 64x margin, and it bounds the recursive-descent stack on hostile input
+    // (a 1M-deep "[[[[..." used to blow the stack -> SIGSEGV, uncatchable).
+    static constexpr size_t kMaxDepth = 256;
+
+    explicit JsonParser(const std::string& json) : data_(json), pos_(0), depth_(0) {}
 
     JsonValue parse_value() {
+        if (depth_ > kMaxDepth) {
+            throw std::runtime_error("JSON nesting too deep");
+        }
+        ++depth_;
+        struct DepthGuard { size_t* d; ~DepthGuard() { --*d; } } guard{&depth_};
         skip_whitespace();
         if (pos_ >= data_.size()) {
             throw std::runtime_error("Unexpected end of JSON");
