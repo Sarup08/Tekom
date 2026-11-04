@@ -7,6 +7,8 @@
 #include <iostream>
 #include <algorithm>
 #include <cstring>
+#include <cstdint>
+#include <stdexcept>
 
 namespace tekom {
 
@@ -77,8 +79,34 @@ void llama_model::parse_gguf() {
     // vocabulary and dims[0] the embedding dimension.
     const llama_tensor_info* emb = get_tensor_info("token_embd.weight");
     if (emb && emb->shape.size() == 2) {
+        // Dims are untrusted i64s from the file; out-of-range values would
+        // wrap in the int32 casts below.
+        if (emb->shape[0] <= 0 || emb->shape[1] <= 0 ||
+            emb->shape[0] > INT32_MAX || emb->shape[1] > INT32_MAX) {
+            throw std::runtime_error("GGUF: token_embd dimensions out of range: " +
+                std::to_string(emb->shape[0]) + "x" + std::to_string(emb->shape[1]));
+        }
         if (meta_.n_vocab <= 0) meta_.n_vocab = static_cast<int32_t>(emb->shape[1]);
         if (meta_.n_embd <= 0)  meta_.n_embd  = static_cast<int32_t>(emb->shape[0]);
+    }
+
+    // Validate the declared vocabulary against the actual LM-head geometry.
+    // The sampler indexes logits[0..n_vocab) on the first request and the
+    // logits row is as wide as the output projection (output.weight, or the
+    // tied token_embd), so a file whose vocab.size metadata overshoots the
+    // tensor dims would read out of bounds, or resize to multi-GB and
+    // terminate, on the first request. Fail at load instead (audit B2).
+    const llama_tensor_info* lm_head = get_tensor_info("output.weight");
+    if (!lm_head || lm_head->shape.size() != 2) lm_head = emb;
+    if (lm_head && lm_head->shape.size() == 2 && meta_.n_vocab > 0) {
+        if (lm_head->shape[1] <= 0 || lm_head->shape[1] > INT32_MAX) {
+            throw std::runtime_error("GGUF: LM head vocabulary dimension out of range");
+        }
+        if (meta_.n_vocab > static_cast<int32_t>(lm_head->shape[1])) {
+            throw std::runtime_error("GGUF: vocab.size (" +
+                std::to_string(meta_.n_vocab) + ") exceeds LM head row count (" +
+                std::to_string(lm_head->shape[1]) + ")");
+        }
     }
 }
 
