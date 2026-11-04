@@ -1079,6 +1079,13 @@ void llama_server::server_loop() {
             continue;
         }
 
+        // accept() inherits the listen socket's O_NONBLOCK (macOS): restore
+        // blocking, or the first recv can EAGAIN on a request still in flight
+        // from a client that sent right after connect — the loop would treat
+        // that as an empty request, close early, and RST the response.
+        // read_full_request's SO_RCVTIMEO still bounds a stalled client.
+        int cflags = fcntl(client_fd, F_GETFL, 0);
+        fcntl(client_fd, F_SETFL, cflags & ~O_NONBLOCK);
         accept_connection(client_fd);
     }
 
@@ -1106,10 +1113,15 @@ void llama_server::accept_connection(int client_fd) {
         resp.set_text("Request body exceeds the maximum size limit");
         std::string out = resp.to_raw();
         send(client_fd, out.c_str(), out.size(), 0);
+        // Discard unread request data before close: a bare close() with
+        // unread bytes in the receive buffer sends RST, which can wipe the
+        // response just written (the client sees a reset, not the 413).
+        shutdown(client_fd, SHUT_RD);
         close(client_fd);
         return;
     }
     if (raw.empty()) {
+        shutdown(client_fd, SHUT_RD);
         close(client_fd);
         return;
     }
@@ -1134,6 +1146,7 @@ void llama_server::accept_connection(int client_fd) {
     std::string response_raw = resp.to_raw();
 
     send(client_fd, response_raw.c_str(), response_raw.size(), 0);
+    shutdown(client_fd, SHUT_RD);
     close(client_fd);
 }
 

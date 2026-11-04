@@ -228,7 +228,10 @@ TEST(request_oversize_returns_413) {
 
     // Server still accepts after the 413.
     int fd2 = open_client(cfg.port);
-    ::send(fd2, "GET / HTTP/1.1\r\nhost: t\r\n\r\n", 25, 0);
+    // Full 27-byte request: a truncated one never completes the header, so
+    // the server holds it until the recv timeout before answering.
+    const std::string get = "GET / HTTP/1.1\r\nhost: t\r\n\r\n";
+    ::send(fd2, get.data(), get.size(), 0);
     CHECK(body_contains(read_until_eof(fd2), "HTTP/1.1"));
     ::close(fd2);
     server.stop();
