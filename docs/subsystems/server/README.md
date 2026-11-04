@@ -117,6 +117,12 @@ POST /v1/chat/completions
   stream? → SSE chunks : JSON chat.completion
 ```
 
+`/v1/completions` (legacy) uses the same `parse_chat_request()`: a top-level
+`"prompt"` string field sets the prompt, else the first message's content.
+`/v1/messages` uses `parse_anthropic_request()`, which tracks each
+message's role/content by position (an N-message body yields N distinct
+messages; array-form `"content"` blocks are skipped, not stringified).
+
 If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, generation is synthetic (seeded RNG), and responses are the placeholder tokens. When a model is loaded, `tokenize()`/`detokenize()` go through the model's real `Tokenizer`, so prompt lengths and generated text reflect the model's actual vocabulary.
 
 ## CLI flags

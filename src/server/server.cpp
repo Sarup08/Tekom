@@ -15,6 +15,7 @@
 #include <sstream>
 #include <iomanip>
 #include <random>
+#include <utility>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -329,6 +330,7 @@ chat_completion_request llama_server::parse_chat_request(const std::string& body
     req.frequency_penalty = extract_float("frequency_penalty", 0.0f);
     req.presence_penalty = extract_float("presence_penalty", 0.0f);
     req.repeat_penalty = extract_float("repetition_penalty", req.repeat_penalty);
+    req.prompt = extract_string("prompt");
 
     // ── Parameter clamping & validation (security safeguards) ──
     // Clamp max_tokens to prevent excessive memory allocation
@@ -450,16 +452,54 @@ chat_completion_request llama_server::parse_anthropic_request(const std::string&
     req.temperature = req.anthropic_temperature;
     req.max_tokens = req.anthropic_max_tokens;
 
-    // Convert Anthropic messages to OpenAI format
-    std::string search_role = "\"role\":";
-    size_t pos = 0;
-    while ((pos = body.find(search_role, pos)) != std::string::npos) {
-        std::string role = extract_string("role");
-        std::string content = extract_string("content");
-        if (!role.empty() && !content.empty()) {
-            req.messages.push_back({{"role", role}, {"content", content}});
+    // Convert Anthropic messages to OpenAI format. The parse must be
+    // position-tracked (same algorithm as parse_chat_request): the
+    // unscoped extract_string searches from offset 0 and would return the
+    // FIRST message's role/content for every "role" occurrence, pushing
+    // message 1 N times on an N-message body. Array-form content
+    // ([{"type":"text",...}]) is skipped, matching the previous behavior.
+    auto extract_string_at = [&](size_t from, const std::string& key)
+        -> std::pair<std::string, size_t> {
+        std::string search = "\"" + key + "\":";
+        auto pos = body.find(search, from);
+        if (pos == std::string::npos) return {"", 0};
+        pos += search.size();
+        while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+        if (pos >= body.size() || body[pos] != '"') return {"", pos};
+        pos++;
+        std::string result;
+        while (pos < body.size() && body[pos] != '"') {
+            if (body[pos] == '\\' && pos + 1 < body.size()) {
+                pos++;
+                switch (body[pos]) {
+                    case 'n': result += '\n'; break;
+                    case 't': result += '\t'; break;
+                    case 'r': result += '\r'; break;
+                    case '"': result += '"'; break;
+                    case '\\': result += '\\'; break;
+                    default: result += body[pos];
+                }
+            } else {
+                result += body[pos];
+            }
+            pos++;
         }
-        pos += search_role.size();
+        return {result, pos + 1};  // one past the closing quote
+    };
+
+    size_t msg_pos = 0;
+    while (true) {
+        auto role_pos = body.find("\"role\":", msg_pos);
+        if (role_pos == std::string::npos) break;
+        auto role_res = extract_string_at(role_pos, "role");
+        auto content_res = extract_string_at(role_res.second, "content");
+        size_t next = role_pos + 6;
+        if (role_res.second > next) next = role_res.second;
+        if (content_res.second > next) next = content_res.second;
+        if (!role_res.first.empty() && !content_res.first.empty()) {
+            req.messages.push_back({{"role", role_res.first}, {"content", content_res.first}});
+        }
+        msg_pos = next;
     }
 
     return req;
@@ -776,11 +816,11 @@ http_response llama_server::handle_completions(const http_request& req) {
     }
 
     auto chat_req = parse_chat_request(req.body);
-    std::string prompt = "";
-    // Extract prompt from messages or from a "prompt" field
-    auto it = req.body.find("\"prompt\":");
-    if (it != std::string::npos) {
-        prompt = chat_req.messages.empty() ? "" : chat_req.messages[0]["content"];
+    // Legacy /completions API: a top-level "prompt" field wins; otherwise
+    // fall back to the first message (OpenAI-style chat body).
+    std::string prompt = chat_req.prompt;
+    if (prompt.empty() && !chat_req.messages.empty()) {
+        prompt = chat_req.messages[0]["content"];
     }
 
     std::vector<uint32_t> prompt_tokens;
