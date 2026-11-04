@@ -427,6 +427,11 @@ extensions) rather than approximating them.
 - `split(text, behavior)` applies a `Split`: `Isolated` keeps the matched
   pieces, `Removed` keeps the unmatched gaps. The two are complementary and
   reassemble the input.
+- Edge-case parity (verified against Python's `re`): an empty group body
+  (`(?:)` / `()`) is a zero-width no-op that continues the pattern tail — it
+  never ends the match early — and a quantified zero-width assertion
+  (`(?=a)+`, `(?!a)*+`) matches empty, with one repetition satisfying the
+  quantifier minimum.
 - **Backtracking budget (audit R2):** one `find()` / `split()` call may do at
   most `100_000 + 200 × codepoint_count` matcher steps, hard-capped at
   `50_000_000`. The VM is quadratic on hostile pattern×text combos (`a*b` over

@@ -229,10 +229,14 @@ bool first_match(const Node* node, size_t pos, const std::vector<uint32_t>& cps,
                 unsigned k = 0;
                 while (k < n->max) {
                     size_t next = cur;
-                    if (!first_match(n->child, cur, cps, next, work) || next == cur) break;
-                    cur = next;
+                    if (!first_match(n->child, cur, cps, next, work)) break;
                     ++k;
-                    checks.push_back(cur);
+                    checks.push_back(next);  // == cur for a zero-width child
+                    // A zero-width child (lookahead, anchor) cannot advance:
+                    // one repetition satisfies min and the loop stops. This
+                    // is how (?=a)+ matches empty, as in Python.
+                    if (next == cur) break;
+                    cur = next;
                 }
                 if (checks.size() < n->min) break;
                 const size_t lo = (n->min == 0) ? 0 : n->min - 1;
@@ -544,6 +548,11 @@ struct Parser {
     Node* finish_group(Node* body) {
         if (i >= p.size() || p[i] != ')') fail("missing ')'");
         ++i;
+        // An empty group body parses to an End node, but End is the matcher's
+        // "match complete" terminal — only right at top level or as an empty
+        // alternation branch. Inside a group it must continue into the
+        // pattern tail (a(?:)b still has to match the b).
+        if (body->kind == K::End) body = make_node(K::Zero);
         return body;
     }
 
