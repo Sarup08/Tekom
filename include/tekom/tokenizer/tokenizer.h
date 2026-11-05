@@ -1,7 +1,6 @@
 #pragma once
 #include "tekom/tokenizer/tokenizer_base.h"
 #include "tekom/tokenizer/normalizer.h"
-#include "tekom/tokenizer/pretokenizer.h"
 #include "tekom/tokenizer/bpe_tokenizer.h"
 #include "tekom/tokenizer/wordpiece_tokenizer.h"
 #include "tekom/tokenizer/unigram_tokenizer.h"
@@ -20,7 +19,7 @@ namespace tekom {
  * @brief Unified tokenizer orchestrator.
  *
  * Coordinates the full tokenization pipeline:
- *   normalizer → pre_tokenizer → core_tokenizer → post_processor
+ *   normalizer → core_tokenizer (pre-tokenization + merges) → post_processor
  *
  * Supports BPE, WordPiece, and Unigram backends loaded from JSON.
  */
@@ -285,14 +284,14 @@ public:
 
 private:
     std::unique_ptr<INormalizer> normalizer_;
-    std::unique_ptr<IPreTokenizer> pre_tokenizer_;
     std::unique_ptr<ITokenizer> tokenizer_;
     uint32_t bos_token_id_ = 0;
     uint32_t eos_token_id_ = 0;
     // True when the JSON sets "add_eos": true (EOS is appended on encode)
     bool add_eos_ = false;
     // BOS is appended whenever the id is > 0 (legacy JSON semantics);
-    // from_gguf narrows this to the GGUF add_bos_token flag.
+    // from_gguf narrows this to the GGUF add_bos_token flag, and the legacy
+    // BPE "add_bos": true path disables it (the core owns the BOS there).
     bool add_bos_ = true;
     // GGUF bert: append this id (add_sep_token) after the post-processor.
     uint32_t sep_id_ = 0;

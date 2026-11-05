@@ -4,7 +4,7 @@ The tokeniser subsystem converts raw UTF-8 text into token IDs and back, using t
 Hugging-Face `tokenizers` pipeline model:
 
 ```
-normalizer → pre-tokenizer → core tokeniser → post-processor (BOS/EOS)
+normalizer → core tokeniser (pre-tokenization + merges) → post-processor (BOS/EOS)
 ```
 
 Three core algorithms are supported and selected at load time — BPE, WordPiece, and
@@ -108,13 +108,14 @@ loader:
   llama.cpp's `llama-bpe` hardcodes BOS-on-encode and never appends EOS, and this
   mirrors that: `MiniCPM5`'s tokenizer.json sets `"add_bos": true`. When `add_eos`
   is set, EOS is appended on encode).
-- `encode(text)` runs the four stages:
+- `encode(text)` runs the stages:
   1. **Normalizer** (if present) — transforms the text.
-  2. **Pre-tokenizer** (if present) — splits into `Split`s; otherwise the whole
-     string is one split.
-  3. **Core tokeniser** — runs on each split's text and concatenates the IDs.
-  4. **Post-processor** — prepends BOS (when its ID is > 0); appends EOS only if
-     `add_eos` was set (and its ID is > 0).
+  2. **Core tokeniser** — runs on the whole text (pre-tokenization is the
+     core's job; each core owns its pre-tokenizer).
+  3. **Post-processor** — prepends BOS when `add_bos_` is enabled and its
+     ID is > 0 (the legacy BPE `"add_bos": true` path disables it — the core
+     owns the BOS there, so no double `<s>`); appends EOS only if `add_eos`
+     was set (and its ID is > 0).
 - `decode(tokens)` strips BOS/EOS, runs the core decoder, then returns the text.
   Whitespace is carried in the tokens themselves (GPT-2 byte char `U+0120` for
   byte-level BPE, `U+2581`/`' '` for SentencePiece, literal space tokens
@@ -377,7 +378,8 @@ oracle-verified against the 0.22.2 wheel on the `uv_a`–`uv_d` corpora):
   → Viterbi best path over each piece: DP over UTF-8 byte positions; candidates
   are vocab tokens matching a prefix, in increasing length (a map prefix-extension
   is an exact equivalent of the reference trie walk); a node updates only on a
-  STRICTLY better score (ties keep the first, i.e. shortest, candidate). No vocab
+  STRICTLY better score; a node's candidates arrive longest-first (earliest
+  start position first), so a tie keeps the LONGEST candidate. No vocab
   token for the next char adds one UNK edge scored `min_score − 10`; missing
   `unk_id` there is an encode error, and a strictly better path already landing
   on the same node suppresses the insertion (matching the reference).
@@ -458,7 +460,8 @@ pre-tokenizer patterns use: alternation, `(?i:...)` scoped case-insensitivity,
 `\p{L}` / `\p{N}` / `\p{M}` / `\s` / `\S` property classes (via the
 `unicode_classes.*` tables), lookaheads, greedy `+`/`*`/`{n,m}` quantifiers, and
 character classes. It **throws** on unsupported constructs (the `.` wildcard,
-ranges involving `\p`/`\s` classes, inverted class ranges, other group
+ranges involving `\p`/`\s` classes, inverted class ranges like `[z-a]`,
+empty character classes `[]`/`[^]`, other group
 extensions) rather than approximating them.
 
 - `find(text)` returns the leftmost-first match spans (byte offsets), including
@@ -555,9 +558,11 @@ token IDs (uint32_t)
   the chunks, which real files never do. `shortcut:` run later stages per chunk
   when a real file places FixedLength mid-sequence.
 - **`RegexSplitter` is a PCRE subset.** The `.` wildcard, ranges involving
-  property classes, inverted class ranges, and other group extensions throw; the
-  supported set (incl. lazy quantifiers, unscoped flags, `\P{...}`, empty/inverted
-  classes) is pinned by the 5896-case `regex_cases.inc` oracle fuzz
+  property classes, inverted class ranges, empty character classes
+  (`[]`/`[^]`), and other group extensions throw; the
+  supported set (incl. lazy quantifiers, unscoped flags, `\P{...}`, and
+  empty-brace quantifiers `a{}`/`a{,}` accepted as `a{0}`/`a{0,}`, matching
+  Python) is pinned by the 5896-case `regex_cases.inc` oracle fuzz
   (Qwen / Cyber-Tiel / GPT-2 patterns).
 - **The ByteLevel decoder's `add_prefix_space` is ignored** on decode
   (oracle-verified); the Metaspace decoder applies its prepend scheme instead

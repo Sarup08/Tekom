@@ -872,6 +872,9 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_json(const JsonValue& json) {
         tokenizer->tokenizer_ = std::make_unique<BPETokenizer>(
             std::move(vocab), std::move(merges), unk_token_id, 0, add_bos
         );
+        // Like the GGUF path: when the core owns the BOS the orchestrator
+        // must not prepend a second one (double "<s>").
+        if (add_bos) tokenizer->add_bos_ = false;
 
     } else if (type_str == "wordpiece") {
         // Extract vocab
@@ -1413,24 +1416,14 @@ std::vector<uint32_t> Tokenizer::core_encode(const std::string& text) const {
 
 std::vector<uint32_t> Tokenizer::core_encode_normalized(
         const std::string& text) const {
-    std::string current_text = text;
-
-    // Step 2: Pre-tokenizer
+    // Step 2: Pre-tokenization is the core tokenizer's job (each core owns
+    // its own pre-tokenizer); the whole text is one split.
     std::vector<std::string> splits;
-    if (pre_tokenizer_) {
-        std::vector<Split> split_results = pre_tokenizer_->pre_tokenize(current_text);
-        splits.reserve(split_results.size());
-        for (auto& split : split_results) {
-            splits.push_back(std::move(split.text));
-        }
-    } else {
-        // No pre-tokenizer: treat entire text as one split
-        splits.push_back(current_text);
-    }
+    splits.push_back(text);
 
     // Step 3: Core tokenizer on each split
     std::vector<uint32_t> tokens;
-    if (current_text.empty()) {
+    if (text.empty()) {
         // Empty input: let the core tokenizer handle it (e.g. byte-level BPE
         // with add_bos emits the BOS token for empty text, matching
         // llama.cpp). Skipping empty splits here would drop that.

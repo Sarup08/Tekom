@@ -12,9 +12,13 @@
 
 #include "tekom/test/test_common.h"
 #include "tekom/tokenizer/json_parser.h"
+#include "tekom/tokenizer/tokenizer.h"
 #include "tekom/tokenizer/wordpiece_tokenizer.h"
 
 #include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -34,6 +38,22 @@ std::unordered_map<std::string, uint32_t> make_vocab(
 }
 
 const uint32_t UNK = 100;
+
+std::string read_file(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return "";
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+std::string fixture_path(const std::string& name, const std::string& dir) {
+    const std::string c1 = dir + "/" + name;
+    if (!read_file(c1).empty()) return c1;
+    const std::string c2 = "../" + dir + "/" + name;
+    if (!read_file(c2).empty()) return c2;
+    return "";
+}
 
 }  // namespace
 
@@ -129,6 +149,30 @@ TEST(json_surrogate_pair_not_followed_by_low_stays_literal) {
     const std::string s = JsonParser::parse("\"\\ud800\\u0041\"").as_string();
     CHECK(s.size() == 4);  // 3 bytes for D800 + 1 byte 'A'
     CHECK(s[3] == 'A');
+}
+
+// --- F14: legacy BPE "add_bos" must not double-prepend "<s>" --------------
+
+TEST(legacy_bpe_add_bos_single) {
+    // Fixtures: leg_bos_{on,off}_tok.json — minimal legacy BPE files (no
+    // "model" key -> legacy dispatch); "<s>" is vocab id 2 in both.
+    const std::string on =
+        fixture_path("leg_bos_on_tok.json", "tests/tokenizer/fixtures");
+    const std::string off =
+        fixture_path("leg_bos_off_tok.json", "tests/tokenizer/fixtures");
+    if (on.empty() || off.empty()) {
+        std::cout << "[SKIP] legacy_bpe_add_bos: fixture missing\n";
+        return;
+    }
+    // add_bos:true -> the core owns the BOS; the orchestrator must not
+    // prepend a second one (audit F14).
+    const auto tok = Tokenizer::from_file(on);
+    CHECK(tok->encode("ab") == std::vector<uint32_t>({2, 0, 1}));
+
+    // add_bos:false -> the legacy orchestrator behavior (prepend when
+    // bos_token_id > 0) is unchanged: still exactly one BOS.
+    const auto tok2 = Tokenizer::from_file(off);
+    CHECK(tok2->encode("ab") == std::vector<uint32_t>({2, 0, 1}));
 }
 
 TEST_MAIN()
