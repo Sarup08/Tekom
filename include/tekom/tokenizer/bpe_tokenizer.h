@@ -50,13 +50,17 @@ public:
      *                     byte-level vocab; 0 = none)
      * @param end_of_word_token Reserved (unused by byte-level BPE)
      * @param add_bos If true, encode() prepends the BOS token
+     * @param bos_token_id Explicit BOS token id. When non-zero it is used
+     *                     directly; when zero the "<s>" vocab entry is the
+     *                     fallback. decode() skips this id.
      */
     BPETokenizer(
         std::unordered_map<std::string, uint32_t> vocab,
         std::vector<std::pair<std::string, std::string>> merges,
         uint32_t unk_token_id = 0,
         uint32_t end_of_word_token = 0,
-        bool add_bos = false
+        bool add_bos = false,
+        uint32_t bos_token_id = 0
     );
 
     /**
@@ -121,6 +125,7 @@ private:
     std::vector<std::string> inv_vocab_;
     uint32_t unk_token_id_;
     bool add_bos_;
+    uint32_t bos_token_id_ = 0;
 
     /**
      * @brief Run the BPE merge loop on a byte-level character string.

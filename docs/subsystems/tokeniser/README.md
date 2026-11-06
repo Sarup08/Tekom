@@ -47,10 +47,13 @@ pipeline. It is created from a JSON config via `Tokenizer::from_file` /
 - Reads `type` (`bpe` / `wordpiece` / `unigram`) and dispatches to the matching
   core-tokeniser constructor with `vocab`/`merges`/`pieces` from the JSON.
 - Reads `unk_token_id`, `bos_token_id`, `eos_token_id`, and the optional
-  `add_bos` / `add_eos` booleans (`add_bos` is BPE only; both default to false —
-  llama.cpp's `llama-bpe` hardcodes BOS-on-encode and never appends EOS, and this
-  mirrors that: `MiniCPM5`'s tokenizer.json sets `"add_bos": true`. When `add_eos`
-  is set, EOS is appended on encode).
+  `add_bos` / `add_eos` booleans (both default to false — llama.cpp's
+  `llama-bpe` hardcodes BOS-on-encode and never appends EOS, and this mirrors
+  that: `MiniCPM5`'s tokenizer.json sets `"add_bos": true`. When `add_eos` is
+  set, EOS is appended on encode). The wrapper is the **single BOS owner**: it
+  prepends `bos_token_id` in the post-processor, and the BPE core only
+  prepends itself when `add_bos` is set *and* no `bos_token_id` is present
+  (so a config with both never emits a doubled BOS).
 - `encode(text)` runs the four stages:
   1. **Normalizer** (if present) — transforms the text.
   2. **Pre-tokenizer** (if present) — splits into `Split`s; otherwise the whole
@@ -58,7 +61,9 @@ pipeline. It is created from a JSON config via `Tokenizer::from_file` /
   3. **Core tokeniser** — runs on each split's text and concatenates the IDs.
   4. **Post-processor** — prepends BOS (when its ID is > 0); appends EOS only if
      `add_eos` was set (and its ID is > 0).
-- `decode(tokens)` strips BOS/EOS, runs the core decoder, then returns the text
+- `decode(tokens)` strips a leading BOS (when its ID is > 0) and a trailing EOS
+  **only if `add_eos` was set** (a caller-supplied sequence that legitimately
+  ends in EOS survives), runs the core decoder, then returns the text
   (whitespace recovery between words is noted as simplified).
 
 The core tokeniser is polymorphic through `ITokenizer`, so the orchestrator is
@@ -112,10 +117,13 @@ byte-level errors.
   vocabulary filter (llama.cpp behavior — three LaTeX-escape merges in MiniCPM
   have results outside the vocab and can only ever terminate as UNK).
 - Final pieces not in the vocab emit `unk_token_id`.
+- The constructor validates that every vocab piece is made of GPT-2 byte
+  characters and throws at load time otherwise (a non-byte-level vocab would
+  otherwise silently degrade to UNK runs).
 - `decode` maps each ID through the inverse vocab and back through
-  `bytes_to_chars` (byte-character → raw UTF-8 byte); the BOS string (`<s>`) is
-  skipped. `bytes_to_chars`/`chars_to_bytes` are the inverse pair of the GPT-2
-  table.
+  `bytes_to_chars` (byte-character → raw UTF-8 byte); the BOS token is skipped
+  by ID when `bos_token_id` was supplied, by the `<s>` string otherwise.
+  `bytes_to_chars`/`chars_to_bytes` are the inverse pair of the GPT-2 table.
 
 **WordPiece** (`wordpiece_tokenizer.*`)
 - Longest-match-first greedy decoding (Max Subword Algorithm). `split_word` tries

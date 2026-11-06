@@ -61,7 +61,6 @@ int32_t llama_kv_cache_view::alloc_block() {
     if (free_list_.empty()) {
         return -1;
     }
-    if (getenv("TEKOM_KV")&&free_list_.size()<8)std::cerr<<"[ALLOC] taking last "<<free_list_.size()<<" free blocks\n";
     int32_t block_idx = free_list_.back();
     free_list_.pop_back();
 
@@ -100,9 +99,18 @@ void llama_kv_cache_view::dec_ref(int32_t block_idx) {
     }
 }
 
-float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer) {
+// Shared bounds check for key_ptr/value_ptr: token and layer must be in
+// range and the token's block must be a valid, non-negative index.
+bool llama_kv_cache_view::kv_ptr_in_range(int32_t token_idx, int32_t layer) const {
+    if (token_idx < 0 || token_idx >= static_cast<int32_t>(block_table_.size())) return false;
+    if (layer < 0 || layer >= n_layer_) return false;
     int32_t block_idx = block_table_[token_idx];
-    if (block_idx < 0) return nullptr;
+    return block_idx >= 0 && block_idx < total_blocks_;
+}
+
+float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer) {
+    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;
+    int32_t block_idx = block_table_[token_idx];
 
     int32_t offset = block_offsets_[token_idx];
     int32_t kv_per_token = kv_elem_per_token();
@@ -112,8 +120,8 @@ float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer) {
 }
 
 const float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer) const {
+    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;
     int32_t block_idx = block_table_[token_idx];
-    if (block_idx < 0) return nullptr;
 
     int32_t offset = block_offsets_[token_idx];
     int32_t kv_per_token = kv_elem_per_token();
@@ -123,8 +131,8 @@ const float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer) cons
 }
 
 float* llama_kv_cache_view::value_ptr(int32_t token_idx, int32_t layer) {
+    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;
     int32_t block_idx = block_table_[token_idx];
-    if (block_idx < 0) return nullptr;
 
     int32_t offset = block_offsets_[token_idx];
     int32_t kv_per_token = kv_elem_per_token();
@@ -134,8 +142,8 @@ float* llama_kv_cache_view::value_ptr(int32_t token_idx, int32_t layer) {
 }
 
 const float* llama_kv_cache_view::value_ptr(int32_t token_idx, int32_t layer) const {
+    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;
     int32_t block_idx = block_table_[token_idx];
-    if (block_idx < 0) return nullptr;
 
     int32_t offset = block_offsets_[token_idx];
     int32_t kv_per_token = kv_elem_per_token();
@@ -184,7 +192,10 @@ void llama_kv_cache_view::clear() {
 }
 
 bool llama_kv_cache_view::defrag(float threshold) {
-    // Simple defragmentation: move all used blocks to the front
+    // Simple defragmentation: move all used blocks to the front. Tokens map to
+    // blocks via block_table_, so every move must remap the tokens that point
+    // at the source slot (they now live at the destination slot).
+    std::vector<int32_t> remap(static_cast<size_t>(total_blocks_), -1);
     int32_t write_pos = 0;
     for (int32_t read_pos = 0; read_pos < total_blocks_; ++read_pos) {
         if (!blocks_[read_pos]->freed) {
@@ -193,8 +204,14 @@ bool llama_kv_cache_view::defrag(float threshold) {
                 blocks_[write_pos]->freed = false;
                 blocks_[read_pos] = std::make_shared<llama_kv_block>();
                 blocks_[read_pos]->freed = true;
+                remap[read_pos] = write_pos;
             }
             write_pos++;
+        }
+    }
+    for (int32_t t = 0; t < static_cast<int32_t>(block_table_.size()); ++t) {
+        if (block_table_[t] >= 0 && remap[block_table_[t]] != -1) {
+            block_table_[t] = remap[block_table_[t]];
         }
     }
     free_list_.clear();
@@ -496,11 +513,12 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
         head_dim = static_cast<int32_t>(o_info->shape[0] / n_head);
     }
 
-    // Re-initialize kv_cache_ with computed values
-    kv_cache_ = llama_kv_cache_view(n_layer, n_head_kv, head_dim, ctx_size);
+    // The context owns the paged KV cache; the executor attaches to it
+    // below (one view / block table / allocation for the whole request).
+    kv_cache_ = std::make_unique<llama_kv_cache_view>(n_layer, n_head_kv, head_dim, ctx_size);
 
     if (model->kv_cache_type() != "f16") {
-        kv_cache_.set_cache_type(model->kv_cache_type());
+        kv_cache_->set_cache_type(model->kv_cache_type());
     }
 
     // ── Initialize the TransformerExecutor for real inference ──
@@ -539,7 +557,7 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
         exec_config.n_vocab = model->n_vocab();
         exec_config.ctx_size = ctx_size;
         exec_config.head_dim = head_dim;
-        exec_config.block_size = kv_cache_.block_size();
+        exec_config.block_size = kv_cache_->block_size();
         exec_config.rope_freq_base = model->rope_freq_base();
         exec_config.rope_freq_scale = model->rope_freq_scale();
         // LFM2 (and similar hybrid archs) use RoPE only — no additive
@@ -575,7 +593,11 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
         // The WeightDispatcher maps GGUF tensor names (e.g., "tok_embeddings.weight")
         // to executor-expected names (e.g., "token_embd") automatically.
         executor_->load_weights(*model);
-        executor_->init_kv_cache(ctx_size);
+        // Share the context's KV cache with the executor (non-owning).
+        // Without this the executor would keep a second, private cache of
+        // the same size — 2x KV memory, and the context-side block table
+        // would never match what attention actually reads.
+        executor_->attach_kv_cache(kv_cache_.get());
 
         std::cout << "[llama_context] TransformerExecutor initialized with "
                   << n_layer << " layers, " << n_embd << " embd, "
@@ -603,41 +625,12 @@ Tensor llama_context::decode(const llama_batch& batch) {
     int32_t pos = batch.positions[0];
     int32_t seq_id = batch.seq_ids[0];
 
-    // Allocate KV cache blocks for this position.
-    // The paged KV cache maps logical token indices to physical blocks,
-    // enabling efficient memory management for long sequences.
-    for (int32_t i = 0; i < batch.n_tokens; ++i) {
-        int32_t token_idx = pos + i;
-        int32_t first_in_block = (token_idx / kv_cache_.block_size()) * kv_cache_.block_size();
-        int32_t offset_in_block = token_idx % kv_cache_.block_size();
-
-        // Allocate the physical block when entering a new 16-token block.
-        if (kv_cache_.block_table_entry(first_in_block) < 0) {
-            int32_t new_block = kv_cache_.alloc_block();
-            if (new_block >= 0) {
-                kv_cache_.set_block_table_entry(first_in_block, new_block);
-                kv_cache_.set_block_offset(first_in_block, 0);
-            }
-        }
-        if (kv_cache_.block_table_entry(token_idx) < 0) {
-            int32_t leader_block = kv_cache_.block_table_entry(first_in_block);
-            if (leader_block >= 0) {
-                kv_cache_.set_block_table_entry(token_idx, leader_block);
-                kv_cache_.set_block_offset(token_idx, offset_in_block);
-            }
-        }
-    }
-
-    // Apply RoPE to KV cache keys at this position.
-    // This must happen BEFORE the forward pass so that attention can use
-    // properly rotated keys when computing scores against the new query.
-    // For YaRN scaling, we use the extended RoPE variant.
-    apply_rope_to_cached_keys(pos);
-
     // Real inference via TransformerExecutor:
     //   Embedding lookup → Transformer layers → Final RMSNorm → LM head → Logits
-    // The executor handles weight dispatch, attention computation, and FFN.
-    // KV cache management (block allocation, RoPE) is handled by llama_context.
+    // The executor handles weight dispatch, attention computation, and FFN,
+    // and it owns KV-cache block allocation + RoPE-at-write-time on the
+    // shared view (see execute_attention) — no duplicate allocation or
+    // second RoPE pass here.
     Tensor logits;
     if (executor_) {
         llama_batch decode_batch = llama_batch::init(1, 1);
@@ -707,30 +700,9 @@ Tensor llama_context::chunked_prefill(const llama_batch& batch) {
             chunk.add_token(batch.tokens[i], batch.positions[i], seq_id, (i == end - 1));
         }
 
-        // Allocate KV cache blocks for this chunk.
-        // One physical block backs block_size tokens: allocate when entering a
-        // new block, then share it across all tokens in that block.
-        for (int32_t i = start; i < end; ++i) {
-            int32_t token_idx = batch.positions[i];
-            int32_t block_logical = token_idx / kv_cache_.block_size();
-            int32_t first_in_block = block_logical * kv_cache_.block_size();
-            if (kv_cache_.block_table_entry(first_in_block) < 0) {
-                int32_t new_block = kv_cache_.alloc_block();
-                if (new_block < 0) break;
-                // Mark the block leader; followers reuse it below.
-                kv_cache_.set_block_table_entry(first_in_block, new_block);
-                kv_cache_.set_block_offset(first_in_block, 0);
-            }
-            if (kv_cache_.block_table_entry(token_idx) < 0) {
-                int32_t leader_block = kv_cache_.block_table_entry(first_in_block);
-                kv_cache_.set_block_table_entry(token_idx, leader_block);
-                kv_cache_.set_block_offset(token_idx, token_idx % kv_cache_.block_size());
-            }
-        }
-
-        // Forward pass for this chunk.
-        // The executor handles RoPE internally during attention computation.
-        // KV cache block allocation is done above for the paged attention infrastructure.
+        // Forward pass for this chunk. The executor handles KV-cache block
+        // allocation and RoPE internally on the shared view
+        // (execute_attention), so no allocation happens here.
         final_logits = forward_pass(chunk, start);
 
         if (c == 0) {
@@ -775,6 +747,13 @@ std::vector<uint32_t> llama_context::complete(
     int32_t n_predict,
     const llama_sampling_params& params) {
 
+    // complete() is a self-contained request (prompt + n_predict). A previous
+    // request on this context leaves its KV blocks allocated and the block
+    // table pointing at them; the executor derives seq_k from the cache
+    // occupancy, so without this clear it would attend over the stale keys of
+    // the earlier request.
+    kv_cache_->clear();
+
     std::vector<uint32_t> generated;
 
     // Create prompt batch
@@ -799,8 +778,14 @@ std::vector<uint32_t> llama_context::complete(
     // correct the forward pass was.)
     auto last_logits_row = [&](const Tensor& t) -> const float* {
         const auto sh = t.shape();
+        if (sh.dims.empty() || sh.dims.back() <= 0 || sh.size() <= 0) {
+            throw std::runtime_error("complete(): empty logits tensor");
+        }
         int64_t nv = sh.dims.back();
         int64_t n_rows = sh.size() / nv;
+        if (n_rows <= 0) {
+            throw std::runtime_error("complete(): logits tensor has no rows");
+        }
         return static_cast<const float*>(t.data_ptr()) + (n_rows - 1) * nv;
     };
     sampler.init(last_logits_row(logits), n_vocab);
@@ -840,107 +825,14 @@ void llama_context::reset_sequence(int32_t seq_id) {
 void llama_context::reset_all() {
     seq_stats_.clear();
     seq_tokens_.clear();
-    kv_cache_.clear();
+    kv_cache_->clear();
     prefill_chunk_pos_ = 0;
 }
 
 void llama_context::emergency_purge() {
     std::cout << "[emergency_purge] Clearing KV cache and freeing memory" << std::endl;
-    kv_cache_.clear();
+    kv_cache_->clear();
     reset_all();
-}
-
-void llama_context::apply_rope(float* key_data, int32_t position, int32_t n_head, int32_t head_dim) const {
-    // Standard RoPE: rotate pairs of dimensions by position-dependent angle
-    float freq = model_->rope_freq_base();
-    for (int32_t h = 0; h < n_head; ++h) {
-        float* head = key_data + h * head_dim;
-        for (int32_t d = 0; d < head_dim / 2; ++d) {
-            float inv_freq = std::pow(freq, -2.0f * d / head_dim);
-            float angle = position * inv_freq;
-            float cos_val = std::cos(angle);
-            float sin_val = std::sin(angle);
-
-            float x0 = head[2 * d];
-            float x1 = head[2 * d + 1];
-            head[2 * d] = x0 * cos_val - x1 * sin_val;
-            head[2 * d + 1] = x0 * sin_val + x1 * cos_val;
-        }
-    }
-}
-
-void llama_context::apply_rope_yarn(float* key_data, int32_t position, int32_t n_head, int32_t head_dim) const {
-    // YaRN RoPE: scaled RoPE for extended context
-    float base_freq = model_->rope_freq_base();
-    float ext_factor = model_->yarn_ext_factor();
-    float attn_factor = model_->yarn_attn_factor();
-    float beta_fast = model_->yarn_beta_fast();
-    float beta_slow = model_->yarn_beta_slow();
-    int32_t orig_ctx = model_->rope_orig_ctx();
-
-    if (orig_ctx <= 0) orig_ctx = 4096;
-
-    // Dynamic scale factor computation (simplified YaRN)
-    float scale = static_cast<float>(position) / orig_ctx;
-    if (scale > 1.0f) {
-        float dim = static_cast<float>(head_dim);
-        float low_freq_dim = dim * (1.0f - (std::log(scale) / std::log(orig_ctx)));
-        float high_freq_dim = dim - low_freq_dim;
-
-        if (ext_factor >= 0) {
-            low_freq_dim *= ext_factor;
-        }
-        if (attn_factor != 1.0f) {
-            low_freq_dim *= attn_factor;
-        }
-
-        scale = std::max(1.0f, scale);
-    }
-
-    for (int32_t h = 0; h < n_head; ++h) {
-        float* head = key_data + h * head_dim;
-        for (int32_t d = 0; d < head_dim / 2; ++d) {
-            float dim_ratio = static_cast<float>(d) / (head_dim / 2);
-            float freq;
-            if (dim_ratio < (1.0f - scale / (scale + 1.0f))) {
-                freq = base_freq * std::pow(scale, -(2.0f * d) / head_dim) / scale;
-            } else {
-                freq = base_freq * std::pow(scale, -(2.0f * d) / head_dim);
-            }
-            float angle = position * freq;
-            float cos_val = std::cos(angle);
-            float sin_val = std::sin(angle);
-
-            float x0 = head[2 * d];
-            float x1 = head[2 * d + 1];
-            head[2 * d] = x0 * cos_val - x1 * sin_val;
-            head[2 * d + 1] = x0 * sin_val + x1 * cos_val;
-        }
-    }
-}
-
-void llama_context::apply_rope_to_cached_keys(int32_t position) {
-    // Apply RoPE to all cached KV cache keys at the given position.
-    // This ensures that when the scheduler or other components read the
-    // cached keys, they are in the rotated coordinate frame expected by
-    // the attention mechanism.
-    //
-    // Note: The TransformerExecutor also applies RoPE internally during
-    // attention computation. This method handles the cache consistency
-    // layer for components outside the executor.
-    int32_t head_dim = model_->n_embd() / model_->n_head();
-    for (int32_t layer = 0; layer < kv_cache_.n_layer(); ++layer) {
-        for (int32_t h = 0; h < kv_cache_.n_head_kv(); ++h) {
-            float* key = kv_cache_.key_ptr(position, layer);
-            if (key) {
-                if (model_->rope_scaling_yarn()) {
-                    apply_rope_yarn(key + h * head_dim, position, 1, head_dim);
-                } else {
-                    apply_rope(key + h * head_dim, position, 1, head_dim);
-                }
-            }
-        }
-    }
 }
 
 // ─── llama_scheduler ───────────────────────────────────────────────────

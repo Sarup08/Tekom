@@ -31,6 +31,32 @@
 using namespace tekom;
 using namespace tekom::test;
 
+// CPU-reference logits for cross-backend numeric comparison. The synthetic
+// model is deterministic (fixed seed), so the CPU and GPU runs of the same
+// prefill/decode must agree within fp32 tolerance. The CPU test runs first
+// and publishes the reference; the GPU tests compare against it.
+static std::vector<float> g_cpu_prefill_logits;
+static std::vector<float> g_cpu_decode_logits;
+
+static void compare_cpu_reference(const char* name, const float* got, size_t n,
+                                  const std::vector<float>& ref) {
+    if (ref.size() != n) {
+        std::cout << "    " << name << ": no CPU reference (sizes differ) — skipping parity" << std::endl;
+        return;
+    }
+    float max_err = 0.0f;
+    for (size_t i = 0; i < n; ++i) {
+        max_err = std::max(max_err, std::abs(got[i] - ref[i]));
+    }
+    // 1e-5 is deliberately tight: the backends share the same fp32 math, so a
+    // correct GPU path lands at ~1e-7 here, while a layout bug (e.g. head-major
+    // vs token-major attention indexing) shows up at ~1e-4 on this fixture.
+    bool pass = max_err < 1e-5f;
+    std::cout << "    CPU parity " << name << ": max_err=" << max_err
+              << (pass ? " PASS" : " FAIL") << std::endl;
+    CHECK(pass);
+}
+
 
 static void test_operator_gemm(IBackend* backend, const char* backend_name) {
     if (!backend) {
@@ -279,6 +305,7 @@ static void test_transformer_prefill(IBackend* backend, const char* backend_name
     exec_config.n_ff = config.n_ff;
     exec_config.n_vocab = config.n_vocab;
     exec_config.ctx_size = config.ctx_size;
+    exec_config.head_dim = config.n_embd / config.n_head;
     exec_config.rope_freq_base = 10000.0f;
     exec_config.rope_freq_scale = 1.0f;
 
@@ -338,6 +365,12 @@ static void test_transformer_prefill(IBackend* backend, const char* backend_name
 
         CHECK(finite);
         CHECK(non_zero);
+
+        if (finite && backend_name && std::strcmp(backend_name, "CPU") == 0) {
+            g_cpu_prefill_logits.assign(logit_ptr, logit_ptr + n_logits);
+        } else if (finite) {
+            compare_cpu_reference("prefill", logit_ptr, n_logits, g_cpu_prefill_logits);
+        }
     } catch (const std::exception& e) {
         std::cout << "  EXCEPTION: " << e.what() << std::endl;
     }
@@ -377,6 +410,7 @@ static void test_transformer_decode(IBackend* backend, const char* backend_name)
     exec_config.n_ff = config.n_ff;
     exec_config.n_vocab = config.n_vocab;
     exec_config.ctx_size = config.ctx_size;
+    exec_config.head_dim = config.n_embd / config.n_head;
     exec_config.rope_freq_base = 10000.0f;
     exec_config.rope_freq_scale = 1.0f;
 
@@ -429,6 +463,12 @@ static void test_transformer_decode(IBackend* backend, const char* backend_name)
         std::cout << "    finite=" << finite << std::endl;
 
         CHECK(finite);
+
+        if (finite && backend_name && std::strcmp(backend_name, "CPU") == 0) {
+            g_cpu_decode_logits.assign(logit_ptr, logit_ptr + n_logits);
+        } else if (finite) {
+            compare_cpu_reference("decode", logit_ptr, n_logits, g_cpu_decode_logits);
+        }
     } catch (const std::exception& e) {
         std::cout << "  DECODE EXCEPTION: " << e.what() << std::endl;
     }

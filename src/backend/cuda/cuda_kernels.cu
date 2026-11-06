@@ -339,11 +339,18 @@ __global__ void flash_attn_v2_kernel(
     const float* __restrict__ V,   // [N, K]
     float* __restrict__ Out,       // [M, K]
     const int M, const int N, const int K,
-    const float scale, const bool is_causal)
+    const float scale, const bool is_causal,
+    const int32_t* __restrict__ positions)  // [N] logical positions, or nullptr
 {
     // Thread block dimensions
     const int row_idx = blockIdx.y * blockDim.y + threadIdx.y;  // Q row
     const int col_idx = blockIdx.x * blockDim.x + threadIdx.x;  // V col (head_dim)
+
+    // Causal mask on LOGICAL positions (parity with the CPU/Metal kernels):
+    // positions spans the full kv range (cached + current tokens) and Q row
+    // row_idx is the (N - M + row_idx)-th entry. Masking by array index
+    // (n_idx > row_idx) instead made decode (M=1) keep only key 0.
+    const int q_pos = positions ? positions[N - M + row_idx] : row_idx;
 
     // Shared memory for Q tile, K tile, V tile
     extern __shared__ float shared_mem[];
@@ -394,8 +401,9 @@ __global__ void flash_attn_v2_kernel(
         for (int j = 0; j < tile_size; ++j) {
             int n_idx = n_start + j;
 
-            // Check causal mask
-            if (is_causal && n_idx > row_idx) {
+            // Check causal mask (logical positions)
+            const int n_pos = positions ? positions[n_idx] : n_idx;
+            if (is_causal && n_pos > q_pos) {
                 continue;
             }
 
@@ -439,7 +447,8 @@ __global__ void flash_attn_v2_kernel(
 
 void flash_attn_v2_cuda(const float* q, const float* k, const float* v, float* out,
                         int64_t seq_q, int64_t seq_k, int64_t head_dim,
-                        float scale, bool is_causal, cudaStream_t stream) {
+                        float scale, bool is_causal,
+                        const int32_t* positions, cudaStream_t stream) {
     if (seq_q == 0 || seq_k == 0 || head_dim == 0) return;
 
     // Ensure head_dim is divisible by D_TILE
@@ -457,7 +466,7 @@ void flash_attn_v2_cuda(const float* q, const float* k, const float* v, float* o
 
     // Launch kernel
     flash_attn_v2_kernel<<<grid, block, smem_size, stream>>>(
-        q, k, v, out, seq_q, seq_k, head_dim, scale, is_causal);
+        q, k, v, out, seq_q, seq_k, head_dim, scale, is_causal, positions);
 }
 
 /**
@@ -474,12 +483,17 @@ __global__ void flash_attn_split_k_kernel(
     float* __restrict__ Workspace,  // [num_splits, M, K]
     const int M, const int N, const int K,
     const float scale, const bool is_causal,
-    const int num_splits, const int split_idx)
+    const int num_splits, const int split_idx,
+    const int32_t* __restrict__ positions)  // [N] logical positions, or nullptr
 {
     const int row_idx = blockIdx.y * blockDim.y + threadIdx.y;
     const int col_idx = blockIdx.x * blockDim.x + threadIdx.x;
 
     if (row_idx >= M || col_idx >= K) return;
+
+    // Causal mask on LOGICAL positions (parity with the CPU/Metal kernels);
+    // masking by array index (n > row_idx) broke decode (M=1, only key 0 kept).
+    const int q_pos = positions ? positions[N - M + row_idx] : row_idx;
 
     // Each split processes a portion of the K dimension
     int split_size = (N + num_splits - 1) / num_splits;
@@ -495,8 +509,9 @@ __global__ void flash_attn_split_k_kernel(
 
     // Iterate over this split's K range
     for (int n = n_start; n < n_end; ++n) {
-        // Check causal mask
-        if (is_causal && n > row_idx) continue;
+        // Check causal mask (logical positions)
+        const int n_pos = positions ? positions[n] : n;
+        if (is_causal && n_pos > q_pos) continue;
 
         // Compute dot product
         float score = 0.0f;
@@ -558,7 +573,8 @@ void flash_attn_split_k_cuda(const float* q, const float* k, const float* v, flo
                              float* workspace,
                              int64_t seq_q, int64_t seq_k, int64_t head_dim,
                              float scale, bool is_causal,
-                             int num_splits, cudaStream_t stream) {
+                             int num_splits,
+                             const int32_t* positions, cudaStream_t stream) {
     if (seq_q == 0 || seq_k == 0 || head_dim == 0) return;
 
     dim3 block(256);
@@ -568,7 +584,7 @@ void flash_attn_split_k_cuda(const float* q, const float* k, const float* v, flo
     for (int s = 0; s < num_splits; ++s) {
         flash_attn_split_k_kernel<<<grid, block, 0, stream>>>(
             q, k, v, out, workspace,
-            seq_q, seq_k, head_dim, scale, is_causal, num_splits, s);
+            seq_q, seq_k, head_dim, scale, is_causal, num_splits, s, positions);
     }
 
     // Launch reduction kernel

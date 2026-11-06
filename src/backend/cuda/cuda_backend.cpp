@@ -247,44 +247,98 @@ void CudaBackend::dispatch_flash_attention(
     float scale, bool is_causal,
     const int32_t* positions)
 {
-    // Flatten batch and head dimensions for kernel launch
-    int64_t M = batch_size * n_heads * seq_q;
-    int64_t N = batch_size * n_kv_heads * seq_k;
-    size_t bytes = (M + N + M) * sizeof(float);  // Q + K + V input bytes
+    // The executor passes Q/K/V in the token-major layout (see
+    // TransformerExecutor::embd_to_attention and the CPU kernel in
+    // cpu_backend.h): Q/Out are [batch, seq_q, n_heads, head_dim], K/V are
+    // [batch, seq_k, n_kv_heads, head_dim]. The flash-attn kernels consume
+    // contiguous per-head [rows, head_dim] matrices, so per head we stage the
+    // strided rows into temp device buffers, run the kernel, and scatter the
+    // result back. (An earlier version sliced head-major —
+    // (b*n_heads+h)*seq_q*head_dim — which read other tokens'/heads' rows
+    // whenever seq > 1.)
+    cudaStream_t stream = stream_->get();
+
+    // One staging buffer holds Q, K, V, Out for a single head. Q and Out use
+    // seq_q rows, K and V use seq_k rows.
+    int64_t stage_rows = seq_q > seq_k ? seq_q : seq_k;
+    size_t stage_elems = 4 * stage_rows * head_dim;
+    float* stage = nullptr;
+    CUDA_CHECK(cudaMalloc(&stage, stage_elems * sizeof(float)));
+    float* q_tmp = stage;
+    float* k_tmp = stage + stage_rows * head_dim;
+    float* v_tmp = stage + 2 * stage_rows * head_dim;
+    float* o_tmp = stage + 3 * stage_rows * head_dim;
+
+    // The kernels mask on LOGICAL positions (device copy of the host array);
+    // nullptr keeps the array-index mask.
+    int32_t* pos_dev = nullptr;
+    if (positions) {
+        CUDA_CHECK(cudaMalloc(&pos_dev, (size_t)seq_k * sizeof(int32_t)));
+        CUDA_CHECK(cudaMemcpyAsync(pos_dev, positions, (size_t)seq_k * sizeof(int32_t),
+                                   cudaMemcpyHostToDevice, stream));
+    }
+
+    // Gather/scatter rows: dst[r*row_len+c] = src[r*src_stride+c].
+    auto stage_rows_kernel = [] __global__(
+            const float* src, float* dst, int64_t n_rows, int64_t row_len, int64_t src_stride) {
+        int64_t idx = blockIdx.x * (int64_t)blockDim.x + threadIdx.x;
+        int64_t total = n_rows * row_len;
+        if (idx >= total) return;
+        int64_t r = idx / row_len;
+        int64_t c = idx - r * row_len;
+        dst[idx] = src[r * src_stride + c];
+    };
+    auto launch_stage = [&](const float* src, float* dst, int64_t n_rows, int64_t src_stride) {
+        int64_t total = n_rows * head_dim;
+        int blocks = (int)((total + 255) / 256);
+        stage_rows_kernel<<<blocks, 256, 0, stream>>>(src, dst, n_rows, head_dim, src_stride);
+    };
 
     // For simplicity, process one head at a time (production would batch)
     for (int64_t b = 0; b < batch_size; ++b) {
         for (int64_t h = 0; h < n_heads; ++h) {
-            const float* q_ptr = q + (b * n_heads + h) * seq_q * head_dim;
-            const float* k_ptr = k + (b * n_kv_heads + (h * n_kv_heads / n_heads)) * seq_k * head_dim;
-            const float* v_ptr = v + (b * n_kv_heads + (h * n_kv_heads / n_heads)) * seq_k * head_dim;
-            float* out_ptr = out + (b * n_heads + h) * seq_q * head_dim;
+            int64_t kvh = (h * n_kv_heads) / n_heads;
+            const float* q_src = q + ((b * seq_q) * n_heads + h) * head_dim;
+            const float* k_src = k + ((b * seq_k) * n_kv_heads + kvh) * head_dim;
+            const float* v_src = v + ((b * seq_k) * n_kv_heads + kvh) * head_dim;
+            float* o_dst = out + ((b * seq_q) * n_heads + h) * head_dim;
+
+            launch_stage(q_src, q_tmp, seq_q, n_heads * head_dim);
+            launch_stage(k_src, k_tmp, seq_k, n_kv_heads * head_dim);
+            launch_stage(v_src, v_tmp, seq_k, n_kv_heads * head_dim);
 
             // Choose between V2 and Split-K based on sequence length
             if (seq_k > 2048) {
                 // Split-K for long sequences
-                int num_splits = (seq_k + 511) / 512;  // ~512 tokens per split
-                size_t workspace_size = num_splits * M * head_dim * sizeof(float);
+                int num_splits = (int)((seq_k + 511) / 512);  // ~512 tokens per split
+                // The kernel indexes Workspace[split][row < seq_q][col < head_dim].
+                size_t workspace_size = (size_t)num_splits * seq_q * head_dim * sizeof(float);
                 float* workspace = nullptr;
                 CUDA_CHECK(cudaMalloc(&workspace, workspace_size));
 
-                CUDA_PROFILE(stream_->get(), "flash_attn_split_k", workspace_size + bytes);
-                flash_attn_split_k_cuda(q_ptr, k_ptr, v_ptr, out_ptr,
+                CUDA_PROFILE(stream, "flash_attn_split_k", workspace_size);
+                flash_attn_split_k_cuda(q_tmp, k_tmp, v_tmp, o_tmp,
                                        workspace, seq_q, seq_k, head_dim,
-                                       scale, is_causal, num_splits, stream_->get());
-                CUDA_PROFILE_END(stream_->get(), "flash_attn_split_k", workspace_size + bytes);
+                                       scale, is_causal, num_splits, pos_dev, stream);
+                CUDA_PROFILE_END(stream, "flash_attn_split_k", workspace_size);
 
                 CUDA_CHECK(cudaFree(workspace));
             } else {
                 // FlashAttention-2 for shorter sequences
-                CUDA_PROFILE(stream_->get(), "flash_attn_v2", bytes);
-                flash_attn_v2_cuda(q_ptr, k_ptr, v_ptr, out_ptr,
+                CUDA_PROFILE(stream, "flash_attn_v2", stage_elems * sizeof(float));
+                flash_attn_v2_cuda(q_tmp, k_tmp, v_tmp, o_tmp,
                                   seq_q, seq_k, head_dim, scale, is_causal,
-                                  stream_->get());
-                CUDA_PROFILE_END(stream_->get(), "flash_attn_v2", bytes);
+                                  pos_dev, stream);
+                CUDA_PROFILE_END(stream, "flash_attn_v2", stage_elems * sizeof(float));
             }
+
+            // Scatter the head's output back into the token-major Out.
+            launch_stage(o_tmp, o_dst, seq_q, n_heads * head_dim);
         }
     }
+
+    CUDA_CHECK(cudaFree(stage));
+    if (pos_dev) CUDA_CHECK(cudaFree(pos_dev));
 }
 
 void CudaBackend::dispatch_paged_attention(

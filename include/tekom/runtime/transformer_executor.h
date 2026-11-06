@@ -361,6 +361,17 @@ public:
     void init_kv_cache(int32_t ctx_size);
 
     /**
+     * @brief Attach an externally owned KV cache view (non-owning).
+     *
+     * llama_context uses this so the context and the executor share ONE
+     * paged KV cache (one allocation, one block table) instead of each
+     * keeping a private copy. The view must outlive the executor; an
+     * attached view is detached (not cleared/freed) by reset_kv_cache().
+     * @param view KV cache view owned by the caller
+     */
+    void attach_kv_cache(llama_kv_cache_view* view);
+
+    /**
      * @brief Reset KV cache (free all blocks).
      */
     void reset_kv_cache();
@@ -432,8 +443,11 @@ private:
     std::unique_ptr<LayerExecutionScheduler> scheduler_;
     LayerSchedulerConfig scheduler_config_;
 
-    // KV cache
-    std::unique_ptr<llama_kv_cache_view> kv_cache_;
+    // KV cache. kv_cache_owner_ holds the view in standalone mode
+    // (init_kv_cache); in attached mode (attach_kv_cache) it is empty and
+    // kv_cache_ is a non-owning pointer to the caller's view.
+    std::unique_ptr<llama_kv_cache_view> kv_cache_owner_;
+    llama_kv_cache_view* kv_cache_ = nullptr;
     bool kv_cache_initialized_ = false;
 
     // Active sequences

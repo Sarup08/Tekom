@@ -69,10 +69,15 @@ std::unique_ptr<Tokenizer> Tokenizer::parse_from_json(const JsonValue& json) {
         }
 
         // Optional "add_bos": true prepends the BOS token on encode
-        // (llama.cpp behavior for tokenizer.ggml.pre = "llama-bpe")
+        // (llama.cpp behavior for tokenizer.ggml.pre = "llama-bpe").
+        // The wrapper is the single BOS owner when it knows a bos_token_id
+        // (apply_post_processor prepends it); the core only takes over
+        // when the wrapper has no id to prepend, so encode never emits
+        // a double BOS.
         bool add_bos = json["add_bos"].as_bool(false);
         tokenizer->tokenizer_ = std::make_unique<BPETokenizer>(
-            std::move(vocab), std::move(merges), unk_token_id, 0, add_bos
+            std::move(vocab), std::move(merges), unk_token_id, 0,
+            add_bos && bos_token_id == 0, bos_token_id
         );
 
     } else if (type_str == "wordpiece") {
@@ -193,7 +198,10 @@ std::string Tokenizer::decode(const std::vector<uint32_t>& tokens) const {
     if (bos_token_id_ > 0 && !decoded_tokens.empty() && decoded_tokens[0] == bos_token_id_) {
         decoded_tokens.erase(decoded_tokens.begin());
     }
-    if (eos_token_id_ > 0 && !decoded_tokens.empty() && decoded_tokens.back() == eos_token_id_) {
+    // Only strip a trailing EOS if encode() would have appended one; a
+    // caller-supplied sequence that legitimately ends in EOS must survive.
+    if (add_eos_ && eos_token_id_ > 0 && !decoded_tokens.empty() &&
+        decoded_tokens.back() == eos_token_id_) {
         decoded_tokens.pop_back();
     }
 

@@ -129,8 +129,11 @@ It is a no-op otherwise.
   stubs that log "not yet implemented" — the kernels exist but are not wired through
   the dispatch layer yet.
 - `dispatch_matmul` is a naive (unoptimized) matmul kernel; production would use cuBLAS or a tiled kernel.
-- `dispatch_flash_attention` loops head-by-head rather than batching, and the
-  FlashAttention-2 / Split-K split at `seq_k > 2048` is a fixed heuristic.
+- `dispatch_flash_attention` loops head-by-head rather than batching (each
+  head's strided token-major rows are staged into contiguous temp buffers for
+  the kernels), and the FlashAttention-2 / Split-K split at `seq_k > 2048` is
+  a fixed heuristic. The kernels mask causally by logical position (`positions`
+  array, same convention as the CPU kernel) instead of array index.
 
 ## Integration
 

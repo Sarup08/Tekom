@@ -177,6 +177,11 @@ Not present in the Metal backend; dispatch methods only log a success message.
     decodable types (F16/BF16, the tekom-internal Q1_0..Q6_0, FP8_E4M3, and IQ8_S).
 - `matmul_kernel` and the attention kernels are reference implementations; production
   would use `MPSMatrixMultiply` / MPS attention for performance.
+- `flash_attention_v2` consumes the executor's token-major layout directly
+  (Q/Out `[batch, seq_q, n_heads, head_dim]`, K/V `[batch, seq_k, n_kv_heads,
+  head_dim]`) and masks causally by logical position — the same convention as
+  the CPU kernel. `runtime_test_metal_transformer` checks Metal prefill/decode
+  logits numerically against the CPU reference (max err < 1e-5).
 
 ## Integration
 

@@ -40,16 +40,20 @@ Model loading, the KV cache + inference context, token sampling, and the batched
   │         (CUDA > Metal > CPU; logs the chosen backend_id)   │
   │       executor_ = TransformerExecutor(exec_config,         │
   │           backend, backend allocator (CPU fallback))       │
-  │       executor_->load_weights(*model); init_kv_cache()     │
+  │       executor_->load_weights(*model);                     │
+  │       executor_->attach_kv_cache(kv_cache_.get())          │
+  │       (one shared paged KV view: context owns it,          │
+  │        executor uses it non-owning)                        │
   │                                                            │
   │  complete(prompt, n, params)                               │
+  │   └─ kv_cache_->clear()   (fresh request; no stale blocks) │
   │   └─ encode(chunked_prefill) → forward_pass → executor     │
   │   └─ loop: decode() → sampler.init → sampler.sample()      │
   │                                                            │
-  │  decode() → block alloc → apply_rope_to_cached_keys() →    │
-  │             executor_->decode() (or placeholder logits)    │
+  │  decode() → executor_->decode() (or placeholder logits);   │
+  │  the executor owns block allocation and RoPE-at-write-time │
   │                                                            │
-  │  RoPE: apply_rope (standard) / apply_rope_yarn (YaRN)      │
+  │  RoPE: applied by the executor inside execute_attention    │
   └──────────────────────────────────────────────────────────────┘
                                           │  shared_ptr
                                           ▼
@@ -89,9 +93,11 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 
 ### RoPE
 
-- `apply_rope()` — standard rotary embeddings: `inv_freq = base^(-2d/head_dim)`, rotate dimension pairs by `position * inv_freq`.
-- `apply_rope_yarn()` — simplified YaRN scaling for extended context.
-- `apply_rope_to_cached_keys()` — rotates all cached keys at a position (YaRN variant when YaRN enabled). Documented as a cache-consistency layer; the executor also applies RoPE internally during attention.
+RoPE lives in the executor (`TransformerExecutor::apply_rope`, applied to Q/K in
+attention layout inside `execute_attention`). Keys stored in the shared KV cache
+are already rotated at write time, so no separate cache-rotation pass exists on
+`llama_context` (the former `apply_rope_to_cached_keys` rotated a second,
+unread view and was removed).
 
 ## llama_sampler — token sampling
 
@@ -129,8 +135,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 - **Zero-filled placeholder logits**: when the `TransformerExecutor` isn't available, `forward_pass`/`decode` return all-zero logits — generation proceeds but is meaningless. Non-fatal, so a broken model silently "works".
 - **No real sampling when executor is down**: `complete()` samples from the zero-logit distribution (uniform-ish), so demo/failed paths produce pseudo-output.
 - **Grammar is a stub**: `apply_grammar`/`build_grammar`/`mask_grammar` allow all tokens; GBNF constrained decoding is not implemented.
-- **RoPE is host-side, duplicated**: `apply_rope_to_cached_keys` rotates cached keys, and the executor *also* applies RoPE internally — potential double-rotation / correctness risk.
-- **RoPE math**: `inv_freq` uses `2*d/head_dim` indexing; simplified YaRN (documented) is not the reference implementation.
+- **RoPE math**: the executor's `apply_rope` uses `2*d/head_dim` indexing and only `rope_freq_scale`; the `rope_yarn_*` config fields are populated but not applied by the executor's RoPE (extended-context YaRN is effectively a no-op there).
 - **Scheduler is CPU-only and single-threaded-IO**: `scheduler_loop` calls `ctx_->complete` synchronously in `step()`; the `PREFILL`/`DECODE` interleaving in the class doc comment ("dual-batch interleaving", "async CPU-GPU double-buffering") is **not** implemented — `step()` runs COMPLETE synchronously and PREFILL/DECODE paths aren't driven by the loop in practice.
 - **`schedule_step()` declared, not defined** in `llama_scheduler.h` — referenced in the header but never implemented.
 - **`handle_sigint` does nothing** beyond printing a message.

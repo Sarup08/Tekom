@@ -2,7 +2,6 @@
 #include "tekom/core/quant_tables.h"
 #include <cmath>
 #include <cstring>
-#include <iostream>
 #include <stdexcept>
 #include <string>
 

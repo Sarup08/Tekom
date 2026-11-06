@@ -77,9 +77,11 @@ struct ParserState {
 
     bool ok() const { return pos < end; }
 
-    // Bounds checking helper — throws if not enough data available
+    // Bounds checking helper — throws if not enough data available.
+    // Compared in integer space (n > remaining) so a huge n from a corrupt
+    // header cannot wrap pos + n back below end.
     void ensure_available(size_t n) {
-        if (pos + n > end) {
+        if (n > static_cast<size_t>(end - pos)) {
             throw std::runtime_error("GGUF parser buffer overrun: unexpected end of data");
         }
     }
@@ -487,10 +489,13 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
         // see ParsedGguf::tensor_data_start).
         info.offset = state.read_u64();
 
-        // Calculate size based on shape and quant
+        // Calculate size based on shape and quant (with overflow check)
         int64_t nelem = 1;
         for (auto dim : info.shape) {
             if (dim == 0) { nelem = 0; break; }
+            if (nelem > INT64_MAX / dim) {
+                throw std::runtime_error("Tensor dimension overflow in " + info.name);
+            }
             nelem *= dim;
         }
         // Byte size per quantization type comes from the shared block geometry

@@ -145,8 +145,11 @@ for `dispatch_matmul`) and selects the kernel:
 
 - `GpuTensorTracker` — maps tensor names to device tensors; `ensure_on_device`
   reports whether a tensor needed a transfer.
-- KV cache is paged: `init_kv_cache` reserves blocks, `block_table`/`block_offset`
-  map positions to physical blocks, `reset_kv_cache` frees them.
+- KV cache is paged: `init_kv_cache` reserves a standalone view (tests / direct
+  executor use); `attach_kv_cache` instead adopts an externally owned view
+  (llama_context uses this, so context and executor share ONE block table).
+  `block_table`/`block_offset` map positions to physical blocks; `reset_kv_cache`
+  clears+frees an owned view, or merely detaches an attached one.
 
 ## How a computation flows
 
@@ -156,7 +159,7 @@ llama_context::forward_pass
       ▼
 load_weights  →  WeightDispatcher (GGUF names → executor names,
                   float→FP32 / quantized→raw bytes on the backend device)
-init_kv_cache → paged block table
+attach_kv_cache → shared paged block table (context owns the view)
       │  llama_context::decode / chunked_prefill
       ▼
 TransformerExecutor::prefill|decode
@@ -207,5 +210,6 @@ allocates). Only when the backend reports no device allocator (e.g. Metal
 unavailable) does it fall back to a local `CpuMemoryAllocator`. It then fills a
 `TransformerExecutorConfig` from the model (dim sizes, RoPE params, `block_size`),
 constructs the executor with a raw pointer to that backend, and calls
-`load_weights` + `init_kv_cache`; `encode`/`decode`/`chunked_prefill` route through
-the executor, which is device-agnostic through `IBackend`.
+`load_weights` + `attach_kv_cache` (the context's own `llama_kv_cache_view`,
+shared — one KV allocation, not two); `encode`/`decode`/`chunked_prefill`
+route through the executor, which is device-agnostic through `IBackend`.

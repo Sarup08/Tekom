@@ -334,21 +334,32 @@ void TransformerExecutor::init_kv_cache(int32_t ctx_size) {
     if (kv_cache_initialized_) reset_kv_cache();
 
     LOG_INFO("Initializing KV cache: ctx_size=%d", ctx_size);
-    kv_cache_ = std::make_unique<llama_kv_cache_view>(
+    kv_cache_owner_ = std::make_unique<llama_kv_cache_view>(
         config_.n_layer, config_.n_head_kv, config_.head_dim, ctx_size, config_.block_size);
+    kv_cache_ = kv_cache_owner_.get();
     kv_cache_initialized_ = true;
 
     LOG_INFO("KV cache initialized: blocks=%zu, capacity=%zu tokens",
              kv_cache_->total_blocks(), kv_cache_->capacity_tokens());
 }
 
+void TransformerExecutor::attach_kv_cache(llama_kv_cache_view* view) {
+    if (kv_cache_initialized_) reset_kv_cache();
+    // Non-owning: the caller (llama_context) owns the view and its lifetime.
+    kv_cache_ = view;
+    kv_cache_initialized_ = true;
+}
+
 void TransformerExecutor::reset_kv_cache() {
-    if (kv_cache_) {
-        kv_cache_->clear();
-        kv_cache_.reset();
-        kv_cache_initialized_ = false;
+    if (kv_cache_owner_) {
+        kv_cache_owner_->clear();
+        kv_cache_owner_.reset();
         LOG_INFO("KV cache reset");
     }
+    kv_cache_ = nullptr;
+    kv_cache_initialized_ = false;
+    // An attached view is only detached, never cleared or deleted here:
+    // its owner manages both.
 }
 
 size_t TransformerExecutor::kv_cache_memory_used() const {
@@ -548,19 +559,22 @@ void TransformerExecutor::execute_attention(
             " has no FP32 view (quantized norm weights are not supported)");
     }
     const float* attn_norm_w = static_cast<const float*>(attn_norm->gpu_tensor.data_ptr());
+    // The RMSNormed input is identical for all three QKV projections (same
+    // input_ptr and attn_norm_w), so normalize ONCE; the old code re-ran the
+    // full n_tokens*n_embd RMSNorm per projection (3x the work, 3x scratch).
+    Tensor normed = allocate_scratch({n_tokens, n_embd});
+    float* normed_ptr = static_cast<float*>(normed.data_ptr());
+    backend_->dispatch_rms_norm_with_weights(input_ptr, attn_norm_w, normed_ptr,
+                                             n_tokens, n_embd);
     // Per-projection output width: Q is n_embd; K/V are n_kv_heads*head_dim for
     // GQA (e.g. Llama-2-7B: 16 q heads, 2 kv heads -> K/V width 256, not n_embd).
     // Passing n_embd for K/V over-reads the (n_embd, n_kv_heads*head_dim) weight
     // and produces NaN/out-of-bounds dequant. (F10: GQA K/V projection width.)
     for (const QkvProj& p : projs) {
         int64_t out_dim = (p.name == std::string("attn_q")) ? q_dim : kv_dim;
-        Tensor normed = allocate_scratch({n_tokens, n_embd});
-        float* normed_ptr = static_cast<float*>(normed.data_ptr());
-        // Apply the learned norm weight, then project. dispatch_gemm routes
-        // M==1 to the native GEMV kernel on raw bytes and M>1 to dequant+matmul,
-        // and works for both FP32-resident and quantized projection weights.
-        backend_->dispatch_rms_norm_with_weights(input_ptr, attn_norm_w, normed_ptr,
-                                                 n_tokens, n_embd);
+        // dispatch_gemm routes M==1 to the native GEMV kernel on raw bytes and
+        // M>1 to dequant+matmul, and works for both FP32-resident and
+        // quantized projection weights.
         weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
                                           n_tokens, n_embd, out_dim);
     }
@@ -647,10 +661,6 @@ void TransformerExecutor::execute_attention(
             }
         }
         if (seq_k > config_.ctx_size) seq_k = config_.ctx_size;
-        if (getenv("TEKOM_SEQK")) {
-            std::cerr << "[SEQK] layer=" << layer_idx << " n_tokens=" << n_tokens
-                      << " seq_k=" << seq_k << std::endl;
-        }
 
         // Build full KV cache tensor by concatenating cached K/V with current K/V.
 

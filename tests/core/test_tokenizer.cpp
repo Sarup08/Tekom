@@ -18,8 +18,8 @@ TEST(bpe_from_json) {
             "h": 0, "e": 1, "l": 2, "o": 3,
             "he": 4, "el": 5, "ll": 6, "lo": 7,
             "hel": 8, "ell": 9, "llo": 10, "hello": 11,
-            " ": 12,
-            "w": 13, "wo": 14, "wor": 15, "world": 16
+            "Ġ": 12,
+            "w": 13, "wo": 14, "wor": 15, "Ġworld": 16
         },
         "merges": [
             ["l", "l"],
@@ -41,6 +41,7 @@ TEST(bpe_from_json) {
 
     std::string decoded = tokenizer->decode(tokens);
     std::cout << "  BPE decoded: '" << decoded << "'" << std::endl;
+    CHECK(decoded == "hello world");
 }
 
 TEST(wordpiece_from_json) {

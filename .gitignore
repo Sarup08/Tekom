@@ -1,5 +1,6 @@
 # CMake build tree
 build/
+benchmarks/
 Testing/
 CMakeFiles/
 CMakeCache.txt
@@ -24,3 +25,5 @@ goldenref/
 .plan.md
 
 .claude/
+reference/
+__pycache__/

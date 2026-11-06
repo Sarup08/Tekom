@@ -75,14 +75,14 @@ If the task is ambiguous after orienting, **ask** rather than guess.
    # launch the model run in the background, then watch it
    ./my_runner /path/to/model.gguf &
    RUNNER_PID=$!
-   scripts/memory_watcher.sh "$RUNNER_PID"   # kills RUNNER_PID if free<10% or swap grows >3GiB
+   scripts/memory_watcher.sh "$RUNNER_PID"   # kills RUNNER_PID if available<10% or swap grows >3GiB
    wait "$RUNNER_PID"
    ```
 
-   The watcher kills the process (TERM, then KILL) and exits non-zero if system free
-   memory drops below **10%** of physical RAM, or if cumulative **swap activity grows
-   more than 3 GB** since the run started. Always start it *before* the run; never
-   launch a model load unwatched.
+   The watcher kills the process (TERM, then KILL) and exits non-zero if available
+   system memory (free + purgeable + inactive pages) drops below **10%** of physical
+   RAM, or if cumulative **swap activity grows more than 3 GB** since the run
+   started. Always start it *before* the run; never launch a model load unwatched.
 10. **Quality gate:** check for regressions, memory leaks, and fatal flaws. When memory
     is involved, run ASan/Valgrind on the relevant targets (also watched, per step 9);
     otherwise do a manual RAII / ownership review (unowned raw pointers, missing

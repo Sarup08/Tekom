@@ -333,6 +333,8 @@ private:
     int32_t kv_elem_per_token_per_layer() const;
     // Size of key/value data per token (all layers)
     int32_t kv_elem_per_token() const;
+    // Bounds check shared by key_ptr/value_ptr
+    bool kv_ptr_in_range(int32_t token_idx, int32_t layer) const;
 };
 
 /**
@@ -408,8 +410,8 @@ public:
     /**
      * @brief Get the KV cache view.
      */
-    llama_kv_cache_view& kv_cache() { return kv_cache_; }
-    const llama_kv_cache_view& kv_cache() const { return kv_cache_; }
+    llama_kv_cache_view& kv_cache() { return *kv_cache_; }
+    const llama_kv_cache_view& kv_cache() const { return *kv_cache_; }
 
     /**
      * @brief Get the model.
@@ -444,8 +446,8 @@ public:
     /**
      * @brief Get KV cache memory usage.
      */
-    size_t kv_cache_memory_used() const { return kv_cache_.memory_used_bytes(); }
-    size_t kv_cache_memory_total() const { return kv_cache_.memory_total_bytes(); }
+    size_t kv_cache_memory_used() const { return kv_cache_->memory_used_bytes(); }
+    size_t kv_cache_memory_total() const { return kv_cache_->memory_total_bytes(); }
 
     /**
      * @brief Trigger emergency VRAM purge (SIGINT handler).
@@ -455,7 +457,10 @@ public:
 private:
     std::shared_ptr<llama_model> model_;
     int32_t ctx_size_;
-    llama_kv_cache_view kv_cache_;
+    // The context OWNS the paged KV cache and attaches it to the executor
+    // (one view, one block table, one allocation — see
+    // TransformerExecutor::attach_kv_cache).
+    std::unique_ptr<llama_kv_cache_view> kv_cache_;
     std::map<int32_t, llama_seq_stats> seq_stats_;
     std::map<int32_t, std::vector<uint32_t>> seq_tokens_; // token history per seq
 
@@ -473,20 +478,6 @@ private:
 
     // Compute logits from a forward pass through the model
     Tensor forward_pass(const llama_batch& batch, int32_t position);
-
-    // RoPE application
-    void apply_rope(float* key_data, int32_t position, int32_t n_head, int32_t head_dim) const;
-    void apply_rope_yarn(float* key_data, int32_t position, int32_t n_head, int32_t head_dim) const;
-
-    /**
-     * @brief Apply RoPE to all cached KV cache keys at a given position.
-     *
-     * Called before decode() so that attention can use properly rotated keys.
-     * The executor applies RoPE internally during attention, but the cached
-     * keys must also be rotated for consistency when they're read by other
-     * components (e.g., the scheduler).
-     */
-    void apply_rope_to_cached_keys(int32_t position);
 
     // Chunked prefill loop
     Tensor chunked_prefill(const llama_batch& batch);

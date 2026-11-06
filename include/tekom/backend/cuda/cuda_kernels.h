@@ -147,11 +147,15 @@ void gemv_fp8_e5m2_cuda(const uint8_t* A, const float* x, float* y,
  * @param head_dim Dimension per head
  * @param scale Scaling factor (1/sqrt(head_dim))
  * @param is_causal Apply causal masking
+ * @param positions Logical positions of the seq_k key rows (for the causal
+ *        mask), or nullptr to mask by array index. The query rows are the
+ *        last seq_q entries (the kernel reads positions[seq_k - seq_q + i]).
  * @param stream CUDA stream for async execution
  */
 void flash_attn_v2_cuda(const float* q, const float* k, const float* v, float* out,
                         int64_t seq_q, int64_t seq_k, int64_t head_dim,
-                        float scale, bool is_causal, cudaStream_t stream);
+                        float scale, bool is_causal,
+                        const int32_t* positions, cudaStream_t stream);
 
 /**
  * @brief Split-K FlashAttention for long sequences.
@@ -170,13 +174,16 @@ void flash_attn_v2_cuda(const float* q, const float* k, const float* v, float* o
  * @param scale Scaling factor
  * @param is_causal Apply causal masking
  * @param num_splits Number of K-split partitions
+ * @param positions Logical positions of the seq_k key rows (for the causal
+ *        mask), or nullptr to mask by array index.
  * @param stream CUDA stream for async execution
  */
 void flash_attn_split_k_cuda(const float* q, const float* k, const float* v, float* out,
                              float* workspace,
                              int64_t seq_q, int64_t seq_k, int64_t head_dim,
                              float scale, bool is_causal,
-                             int num_splits, cudaStream_t stream);
+                             int num_splits,
+                             const int32_t* positions, cudaStream_t stream);
 
 // ============================================================================
 // CUDA Kernel Declarations — Phase 4 PagedAttention

@@ -53,9 +53,9 @@ TEST(bpe_tokenizer_roundtrip) {
     std::string bpe_json = R"({
         "type": "bpe",
         "vocab": {
-            "h": 0, "e": 1, "l": 2, "o": 3, " ": 4,
+            "h": 0, "e": 1, "l": 2, "o": 3, "Ġ": 4,
             "he": 5, "el": 6, "ll": 7, "lo": 8, "hel": 9, "ell": 10, "llo": 11, "hello": 12,
-            "w": 13, "wo": 14, "wor": 15, "world": 16
+            "w": 13, "wo": 14, "wor": 15, "Ġworld": 16
         },
         "merges": [["l", "l"], ["he", "l"], ["hel", "lo"]]
     })";
@@ -64,7 +64,7 @@ TEST(bpe_tokenizer_roundtrip) {
     auto bpe_tokens = bpe->encode("hello world");
     CHECK(!bpe_tokens.empty());
     auto bpe_decoded = bpe->decode(bpe_tokens);
-    CHECK(!bpe_decoded.empty());
+    CHECK(bpe_decoded == "hello world");
 }
 
 // --- Group: full generation loop via llama_context::complete() ---

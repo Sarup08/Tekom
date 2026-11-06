@@ -1,5 +1,6 @@
 #include "tekom/tokenizer/bpe_tokenizer.h"
 #include "tekom/tokenizer/unicode_classes.h"
+#include "tekom/tokenizer/utf8.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -60,63 +61,20 @@ bool BPETokenizer::is_space_cp(uint32_t cp) { return unicode::is_space(cp); }
 // ---------------------------------------------------------------------------
 namespace {
 
-/// Decode one code point at s[i]; advances i by the sequence length.
-/// Invalid bytes decode to U+FFFD and advance by 1.
+/// Lenient wrapper over tekom::utf8_decode: always advances i by at least
+/// one byte and maps invalid sequences to U+FFFD, so the pretokenizer makes
+/// progress on any input. (utf8_decode alone does not advance on truncated
+/// or interrupted sequences, which would loop forever.)
 uint32_t utf8_next(const std::string& s, size_t& i) {
-    const auto* p = reinterpret_cast<const unsigned char*>(s.data()) + i;
-    const size_t n = s.size();
-    const unsigned char b0 = p[0];
-    if (b0 < 0x80) { i += 1; return b0; }
-    if ((b0 & 0xE0) == 0xC0) {
-        if (i + 1 < n && (p[1] & 0xC0) == 0x80) {
-            i += 2;
-            uint32_t cp = (static_cast<uint32_t>(b0) & 0x1F) << 6 |
-                          static_cast<uint32_t>(p[1] & 0x3F);
-            return (cp >= 0x80) ? cp : 0xFFFD;
-        }
-        i += 1; return 0xFFFD;
-    }
-    if ((b0 & 0xF0) == 0xE0) {
-        if (i + 2 < n && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
-            i += 3;
-            uint32_t cp = (static_cast<uint32_t>(b0) & 0x0F) << 12 |
-                          static_cast<uint32_t>(p[1] & 0x3F) << 6 |
-                          static_cast<uint32_t>(p[2] & 0x3F);
-            return (cp >= 0x800) ? cp : 0xFFFD;
-        }
-        i += 1; return 0xFFFD;
-    }
-    if ((b0 & 0xF8) == 0xF0) {
-        if (i + 3 < n && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80 &&
-            (p[3] & 0xC0) == 0x80) {
-            i += 4;
-            uint32_t cp = (static_cast<uint32_t>(b0) & 0x07) << 18 |
-                          static_cast<uint32_t>(p[1] & 0x3F) << 12 |
-                          static_cast<uint32_t>(p[2] & 0x3F) << 6 |
-                          static_cast<uint32_t>(p[3] & 0x3F);
-            return (cp >= 0x10000 && cp <= 0x10FFFF) ? cp : 0xFFFD;
-        }
-        i += 1; return 0xFFFD;
-    }
-    i += 1; return 0xFFFD;
+    const size_t before = i;
+    bool valid = true;
+    const uint32_t cp = utf8_decode(s, i, valid);
+    if (i == before) ++i;
+    return valid ? cp : 0xFFFD;
 }
 
 void utf8_push(std::string& out, uint32_t cp) {
-    if (cp < 0x80) {
-        out.push_back(static_cast<char>(cp));
-    } else if (cp < 0x800) {
-        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else if (cp < 0x10000) {
-        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else {
-        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    }
+    out.append(utf8_encode(cp));
 }
 
 } // namespace
@@ -130,12 +88,28 @@ BPETokenizer::BPETokenizer(
     std::vector<std::pair<std::string, std::string>> merges,
     uint32_t unk_token_id,
     uint32_t /*end_of_word_token*/,  // reserved, unused by byte-level BPE
-    bool add_bos
+    bool add_bos,
+    uint32_t bos_token_id
 ) : vocab_(std::move(vocab)),
     unk_token_id_(unk_token_id),
-    add_bos_(add_bos) {
+    add_bos_(add_bos),
+    bos_token_id_(bos_token_id) {
     if (vocab_.empty()) {
         throw std::runtime_error("BPETokenizer: vocabulary is empty");
+    }
+
+    // This is a byte-level BPE: every vocab piece must be made of GPT-2
+    // byte characters only. Reject a non-byte-level vocab at load time
+    // instead of silently mis-decoding it later.
+    for (const auto& kv : vocab_) {
+        size_t p = 0;
+        while (p < kv.first.size()) {
+            const uint32_t cp = utf8_next(kv.first, p);
+            if (cp >= 512 || byte_inverse()[cp] == 0xFFFF) {
+                throw std::runtime_error(
+                    "BPETokenizer: vocab entry is not byte-level: " + kv.first);
+            }
+        }
     }
 
     // merge rank: concatenated pair -> priority
@@ -193,38 +167,12 @@ std::string BPETokenizer::bytes_to_chars(const std::string& bytes) {
         }
     }
     // decode UTF-8 bytes, mapping invalid sequences to U+FFFD
+    std::string raw(reinterpret_cast<const char*>(buf.data()), buf.size());
     std::string out;
-    out.reserve(buf.size());
-    for (size_t k = 0; k < buf.size();) {
-        const unsigned char b0 = buf[k];
-        if (b0 < 0x80) {
-            out.push_back(static_cast<char>(b0));
-            k += 1;
-            continue;
-        }
-        int len = (b0 & 0xE0) == 0xC0 ? 2 : (b0 & 0xF0) == 0xE0 ? 3 : (b0 & 0xF8) == 0xF0 ? 4 : 0;
-        if (len == 0 || k + static_cast<size_t>(len) > buf.size()) {
-            utf8_push(out, 0xFFFD);
-            k += 1;
-            continue;
-        }
-        uint32_t cp = b0;
-        bool ok = true;
-        const uint32_t lo = (len == 2) ? 0x80 : (len == 3) ? 0x800 : 0x10000;
-        cp &= static_cast<uint32_t>((len == 2) ? 0x1F : (len == 3) ? 0x0F : 0x07);
-        cp <<= static_cast<unsigned>(6 * (len - 1));
-        for (size_t t = 1; t < static_cast<size_t>(len); t++) {
-            const unsigned char bt = buf[k + t];
-            if ((bt & 0xC0) != 0x80) { ok = false; break; }
-            cp |= static_cast<uint32_t>(bt & 0x3F) <<
-                  static_cast<unsigned>(6 * (len - 1 - static_cast<int>(t)));
-        }
-        if (ok && cp >= lo && cp <= 0x10FFFF && cp < 0xD800) {
-            utf8_push(out, cp);
-        } else {
-            utf8_push(out, 0xFFFD);
-        }
-        k += static_cast<size_t>(len);
+    out.reserve(raw.size());
+    size_t k = 0;
+    while (k < raw.size()) {
+        utf8_push(out, utf8_next(raw, k));
     }
     return out;
 }
@@ -260,12 +208,18 @@ std::vector<std::string> BPETokenizer::pretokenize(const std::string& text) cons
     while (i < n) {
         // Peek up to three code points, tracking the end offset of each:
         //   j0 = end of c0, j1 = end of c1, j2 = end of c2
+        // have_c1/have_c2 flag presence: a real U+0000 in the text is a
+        // legitimate peek value and must not be conflated with "no char".
         size_t j0 = i;
         uint32_t c0 = utf8_next(text, j0);
         size_t j1 = j0;
-        uint32_t c1 = (j0 < n) ? utf8_next(text, j1) : 0;
+        uint32_t c1 = 0;
+        const bool have_c1 = j0 < n;
+        if (have_c1) c1 = utf8_next(text, j1);
         size_t j2 = j1;
-        uint32_t c2 = (j1 < n) ? utf8_next(text, j2) : 0;
+        uint32_t c2 = 0;
+        const bool have_c2 = j1 < n;
+        if (have_c2) c2 = utf8_next(text, j2);
 
         auto emit = [&](size_t from, size_t to) {
             pieces.push_back(text.substr(from, to - from));
@@ -273,7 +227,7 @@ std::vector<std::string> BPETokenizer::pretokenize(const std::string& text) cons
         };
 
         // Alt 1: contractions  's 't 're 've 'm 'll 'd (2nd/3rd char either case)
-        if (c0 == '\'' && c1) {
+        if (c0 == '\'' && have_c1) {
             const bool two = (c1 == 's' || c1 == 'S' || c1 == 't' || c1 == 'T' ||
                               c1 == 'm' || c1 == 'M' || c1 == 'd' || c1 == 'D');
             const bool three_e = (c1 == 'r' || c1 == 'R' || c1 == 'v' || c1 == 'V') &&
@@ -309,7 +263,7 @@ std::vector<std::string> BPETokenizer::pretokenize(const std::string& text) cons
             bool matched = false;
             if (c0 == ' ') {
                 // leading space only counts if a punctuation char follows
-                if (c1 && punct_cls(c1)) {
+                if (have_c1 && punct_cls(c1)) {
                     size_t j = extend_while(j0, punct_cls);
                     j = extend_while(j, [](uint32_t cp) {
                         return cp == '\r' || cp == '\n';
@@ -336,24 +290,19 @@ std::vector<std::string> BPETokenizer::pretokenize(const std::string& text) cons
             size_t wend = i;
             size_t last_char_start = i;
             size_t wcount = 0;
+            // \s*[\r\n]+ needs the last line break in the run; track it in
+            // the same pass that finds the run end.
+            size_t last_nl = 0;
+            bool has_nl = false;
             for (size_t k = i; k < n;) {
                 size_t kn = k;
                 const uint32_t cp = utf8_next(text, kn);
                 if (!is_space_cp(cp)) break;
                 last_char_start = k;
                 ++wcount;
-                k = kn;
-                wend = k;
-            }
-            // \s*[\r\n]+: if the run contains a line break, the match ends at
-            // the last one
-            size_t last_nl = 0;
-            bool has_nl = false;
-            for (size_t k = i; k < wend;) {
-                size_t kn = k;
-                const uint32_t cp = utf8_next(text, kn);
                 if (cp == '\r' || cp == '\n') { last_nl = kn; has_nl = true; }
                 k = kn;
+                wend = k;
             }
             if (has_nl) {
                 emit(i, last_nl);
@@ -401,8 +350,13 @@ std::vector<uint32_t> BPETokenizer::bpe_merge(const std::string& s) const {
     while (cur.size() > 1) {
         size_t best = SIZE_MAX;
         size_t best_idx = SIZE_MAX;
+        // One reused buffer for the pair lookups: re-allocating a fresh
+        // string per adjacent pair made each merge pass O(n^2) in tiny
+        // allocations.
+        std::string pair;
         for (size_t k = 0; k + 1 < cur.size(); k++) {
-            std::string pair = cur[k];
+            pair.clear();
+            pair.append(cur[k]);
             pair.append(cur[k + 1]);
             auto it = merge_rank_.find(pair);
             if (it != merge_rank_.end() && it->second < best) {
@@ -412,7 +366,8 @@ std::vector<uint32_t> BPETokenizer::bpe_merge(const std::string& s) const {
         }
         if (best_idx == SIZE_MAX) break;
         cur[best_idx].append(cur[best_idx + 1]);
-        cur.erase(std::next(cur.begin(), static_cast<int>(best_idx) + 1));
+        // difference_type, not int: best_idx narrows to int on 32-bit.
+        cur.erase(std::next(cur.begin(), static_cast<long>(best_idx) + 1));
     }
 
     std::vector<uint32_t> ids;
@@ -431,9 +386,14 @@ std::vector<uint32_t> BPETokenizer::bpe_merge(const std::string& s) const {
 std::vector<uint32_t> BPETokenizer::encode(const std::string& text) const {
     std::vector<uint32_t> ids;
     if (add_bos_) {
-        // Convention for byte-level BPE models: BOS is the "<s>" token
-        auto it = vocab_.find("<s>");
-        if (it != vocab_.end()) ids.push_back(it->second);
+        if (bos_token_id_ != 0) {
+            ids.push_back(bos_token_id_);
+        } else {
+            // Convention for byte-level BPE models without an explicit id:
+            // BOS is the "<s>" token
+            auto it = vocab_.find("<s>");
+            if (it != vocab_.end()) ids.push_back(it->second);
+        }
     }
     if (text.empty()) return ids;
 
@@ -455,7 +415,13 @@ std::string BPETokenizer::decode(const std::vector<uint32_t>& tokens) const {
     for (uint32_t id : tokens) {
         if (id >= inv_vocab_.size()) continue;
         const std::string& tok = inv_vocab_[id];
-        if (tok.empty() || tok == "<s>") continue;
+        if (tok.empty()) continue;
+        if (bos_token_id_ != 0) {
+            if (id == bos_token_id_) continue;
+        } else if (tok == "<s>") {
+            // No explicit id was supplied: fall back to the "<s>" string
+            continue;
+        }
         out.append(bytes_to_chars(tok));
     }
     return out;

@@ -31,7 +31,9 @@ using namespace metal;
 // One thread per query row. A row is a (batch, head) pair; each thread computes a full
 // attention row: dot products over head_dim, a 3-pass softmax (max, sum, weighted V),
 // and the causal mask on logical positions. Indexing mirrors the CPU reference
-// (cpu_backend.h) so the GPU output equals the CPU output.
+// (cpu_backend.h) token-major layout: Q/Out are [batch, M, n_heads, K_dim] and
+// K/V are [batch, N, n_kv_heads, K_dim] (the layout embd_to_attention produces),
+// so the GPU output equals the CPU output.
 kernel void flash_attention_v2(
     device const float* Q [[buffer(0)]],
     device const float* K [[buffer(1)]],
@@ -55,12 +57,13 @@ kernel void flash_attention_v2(
     int h = (gid / M) % n_heads;
     int b = gid / (M * n_heads);
     int kvh = h * n_kv_heads / n_heads;
-    int64_t q_off = ((int64_t)b * n_heads + h) * (int64_t)M * K_dim;
-    int64_t kv_off = ((int64_t)b * n_kv_heads + kvh) * (int64_t)N * K_dim;
-    device const float* q_row = Q + q_off + (int64_t)i * K_dim;
-    device const float* k_base = K + kv_off;
-    device const float* v_base = V + kv_off;
-    float* out_row = Out + q_off + (int64_t)i * K_dim;
+    // Token-major: the token index is the outer row, head the inner.
+    int64_t q_off = ((int64_t)b * M + i) * (int64_t)n_heads * K_dim + (int64_t)h * K_dim;
+    device const float* q_row = Q + q_off;
+    float* out_row = Out + q_off;
+    // K/V row base for the current (batch, kv_head); the per-token offset is
+    // added in each pass below.
+    int64_t kv_head_off = ((int64_t)b * N) * (int64_t)n_kv_heads * K_dim + (int64_t)kvh * K_dim;
     // Query i is the (N - M + i)-th entry of `positions` (positions spans the
     // full kv range; i indexes the current batch only).
     int q_pos = has_positions ? positions[N - M + i] : i;
@@ -69,7 +72,7 @@ kernel void flash_attention_v2(
     float max_val = -1e30f;
     for (int j = 0; j < N; ++j) {
         float score = 0.0f;
-        device const float* k_row = k_base + (int64_t)j * K_dim;
+        device const float* k_row = K + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
         for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
         score *= scale;
         int k_pos = has_positions ? positions[j] : j;
@@ -79,7 +82,7 @@ kernel void flash_attention_v2(
     float sum = 0.0f;
     for (int j = 0; j < N; ++j) {
         float score = 0.0f;
-        device const float* k_row = k_base + (int64_t)j * K_dim;
+        device const float* k_row = K + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
         for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
         score *= scale;
         int k_pos = has_positions ? positions[j] : j;
@@ -88,13 +91,13 @@ kernel void flash_attention_v2(
     }
     for (int j = 0; j < N; ++j) {
         float score = 0.0f;
-        device const float* k_row = k_base + (int64_t)j * K_dim;
+        device const float* k_row = K + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
         for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
         score *= scale;
         int k_pos = has_positions ? positions[j] : j;
         if (is_causal && k_pos > q_pos) continue;
         float w = exp(score - max_val) / sum;
-        device const float* v_row = v_base + (int64_t)j * K_dim;
+        device const float* v_row = V + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
         for (int d = 0; d < K_dim; ++d) out_row[d] += w * v_row[d];
     }
 }
@@ -2007,7 +2010,6 @@ void MetalBackend::dispatch_flash_attention(
     // didModifyRange after the kernel writes it.
      [out_buffer didModifyRange:NSMakeRange(0, out_size)];
      memcpy(out, [out_buffer contents], out_size);
-     std::cout << "[MetalBackend] FlashAttention dispatched successfully." << std::endl;
 }
 
 void MetalBackend::dispatch_paged_attention(
