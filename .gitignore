@@ -21,9 +21,13 @@ cmake_install.cmake
 AGENTS_ref.md
 goldenref/
 
-# Per-task working plan (single source of truth for the current goal; team-only, never committed)
+# Per-task working plan and current release goal (team-only, never committed)
 .plan.md
+.current_goal.md
 
 .claude/
 reference/
 __pycache__/
+
+# Local-only MCP config (points at localhost:8999 searxng + a personal binary path)
+.mcp.json
