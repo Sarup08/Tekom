@@ -206,10 +206,21 @@ public:
 private:
     const std::string& data_;
     size_t pos_;
+    size_t depth_;
 
-    explicit JsonParser(const std::string& json) : data_(json), pos_(0) {}
+    // Nesting ceiling: real tokenizer.json files are 3-4 levels deep; 256 is a
+    // 64x margin, and it bounds the recursive-descent stack on hostile input
+    // (a 1M-deep "[[[[..." used to blow the stack -> SIGSEGV, uncatchable).
+    static constexpr size_t kMaxDepth = 256;
+
+    explicit JsonParser(const std::string& json) : data_(json), pos_(0), depth_(0) {}
 
     JsonValue parse_value() {
+        if (depth_ > kMaxDepth) {
+            throw std::runtime_error("JSON nesting too deep");
+        }
+        ++depth_;
+        struct DepthGuard { size_t* d; ~DepthGuard() { --*d; } } guard{&depth_};
         skip_whitespace();
         if (pos_ >= data_.size()) {
             throw std::runtime_error("Unexpected end of JSON");
@@ -268,28 +279,53 @@ private:
                     case 'r': result += '\r'; break;
                     case 't': result += '\t'; break;
                     case 'u': {
-                        // Parse 4 hex digits
+                        // Parse 4 hex digits at pos_+1..pos_+4
+                        auto hex4 = [&](size_t at) -> uint32_t {
+                            uint32_t v = 0;
+                            for (size_t i = 1; i <= 4; i++) {
+                                const char hex = data_[at + i];
+                                v <<= 4;
+                                if (hex >= '0' && hex <= '9')
+                                    v |= static_cast<uint32_t>(hex - '0');
+                                else if (hex >= 'a' && hex <= 'f')
+                                    v |= static_cast<uint32_t>(hex - 'a' + 10);
+                                else if (hex >= 'A' && hex <= 'F')
+                                    v |= static_cast<uint32_t>(hex - 'A' + 10);
+                                else throw std::runtime_error("Invalid hex digit in unicode escape");
+                            }
+                            return v;
+                        };
                         if (pos_ + 4 >= data_.size()) {
                             throw std::runtime_error("Invalid unicode escape");
                         }
-                        uint32_t codepoint = 0;
-                        for (int i = 1; i <= 4; i++) {
-                            char hex = data_[pos_ + i];
-                            codepoint <<= 4;
-                            if (hex >= '0' && hex <= '9') codepoint |= (hex - '0');
-                            else if (hex >= 'a' && hex <= 'f') codepoint |= (hex - 'a' + 10);
-                            else if (hex >= 'A' && hex <= 'F') codepoint |= (hex - 'A' + 10);
-                            else throw std::runtime_error("Invalid hex digit in unicode escape");
-                        }
+                        uint32_t codepoint = hex4(pos_);
                         pos_ += 4;
-                        // Simple UTF-8 encoding for BMP characters
+                        // UTF-16 surrogate pair: a high surrogate (D800..DBFF)
+                        // immediately followed by \uDC00..\uDFFF combines into
+                        // one astral code point (JSON escapes astral chars this
+                        // way, e.g. emoji as \ud83d\ude00).
+                        if (codepoint >= 0xD800 && codepoint <= 0xDBFF &&
+                            pos_ + 6 < data_.size() &&
+                            data_[pos_ + 1] == '\\' && data_[pos_ + 2] == 'u') {
+                            const uint32_t lo = hex4(pos_ + 2);
+                            if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                                codepoint = 0x10000 + ((codepoint - 0xD800) << 10) + (lo - 0xDC00);
+                                pos_ += 6;  // pos_ is at the high surrogate's last hex digit
+                            }
+                        }
+                        // UTF-8 encoding (1-4 bytes)
                         if (codepoint < 0x80) {
                             result += static_cast<char>(codepoint);
                         } else if (codepoint < 0x800) {
                             result += static_cast<char>(0xC0 | (codepoint >> 6));
                             result += static_cast<char>(0x80 | (codepoint & 0x3F));
-                        } else {
+                        } else if (codepoint < 0x10000) {
                             result += static_cast<char>(0xE0 | (codepoint >> 12));
+                            result += static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F));
+                            result += static_cast<char>(0x80 | (codepoint & 0x3F));
+                        } else {
+                            result += static_cast<char>(0xF0 | (codepoint >> 18));
+                            result += static_cast<char>(0x80 | ((codepoint >> 12) & 0x3F));
                             result += static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F));
                             result += static_cast<char>(0x80 | (codepoint & 0x3F));
                         }

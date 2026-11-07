@@ -35,6 +35,27 @@ public:
     static std::map<std::string, std::string> get_metadata(const std::string& filepath);
 
     /**
+     * @brief Read a string-array metadata value (e.g. tokenizer.ggml.tokens,
+     *        tokenizer.ggml.merges).
+     *
+     * The metadata reader flattens arrays to CSV strings (["a","b"] with
+     * only " and \ escaped); this reverses that, preserving any other byte
+     * (commas, newlines, non-ASCII) verbatim.
+     *
+     * @throws std::runtime_error if the key is absent or not a string array
+     */
+    static std::vector<std::string> get_string_array(const std::string& filepath,
+                                                     const std::string& key);
+
+    /**
+     * @brief Read a float-array metadata value (e.g. tokenizer.ggml.scores).
+     *
+     * @throws std::runtime_error if the key is absent or not a float array
+     */
+    static std::vector<float> get_float_array(const std::string& filepath,
+                                              const std::string& key);
+
+    /**
      * @brief List all tensor names in the model.
      */
     static std::vector<std::string> list_tensors(const std::string& filepath);

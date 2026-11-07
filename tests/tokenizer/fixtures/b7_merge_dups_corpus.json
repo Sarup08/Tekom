@@ -1,0 +1,87 @@
+{
+  "model": "b7-merge-dups",
+  "cases": [
+    {
+      "text": "abc",
+      "ids": [
+        97,
+        258
+      ],
+      "decode": "abc",
+      "decode_skip_special": "abc"
+    },
+    {
+      "text": "abd",
+      "ids": [
+        256,
+        100
+      ],
+      "decode": "abd",
+      "decode_skip_special": "abd"
+    },
+    {
+      "text": "cab",
+      "ids": [
+        99,
+        256
+      ],
+      "decode": "cab",
+      "decode_skip_special": "cab"
+    },
+    {
+      "text": "abcd",
+      "ids": [
+        97,
+        258,
+        100
+      ],
+      "decode": "abcd",
+      "decode_skip_special": "abcd"
+    },
+    {
+      "text": "adbc",
+      "ids": [
+        97,
+        100,
+        258
+      ],
+      "decode": "adbc",
+      "decode_skip_special": "adbc"
+    },
+    {
+      "text": "bcb",
+      "ids": [
+        258,
+        98
+      ],
+      "decode": "bcb",
+      "decode_skip_special": "bcb"
+    },
+    {
+      "text": "dbca",
+      "ids": [
+        100,
+        258,
+        97
+      ],
+      "decode": "dbca",
+      "decode_skip_special": "dbca"
+    },
+    {
+      "text": "db",
+      "ids": [
+        260
+      ],
+      "decode": "db",
+      "decode_skip_special": "db"
+    },
+    {
+      "text": "bc",
+      "ids": [
+        258
+      ],
+      "decode": "bc",
+      "decode_skip_special": "bc"
+    }
+  ]
+}

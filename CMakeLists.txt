@@ -119,9 +119,14 @@ add_library(tekom_tokenizer STATIC
     src/tokenizer/normalizer.cpp
     src/tokenizer/pretokenizer.cpp
     src/tokenizer/unicode_classes.cpp
+    src/tokenizer/unicode_normalization.cpp
+    src/tokenizer/unicode_lowercases.cpp
+    src/tokenizer/regex_split.cpp
     src/tokenizer/bpe_tokenizer.cpp
     src/tokenizer/wordpiece_tokenizer.cpp
     src/tokenizer/unigram_tokenizer.cpp
+    src/tokenizer/sentencepiece.cpp
+    src/tokenizer/unigram_viterbi.cpp
     src/tokenizer/tokenizer.cpp
 )
 target_link_libraries(tekom_tokenizer PRIVATE tekom_core)
@@ -198,9 +203,14 @@ add_library(tekom STATIC
     src/tokenizer/normalizer.cpp
     src/tokenizer/pretokenizer.cpp
     src/tokenizer/unicode_classes.cpp
+    src/tokenizer/unicode_normalization.cpp
+    src/tokenizer/unicode_lowercases.cpp
+    src/tokenizer/regex_split.cpp
     src/tokenizer/bpe_tokenizer.cpp
     src/tokenizer/wordpiece_tokenizer.cpp
     src/tokenizer/unigram_tokenizer.cpp
+    src/tokenizer/sentencepiece.cpp
+    src/tokenizer/unigram_viterbi.cpp
     src/tokenizer/tokenizer.cpp
     src/util/util.cpp
 )
@@ -261,7 +271,8 @@ foreach(subdir backend core integration model parser runtime server tokenizer)
         if("${f}" MATCHES "\\.mm$")
             target_link_libraries(${subdir}_${_name} PRIVATE "-framework Metal" "-framework Foundation")
         endif()
-        if(subdir STREQUAL "runtime" OR "${_name}" MATCHES "asan")
+        if(subdir STREQUAL "runtime" OR subdir STREQUAL "tokenizer"
+            OR "${_name}" MATCHES "asan")
             target_compile_options(${subdir}_${_name} PRIVATE "-fsanitize=address" "-fno-omit-frame-pointer")
             target_link_options(${subdir}_${_name} PRIVATE "-fsanitize=address" "-fno-omit-frame-pointer")
         endif()
@@ -291,9 +302,15 @@ target_link_libraries(bench_gemv PRIVATE tekom)
 target_compile_options(bench_gemv PRIVATE -O2)
 set_target_properties(bench_gemv PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BENCH_OUTPUT_DIR})
 
+add_executable(bench_tokenize benchmarks/tokenizer/bench_tokenize.cpp)
+target_link_libraries(bench_tokenize PRIVATE tekom)
+target_compile_options(bench_tokenize PRIVATE -O2)
+set_target_properties(bench_tokenize PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BENCH_OUTPUT_DIR})
+
 # `make bench` builds every benchmark executable (DEPENDS) then runs each one.
 # Not a CTest entry: benchmarks are timing measurements, not pass/fail gates.
 add_custom_target(bench
     COMMAND ${BENCH_OUTPUT_DIR}/bench_gemv
-    DEPENDS bench_gemv
+    COMMAND ${BENCH_OUTPUT_DIR}/bench_tokenize
+    DEPENDS bench_gemv bench_tokenize
 )

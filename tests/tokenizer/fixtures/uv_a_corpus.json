@@ -1,0 +1,197 @@
+{
+ "model": "uv_a",
+ "cases": [
+  {
+   "text": "",
+   "ids": [],
+   "decode": "",
+   "decode_skip_special": ""
+  },
+  {
+   "text": "ab",
+   "ids": [
+    3
+   ],
+   "decode": "ab",
+   "decode_skip_special": "ab"
+  },
+  {
+   "text": "abc",
+   "ids": [
+    5
+   ],
+   "decode": "abc",
+   "decode_skip_special": "abc"
+  },
+  {
+   "text": "abcd",
+   "ids": [
+    5,
+    6
+   ],
+   "decode": "abc d",
+   "decode_skip_special": "abc d"
+  },
+  {
+   "text": "ababcd",
+   "ids": [
+    3,
+    5,
+    6
+   ],
+   "decode": "ab abc d",
+   "decode_skip_special": "ab abc d"
+  },
+  {
+   "text": "xyxy",
+   "ids": [
+    8,
+    9,
+    8,
+    9
+   ],
+   "decode": "x y x y",
+   "decode_skip_special": "x y x y"
+  },
+  {
+   "text": "xxyy",
+   "ids": [
+    8,
+    8,
+    9,
+    9
+   ],
+   "decode": "x x y y",
+   "decode_skip_special": "x x y y"
+  },
+  {
+   "text": "azbz",
+   "ids": [
+    1,
+    0,
+    2,
+    0
+   ],
+   "decode": "a <unk> b <unk>",
+   "decode_skip_special": "a <unk> b <unk>"
+  },
+  {
+   "text": "zz",
+   "ids": [
+    0
+   ],
+   "decode": "<unk>",
+   "decode_skip_special": "<unk>"
+  },
+  {
+   "text": "azz",
+   "ids": [
+    1,
+    0
+   ],
+   "decode": "a <unk>",
+   "decode_skip_special": "a <unk>"
+  },
+  {
+   "text": "héllo",
+   "ids": [
+    0
+   ],
+   "decode": "<unk>",
+   "decode_skip_special": "<unk>"
+  },
+  {
+   "text": "azb",
+   "ids": [
+    1,
+    0,
+    2
+   ],
+   "decode": "a <unk> b",
+   "decode_skip_special": "a <unk> b"
+  },
+  {
+   "text": "!!",
+   "ids": [
+    11
+   ],
+   "decode": "!!",
+   "decode_skip_special": ""
+  },
+  {
+   "text": "a!!",
+   "ids": [
+    1,
+    11
+   ],
+   "decode": "a !!",
+   "decode_skip_special": "a"
+  },
+  {
+   "text": "!!ab",
+   "ids": [
+    11,
+    3
+   ],
+   "decode": "!! ab",
+   "decode_skip_special": "ab"
+  },
+  {
+   "text": "ab!!",
+   "ids": [
+    3,
+    11
+   ],
+   "decode": "ab !!",
+   "decode_skip_special": "ab"
+  },
+  {
+   "text": "xyz",
+   "ids": [
+    12
+   ],
+   "decode": "xyz",
+   "decode_skip_special": "xyz"
+  },
+  {
+   "text": "xxyzx",
+   "ids": [
+    8,
+    12,
+    8
+   ],
+   "decode": "x xyz x",
+   "decode_skip_special": "x xyz x"
+  },
+  {
+   "text": "!!xyz",
+   "ids": [
+    11,
+    12
+   ],
+   "decode": "!! xyz",
+   "decode_skip_special": "xyz"
+  },
+  {
+   "text": "xy!!",
+   "ids": [
+    8,
+    9,
+    11
+   ],
+   "decode": "x y !!",
+   "decode_skip_special": "x y"
+  },
+  {
+   "text": "a!!b!!",
+   "ids": [
+    1,
+    11,
+    2,
+    11
+   ],
+   "decode": "a !! b !!",
+   "decode_skip_special": "a b"
+  }
+ ]
+}

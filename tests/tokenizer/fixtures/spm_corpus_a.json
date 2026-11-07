@@ -1,0 +1,448 @@
+{
+ "cases": [
+  {
+   "text": "hello world",
+   "ids": [
+    194,
+    195
+   ],
+   "decode": "hello world"
+  },
+  {
+   "text": "hello hello world",
+   "ids": [
+    194,
+    194,
+    195
+   ],
+   "decode": "hello hello world"
+  },
+  {
+   "text": "  leading spaces",
+   "ids": [
+    103,
+    211,
+    13,
+    290,
+    382,
+    368,
+    60,
+    378
+   ],
+   "decode": "leading spaces"
+  },
+  {
+   "text": "trailing spaces   ",
+   "ids": [
+    17,
+    12,
+    235,
+    13,
+    290,
+    382,
+    368,
+    60,
+    378
+   ],
+   "decode": "trailing spaces"
+  },
+  {
+   "text": "a   b",
+   "ids": [
+    6,
+    11
+   ],
+   "decode": "a b"
+  },
+  {
+   "text": "a  b  c",
+   "ids": [
+    6,
+    11,
+    283
+   ],
+   "decode": "a b c"
+  },
+  {
+   "text": "tab\there",
+   "ids": [
+    17,
+    14,
+    285,
+    10,
+    369
+   ],
+   "decode": "tab here"
+  },
+  {
+   "text": "line\nbreak",
+   "ids": [
+    23,
+    7,
+    369,
+    11,
+    370,
+    220,
+    1
+   ],
+   "decode": "line brea \u2047 "
+  },
+  {
+   "text": "cr\rnext",
+   "ids": [
+    283,
+    370,
+    367,
+    371,
+    369,
+    384,
+    373
+   ],
+   "decode": "cr next"
+  },
+  {
+   "text": "mix\ttab\nnl\rcr",
+   "ids": [
+    24,
+    236,
+    17,
+    14,
+    367,
+    371,
+    381,
+    283,
+    370
+   ],
+   "decode": "mix tab nl cr"
+  },
+  {
+   "text": "x\u00a0y",
+   "ids": [
+    25,
+    84
+   ],
+   "decode": "x y"
+  },
+  {
+   "text": "x\ty\nz",
+   "ids": [
+    25,
+    84,
+    85
+   ],
+   "decode": "x y z"
+  },
+  {
+   "text": "x\u000by",
+   "ids": [
+    47
+   ],
+   "decode": "xy"
+  },
+  {
+   "text": "x\u0001y",
+   "ids": [
+    47
+   ],
+   "decode": "xy"
+  },
+  {
+   "text": "x\u007fy",
+   "ids": [
+    47
+   ],
+   "decode": "xy"
+  },
+  {
+   "text": "x\u200by",
+   "ids": [
+    25,
+    84
+   ],
+   "decode": "x y"
+  },
+  {
+   "text": "x\u200cy",
+   "ids": [
+    25,
+    84
+   ],
+   "decode": "x y"
+  },
+  {
+   "text": "x\u200dy",
+   "ids": [
+    25,
+    1,
+    388
+   ],
+   "decode": "x \u2047 y"
+  },
+  {
+   "text": "x\u00ady",
+   "ids": [
+    25,
+    1,
+    388
+   ],
+   "decode": "x \u2047 y"
+  },
+  {
+   "text": "x\uff5ey",
+   "ids": [
+    25,
+    1,
+    388
+   ],
+   "decode": "x \u2047 y"
+  },
+  {
+   "text": "x~y",
+   "ids": [
+    25,
+    1,
+    388
+   ],
+   "decode": "x \u2047 y"
+  },
+  {
+   "text": "cafe",
+   "ids": [
+    283,
+    368,
+    62
+   ],
+   "decode": "cafe"
+  },
+  {
+   "text": "caf\u00e9",
+   "ids": [
+    283,
+    368,
+    383,
+    1
+   ],
+   "decode": "caf \u2047 "
+  },
+  {
+   "text": "cafe\u0301",
+   "ids": [
+    283,
+    368,
+    383,
+    1
+   ],
+   "decode": "caf \u2047 "
+  },
+  {
+   "text": "a\u0308",
+   "ids": [
+    367,
+    1
+   ],
+   "decode": " \u2047 "
+  },
+  {
+   "text": "\ufb01le",
+   "ids": [
+    16,
+    235,
+    369
+   ],
+   "decode": "file"
+  },
+  {
+   "text": "file",
+   "ids": [
+    16,
+    235,
+    369
+   ],
+   "decode": "file"
+  },
+  {
+   "text": "\u4f60\u597d",
+   "ids": [
+    367,
+    1
+   ],
+   "decode": " \u2047 "
+  },
+  {
+   "text": "x\ud83d\udc4b",
+   "ids": [
+    25,
+    1
+   ],
+   "decode": "x \u2047 "
+  },
+  {
+   "text": "a\rb\nc",
+   "ids": [
+    6,
+    11,
+    283
+   ],
+   "decode": "a b c"
+  },
+  {
+   "text": "",
+   "ids": [],
+   "decode": ""
+  },
+  {
+   "text": "   ",
+   "ids": [],
+   "decode": ""
+  },
+  {
+   "text": "  \t  \n ",
+   "ids": [],
+   "decode": ""
+  },
+  {
+   "text": "hello  hello   world",
+   "ids": [
+    194,
+    194,
+    195
+   ],
+   "decode": "hello hello world"
+  },
+  {
+   "text": "superstar",
+   "ids": [
+    367,
+    4,
+    49
+   ],
+   "decode": "superstar"
+  },
+  {
+   "text": "super token",
+   "ids": [
+    367,
+    4,
+    367,
+    5
+   ],
+   "decode": "super token"
+  },
+  {
+   "text": "tokenized",
+   "ids": [
+    367,
+    5,
+    115
+   ],
+   "decode": "tokenized"
+  },
+  {
+   "text": "aabbccdd",
+   "ids": [
+    179,
+    219
+   ],
+   "decode": "aabbccdd"
+  },
+  {
+   "text": "123 456",
+   "ids": [
+    190,
+    202
+   ],
+   "decode": "123 456"
+  },
+  {
+   "text": "x1y2z3",
+   "ids": [
+    25,
+    394,
+    388,
+    392,
+    385,
+    395
+   ],
+   "decode": "x1y2z3"
+  },
+  {
+   "text": "Hello, world!",
+   "ids": [
+    367,
+    1,
+    222,
+    51,
+    1,
+    195,
+    1
+   ],
+   "decode": " \u2047 ello \u2047  world \u2047 "
+  },
+  {
+   "text": "MiXeD CaSe",
+   "ids": [
+    367,
+    1,
+    372,
+    1,
+    369,
+    1,
+    367,
+    1,
+    368,
+    1,
+    369
+   ],
+   "decode": " \u2047 i \u2047 e \u2047   \u2047 a \u2047 e"
+  },
+  {
+   "text": "superstar tokenized",
+   "ids": [
+    367,
+    4,
+    49,
+    367,
+    5,
+    115
+   ],
+   "decode": "superstar tokenized"
+  }
+ ],
+ "decode_cases": [
+  {
+   "ids": [
+    2,
+    3,
+    0
+   ],
+   "decode": ""
+  },
+  {
+   "ids": [
+    0,
+    2,
+    3
+   ],
+   "decode": ""
+  },
+  {
+   "ids": [
+    1
+   ],
+   "decode": " \u2047 "
+  },
+  {
+   "ids": [
+    0,
+    2,
+    1,
+    3
+   ],
+   "decode": " \u2047 "
+  },
+  {
+   "ids": [],
+   "decode": ""
+  }
+ ]
+}

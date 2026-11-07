@@ -1,0 +1,15 @@
+{
+ "version": "1.0",
+ "model": {
+  "type": "Unigram",
+  "vocab": {
+   "<unk>": 0,
+   "ab": 0,
+   "abc": 0,
+   "c": 0,
+   "x": 0
+  },
+  "unk_id": 0,
+  "byte_fallback": false
+ }
+}

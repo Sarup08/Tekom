@@ -1,0 +1,74 @@
+{
+ "model": "uv_d",
+ "cases": [
+  {
+   "text": "",
+   "ids": [],
+   "decode": "",
+   "decode_skip_special": ""
+  },
+  {
+   "text": "hi",
+   "ids": [
+    2
+   ],
+   "decode": "hi",
+   "decode_skip_special": "hi"
+  },
+  {
+   "text": "hi there",
+   "ids": [
+    2,
+    3
+   ],
+   "decode": "hi there",
+   "decode_skip_special": "hi there"
+  },
+  {
+   "text": "hi  there",
+   "ids": [
+    2,
+    3
+   ],
+   "decode": "hi there",
+   "decode_skip_special": "hi there"
+  },
+  {
+   "text": "hi!",
+   "ids": [
+    2,
+    6
+   ],
+   "decode": "hi!",
+   "decode_skip_special": "hi!"
+  },
+  {
+   "text": "there hi!",
+   "ids": [
+    3,
+    2,
+    6
+   ],
+   "decode": "there hi!",
+   "decode_skip_special": "there hi!"
+  },
+  {
+   "text": "  hi  ",
+   "ids": [
+    2
+   ],
+   "decode": "hi",
+   "decode_skip_special": "hi"
+  },
+  {
+   "text": "a hi",
+   "ids": [
+    1,
+    0,
+    2
+   ],
+   "decode": "<unk> hi",
+   "decode_skip_special": "<unk> hi"
+  }
+ ]
+}

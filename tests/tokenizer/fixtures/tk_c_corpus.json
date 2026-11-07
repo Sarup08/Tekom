@@ -1,0 +1,84 @@
+{
+ "model": "tk_c",
+ "cases": [
+  {
+   "text": "",
+   "ids": [],
+   "decode": "",
+   "decode_skip_special": ""
+  },
+  {
+   "text": "a",
+   "ids": [
+    0
+   ],
+   "decode": "a",
+   "decode_skip_special": "a"
+  },
+  {
+   "text": "ab",
+   "ids": [
+    4
+   ],
+   "decode": "ab",
+   "decode_skip_special": "ab"
+  },
+  {
+   "text": "abc",
+   "ids": [
+    4,
+    2
+   ],
+   "decode": "ab c",
+   "decode_skip_special": "ab c"
+  },
+  {
+   "text": "azb",
+   "ids": [
+    0,
+    3,
+    1
+   ],
+   "decode": "a <unk> b",
+   "decode_skip_special": "a <unk> b"
+  },
+  {
+   "text": "zz",
+   "ids": [
+    3,
+    3
+   ],
+   "decode": "<unk> <unk>",
+   "decode_skip_special": "<unk> <unk>"
+  },
+  {
+   "text": "azbz",
+   "ids": [
+    0,
+    3,
+    1,
+    3
+   ],
+   "decode": "a <unk> b <unk>",
+   "decode_skip_special": "a <unk> b <unk>"
+  },
+  {
+   "text": "bza",
+   "ids": [
+    1,
+    3,
+    0
+   ],
+   "decode": "b <unk> a",
+   "decode_skip_special": "b <unk> a"
+  },
+  {
+   "text": "b",
+   "ids": [
+    1
+   ],
+   "decode": "b",
+   "decode_skip_special": "b"
+  }
+ ]
+}

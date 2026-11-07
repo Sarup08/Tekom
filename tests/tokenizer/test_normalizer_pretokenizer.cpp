@@ -74,6 +74,33 @@ TEST(strip_normalizer) {
     CHECK(result.byte_offsets.empty());
 }
 
+TEST(strip_normalizer_invalid_bytes_and_nel) {
+    StripNormalizer strip;
+
+    // A truncated multibyte sequence must not truncate the output: an
+    // invalid byte is a non-whitespace character (audit F13).
+    auto result = strip.normalize("x\xC3" " y");
+    CHECK(result.text == "x\xC3" " y");
+    CHECK(result.byte_offsets.size() == 4);
+    for (size_t i = 0; i < result.byte_offsets.size(); i++) {
+        CHECK(result.byte_offsets[i] == std::make_pair(i, i));
+    }
+
+    // Leading invalid byte: leading whitespace is still stripped.
+    result = strip.normalize(" \xC3" "x");
+    CHECK(result.text == "\xC3" "x");
+    CHECK(result.byte_offsets[0] == std::make_pair(0u, 1u));
+
+    // An invalid leading byte (0xF5 wants 4 bytes) is kept as a char too.
+    result = strip.normalize("a\xF5" "b");
+    CHECK(result.text == "a\xF5" "b");
+
+    // U+0085 (NEL, UTF-8 C2 85) is real White_Space: stripped.
+    result = strip.normalize("\xC2\x85" "Hi" "\xC2\x85");
+    CHECK(result.text == "Hi");
+    CHECK(result.byte_offsets[0] == std::make_pair(0u, 2u));
+}
+
 TEST(sequence_normalizer) {
     // Strip then lowercase.
     std::vector<std::unique_ptr<INormalizer>> normalizers;

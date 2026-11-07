@@ -1041,122 +1041,167 @@ TEST(rope_multi_layer) {
 // ============================================================================
 
 TEST(rope_numerical) {
-    auto reference_rope = [](std::vector<float>& q, std::vector<float>& k,
-                             const std::vector<int32_t>& positions,
-                             int64_t n_tokens, int64_t n_heads, int64_t n_kv_heads,
-                             int64_t head_dim, float freq_base) {
-        for (int64_t t = 0; t < n_tokens; ++t) {
-            int32_t pos = positions[t];
-            for (int64_t h = 0; h < n_heads; ++h) {
-                float* q_head = &q[(t * n_heads + h) * head_dim];
-                for (int64_t d = 0; d < head_dim / 2; ++d) {
-                    float freq = std::pow(freq_base, -2.0f * d / static_cast<float>(head_dim));
-                    float angle = static_cast<float>(pos) * freq;
-                    float cos_val = std::cos(angle);
-                    float sin_val = std::sin(angle);
-                    float q0 = q_head[2 * d];
-                    float q1 = q_head[2 * d + 1];
-                    q_head[2 * d]     = q0 * cos_val - q1 * sin_val;
-                    q_head[2 * d + 1] = q0 * sin_val + q1 * cos_val;
-                }
-            }
-            for (int64_t h = 0; h < n_kv_heads; ++h) {
-                float* k_head = &k[(t * n_kv_heads + h) * head_dim];
-                for (int64_t d = 0; d < head_dim / 2; ++d) {
-                    float freq = std::pow(freq_base, -2.0f * d / static_cast<float>(head_dim));
-                    float angle = static_cast<float>(pos) * freq;
-                    float cos_val = std::cos(angle);
-                    float sin_val = std::sin(angle);
-                    float k0 = k_head[2 * d];
-                    float k1 = k_head[2 * d + 1];
-                    k_head[2 * d]     = k0 * cos_val - k1 * sin_val;
-                    k_head[2 * d + 1] = k0 * sin_val + k1 * cos_val;
-                }
-            }
-        }
-    };
-
+    // Locks in the RoPE convention TransformerExecutor::apply_rope must use —
+    // llama.cpp's "normal RoPE" for LLM_ARCH_LLAMA/MINICPM: consecutive
+    // dimension pairs (2d, 2d+1), rotated by pos * base^(-2d/head_dim).
+    // The HF-style rotate_half pairing (d, d+head_dim/2) is a different
+    // rotation: on MiniCPM5-1B it kept the single-key (pos-0) row exact
+    // while corrupting every multi-key score (" Paris" rank ~28k).
     const int64_t n_tokens = 4;
     const int64_t n_heads = 4;
-    const int64_t n_kv_heads = 4;
+    const int64_t n_kv_heads = 2;
     const int64_t head_dim = 16;
     const float freq_base = 10000.0f;
+    const std::vector<int32_t> positions = {0, 1, 2, 3};
 
-    std::vector<float> q_in(n_tokens * n_heads * head_dim);
-    std::vector<float> k_in(n_tokens * n_kv_heads * head_dim);
-    for (size_t i = 0; i < q_in.size(); ++i) q_in[i] = static_cast<float>(i) * 0.01f;
-    for (size_t i = 0; i < k_in.size(); ++i) k_in[i] = static_cast<float>(i) * 0.02f;
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+    std::vector<float> q_data(n_tokens * n_heads * head_dim);
+    std::vector<float> k_data(n_tokens * n_kv_heads * head_dim);
+    for (auto& x : q_data) x = dist(rng);
+    for (auto& x : k_data) x = dist(rng);
 
-    std::vector<float> q_ref = q_in;
-    std::vector<float> k_ref = k_in;
-    std::vector<int32_t> positions = {0, 1, 2, 3};
-    reference_rope(q_ref, k_ref, positions, n_tokens, n_heads, n_kv_heads, head_dim, freq_base);
-
-    SyntheticModel::Config syn_config;
-    syn_config.n_layer = 1;
-    syn_config.n_embd = 64;
-    syn_config.n_head = 4;
-    syn_config.n_head_kv = 4;
-    syn_config.n_ff = 128;
-    syn_config.n_vocab = 1000;
-    syn_config.ctx_size = 256;
-    syn_config.block_size = 8;
-
-    auto model = SyntheticModel(syn_config).create_model();
-    auto allocator = std::make_shared<CpuMemoryAllocator>();
-    CpuBackend backend;
+    // Hand-computed reference: consecutive-pair rotation per head.
+    auto rotate_ref = [&positions, freq_base](
+                          std::vector<float>& data, int64_t n_heads_local) {
+        for (int64_t t = 0; t < n_tokens; ++t)
+            for (int64_t h = 0; h < n_heads_local; ++h) {
+                float* head =
+                    &data[static_cast<size_t>(t * n_heads_local + h) * head_dim];
+                for (int64_t d = 0; d < head_dim / 2; ++d) {
+                    float angle =
+                        static_cast<float>(positions[static_cast<size_t>(t)]) *
+                        std::pow(freq_base,
+                                 -2.0f * static_cast<float>(d) /
+                                     static_cast<float>(head_dim));
+                    float c = std::cos(angle);
+                    float s = std::sin(angle);
+                    float x0 = head[2 * d], x1 = head[2 * d + 1];
+                    head[2 * d] = x0 * c - x1 * s;
+                    head[2 * d + 1] = x1 * c + x0 * s;
+                }
+            }
+    };
+    std::vector<float> q_ref = q_data, k_ref = k_data;
+    rotate_ref(q_ref, n_heads);
+    rotate_ref(k_ref, n_kv_heads);
 
     TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    exec_config.n_layer = 1;
+    exec_config.n_embd = 64;
+    exec_config.n_head = n_heads;
+    exec_config.n_head_kv = n_kv_heads;
+    exec_config.n_ff = 128;
+    exec_config.n_vocab = 1000;
+    exec_config.ctx_size = 256;
+    exec_config.head_dim = head_dim;
+    exec_config.block_size = 8;
     exec_config.rope_freq_base = freq_base;
 
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
     TransformerExecutor executor(exec_config, &backend, allocator);
-    executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
 
-    llama_batch batch = llama_batch::init(n_tokens, 1);
-    batch.add_token(10, 0, 0, true);
-    batch.add_token(20, 1, 0, true);
-    batch.add_token(30, 2, 0, true);
-    batch.add_token(40, 3, 0, true);
+    auto make_tensor = [&](std::vector<float>& src, int64_t n_heads_local) {
+        float* buf = static_cast<float*>(std::malloc(src.size() * sizeof(float)));
+        std::memcpy(buf, src.data(), src.size() * sizeof(float));
+        return Tensor(Shape{n_tokens, n_heads_local, head_dim}, DType::FLOAT32,
+                      std::make_shared<Buffer>(buf, src.size() * sizeof(float),
+                                               "cpu:0", allocator));
+    };
+    Tensor q = make_tensor(q_data, n_heads);
+    Tensor k = make_tensor(k_data, n_kv_heads);
 
-    try {
-        Tensor logits = executor.prefill(batch);
-        auto* logits_ptr = static_cast<float*>(logits.data_ptr());
-        int64_t total = n_tokens * 1000;
+    executor.apply_rope(q, k, positions, n_tokens);
 
-        executor.reset_kv_cache();
-        executor.init_kv_cache(exec_config.ctx_size);
-        Tensor logits2 = executor.prefill(batch);
-        auto* logits_ptr2 = static_cast<float*>(logits2.data_ptr());
+    const float* q_out = static_cast<const float*>(q.data_ptr());
+    const float* k_out = static_cast<const float*>(k.data_ptr());
+    bool q_ok = true, k_ok = true;
+    for (size_t i = 0; i < q_data.size(); ++i)
+        q_ok = q_ok && std::abs(q_out[i] - q_ref[i]) < 1e-5f;
+    for (size_t i = 0; i < k_data.size(); ++i)
+        k_ok = k_ok && std::abs(k_out[i] - k_ref[i]) < 1e-5f;
+    CHECK(q_ok);
+    CHECK(k_ok);
+}
 
-        bool deterministic = true;
-        for (int64_t i = 0; i < total; ++i) {
-            if (std::abs(logits_ptr[i] - logits_ptr2[i]) > 1e-6f) {
-                deterministic = false;
-                break;
+// ============================================================================
+// Flash Attention Layout Contract
+// ============================================================================
+
+TEST(flash_attention_token_major_contract) {
+    // The CPU reference (dispatch_flash_attention in cpu_backend.h) is the
+    // normative flash-attention layout: Q/Out token-major
+    // [batch, seq_q, n_heads, head_dim], K/V token-major
+    // [batch, seq_k, n_kv_heads, head_dim]. A kernel assuming the head-major
+    // [batch, heads, seq, dim] variant matches this only at seq_q==1 &&
+    // seq_k==1, so this test runs seq_q=2 / seq_k=3 with a hand-computed
+    // reference and fails on any layout regression. (The Metal
+    // flash_attention_v2 kernel had exactly this bug — fixed 2026-11-01 —
+    // and no test covered the contract before.)
+    CpuBackend backend;
+
+    const int64_t seq_q = 2;
+    const int64_t seq_k = 3;
+    const int64_t n_heads = 4;
+    const int64_t n_kv_heads = 2;  // GQA: kvh = h * n_kv_heads / n_heads
+    const int64_t head_dim = 4;
+    const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
+
+    std::vector<float> q(seq_q * n_heads * head_dim);
+    std::vector<float> k(seq_k * n_kv_heads * head_dim);
+    std::vector<float> v(seq_k * n_kv_heads * head_dim);
+    std::mt19937 rng(42);
+    std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+    for (auto& x : q) x = dist(rng);
+    for (auto& x : k) x = dist(rng);
+    for (auto& x : v) x = dist(rng);
+
+    // Decode-shaped call: two new query tokens against a 3-key cache.
+    const std::vector<int32_t> positions = {0, 1, 2};
+    std::vector<float> out(seq_q * n_heads * head_dim, 0.0f);
+    backend.dispatch_flash_attention(
+        q.data(), k.data(), v.data(), out.data(),
+        1, n_heads, n_kv_heads, seq_q, seq_k, head_dim, scale, true,
+        positions.data());
+
+    // Hand reference mirroring the documented contract: query i's position is
+    // positions[seq_k - seq_q + i] (positions spans the full kv range); a key
+    // is visible iff positions[j] <= q_pos.
+    for (int64_t i = 0; i < seq_q; ++i) {
+        const int32_t q_pos = positions[static_cast<size_t>(seq_k - seq_q + i)];
+        for (int64_t h = 0; h < n_heads; ++h) {
+            const int64_t kvh = (h * n_kv_heads) / n_heads;
+            const float* q_row = &q[static_cast<size_t>((i * n_heads + h) * head_dim)];
+            auto score = [&](int64_t j) {
+                const float* k_row =
+                    &k[static_cast<size_t>((j * n_kv_heads + kvh) * head_dim)];
+                float s = 0.0f;
+                for (int64_t dd = 0; dd < head_dim; ++dd)
+                    s += q_row[dd] * k_row[dd];
+                return s * scale;
+            };
+            float max_val = -1e30f;
+            for (int64_t j = 0; j < seq_k; ++j)
+                if (positions[static_cast<size_t>(j)] <= q_pos)
+                    max_val = std::max(max_val, score(j));
+            float sum = 0.0f;
+            for (int64_t j = 0; j < seq_k; ++j)
+                if (positions[static_cast<size_t>(j)] <= q_pos)
+                    sum += std::exp(score(j) - max_val);
+            for (int64_t d = 0; d < head_dim; ++d) {
+                float acc = 0.0f;
+                for (int64_t j = 0; j < seq_k; ++j) {
+                    if (positions[static_cast<size_t>(j)] > q_pos) continue;
+                    const float* v_row =
+                        &v[static_cast<size_t>((j * n_kv_heads + kvh) * head_dim)];
+                    acc += std::exp(score(j) - max_val) / sum * v_row[d];
+                }
+                float got = out[static_cast<size_t>((i * n_heads + h) * head_dim + d)];
+                CHECK(std::abs(got - acc) < 1e-4f);
             }
         }
-        CHECK(deterministic);
-
-        CHECK(arrays_nonzero(logits_ptr, total));
-
-        float max_abs = array_max_abs(logits_ptr, total);
-        CHECK(max_abs > 0.01f && max_abs < 100.0f);
-    } catch (const std::exception& e) {
-        CHECK(false);
     }
-
-    executor.reset_kv_cache();
-    executor.unload_weights();
 }
 
 TEST_MAIN();

@@ -8,9 +8,14 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <cerrno>
+#include <chrono>
+#ifndef _WIN32
+#include <sys/time.h>
+#endif
 #include <sstream>
 #include <iomanip>
 #include <random>
+#include <utility>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -154,10 +159,13 @@ void llama_server::start_async() {
                       config_.model_path.c_str());
         }
 
-        // Detect (and report, not paper over) a tokenizer/model vocab mismatch.
+        // Detect (and report, not paper over) a tokenizer/model vocab
+        // mismatch. Warn only when the tokenizer is LARGER than the model
+        // embedding: HF GGUFs pad n_vocab to a round number above the
+        // tokenizer vocab, so tokenizer < n_vocab is the normal case.
         if (model_->tokenizer() &&
-            model_->tokenizer_vocab_size() != model_->n_vocab()) {
-            LOG_WARN("Tokenizer vocab size (%d) differs from model n_vocab (%d); prompt IDs may "
+            model_->tokenizer_vocab_size() > model_->n_vocab()) {
+            LOG_WARN("Tokenizer vocab size (%d) exceeds model n_vocab (%d); prompt IDs may "
                      "fall outside the model vocabulary",
                      model_->tokenizer_vocab_size(), model_->n_vocab());
         }
@@ -322,6 +330,7 @@ chat_completion_request llama_server::parse_chat_request(const std::string& body
     req.frequency_penalty = extract_float("frequency_penalty", 0.0f);
     req.presence_penalty = extract_float("presence_penalty", 0.0f);
     req.repeat_penalty = extract_float("repetition_penalty", req.repeat_penalty);
+    req.prompt = extract_string("prompt");
 
     // ── Parameter clamping & validation (security safeguards) ──
     // Clamp max_tokens to prevent excessive memory allocation
@@ -443,16 +452,54 @@ chat_completion_request llama_server::parse_anthropic_request(const std::string&
     req.temperature = req.anthropic_temperature;
     req.max_tokens = req.anthropic_max_tokens;
 
-    // Convert Anthropic messages to OpenAI format
-    std::string search_role = "\"role\":";
-    size_t pos = 0;
-    while ((pos = body.find(search_role, pos)) != std::string::npos) {
-        std::string role = extract_string("role");
-        std::string content = extract_string("content");
-        if (!role.empty() && !content.empty()) {
-            req.messages.push_back({{"role", role}, {"content", content}});
+    // Convert Anthropic messages to OpenAI format. The parse must be
+    // position-tracked (same algorithm as parse_chat_request): the
+    // unscoped extract_string searches from offset 0 and would return the
+    // FIRST message's role/content for every "role" occurrence, pushing
+    // message 1 N times on an N-message body. Array-form content
+    // ([{"type":"text",...}]) is skipped, matching the previous behavior.
+    auto extract_string_at = [&](size_t from, const std::string& key)
+        -> std::pair<std::string, size_t> {
+        std::string search = "\"" + key + "\":";
+        auto pos = body.find(search, from);
+        if (pos == std::string::npos) return {"", 0};
+        pos += search.size();
+        while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+        if (pos >= body.size() || body[pos] != '"') return {"", pos};
+        pos++;
+        std::string result;
+        while (pos < body.size() && body[pos] != '"') {
+            if (body[pos] == '\\' && pos + 1 < body.size()) {
+                pos++;
+                switch (body[pos]) {
+                    case 'n': result += '\n'; break;
+                    case 't': result += '\t'; break;
+                    case 'r': result += '\r'; break;
+                    case '"': result += '"'; break;
+                    case '\\': result += '\\'; break;
+                    default: result += body[pos];
+                }
+            } else {
+                result += body[pos];
+            }
+            pos++;
         }
-        pos += search_role.size();
+        return {result, pos + 1};  // one past the closing quote
+    };
+
+    size_t msg_pos = 0;
+    while (true) {
+        auto role_pos = body.find("\"role\":", msg_pos);
+        if (role_pos == std::string::npos) break;
+        auto role_res = extract_string_at(role_pos, "role");
+        auto content_res = extract_string_at(role_res.second, "content");
+        size_t next = role_pos + 6;
+        if (role_res.second > next) next = role_res.second;
+        if (content_res.second > next) next = content_res.second;
+        if (!role_res.first.empty() && !content_res.first.empty()) {
+            req.messages.push_back({{"role", role_res.first}, {"content", content_res.first}});
+        }
+        msg_pos = next;
     }
 
     return req;
@@ -679,7 +726,13 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
     // Generate
     std::vector<uint32_t> generated;
     if (ctx_) {
-        generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+        try {
+            generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+        } catch (const std::exception& e) {
+            resp.status_code = 500;
+            resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
+            return resp;
+        }
     } else {
         // Demo mode: generate synthetic tokens
         std::mt19937 rng(42);
@@ -769,11 +822,11 @@ http_response llama_server::handle_completions(const http_request& req) {
     }
 
     auto chat_req = parse_chat_request(req.body);
-    std::string prompt = "";
-    // Extract prompt from messages or from a "prompt" field
-    auto it = req.body.find("\"prompt\":");
-    if (it != std::string::npos) {
-        prompt = chat_req.messages.empty() ? "" : chat_req.messages[0]["content"];
+    // Legacy /completions API: a top-level "prompt" field wins; otherwise
+    // fall back to the first message (OpenAI-style chat body).
+    std::string prompt = chat_req.prompt;
+    if (prompt.empty() && !chat_req.messages.empty()) {
+        prompt = chat_req.messages[0]["content"];
     }
 
     std::vector<uint32_t> prompt_tokens;
@@ -791,7 +844,13 @@ http_response llama_server::handle_completions(const http_request& req) {
 
     std::vector<uint32_t> generated;
     if (ctx_) {
-        generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+        try {
+            generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
+        } catch (const std::exception& e) {
+            resp.status_code = 500;
+            resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
+            return resp;
+        }
     } else {
         std::mt19937 rng(42);
         for (int32_t i = 0; i < chat_req.max_tokens; ++i) {
@@ -849,7 +908,13 @@ http_response llama_server::handle_messages(const http_request& req) {
 
     std::vector<uint32_t> generated;
     if (ctx_) {
-        generated = ctx_->complete(prompt_tokens, anthropic_req.anthropic_max_tokens, sampling);
+        try {
+            generated = ctx_->complete(prompt_tokens, anthropic_req.anthropic_max_tokens, sampling);
+        } catch (const std::exception& e) {
+            resp.status_code = 500;
+            resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
+            return resp;
+        }
     } else {
         std::mt19937 rng(42);
         for (int32_t i = 0; i < anthropic_req.anthropic_max_tokens; ++i) {
@@ -907,11 +972,22 @@ http_request llama_server::parse_http_request(const std::string& raw) {
 }
 
 std::string llama_server::read_full_request(int client_fd) {
+    // Bound both a single recv and the whole request: the accept loop is
+    // single-threaded, so a client that stalls mid-request (or advertises a
+    // huge Content-Length) must not be able to wedge it. SO_RCVTIMEO caps each
+    // read; the deadline caps a drip-feed (Slowloris) connection as a whole.
+    timeval tv;
+    tv.tv_sec = 10;
+    tv.tv_usec = 0;
+    setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+
     std::string buffer;
     char buf[4096];
     bool headers_done = false;
 
     while (true) {
+        if (std::chrono::steady_clock::now() > deadline) break;
         ssize_t n = recv(client_fd, buf, sizeof(buf) - 1, 0);
         if (n <= 0) break;
         buf[n] = '\0';
@@ -940,6 +1016,18 @@ std::string llama_server::read_full_request(int client_fd) {
                     int content_length = 0;
                     try { content_length = std::stoi(lower.substr(val_start)); } catch (...) {}
 
+                    // A negative Content-Length would cast to SIZE_MAX below
+                    // (an infinite wait): reject it. Anything over the request
+                    // cap gets the same 413 as the buffer cap, but decided up
+                    // front so the body is never read.
+                    if (content_length < 0) {
+                        LOG_ERROR("Malformed Content-Length: %d", content_length);
+                        return std::string();
+                    }
+                    if (content_length > static_cast<int>(MAX_REQUEST_SIZE)) {
+                        throw std::runtime_error("Content-Length exceeds maximum size limit");
+                    }
+
                     size_t body_start = buffer.find("\r\n\r\n");
                     if (body_start == std::string::npos) body_start = buffer.find("\n\n");
                     body_start += 4;
@@ -962,6 +1050,18 @@ std::string llama_server::read_full_request(int client_fd) {
                 while (val_start < lower.size() && (lower[val_start] == ' ' || lower[val_start] == '\t')) val_start++;
                 int content_length = 0;
                 try { content_length = std::stoi(lower.substr(val_start)); } catch (...) {}
+
+                // A negative Content-Length would cast to SIZE_MAX below
+                // (an infinite wait): reject it. Anything over the request
+                // cap gets the same 413 as the buffer cap, but decided up
+                // front so the body is never read.
+                if (content_length < 0) {
+                    LOG_ERROR("Malformed Content-Length: %d", content_length);
+                    return std::string();
+                }
+                if (content_length > static_cast<int>(MAX_REQUEST_SIZE)) {
+                    throw std::runtime_error("Content-Length exceeds maximum size limit");
+                }
 
                 size_t body_start = buffer.find("\r\n\r\n");
                 if (body_start == std::string::npos) body_start = buffer.find("\n\n");
@@ -1037,6 +1137,13 @@ void llama_server::server_loop() {
             continue;
         }
 
+        // accept() inherits the listen socket's O_NONBLOCK (macOS): restore
+        // blocking, or the first recv can EAGAIN on a request still in flight
+        // from a client that sent right after connect — the loop would treat
+        // that as an empty request, close early, and RST the response.
+        // read_full_request's SO_RCVTIMEO still bounds a stalled client.
+        int cflags = fcntl(client_fd, F_GETFL, 0);
+        fcntl(client_fd, F_SETFL, cflags & ~O_NONBLOCK);
         accept_connection(client_fd);
     }
 
@@ -1051,8 +1158,28 @@ void llama_server::server_loop() {
 }
 
 void llama_server::accept_connection(int client_fd) {
-    std::string raw = read_full_request(client_fd);
+    std::string raw;
+    try {
+        raw = read_full_request(client_fd);
+    } catch (const std::exception& e) {
+        // The only throw in read_full_request is the size cap; answer 413
+        // instead of letting it escape into the server thread (terminate).
+        LOG_ERROR("Request rejected: %s", e.what());
+        http_response resp;
+        resp.status_code = 413;
+        resp.status_text = "Payload Too Large";
+        resp.set_text("Request body exceeds the maximum size limit");
+        std::string out = resp.to_raw();
+        send(client_fd, out.c_str(), out.size(), 0);
+        // Discard unread request data before close: a bare close() with
+        // unread bytes in the receive buffer sends RST, which can wipe the
+        // response just written (the client sees a reset, not the 413).
+        shutdown(client_fd, SHUT_RD);
+        close(client_fd);
+        return;
+    }
     if (raw.empty()) {
+        shutdown(client_fd, SHUT_RD);
         close(client_fd);
         return;
     }
@@ -1063,10 +1190,21 @@ void llama_server::accept_connection(int client_fd) {
         LOG_DEBUG("%s %s", req.method.c_str(), req.path.c_str());
     }
 
-    http_response resp = handle_request(req);
+    http_response resp;
+    try {
+        resp = handle_request(req);
+    } catch (const std::exception& e) {
+        // Any handler escape (e.g. inference) becomes a 500 instead of
+        // killing the server thread.
+        LOG_ERROR("Request handler failed: %s", e.what());
+        resp.status_code = 500;
+        resp.status_text = "Internal Server Error";
+        resp.set_text(std::string("Internal error: ") + e.what());
+    }
     std::string response_raw = resp.to_raw();
 
     send(client_fd, response_raw.c_str(), response_raw.size(), 0);
+    shutdown(client_fd, SHUT_RD);
     close(client_fd);
 }
 

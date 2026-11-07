@@ -137,10 +137,87 @@ struct ParserState {
 
 } // namespace gguf_internal
 
+namespace {
+// Reverse the metadata reader's string-array flattening (["a","b"] with
+// only " and \ escaped); every other byte (commas, newlines, non-ASCII)
+// is preserved verbatim.
+std::vector<std::string> parse_gguf_string_array(const std::string& csv) {
+    if (csv.size() < 2 || csv.front() != '[' || csv.back() != ']') {
+        throw std::runtime_error("GGUF: not a string array");
+    }
+    std::vector<std::string> out;
+    std::string cur;
+    bool in_str = false;
+    for (size_t i = 1; i + 1 < csv.size(); ++i) {
+        const char c = csv[i];
+        if (!in_str) {
+            if (c == '"') in_str = true;
+            continue;
+        }
+        if (c == '\\') {
+            // The writer escapes only quotes and backslashes.
+            cur += csv[i + 1];
+            ++i;
+            continue;
+        }
+        if (c == '"') {
+            in_str = false;
+            out.push_back(std::move(cur));
+            cur.clear();
+            continue;
+        }
+        cur += c;
+    }
+    if (in_str) {
+        throw std::runtime_error("GGUF: unterminated string in array");
+    }
+    return out;
+}
+
+std::vector<float> parse_gguf_float_array(const std::string& csv) {
+    if (csv.size() < 2 || csv.front() != '[' || csv.back() != ']' ||
+        csv.find('"') != std::string::npos) {
+        throw std::runtime_error("GGUF: not a float array");
+    }
+    std::vector<float> out;
+    std::string cur;
+    for (size_t i = 1; i + 1 < csv.size(); ++i) {
+        if (csv[i] == ',') {
+            out.push_back(std::stof(cur));
+            cur.clear();
+            continue;
+        }
+        cur += csv[i];
+    }
+    if (!cur.empty()) out.push_back(std::stof(cur));
+    return out;
+}
+}  // namespace
+
 std::map<std::string, std::string> GgufParser::get_metadata(const std::string& filepath) {
     MappedFile file(filepath);
     auto parsed = parse_header(file.bytes(), file.size);
     return parsed.metadata;
+}
+
+std::vector<std::string> GgufParser::get_string_array(const std::string& filepath,
+                                                      const std::string& key) {
+    auto metadata = get_metadata(filepath);
+    auto it = metadata.find(key);
+    if (it == metadata.end()) {
+        throw std::runtime_error("GGUF: metadata key not found: " + key);
+    }
+    return parse_gguf_string_array(it->second);
+}
+
+std::vector<float> GgufParser::get_float_array(const std::string& filepath,
+                                               const std::string& key) {
+    auto metadata = get_metadata(filepath);
+    auto it = metadata.find(key);
+    if (it == metadata.end()) {
+        throw std::runtime_error("GGUF: metadata key not found: " + key);
+    }
+    return parse_gguf_float_array(it->second);
 }
 
 std::vector<std::string> GgufParser::list_tensors(const std::string& filepath) {
@@ -241,6 +318,15 @@ IRGraph GgufParser::parse(const std::string& filepath) {
     }
 
     return graph;
+}
+// Checked multiply for untrusted element counts: a hostile count * elem would
+// wrap mod 2^64 and slip past ensure_available(), letting the element loop read
+// out of the mapped file. Throw instead.
+static uint64_t checked_array_bytes(uint64_t count, uint64_t elem) {
+    if (count > SIZE_MAX / elem) {
+        throw std::runtime_error("GGUF: array element count overflows size computation");
+    }
+    return count * elem;
 }
 
 GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
@@ -357,7 +443,8 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
                     }
                     case gguf_internal::UINT16:
                     case gguf_internal::INT16: {
-                        state.ensure_available(array_len * 2);
+                        uint64_t bytes = checked_array_bytes(array_len, 2);
+                        state.ensure_available(bytes);
                         for (uint64_t j = 0; j < array_len; ++j) {
                             if (!first) arr_str += ",";
                             uint16_t v;
@@ -365,13 +452,14 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
                             arr_str += std::to_string(v);
                             first = false;
                         }
-                        state.pos += array_len * 2;
+                        state.pos += bytes;
                         break;
                     }
                     case gguf_internal::UINT32:
                     case gguf_internal::INT32:
                     case gguf_internal::FLOAT32: {
-                        state.ensure_available(array_len * 4);
+                        uint64_t bytes = checked_array_bytes(array_len, 4);
+                        state.ensure_available(bytes);
                         for (uint64_t j = 0; j < array_len; ++j) {
                             if (!first) arr_str += ",";
                             if (array_type == gguf_internal::FLOAT32) {
@@ -387,13 +475,14 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
                             }
                             first = false;
                         }
-                        state.pos += array_len * 4;
+                        state.pos += bytes;
                         break;
                     }
                     case gguf_internal::UINT64:
                     case gguf_internal::INT64:
                     case gguf_internal::FLOAT64: {
-                        state.ensure_available(array_len * 8);
+                        uint64_t bytes = checked_array_bytes(array_len, 8);
+                        state.ensure_available(bytes);
                         for (uint64_t j = 0; j < array_len; ++j) {
                             if (!first) arr_str += ",";
                             if (array_type == gguf_internal::FLOAT64) {
@@ -409,7 +498,7 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
                             }
                             first = false;
                         }
-                        state.pos += array_len * 8;
+                        state.pos += bytes;
                         break;
                     }
                     case gguf_internal::STRING: {
@@ -494,7 +583,7 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
         for (auto dim : info.shape) {
             if (dim == 0) { nelem = 0; break; }
             if (nelem > INT64_MAX / dim) {
-                throw std::runtime_error("Tensor dimension overflow in " + info.name);
+                throw std::runtime_error("GGUF: tensor element count overflows: " + info.name);
             }
             nelem *= dim;
         }
@@ -514,9 +603,19 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
                         info.name.c_str(), static_cast<int>(byte), static_cast<int>(qt));
             }
         }
-        info.size = (L.qk > 0)
-            ? static_cast<size_t>((nelem + L.qk - 1) / L.qk) * static_cast<size_t>(L.block_bytes)
-            : static_cast<size_t>(nelem) * 4;
+        // Overflow-checked byte size: (n-1)/qk+1 is the same ceil-div without the
+        // +qk-1 overflow, and the final product is checked so a hostile shape can't
+        // wrap it mod 2^64 (previously surfaced as a multi-PB vector length_error
+        // at load). nelem==0 (a zero dimension) stays size 0.
+        if (nelem > 0) {
+            uint64_t n = static_cast<uint64_t>(nelem);
+            uint64_t blocks = (L.qk > 0) ? (n - 1) / static_cast<uint64_t>(L.qk) + 1 : n;
+            uint64_t per = (L.qk > 0) ? static_cast<uint64_t>(L.block_bytes) : 4;
+            if (blocks > SIZE_MAX / per) {
+                throw std::runtime_error("GGUF: tensor byte size overflows: " + info.name);
+            }
+            info.size = static_cast<size_t>(blocks * per);
+        }
 
         result.tensors.push_back(std::move(info));
     }

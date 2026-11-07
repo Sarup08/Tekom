@@ -1001,7 +1001,15 @@ void TransformerExecutor::apply_rope(
     }
 
     // Q and K are in attention layout: [n_tokens, n_heads, head_dim]
-    // RoPE rotates consecutive dimension pairs per head.
+    // RoPE uses the convention llama.cpp applies to LLM_ARCH_LLAMA and
+    // LLM_ARCH_MINICPM ("normal RoPE, operating on pairs of consecutive
+    // head values"): dimension 2d pairs with 2d+1, rotated by angle =
+    // pos * base^(-2d/head_dim). This is NOT the HF-style rotate_half
+    // pairing (d, d+head_dim/2): with that pairing the pos-0 (single-key)
+    // row stays exact — a single-key softmax is RoPE-blind — while every
+    // multi-key score is corrupted (on MiniCPM5-1B " Paris" dropped to
+    // rank ~28k). Consecutive pairing matches llama.cpp v0.4.1 top-20
+    // logprobs on all 5 prefill rows within 0.003 (verified 2026-11-02).
     float* q_data = static_cast<float*>(q.data_ptr());
     float* k_data = static_cast<float*>(k.data_ptr());
 
@@ -1021,7 +1029,7 @@ void TransformerExecutor::apply_rope(
                 float q0 = q_head[2 * d];
                 float q1 = q_head[2 * d + 1];
                 q_head[2 * d]     = q0 * cos_val - q1 * sin_val;
-                q_head[2 * d + 1] = q0 * sin_val + q1 * cos_val;
+                q_head[2 * d + 1] = q1 * cos_val + q0 * sin_val;
             }
         }
 
@@ -1038,7 +1046,7 @@ void TransformerExecutor::apply_rope(
                 float k0 = k_head[2 * d];
                 float k1 = k_head[2 * d + 1];
                 k_head[2 * d]     = k0 * cos_val - k1 * sin_val;
-                k_head[2 * d + 1] = k0 * sin_val + k1 * cos_val;
+                k_head[2 * d + 1] = k1 * cos_val + k0 * sin_val;
             }
         }
     }

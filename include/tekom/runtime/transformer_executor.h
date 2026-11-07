@@ -524,14 +524,18 @@ private:
      */
     void apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens);
 
+public:
     /**
-     * @brief Apply RoPE to Q and K tensors.
+     * @brief Apply RoPE to Q and K tensors. Public (rather than private) so
+     * the rotation convention can be unit-tested in isolation — see
+     * rope_numerical in tests/core/test_transformer_executor.cpp.
      * @param q Query tensor (modified in-place)
      * @param k Key tensor (modified in-place)
      * @param positions Token positions
      */
     void apply_rope(Tensor& q, Tensor& k, const std::vector<int32_t>& positions, int64_t n_tokens);
 
+private:
     /**
      * @brief Compute attention scores and output.
      * @param q Query [n_tokens, n_embd]

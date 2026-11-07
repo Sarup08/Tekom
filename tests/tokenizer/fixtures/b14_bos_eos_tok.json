@@ -1,0 +1,14 @@
+{
+  "type": "bpe",
+  "vocab": {
+    "a": 0,
+    "b": 1,
+    "c": 2,
+    "d": 3,
+    "<s>": 5,
+    "</s>": 6
+  },
+  "merges": [],
+  "bos_token_id": 5,
+  "eos_token_id": 6
+}

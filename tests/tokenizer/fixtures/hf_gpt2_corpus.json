@@ -1,0 +1,2659 @@
+{
+  "model": "gpt2",
+  "cases": [
+    {
+      "text": "a",
+      "ids": [
+        64
+      ],
+      "decode": "a",
+      "decode_skip_special": "a",
+      "text_nfd": "a",
+      "ids_nfd": [
+        64
+      ]
+    },
+    {
+      "text": "b",
+      "ids": [
+        65
+      ],
+      "decode": "b",
+      "decode_skip_special": "b",
+      "text_nfd": "b",
+      "ids_nfd": [
+        65
+      ]
+    },
+    {
+      "text": "c",
+      "ids": [
+        66
+      ],
+      "decode": "c",
+      "decode_skip_special": "c",
+      "text_nfd": "c",
+      "ids_nfd": [
+        66
+      ]
+    },
+    {
+      "text": "d",
+      "ids": [
+        67
+      ],
+      "decode": "d",
+      "decode_skip_special": "d",
+      "text_nfd": "d",
+      "ids_nfd": [
+        67
+      ]
+    },
+    {
+      "text": "e",
+      "ids": [
+        68
+      ],
+      "decode": "e",
+      "decode_skip_special": "e",
+      "text_nfd": "e",
+      "ids_nfd": [
+        68
+      ]
+    },
+    {
+      "text": "f",
+      "ids": [
+        69
+      ],
+      "decode": "f",
+      "decode_skip_special": "f",
+      "text_nfd": "f",
+      "ids_nfd": [
+        69
+      ]
+    },
+    {
+      "text": "g",
+      "ids": [
+        70
+      ],
+      "decode": "g",
+      "decode_skip_special": "g",
+      "text_nfd": "g",
+      "ids_nfd": [
+        70
+      ]
+    },
+    {
+      "text": "h",
+      "ids": [
+        71
+      ],
+      "decode": "h",
+      "decode_skip_special": "h",
+      "text_nfd": "h",
+      "ids_nfd": [
+        71
+      ]
+    },
+    {
+      "text": "i",
+      "ids": [
+        72
+      ],
+      "decode": "i",
+      "decode_skip_special": "i",
+      "text_nfd": "i",
+      "ids_nfd": [
+        72
+      ]
+    },
+    {
+      "text": "j",
+      "ids": [
+        73
+      ],
+      "decode": "j",
+      "decode_skip_special": "j",
+      "text_nfd": "j",
+      "ids_nfd": [
+        73
+      ]
+    },
+    {
+      "text": "k",
+      "ids": [
+        74
+      ],
+      "decode": "k",
+      "decode_skip_special": "k",
+      "text_nfd": "k",
+      "ids_nfd": [
+        74
+      ]
+    },
+    {
+      "text": "l",
+      "ids": [
+        75
+      ],
+      "decode": "l",
+      "decode_skip_special": "l",
+      "text_nfd": "l",
+      "ids_nfd": [
+        75
+      ]
+    },
+    {
+      "text": "m",
+      "ids": [
+        76
+      ],
+      "decode": "m",
+      "decode_skip_special": "m",
+      "text_nfd": "m",
+      "ids_nfd": [
+        76
+      ]
+    },
+    {
+      "text": "n",
+      "ids": [
+        77
+      ],
+      "decode": "n",
+      "decode_skip_special": "n",
+      "text_nfd": "n",
+      "ids_nfd": [
+        77
+      ]
+    },
+    {
+      "text": "o",
+      "ids": [
+        78
+      ],
+      "decode": "o",
+      "decode_skip_special": "o",
+      "text_nfd": "o",
+      "ids_nfd": [
+        78
+      ]
+    },
+    {
+      "text": "p",
+      "ids": [
+        79
+      ],
+      "decode": "p",
+      "decode_skip_special": "p",
+      "text_nfd": "p",
+      "ids_nfd": [
+        79
+      ]
+    },
+    {
+      "text": "1",
+      "ids": [
+        16
+      ],
+      "decode": "1",
+      "decode_skip_special": "1",
+      "text_nfd": "1",
+      "ids_nfd": [
+        16
+      ]
+    },
+    {
+      "text": "0",
+      "ids": [
+        15
+      ],
+      "decode": "0",
+      "decode_skip_special": "0",
+      "text_nfd": "0",
+      "ids_nfd": [
+        15
+      ]
+    },
+    {
+      "text": "9",
+      "ids": [
+        24
+      ],
+      "decode": "9",
+      "decode_skip_special": "9",
+      "text_nfd": "9",
+      "ids_nfd": [
+        24
+      ]
+    },
+    {
+      "text": " ",
+      "ids": [
+        220
+      ],
+      "decode": " ",
+      "decode_skip_special": " ",
+      "text_nfd": " ",
+      "ids_nfd": [
+        220
+      ]
+    },
+    {
+      "text": "\t",
+      "ids": [
+        197
+      ],
+      "decode": "\t",
+      "decode_skip_special": "\t",
+      "text_nfd": "\t",
+      "ids_nfd": [
+        197
+      ]
+    },
+    {
+      "text": "\n",
+      "ids": [
+        198
+      ],
+      "decode": "\n",
+      "decode_skip_special": "\n",
+      "text_nfd": "\n",
+      "ids_nfd": [
+        198
+      ]
+    },
+    {
+      "text": "\r\n",
+      "ids": [
+        201,
+        198
+      ],
+      "decode": "\r\n",
+      "decode_skip_special": "\r\n",
+      "text_nfd": "\r\n",
+      "ids_nfd": [
+        201,
+        198
+      ]
+    },
+    {
+      "text": "\r",
+      "ids": [
+        201
+      ],
+      "decode": "\r",
+      "decode_skip_special": "\r",
+      "text_nfd": "\r",
+      "ids_nfd": [
+        201
+      ]
+    },
+    {
+      "text": " leading",
+      "ids": [
+        3756
+      ],
+      "decode": " leading",
+      "decode_skip_special": " leading",
+      "text_nfd": " leading",
+      "ids_nfd": [
+        3756
+      ]
+    },
+    {
+      "text": "trailing ",
+      "ids": [
+        9535,
+        4386,
+        220
+      ],
+      "decode": "trailing ",
+      "decode_skip_special": "trailing ",
+      "text_nfd": "trailing ",
+      "ids_nfd": [
+        9535,
+        4386,
+        220
+      ]
+    },
+    {
+      "text": "double  ",
+      "ids": [
+        23352,
+        220,
+        220
+      ],
+      "decode": "double  ",
+      "decode_skip_special": "double  ",
+      "text_nfd": "double  ",
+      "ids_nfd": [
+        23352,
+        220,
+        220
+      ]
+    },
+    {
+      "text": " triple",
+      "ids": [
+        15055
+      ],
+      "decode": " triple",
+      "decode_skip_special": " triple",
+      "text_nfd": " triple",
+      "ids_nfd": [
+        15055
+      ]
+    },
+    {
+      "text": "a b c",
+      "ids": [
+        64,
+        275,
+        269
+      ],
+      "decode": "a b c",
+      "decode_skip_special": "a b c",
+      "text_nfd": "a b c",
+      "ids_nfd": [
+        64,
+        275,
+        269
+      ]
+    },
+    {
+      "text": "hello",
+      "ids": [
+        31373
+      ],
+      "decode": "hello",
+      "decode_skip_special": "hello",
+      "text_nfd": "hello",
+      "ids_nfd": [
+        31373
+      ]
+    },
+    {
+      "text": "world",
+      "ids": [
+        6894
+      ],
+      "decode": "world",
+      "decode_skip_special": "world",
+      "text_nfd": "world",
+      "ids_nfd": [
+        6894
+      ]
+    },
+    {
+      "text": "tekom",
+      "ids": [
+        35424,
+        296
+      ],
+      "decode": "tekom",
+      "decode_skip_special": "tekom",
+      "text_nfd": "tekom",
+      "ids_nfd": [
+        35424,
+        296
+      ]
+    },
+    {
+      "text": "it's",
+      "ids": [
+        270,
+        338
+      ],
+      "decode": "it's",
+      "decode_skip_special": "it's",
+      "text_nfd": "it's",
+      "ids_nfd": [
+        270,
+        338
+      ]
+    },
+    {
+      "text": "don't",
+      "ids": [
+        9099,
+        470
+      ],
+      "decode": "don't",
+      "decode_skip_special": "don't",
+      "text_nfd": "don't",
+      "ids_nfd": [
+        9099,
+        470
+      ]
+    },
+    {
+      "text": "I'm",
+      "ids": [
+        40,
+        1101
+      ],
+      "decode": "I'm",
+      "decode_skip_special": "I'm",
+      "text_nfd": "I'm",
+      "ids_nfd": [
+        40,
+        1101
+      ]
+    },
+    {
+      "text": "we'll",
+      "ids": [
+        732,
+        1183
+      ],
+      "decode": "we'll",
+      "decode_skip_special": "we'll",
+      "text_nfd": "we'll",
+      "ids_nfd": [
+        732,
+        1183
+      ]
+    },
+    {
+      "text": "can't",
+      "ids": [
+        5171,
+        470
+      ],
+      "decode": "can't",
+      "decode_skip_special": "can't",
+      "text_nfd": "can't",
+      "ids_nfd": [
+        5171,
+        470
+      ]
+    },
+    {
+      "text": "'s",
+      "ids": [
+        338
+      ],
+      "decode": "'s",
+      "decode_skip_special": "'s",
+      "text_nfd": "'s",
+      "ids_nfd": [
+        338
+      ]
+    },
+    {
+      "text": "'t",
+      "ids": [
+        470
+      ],
+      "decode": "'t",
+      "decode_skip_special": "'t",
+      "text_nfd": "'t",
+      "ids_nfd": [
+        470
+      ]
+    },
+    {
+      "text": "x's",
+      "ids": [
+        87,
+        338
+      ],
+      "decode": "x's",
+      "decode_skip_special": "x's",
+      "text_nfd": "x's",
+      "ids_nfd": [
+        87,
+        338
+      ]
+    },
+    {
+      "text": "you're",
+      "ids": [
+        5832,
+        821
+      ],
+      "decode": "you're",
+      "decode_skip_special": "you're",
+      "text_nfd": "you're",
+      "ids_nfd": [
+        5832,
+        821
+      ]
+    },
+    {
+      "text": "they'd",
+      "ids": [
+        9930,
+        1549
+      ],
+      "decode": "they'd",
+      "decode_skip_special": "they'd",
+      "text_nfd": "they'd",
+      "ids_nfd": [
+        9930,
+        1549
+      ]
+    },
+    {
+      "text": "isn't",
+      "ids": [
+        271,
+        77,
+        470
+      ],
+      "decode": "isn't",
+      "decode_skip_special": "isn't",
+      "text_nfd": "isn't",
+      "ids_nfd": [
+        271,
+        77,
+        470
+      ]
+    },
+    {
+      "text": "aren't",
+      "ids": [
+        5757,
+        470
+      ],
+      "decode": "aren't",
+      "decode_skip_special": "aren't",
+      "text_nfd": "aren't",
+      "ids_nfd": [
+        5757,
+        470
+      ]
+    },
+    {
+      "text": "won't",
+      "ids": [
+        26502,
+        470
+      ],
+      "decode": "won't",
+      "decode_skip_special": "won't",
+      "text_nfd": "won't",
+      "ids_nfd": [
+        26502,
+        470
+      ]
+    },
+    {
+      "text": "can't not",
+      "ids": [
+        5171,
+        470,
+        407
+      ],
+      "decode": "can't not",
+      "decode_skip_special": "can't not",
+      "text_nfd": "can't not",
+      "ids_nfd": [
+        5171,
+        470,
+        407
+      ]
+    },
+    {
+      "text": "o'clock",
+      "ids": [
+        78,
+        6,
+        15750
+      ],
+      "decode": "o'clock",
+      "decode_skip_special": "o'clock",
+      "text_nfd": "o'clock",
+      "ids_nfd": [
+        78,
+        6,
+        15750
+      ]
+    },
+    {
+      "text": "'tis",
+      "ids": [
+        470,
+        271
+      ],
+      "decode": "'tis",
+      "decode_skip_special": "'tis",
+      "text_nfd": "'tis",
+      "ids_nfd": [
+        470,
+        271
+      ]
+    },
+    {
+      "text": "123456",
+      "ids": [
+        10163,
+        29228
+      ],
+      "decode": "123456",
+      "decode_skip_special": "123456",
+      "text_nfd": "123456",
+      "ids_nfd": [
+        10163,
+        29228
+      ]
+    },
+    {
+      "text": "1",
+      "ids": [
+        16
+      ],
+      "decode": "1",
+      "decode_skip_special": "1",
+      "text_nfd": "1",
+      "ids_nfd": [
+        16
+      ]
+    },
+    {
+      "text": "007",
+      "ids": [
+        25816
+      ],
+      "decode": "007",
+      "decode_skip_special": "007",
+      "text_nfd": "007",
+      "ids_nfd": [
+        25816
+      ]
+    },
+    {
+      "text": "1.5",
+      "ids": [
+        16,
+        13,
+        20
+      ],
+      "decode": "1.5",
+      "decode_skip_special": "1.5",
+      "text_nfd": "1.5",
+      "ids_nfd": [
+        16,
+        13,
+        20
+      ]
+    },
+    {
+      "text": "2026",
+      "ids": [
+        1238,
+        2075
+      ],
+      "decode": "2026",
+      "decode_skip_special": "2026",
+      "text_nfd": "2026",
+      "ids_nfd": [
+        1238,
+        2075
+      ]
+    },
+    {
+      "text": "3.14",
+      "ids": [
+        18,
+        13,
+        1415
+      ],
+      "decode": "3.14",
+      "decode_skip_special": "3.14",
+      "text_nfd": "3.14",
+      "ids_nfd": [
+        18,
+        13,
+        1415
+      ]
+    },
+    {
+      "text": "-5",
+      "ids": [
+        12,
+        20
+      ],
+      "decode": "-5",
+      "decode_skip_special": "-5",
+      "text_nfd": "-5",
+      "ids_nfd": [
+        12,
+        20
+      ]
+    },
+    {
+      "text": "+2",
+      "ids": [
+        10,
+        17
+      ],
+      "decode": "+2",
+      "decode_skip_special": "+2",
+      "text_nfd": "+2",
+      "ids_nfd": [
+        10,
+        17
+      ]
+    },
+    {
+      "text": "1e3",
+      "ids": [
+        16,
+        68,
+        18
+      ],
+      "decode": "1e3",
+      "decode_skip_special": "1e3",
+      "text_nfd": "1e3",
+      "ids_nfd": [
+        16,
+        68,
+        18
+      ]
+    },
+    {
+      "text": "0x1F",
+      "ids": [
+        15,
+        87,
+        16,
+        37
+      ],
+      "decode": "0x1F",
+      "decode_skip_special": "0x1F",
+      "text_nfd": "0x1F",
+      "ids_nfd": [
+        15,
+        87,
+        16,
+        37
+      ]
+    },
+    {
+      "text": ".",
+      "ids": [
+        13
+      ],
+      "decode": ".",
+      "decode_skip_special": ".",
+      "text_nfd": ".",
+      "ids_nfd": [
+        13
+      ]
+    },
+    {
+      "text": ",",
+      "ids": [
+        11
+      ],
+      "decode": ",",
+      "decode_skip_special": ",",
+      "text_nfd": ",",
+      "ids_nfd": [
+        11
+      ]
+    },
+    {
+      "text": ";",
+      "ids": [
+        26
+      ],
+      "decode": ";",
+      "decode_skip_special": ";",
+      "text_nfd": ";",
+      "ids_nfd": [
+        26
+      ]
+    },
+    {
+      "text": ":",
+      "ids": [
+        25
+      ],
+      "decode": ":",
+      "decode_skip_special": ":",
+      "text_nfd": ":",
+      "ids_nfd": [
+        25
+      ]
+    },
+    {
+      "text": "!",
+      "ids": [
+        0
+      ],
+      "decode": "!",
+      "decode_skip_special": "!",
+      "text_nfd": "!",
+      "ids_nfd": [
+        0
+      ]
+    },
+    {
+      "text": "?",
+      "ids": [
+        30
+      ],
+      "decode": "?",
+      "decode_skip_special": "?",
+      "text_nfd": "?",
+      "ids_nfd": [
+        30
+      ]
+    },
+    {
+      "text": "\"",
+      "ids": [
+        1
+      ],
+      "decode": "\"",
+      "decode_skip_special": "\"",
+      "text_nfd": "\"",
+      "ids_nfd": [
+        1
+      ]
+    },
+    {
+      "text": "'",
+      "ids": [
+        6
+      ],
+      "decode": "'",
+      "decode_skip_special": "'",
+      "text_nfd": "'",
+      "ids_nfd": [
+        6
+      ]
+    },
+    {
+      "text": "(",
+      "ids": [
+        7
+      ],
+      "decode": "(",
+      "decode_skip_special": "(",
+      "text_nfd": "(",
+      "ids_nfd": [
+        7
+      ]
+    },
+    {
+      "text": ")",
+      "ids": [
+        8
+      ],
+      "decode": ")",
+      "decode_skip_special": ")",
+      "text_nfd": ")",
+      "ids_nfd": [
+        8
+      ]
+    },
+    {
+      "text": "[",
+      "ids": [
+        58
+      ],
+      "decode": "[",
+      "decode_skip_special": "[",
+      "text_nfd": "[",
+      "ids_nfd": [
+        58
+      ]
+    },
+    {
+      "text": "]",
+      "ids": [
+        60
+      ],
+      "decode": "]",
+      "decode_skip_special": "]",
+      "text_nfd": "]",
+      "ids_nfd": [
+        60
+      ]
+    },
+    {
+      "text": "{",
+      "ids": [
+        90
+      ],
+      "decode": "{",
+      "decode_skip_special": "{",
+      "text_nfd": "{",
+      "ids_nfd": [
+        90
+      ]
+    },
+    {
+      "text": "}",
+      "ids": [
+        92
+      ],
+      "decode": "}",
+      "decode_skip_special": "}",
+      "text_nfd": "}",
+      "ids_nfd": [
+        92
+      ]
+    },
+    {
+      "text": "-",
+      "ids": [
+        12
+      ],
+      "decode": "-",
+      "decode_skip_special": "-",
+      "text_nfd": "-",
+      "ids_nfd": [
+        12
+      ]
+    },
+    {
+      "text": "_",
+      "ids": [
+        62
+      ],
+      "decode": "_",
+      "decode_skip_special": "_",
+      "text_nfd": "_",
+      "ids_nfd": [
+        62
+      ]
+    },
+    {
+      "text": "...",
+      "ids": [
+        986
+      ],
+      "decode": "...",
+      "decode_skip_special": "...",
+      "text_nfd": "...",
+      "ids_nfd": [
+        986
+      ]
+    },
+    {
+      "text": "...",
+      "ids": [
+        986
+      ],
+      "decode": "...",
+      "decode_skip_special": "...",
+      "text_nfd": "...",
+      "ids_nfd": [
+        986
+      ]
+    },
+    {
+      "text": "!!!",
+      "ids": [
+        10185
+      ],
+      "decode": "!!!",
+      "decode_skip_special": "!!!",
+      "text_nfd": "!!!",
+      "ids_nfd": [
+        10185
+      ]
+    },
+    {
+      "text": "???",
+      "ids": [
+        28358
+      ],
+      "decode": "???",
+      "decode_skip_special": "???",
+      "text_nfd": "???",
+      "ids_nfd": [
+        28358
+      ]
+    },
+    {
+      "text": "--",
+      "ids": [
+        438
+      ],
+      "decode": "--",
+      "decode_skip_special": "--",
+      "text_nfd": "--",
+      "ids_nfd": [
+        438
+      ]
+    },
+    {
+      "text": "---",
+      "ids": [
+        6329
+      ],
+      "decode": "---",
+      "decode_skip_special": "---",
+      "text_nfd": "---",
+      "ids_nfd": [
+        6329
+      ]
+    },
+    {
+      "text": "..",
+      "ids": [
+        492
+      ],
+      "decode": "..",
+      "decode_skip_special": "..",
+      "text_nfd": "..",
+      "ids_nfd": [
+        492
+      ]
+    },
+    {
+      "text": "!!",
+      "ids": [
+        3228
+      ],
+      "decode": "!!",
+      "decode_skip_special": "!!",
+      "text_nfd": "!!",
+      "ids_nfd": [
+        3228
+      ]
+    },
+    {
+      "text": "(x)",
+      "ids": [
+        7,
+        87,
+        8
+      ],
+      "decode": "(x)",
+      "decode_skip_special": "(x)",
+      "text_nfd": "(x)",
+      "ids_nfd": [
+        7,
+        87,
+        8
+      ]
+    },
+    {
+      "text": "[y]",
+      "ids": [
+        58,
+        88,
+        60
+      ],
+      "decode": "[y]",
+      "decode_skip_special": "[y]",
+      "text_nfd": "[y]",
+      "ids_nfd": [
+        58,
+        88,
+        60
+      ]
+    },
+    {
+      "text": "a-b-c",
+      "ids": [
+        64,
+        12,
+        65,
+        12,
+        66
+      ],
+      "decode": "a-b-c",
+      "decode_skip_special": "a-b-c",
+      "text_nfd": "a-b-c",
+      "ids_nfd": [
+        64,
+        12,
+        65,
+        12,
+        66
+      ]
+    },
+    {
+      "text": "a.b.c",
+      "ids": [
+        64,
+        13,
+        65,
+        13,
+        66
+      ],
+      "decode": "a.b.c",
+      "decode_skip_special": "a.b.c",
+      "text_nfd": "a.b.c",
+      "ids_nfd": [
+        64,
+        13,
+        65,
+        13,
+        66
+      ]
+    },
+    {
+      "text": "caf\u00e9",
+      "ids": [
+        66,
+        1878,
+        2634
+      ],
+      "decode": "caf\u00e9",
+      "decode_skip_special": "caf\u00e9",
+      "text_nfd": "cafe\u0301",
+      "ids_nfd": [
+        66,
+        8635,
+        136,
+        223
+      ]
+    },
+    {
+      "text": "na\u00efve",
+      "ids": [
+        2616,
+        38776
+      ],
+      "decode": "na\u00efve",
+      "decode_skip_special": "na\u00efve",
+      "text_nfd": "nai\u0308ve",
+      "ids_nfd": [
+        38600,
+        136,
+        230,
+        303
+      ]
+    },
+    {
+      "text": "\u4f60\u597d",
+      "ids": [
+        19526,
+        254,
+        25001,
+        121
+      ],
+      "decode": "\u4f60\u597d",
+      "decode_skip_special": "\u4f60\u597d",
+      "text_nfd": "\u4f60\u597d",
+      "ids_nfd": [
+        19526,
+        254,
+        25001,
+        121
+      ]
+    },
+    {
+      "text": "\u043f\u0440\u0438\u0432\u0435\u0442",
+      "ids": [
+        140,
+        123,
+        21169,
+        18849,
+        38857,
+        16843,
+        20375
+      ],
+      "decode": "\u043f\u0440\u0438\u0432\u0435\u0442",
+      "decode_skip_special": "\u043f\u0440\u0438\u0432\u0435\u0442",
+      "text_nfd": "\u043f\u0440\u0438\u0432\u0435\u0442",
+      "ids_nfd": [
+        140,
+        123,
+        21169,
+        18849,
+        38857,
+        16843,
+        20375
+      ]
+    },
+    {
+      "text": "\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1",
+      "ids": [
+        43000,
+        17394,
+        39377,
+        138,
+        115,
+        34703,
+        138,
+        255,
+        33643,
+        17394
+      ],
+      "decode": "\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1",
+      "decode_skip_special": "\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1",
+      "text_nfd": "\u03ba\u03b1\u03bb\u03b7\u03bc\u03b5\u0301\u03c1\u03b1",
+      "ids_nfd": [
+        43000,
+        17394,
+        39377,
+        138,
+        115,
+        34703,
+        30950,
+        136,
+        223,
+        33643,
+        17394
+      ]
+    },
+    {
+      "text": "\u65e5\u672c\u8a9e",
+      "ids": [
+        33768,
+        98,
+        17312,
+        105,
+        45739,
+        252
+      ],
+      "decode": "\u65e5\u672c\u8a9e",
+      "decode_skip_special": "\u65e5\u672c\u8a9e",
+      "text_nfd": "\u65e5\u672c\u8a9e",
+      "ids_nfd": [
+        33768,
+        98,
+        17312,
+        105,
+        45739,
+        252
+      ]
+    },
+    {
+      "text": "caf\u0308",
+      "ids": [
+        66,
+        1878,
+        136,
+        230
+      ],
+      "decode": "caf\u0308",
+      "decode_skip_special": "caf\u0308",
+      "text_nfd": "caf\u0308",
+      "ids_nfd": [
+        66,
+        1878,
+        136,
+        230
+      ]
+    },
+    {
+      "text": "\ud83d\ude00",
+      "ids": [
+        47249,
+        222
+      ],
+      "decode": "\ud83d\ude00",
+      "decode_skip_special": "\ud83d\ude00",
+      "text_nfd": "\ud83d\ude00",
+      "ids_nfd": [
+        47249,
+        222
+      ]
+    },
+    {
+      "text": "\ud83d\ude80",
+      "ids": [
+        8582,
+        248,
+        222
+      ],
+      "decode": "\ud83d\ude80",
+      "decode_skip_special": "\ud83d\ude80",
+      "text_nfd": "\ud83d\ude80",
+      "ids_nfd": [
+        8582,
+        248,
+        222
+      ]
+    },
+    {
+      "text": "\ud83c\uddf8",
+      "ids": [
+        8582,
+        229,
+        116
+      ],
+      "decode": "\ud83c\uddf8",
+      "decode_skip_special": "\ud83c\uddf8",
+      "text_nfd": "\ud83c\uddf8",
+      "ids_nfd": [
+        8582,
+        229,
+        116
+      ]
+    },
+    {
+      "text": "\u0915\u093e\u092b\u093c\u0940",
+      "ids": [
+        11976,
+        243,
+        48077,
+        11976,
+        104,
+        11976,
+        120,
+        24231,
+        222
+      ],
+      "decode": "\u0915\u093e\u092b\u093c\u0940",
+      "decode_skip_special": "\u0915\u093e\u092b\u093c\u0940",
+      "text_nfd": "\u0915\u093e\u092b\u093c\u0940",
+      "ids_nfd": [
+        11976,
+        243,
+        48077,
+        11976,
+        104,
+        11976,
+        120,
+        24231,
+        222
+      ]
+    },
+    {
+      "text": "\ud55c\uad6d\uc5b4",
+      "ids": [
+        47991,
+        250,
+        166,
+        113,
+        255,
+        168,
+        244,
+        112
+      ],
+      "decode": "\ud55c\uad6d\uc5b4",
+      "decode_skip_special": "\ud55c\uad6d\uc5b4",
+      "text_nfd": "\u1112\u1161\u11ab\u1100\u116e\u11a8\u110b\u1165",
+      "ids_nfd": [
+        157,
+        226,
+        240,
+        157,
+        227,
+        94,
+        157,
+        228,
+        104,
+        157,
+        226,
+        222,
+        157,
+        227,
+        106,
+        157,
+        228,
+        101,
+        157,
+        226,
+        233,
+        157,
+        227,
+        98
+      ]
+    },
+    {
+      "text": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+      "ids": [
+        23525,
+        44690,
+        26897,
+        39848,
+        22654,
+        45632
+      ],
+      "decode": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+      "decode_skip_special": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+      "text_nfd": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+      "ids_nfd": [
+        23525,
+        44690,
+        26897,
+        39848,
+        22654,
+        45632
+      ]
+    },
+    {
+      "text": "\u0e44\u0e17\u0e22",
+      "ids": [
+        31479,
+        226,
+        19567,
+        245,
+        19567,
+        95
+      ],
+      "decode": "\u0e44\u0e17\u0e22",
+      "decode_skip_special": "\u0e44\u0e17\u0e22",
+      "text_nfd": "\u0e44\u0e17\u0e22",
+      "ids_nfd": [
+        31479,
+        226,
+        19567,
+        245,
+        19567,
+        95
+      ]
+    },
+    {
+      "text": "Ti\u1ebfng Vi\u1ec7t",
+      "ids": [
+        40533,
+        157,
+        118,
+        123,
+        782,
+        16049,
+        157,
+        119,
+        229,
+        83
+      ],
+      "decode": "Ti\u1ebfng Vi\u1ec7t",
+      "decode_skip_special": "Ti\u1ebfng Vi\u1ec7t",
+      "text_nfd": "Tie\u0302\u0301ng Vie\u0323\u0302t",
+      "ids_nfd": [
+        51,
+        494,
+        136,
+        224,
+        136,
+        223,
+        782,
+        47154,
+        136,
+        96,
+        136,
+        224,
+        83
+      ]
+    },
+    {
+      "text": "\ud83d\ude80",
+      "ids": [
+        8582,
+        248,
+        222
+      ],
+      "decode": "\ud83d\ude80",
+      "decode_skip_special": "\ud83d\ude80",
+      "text_nfd": "\ud83d\ude80",
+      "ids_nfd": [
+        8582,
+        248,
+        222
+      ]
+    },
+    {
+      "text": "\ud83d\udc4d",
+      "ids": [
+        41840,
+        235
+      ],
+      "decode": "\ud83d\udc4d",
+      "decode_skip_special": "\ud83d\udc4d",
+      "text_nfd": "\ud83d\udc4d",
+      "ids_nfd": [
+        41840,
+        235
+      ]
+    },
+    {
+      "text": "\ud83c\udfaf",
+      "ids": [
+        8582,
+        236,
+        107
+      ],
+      "decode": "\ud83c\udfaf",
+      "decode_skip_special": "\ud83c\udfaf",
+      "text_nfd": "\ud83c\udfaf",
+      "ids_nfd": [
+        8582,
+        236,
+        107
+      ]
+    },
+    {
+      "text": "Hello, my friend.",
+      "ids": [
+        15496,
+        11,
+        616,
+        1545,
+        13
+      ],
+      "decode": "Hello, my friend.",
+      "decode_skip_special": "Hello, my friend.",
+      "text_nfd": "Hello, my friend.",
+      "ids_nfd": [
+        15496,
+        11,
+        616,
+        1545,
+        13
+      ]
+    },
+    {
+      "text": "a b c",
+      "ids": [
+        64,
+        275,
+        269
+      ],
+      "decode": "a b c",
+      "decode_skip_special": "a b c",
+      "text_nfd": "a b c",
+      "ids_nfd": [
+        64,
+        275,
+        269
+      ]
+    },
+    {
+      "text": "x  y",
+      "ids": [
+        87,
+        220,
+        331
+      ],
+      "decode": "x  y",
+      "decode_skip_special": "x  y",
+      "text_nfd": "x  y",
+      "ids_nfd": [
+        87,
+        220,
+        331
+      ]
+    },
+    {
+      "text": "word  word2",
+      "ids": [
+        4775,
+        220,
+        1573,
+        17
+      ],
+      "decode": "word  word2",
+      "decode_skip_special": "word  word2",
+      "text_nfd": "word  word2",
+      "ids_nfd": [
+        4775,
+        220,
+        1573,
+        17
+      ]
+    },
+    {
+      "text": "trailing  ",
+      "ids": [
+        9535,
+        4386,
+        220,
+        220
+      ],
+      "decode": "trailing  ",
+      "decode_skip_special": "trailing  ",
+      "text_nfd": "trailing  ",
+      "ids_nfd": [
+        9535,
+        4386,
+        220,
+        220
+      ]
+    },
+    {
+      "text": "a\nb",
+      "ids": [
+        64,
+        198,
+        65
+      ],
+      "decode": "a\nb",
+      "decode_skip_special": "a\nb",
+      "text_nfd": "a\nb",
+      "ids_nfd": [
+        64,
+        198,
+        65
+      ]
+    },
+    {
+      "text": "it's a test",
+      "ids": [
+        270,
+        338,
+        257,
+        1332
+      ],
+      "decode": "it's a test",
+      "decode_skip_special": "it's a test",
+      "text_nfd": "it's a test",
+      "ids_nfd": [
+        270,
+        338,
+        257,
+        1332
+      ]
+    },
+    {
+      "text": "line1\nline2",
+      "ids": [
+        1370,
+        16,
+        198,
+        1370,
+        17
+      ],
+      "decode": "line1\nline2",
+      "decode_skip_special": "line1\nline2",
+      "text_nfd": "line1\nline2",
+      "ids_nfd": [
+        1370,
+        16,
+        198,
+        1370,
+        17
+      ]
+    },
+    {
+      "text": "tab\there",
+      "ids": [
+        8658,
+        197,
+        1456
+      ],
+      "decode": "tab\there",
+      "decode_skip_special": "tab\there",
+      "text_nfd": "tab\there",
+      "ids_nfd": [
+        8658,
+        197,
+        1456
+      ]
+    },
+    {
+      "text": "  indent",
+      "ids": [
+        220,
+        33793
+      ],
+      "decode": "  indent",
+      "decode_skip_special": "  indent",
+      "text_nfd": "  indent",
+      "ids_nfd": [
+        220,
+        33793
+      ]
+    },
+    {
+      "text": "spaces   and\ttabs",
+      "ids": [
+        2777,
+        2114,
+        220,
+        220,
+        290,
+        197,
+        8658,
+        82
+      ],
+      "decode": "spaces   and\ttabs",
+      "decode_skip_special": "spaces   and\ttabs",
+      "text_nfd": "spaces   and\ttabs",
+      "ids_nfd": [
+        2777,
+        2114,
+        220,
+        220,
+        290,
+        197,
+        8658,
+        82
+      ]
+    },
+    {
+      "text": "caf\u00e9 na\u00efve \u4f60\u597d",
+      "ids": [
+        66,
+        1878,
+        2634,
+        41492,
+        220,
+        19526,
+        254,
+        25001,
+        121
+      ],
+      "decode": "caf\u00e9 na\u00efve \u4f60\u597d",
+      "decode_skip_special": "caf\u00e9 na\u00efve \u4f60\u597d",
+      "text_nfd": "cafe\u0301 nai\u0308ve \u4f60\u597d",
+      "ids_nfd": [
+        66,
+        8635,
+        136,
+        223,
+        299,
+        1872,
+        136,
+        230,
+        303,
+        220,
+        19526,
+        254,
+        25001,
+        121
+      ]
+    },
+    {
+      "text": "\u65e5\u672c\u8a9e\u3068English",
+      "ids": [
+        33768,
+        98,
+        17312,
+        105,
+        45739,
+        252,
+        30201,
+        15823
+      ],
+      "decode": "\u65e5\u672c\u8a9e\u3068English",
+      "decode_skip_special": "\u65e5\u672c\u8a9e\u3068English",
+      "text_nfd": "\u65e5\u672c\u8a9e\u3068English",
+      "ids_nfd": [
+        33768,
+        98,
+        17312,
+        105,
+        45739,
+        252,
+        30201,
+        15823
+      ]
+    },
+    {
+      "text": "Hello world!",
+      "ids": [
+        15496,
+        995,
+        0
+      ],
+      "decode": "Hello world!",
+      "decode_skip_special": "Hello world!",
+      "text_nfd": "Hello world!",
+      "ids_nfd": [
+        15496,
+        995,
+        0
+      ]
+    },
+    {
+      "text": "The quick brown fox jumps over the lazy dog.",
+      "ids": [
+        464,
+        2068,
+        7586,
+        21831,
+        18045,
+        625,
+        262,
+        16931,
+        3290,
+        13
+      ],
+      "decode": "The quick brown fox jumps over the lazy dog.",
+      "decode_skip_special": "The quick brown fox jumps over the lazy dog.",
+      "text_nfd": "The quick brown fox jumps over the lazy dog.",
+      "ids_nfd": [
+        464,
+        2068,
+        7586,
+        21831,
+        18045,
+        625,
+        262,
+        16931,
+        3290,
+        13
+      ]
+    },
+    {
+      "text": "a b c d e f g h i j k l m n o p q r s t u v w x y z",
+      "ids": [
+        64,
+        275,
+        269,
+        288,
+        304,
+        277,
+        308,
+        289,
+        1312,
+        474,
+        479,
+        300,
+        285,
+        299,
+        267,
+        279,
+        10662,
+        374,
+        264,
+        256,
+        334,
+        410,
+        266,
+        2124,
+        331,
+        1976
+      ],
+      "decode": "a b c d e f g h i j k l m n o p q r s t u v w x y z",
+      "decode_skip_special": "a b c d e f g h i j k l m n o p q r s t u v w x y z",
+      "text_nfd": "a b c d e f g h i j k l m n o p q r s t u v w x y z",
+      "ids_nfd": [
+        64,
+        275,
+        269,
+        288,
+        304,
+        277,
+        308,
+        289,
+        1312,
+        474,
+        479,
+        300,
+        285,
+        299,
+        267,
+        279,
+        10662,
+        374,
+        264,
+        256,
+        334,
+        410,
+        266,
+        2124,
+        331,
+        1976
+      ]
+    },
+    {
+      "text": "1 2 3 4 5 6 7 8 9 10",
+      "ids": [
+        16,
+        362,
+        513,
+        604,
+        642,
+        718,
+        767,
+        807,
+        860,
+        838
+      ],
+      "decode": "1 2 3 4 5 6 7 8 9 10",
+      "decode_skip_special": "1 2 3 4 5 6 7 8 9 10",
+      "text_nfd": "1 2 3 4 5 6 7 8 9 10",
+      "ids_nfd": [
+        16,
+        362,
+        513,
+        604,
+        642,
+        718,
+        767,
+        807,
+        860,
+        838
+      ]
+    },
+    {
+      "text": ". . . ! ! ?",
+      "ids": [
+        13,
+        764,
+        764,
+        5145,
+        5145,
+        5633
+      ],
+      "decode": ". . . ! ! ?",
+      "decode_skip_special": ". . . ! ! ?",
+      "text_nfd": ". . . ! ! ?",
+      "ids_nfd": [
+        13,
+        764,
+        764,
+        5145,
+        5145,
+        5633
+      ]
+    },
+    {
+      "text": "( ) [ ] { } - _",
+      "ids": [
+        7,
+        1267,
+        685,
+        2361,
+        1391,
+        1782,
+        532,
+        4808
+      ],
+      "decode": "( ) [ ] { } - _",
+      "decode_skip_special": "( ) [ ] { } - _",
+      "text_nfd": "( ) [ ] { } - _",
+      "ids_nfd": [
+        7,
+        1267,
+        685,
+        2361,
+        1391,
+        1782,
+        532,
+        4808
+      ]
+    },
+    {
+      "text": "\t\tindented",
+      "ids": [
+        197,
+        197,
+        521,
+        4714
+      ],
+      "decode": "\t\tindented",
+      "decode_skip_special": "\t\tindented",
+      "text_nfd": "\t\tindented",
+      "ids_nfd": [
+        197,
+        197,
+        521,
+        4714
+      ]
+    },
+    {
+      "text": "line1\nline2\nline3",
+      "ids": [
+        1370,
+        16,
+        198,
+        1370,
+        17,
+        198,
+        1370,
+        18
+      ],
+      "decode": "line1\nline2\nline3",
+      "decode_skip_special": "line1\nline2\nline3",
+      "text_nfd": "line1\nline2\nline3",
+      "ids_nfd": [
+        1370,
+        16,
+        198,
+        1370,
+        17,
+        198,
+        1370,
+        18
+      ]
+    },
+    {
+      "text": "a b\nc d",
+      "ids": [
+        64,
+        275,
+        198,
+        66,
+        288
+      ],
+      "decode": "a b\nc d",
+      "decode_skip_special": "a b\nc d",
+      "text_nfd": "a b\nc d",
+      "ids_nfd": [
+        64,
+        275,
+        198,
+        66,
+        288
+      ]
+    },
+    {
+      "text": "word word2 word3",
+      "ids": [
+        4775,
+        1573,
+        17,
+        1573,
+        18
+      ],
+      "decode": "word word2 word3",
+      "decode_skip_special": "word word2 word3",
+      "text_nfd": "word word2 word3",
+      "ids_nfd": [
+        4775,
+        1573,
+        17,
+        1573,
+        18
+      ]
+    },
+    {
+      "text": "x\u00a0y",
+      "ids": [
+        87,
+        1849,
+        88
+      ],
+      "decode": "x\u00a0y",
+      "decode_skip_special": "x\u00a0y",
+      "text_nfd": "x\u00a0y",
+      "ids_nfd": [
+        87,
+        1849,
+        88
+      ]
+    },
+    {
+      "text": "x\u2000y",
+      "ids": [
+        87,
+        447,
+        222,
+        88
+      ],
+      "decode": "x\u2000y",
+      "decode_skip_special": "x\u2000y",
+      "text_nfd": "x\u2002y",
+      "ids_nfd": [
+        87,
+        447,
+        224,
+        88
+      ]
+    },
+    {
+      "text": "x\u000by",
+      "ids": [
+        87,
+        199,
+        88
+      ],
+      "decode": "x\u000by",
+      "decode_skip_special": "x\u000by",
+      "text_nfd": "x\u000by",
+      "ids_nfd": [
+        87,
+        199,
+        88
+      ]
+    },
+    {
+      "text": "x\u2028y",
+      "ids": [
+        87,
+        447,
+        101,
+        88
+      ],
+      "decode": "x\u2028y",
+      "decode_skip_special": "x\u2028y",
+      "text_nfd": "x\u2028y",
+      "ids_nfd": [
+        87,
+        447,
+        101,
+        88
+      ]
+    },
+    {
+      "text": "\u4e2d\u6587\u6d4b\u8bd5",
+      "ids": [
+        40792,
+        23877,
+        229,
+        38184,
+        233,
+        46237,
+        243
+      ],
+      "decode": "\u4e2d\u6587\u6d4b\u8bd5",
+      "decode_skip_special": "\u4e2d\u6587\u6d4b\u8bd5",
+      "text_nfd": "\u4e2d\u6587\u6d4b\u8bd5",
+      "ids_nfd": [
+        40792,
+        23877,
+        229,
+        38184,
+        233,
+        46237,
+        243
+      ]
+    },
+    {
+      "text": "\u30c6\u30b9\u30c8",
+      "ids": [
+        24336,
+        43302
+      ],
+      "decode": "\u30c6\u30b9\u30c8",
+      "decode_skip_special": "\u30c6\u30b9\u30c8",
+      "text_nfd": "\u30c6\u30b9\u30c8",
+      "ids_nfd": [
+        24336,
+        43302
+      ]
+    },
+    {
+      "text": "\u03b1\u03b2\u03b3\u03b4\u03b5\u03b6\u03b7\u03b8",
+      "ids": [
+        17394,
+        26638,
+        42063,
+        138,
+        112,
+        30950,
+        138,
+        114,
+        138,
+        115,
+        138,
+        116
+      ],
+      "decode": "\u03b1\u03b2\u03b3\u03b4\u03b5\u03b6\u03b7\u03b8",
+      "decode_skip_special": "\u03b1\u03b2\u03b3\u03b4\u03b5\u03b6\u03b7\u03b8",
+      "text_nfd": "\u03b1\u03b2\u03b3\u03b4\u03b5\u03b6\u03b7\u03b8",
+      "ids_nfd": [
+        17394,
+        26638,
+        42063,
+        138,
+        112,
+        30950,
+        138,
+        114,
+        138,
+        115,
+        138,
+        116
+      ]
+    },
+    {
+      "text": "\u03c0\u03c1\u03c3\u03c4\u03c5\u03c6\u03c7\u03c8",
+      "ids": [
+        46582,
+        33643,
+        38392,
+        32830,
+        139,
+        227,
+        139,
+        228,
+        139,
+        229,
+        139,
+        230
+      ],
+      "decode": "\u03c0\u03c1\u03c3\u03c4\u03c5\u03c6\u03c7\u03c8",
+      "decode_skip_special": "\u03c0\u03c1\u03c3\u03c4\u03c5\u03c6\u03c7\u03c8",
+      "text_nfd": "\u03c0\u03c1\u03c3\u03c4\u03c5\u03c6\u03c7\u03c8",
+      "ids_nfd": [
+        46582,
+        33643,
+        38392,
+        32830,
+        139,
+        227,
+        139,
+        228,
+        139,
+        229,
+        139,
+        230
+      ]
+    },
+    {
+      "text": "\u0441\u0440\u0435\u0434\u043d",
+      "ids": [
+        21727,
+        21169,
+        16843,
+        43666,
+        22177
+      ],
+      "decode": "\u0441\u0440\u0435\u0434\u043d",
+      "decode_skip_special": "\u0441\u0440\u0435\u0434\u043d",
+      "text_nfd": "\u0441\u0440\u0435\u0434\u043d",
+      "ids_nfd": [
+        21727,
+        21169,
+        16843,
+        43666,
+        22177
+      ]
+    },
+    {
+      "text": "\u05e2\u05d1\u05e8\u05d9\u05ea",
+      "ids": [
+        147,
+        95,
+        49603,
+        37778,
+        33951,
+        103
+      ],
+      "decode": "\u05e2\u05d1\u05e8\u05d9\u05ea",
+      "decode_skip_special": "\u05e2\u05d1\u05e8\u05d9\u05ea",
+      "text_nfd": "\u05e2\u05d1\u05e8\u05d9\u05ea",
+      "ids_nfd": [
+        147,
+        95,
+        49603,
+        37778,
+        33951,
+        103
+      ]
+    },
+    {
+      "text": "\u10e5\u10d0\u10e0\u10d7\u10e3\u10da\u10d8",
+      "ids": [
+        157,
+        225,
+        98,
+        157,
+        225,
+        238,
+        157,
+        225,
+        254,
+        157,
+        225,
+        245,
+        157,
+        225,
+        96,
+        157,
+        225,
+        248,
+        157,
+        225,
+        246
+      ],
+      "decode": "\u10e5\u10d0\u10e0\u10d7\u10e3\u10da\u10d8",
+      "decode_skip_special": "\u10e5\u10d0\u10e0\u10d7\u10e3\u10da\u10d8",
+      "text_nfd": "\u10e5\u10d0\u10e0\u10d7\u10e3\u10da\u10d8",
+      "ids_nfd": [
+        157,
+        225,
+        98,
+        157,
+        225,
+        238,
+        157,
+        225,
+        254,
+        157,
+        225,
+        245,
+        157,
+        225,
+        96,
+        157,
+        225,
+        248,
+        157,
+        225,
+        246
+      ]
+    },
+    {
+      "text": "\u0e01\u0e32\u0e41\u0e1f",
+      "ids": [
+        19567,
+        223,
+        19567,
+        110,
+        31479,
+        223,
+        19567,
+        253
+      ],
+      "decode": "\u0e01\u0e32\u0e41\u0e1f",
+      "decode_skip_special": "\u0e01\u0e32\u0e41\u0e1f",
+      "text_nfd": "\u0e01\u0e32\u0e41\u0e1f",
+      "ids_nfd": [
+        19567,
+        223,
+        19567,
+        110,
+        31479,
+        223,
+        19567,
+        253
+      ]
+    },
+    {
+      "text": "\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a",
+      "ids": [
+        157,
+        252,
+        245,
+        157,
+        252,
+        114,
+        157,
+        252,
+        253,
+        157,
+        252,
+        114,
+        157,
+        252,
+        223,
+        157,
+        253,
+        240,
+        157,
+        252,
+        246,
+        157,
+        253,
+        224,
+        157,
+        252,
+        248
+      ],
+      "decode": "\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a",
+      "decode_skip_special": "\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a",
+      "text_nfd": "\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a",
+      "ids_nfd": [
+        157,
+        252,
+        245,
+        157,
+        252,
+        114,
+        157,
+        252,
+        253,
+        157,
+        252,
+        114,
+        157,
+        252,
+        223,
+        157,
+        253,
+        240,
+        157,
+        252,
+        246,
+        157,
+        253,
+        224,
+        157,
+        252,
+        248
+      ]
+    },
+    {
+      "text": "\ud55c\uad6d\uc5b4 \ud14c\uc2a4\ud2b8",
+      "ids": [
+        47991,
+        250,
+        166,
+        113,
+        255,
+        168,
+        244,
+        112,
+        220,
+        169,
+        227,
+        234,
+        168,
+        232,
+        97,
+        169,
+        232,
+        116
+      ],
+      "decode": "\ud55c\uad6d\uc5b4 \ud14c\uc2a4\ud2b8",
+      "decode_skip_special": "\ud55c\uad6d\uc5b4 \ud14c\uc2a4\ud2b8",
+      "text_nfd": "\u1112\u1161\u11ab\u1100\u116e\u11a8\u110b\u1165 \u1110\u1166\u1109\u1173\u1110\u1173",
+      "ids_nfd": [
+        157,
+        226,
+        240,
+        157,
+        227,
+        94,
+        157,
+        228,
+        104,
+        157,
+        226,
+        222,
+        157,
+        227,
+        106,
+        157,
+        228,
+        101,
+        157,
+        226,
+        233,
+        157,
+        227,
+        98,
+        28053,
+        226,
+        238,
+        157,
+        227,
+        99,
+        157,
+        226,
+        231,
+        157,
+        227,
+        111,
+        157,
+        226,
+        238,
+        157,
+        227,
+        111
+      ]
+    },
+    {
+      "text": "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8",
+      "ids": [
+        33768,
+        98,
+        17312,
+        105,
+        45739,
+        252,
+        5641,
+        24336,
+        25084,
+        43302
+      ],
+      "decode": "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8",
+      "decode_skip_special": "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8",
+      "text_nfd": "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8",
+      "ids_nfd": [
+        33768,
+        98,
+        17312,
+        105,
+        45739,
+        252,
+        5641,
+        24336,
+        25084,
+        43302
+      ]
+    },
+    {
+      "text": "\ud83d\ude00",
+      "ids": [
+        47249,
+        222
+      ],
+      "decode": "\ud83d\ude00",
+      "decode_skip_special": "\ud83d\ude00",
+      "text_nfd": "\ud83d\ude00",
+      "ids_nfd": [
+        47249,
+        222
+      ]
+    },
+    {
+      "text": "\ud83e\udd13",
+      "ids": [
+        8582,
+        97,
+        241
+      ],
+      "decode": "\ud83e\udd13",
+      "decode_skip_special": "\ud83e\udd13",
+      "text_nfd": "\ud83e\udd13",
+      "ids_nfd": [
+        8582,
+        97,
+        241
+      ]
+    },
+    {
+      "text": "\ud83c\udfe0",
+      "ids": [
+        8582,
+        237,
+        254
+      ],
+      "decode": "\ud83c\udfe0",
+      "decode_skip_special": "\ud83c\udfe0",
+      "text_nfd": "\ud83c\udfe0",
+      "ids_nfd": [
+        8582,
+        237,
+        254
+      ]
+    },
+    {
+      "text": "\ud83d\udd25",
+      "ids": [
+        8582,
+        242,
+        98
+      ],
+      "decode": "\ud83d\udd25",
+      "decode_skip_special": "\ud83d\udd25",
+      "text_nfd": "\ud83d\udd25",
+      "ids_nfd": [
+        8582,
+        242,
+        98
+      ]
+    },
+    {
+      "text": "\ud83d\udca8",
+      "ids": [
+        8582,
+        240,
+        101
+      ],
+      "decode": "\ud83d\udca8",
+      "decode_skip_special": "\ud83d\udca8",
+      "text_nfd": "\ud83d\udca8",
+      "ids_nfd": [
+        8582,
+        240,
+        101
+      ]
+    },
+    {
+      "text": "\n",
+      "ids": [
+        198
+      ],
+      "decode": "\n",
+      "decode_skip_special": "\n",
+      "text_nfd": "\n",
+      "ids_nfd": [
+        198
+      ]
+    },
+    {
+      "text": " \n",
+      "ids": [
+        220,
+        198
+      ],
+      "decode": " \n",
+      "decode_skip_special": " \n",
+      "text_nfd": " \n",
+      "ids_nfd": [
+        220,
+        198
+      ]
+    },
+    {
+      "text": "a\nb",
+      "ids": [
+        64,
+        198,
+        65
+      ],
+      "decode": "a\nb",
+      "decode_skip_special": "a\nb",
+      "text_nfd": "a\nb",
+      "ids_nfd": [
+        64,
+        198,
+        65
+      ]
+    },
+    {
+      "text": "\n \n",
+      "ids": [
+        198,
+        220,
+        198
+      ],
+      "decode": "\n \n",
+      "decode_skip_special": "\n \n",
+      "text_nfd": "\n \n",
+      "ids_nfd": [
+        198,
+        220,
+        198
+      ]
+    },
+    {
+      "text": "x\ny",
+      "ids": [
+        87,
+        198,
+        88
+      ],
+      "decode": "x\ny",
+      "decode_skip_special": "x\ny",
+      "text_nfd": "x\ny",
+      "ids_nfd": [
+        87,
+        198,
+        88
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+ "model": "tk_d",
+ "cases": [
+  {
+   "text": "",
+   "ids": [],
+   "decode": "",
+   "decode_skip_special": ""
+  },
+  {
+   "text": "a",
+   "ids": [
+    0
+   ],
+   "decode": "a",
+   "decode_skip_special": "a"
+  },
+  {
+   "text": "aa",
+   "ids": [
+    8
+   ],
+   "decode": "aa",
+   "decode_skip_special": "aa"
+  },
+  {
+   "text": "z",
+   "ids": [
+    2
+   ],
+   "decode": "<0x7A>",
+   "decode_skip_special": "<0x7A>"
+  },
+  {
+   "text": "a z",
+   "ids": [
+    0,
+    3,
+    4,
+    2
+   ],
+   "decode": "a<0xC4><0xA0><0x7A>",
+   "decode_skip_special": "a<0xC4><0xA0><0x7A>"
+  },
+  {
+   "text": "\n",
+   "ids": [
+    1
+   ],
+   "decode": "\n",
+   "decode_skip_special": "\n"
+  },
+  {
+   "text": " a",
+   "ids": [
+    3,
+    4,
+    0
+   ],
+   "decode": "<0xC4><0xA0>a",
+   "decode_skip_special": "<0xC4><0xA0>a"
+  },
+  {
+   "text": "z\n a",
+   "ids": [
+    2,
+    1,
+    3,
+    4,
+    0
+   ],
+   "decode": "<0x7A>\n<0xC4><0xA0>a",
+   "decode_skip_special": "<0x7A>\n<0xC4><0xA0>a"
+  },
+  {
+   "text": "é",
+   "ids": [
+    7,
+    7
+   ],
+   "decode": "<unk><unk>",
+   "decode_skip_special": "<unk><unk>"
+  }
+ ]
+}

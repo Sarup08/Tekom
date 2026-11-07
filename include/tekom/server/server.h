@@ -96,6 +96,8 @@ struct http_response {
 struct chat_completion_request {
     std::string model = "local-model";
     std::vector<std::map<std::string, std::string>> messages;
+    // Legacy /v1/completions API: top-level "prompt" string field
+    std::string prompt;
     float temperature = 0.7f;
     float top_p = 0.95f;
     int32_t n = 1;

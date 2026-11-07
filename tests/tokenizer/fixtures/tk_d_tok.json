@@ -1,0 +1,47 @@
+{
+ "version": "1.0",
+ "truncation": null,
+ "padding": null,
+ "added_tokens": [],
+ "normalizer": null,
+ "pre_tokenizer": {
+  "type": "ByteLevel",
+  "add_prefix_space": false,
+  "trim_offsets": false,
+  "use_regex": false
+ },
+ "post_processor": null,
+ "decoder": {
+  "type": "ByteLevel",
+  "add_prefix_space": false,
+  "trim_offsets": false,
+  "use_regex": false
+ },
+ "model": {
+  "type": "BPE",
+  "dropout": 0.0,
+  "unk_token": "<unk>",
+  "continuing_subword_prefix": null,
+  "end_of_word_suffix": null,
+  "fuse_unk": false,
+  "byte_fallback": true,
+  "ignore_merges": false,
+  "vocab": {
+   "a": 0,
+   "Ċ": 1,
+   "<0x7A>": 2,
+   "<0xC4>": 3,
+   "<0xA0>": 4,
+   "<0x0A>": 5,
+   "<0x20>": 6,
+   "<unk>": 7,
+   "aa": 8
+  },
+  "merges": [
+   [
+    "a",
+    "a"
+   ]
+  ]
+ }
+}

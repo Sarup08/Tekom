@@ -93,11 +93,17 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 
 ### RoPE
 
-RoPE lives in the executor (`TransformerExecutor::apply_rope`, applied to Q/K in
-attention layout inside `execute_attention`). Keys stored in the shared KV cache
-are already rotated at write time, so no separate cache-rotation pass exists on
-`llama_context` (the former `apply_rope_to_cached_keys` rotated a second,
-unread view and was removed).
+- **Convention: llama.cpp "normal RoPE"** — consecutive dimension pairs `(2d, 2d+1)`, both rotated by `position * base^(-2d/head_dim)` (llama.cpp's `LLM_ARCH_LLAMA` / `LLM_ARCH_MINICPM`: "normal RoPE, operating on pairs of consecutive head values"). This is NOT the HF-style `rotate_half` pairing (`d` with `d + head_dim/2`): that pairing kept MiniCPM5-1B's single-key (pos-0) row exact — a single-key softmax is RoPE-blind — while corrupting every multi-key score (" Paris" rank ~28k). The consecutive-pair convention matches llama.cpp v0.4.1 top-20 logprobs on all 5 prefill rows within 0.003 (verified 2026-11-02; pinned by the `rope_numerical` unit test). The Metal flash-attention layout fix below was also required for coherent e2e output.
+- RoPE lives in the executor (`TransformerExecutor::apply_rope`, applied to Q/K in
+attention layout inside `execute_attention`): `inv_freq = base^(-2d/head_dim)`,
+rotating consecutive pairs per the convention above. Keys stored in the shared
+KV cache are already rotated at write time, so no separate cache-rotation pass
+exists on `llama_context` (the former `apply_rope_to_cached_keys` rotated a
+second, unread view and was removed). The KV view holds the true `head_dim`
+(derived from the O projection at context setup — `n_embd/n_head` is wrong where
+`n_head*head_dim != n_embd`, e.g. MiniCPM5: 16×128=2048 ≠ 1536).
+- `apply_rope_yarn()` — simplified YaRN scaling for extended context (same consecutive-pair rotation).
+- The llama path never calls the backend `dispatch_yarn_rope` kernels — those belong to the IR executor path (`src/ir/ir_executor.cpp`) and are pinned only by their own tests.
 
 ## llama_sampler — token sampling
 
@@ -135,7 +141,9 @@ unread view and was removed).
 - **Zero-filled placeholder logits**: when the `TransformerExecutor` isn't available, `forward_pass`/`decode` return all-zero logits — generation proceeds but is meaningless. Non-fatal, so a broken model silently "works".
 - **No real sampling when executor is down**: `complete()` samples from the zero-logit distribution (uniform-ish), so demo/failed paths produce pseudo-output.
 - **Grammar is a stub**: `apply_grammar`/`build_grammar`/`mask_grammar` allow all tokens; GBNF constrained decoding is not implemented.
-- **RoPE math**: the executor's `apply_rope` uses `2*d/head_dim` indexing and only `rope_freq_scale`; the `rope_yarn_*` config fields are populated but not applied by the executor's RoPE (extended-context YaRN is effectively a no-op there).
+- **RoPE math**: the executor's `apply_rope` uses `2*d/head_dim` indexing and only `rope_freq_scale`; the `rope_yarn_*` config fields are populated but not applied by the executor's RoPE (extended-context YaRN is effectively a no-op there). The backend `dispatch_yarn_rope` kernels implement a simplified YaRN, not the reference implementation, and are verified only by their own tests, not against a real llama-family model.
+- **CUDA `yarn_rope_kernel` does not implement standard RoPE** (cuda_kernels.cu): it cross-rotates Q and K element-wise (`q[i] = q*c - k*s`) and uses `base^(-dim/head_dim)` for every dimension. It is only reachable via the IR path on CUDA, which is untested on the dev machine — treat as broken until verified.
+- **Metal flash-attention layout (fixed 2026-11-01)**: `flash_attention_v2` indexed head-major `[b, H, seq, dim]` while the executor builds token-major `[b, seq, H, dim]` buffers — coincident only at `seq_q==1 && seq_k==1`, so prefill and multi-token decode were wrong on Metal (MiniCPM5-1B multi-token output needed both this fix and the consecutive-pair RoPE convention above). The kernel now mirrors the CPU reference (token-major) with the causal mask on logical positions, and the contract is pinned by `flash_attention_token_major_contract` in `tests/core/test_transformer_executor.cpp` (numeric CPU parity).
 - **Scheduler is CPU-only and single-threaded-IO**: `scheduler_loop` calls `ctx_->complete` synchronously in `step()`; the `PREFILL`/`DECODE` interleaving in the class doc comment ("dual-batch interleaving", "async CPU-GPU double-buffering") is **not** implemented — `step()` runs COMPLETE synchronously and PREFILL/DECODE paths aren't driven by the loop in practice.
 - **`schedule_step()` declared, not defined** in `llama_scheduler.h` — referenced in the header but never implemented.
 - **`handle_sigint` does nothing** beyond printing a message.

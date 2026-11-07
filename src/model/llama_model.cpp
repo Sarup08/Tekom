@@ -7,6 +7,8 @@
 #include <iostream>
 #include <algorithm>
 #include <cstring>
+#include <cstdint>
+#include <stdexcept>
 
 namespace tekom {
 
@@ -77,8 +79,34 @@ void llama_model::parse_gguf() {
     // vocabulary and dims[0] the embedding dimension.
     const llama_tensor_info* emb = get_tensor_info("token_embd.weight");
     if (emb && emb->shape.size() == 2) {
+        // Dims are untrusted i64s from the file; out-of-range values would
+        // wrap in the int32 casts below.
+        if (emb->shape[0] <= 0 || emb->shape[1] <= 0 ||
+            emb->shape[0] > INT32_MAX || emb->shape[1] > INT32_MAX) {
+            throw std::runtime_error("GGUF: token_embd dimensions out of range: " +
+                std::to_string(emb->shape[0]) + "x" + std::to_string(emb->shape[1]));
+        }
         if (meta_.n_vocab <= 0) meta_.n_vocab = static_cast<int32_t>(emb->shape[1]);
         if (meta_.n_embd <= 0)  meta_.n_embd  = static_cast<int32_t>(emb->shape[0]);
+    }
+
+    // Validate the declared vocabulary against the actual LM-head geometry.
+    // The sampler indexes logits[0..n_vocab) on the first request and the
+    // logits row is as wide as the output projection (output.weight, or the
+    // tied token_embd), so a file whose vocab.size metadata overshoots the
+    // tensor dims would read out of bounds, or resize to multi-GB and
+    // terminate, on the first request. Fail at load instead (audit B2).
+    const llama_tensor_info* lm_head = get_tensor_info("output.weight");
+    if (!lm_head || lm_head->shape.size() != 2) lm_head = emb;
+    if (lm_head && lm_head->shape.size() == 2 && meta_.n_vocab > 0) {
+        if (lm_head->shape[1] <= 0 || lm_head->shape[1] > INT32_MAX) {
+            throw std::runtime_error("GGUF: LM head vocabulary dimension out of range");
+        }
+        if (meta_.n_vocab > static_cast<int32_t>(lm_head->shape[1])) {
+            throw std::runtime_error("GGUF: vocab.size (" +
+                std::to_string(meta_.n_vocab) + ") exceeds LM head row count (" +
+                std::to_string(lm_head->shape[1]) + ")");
+        }
     }
 }
 
@@ -343,14 +371,39 @@ bool llama_model::load_tokenizer(const std::string& model_path) {
     std::string tokenizer_path = ModelLoader::find_tokenizer_file(model_path);
 
     if (tokenizer_path.empty()) {
-        std::cerr << "[llama_model] No tokenizer file found for model: " << model_path << std::endl;
+        // No sidecar: fall back to the tokenizer embedded in the GGUF
+        // (tokenizer.ggml.* metadata).
+        const bool is_gguf = model_path.size() > 5 &&
+            model_path.compare(model_path.size() - 5, 5, ".gguf") == 0;
+        if (is_gguf) {
+            try {
+                tokenizer_ = Tokenizer::from_gguf_file(model_path);
+                tokenizer_vocab_size_ =
+                    static_cast<int32_t>(tokenizer_->vocab_size());
+                std::cout << "[llama_model] No tokenizer sidecar; using "
+                             "GGUF-embedded tokenizer. Vocab size: "
+                          << tokenizer_vocab_size_ << std::endl;
+                return true;
+            } catch (const std::exception& e) {
+                std::cerr << "[llama_model] Failed to build embedded "
+                             "tokenizer: "
+                          << e.what() << std::endl;
+                return false;
+            }
+        }
+        std::cerr << "[llama_model] No tokenizer file found for model: "
+                  << model_path << std::endl;
         return false;
     }
 
     std::cout << "[llama_model] Loading tokenizer from: " << tokenizer_path << std::endl;
 
     try {
-        tokenizer_ = Tokenizer::from_file(tokenizer_path);
+        // GGUF hints (tokenizer.ggml.pre / .model): informational for the
+        // sidecar path (schema auto-detection decides); tiktoken files load
+        // as plain byte-level BPE with byte_fallback=false.
+        tokenizer_ = Tokenizer::from_file(tokenizer_path, meta_.tokenizer_pre,
+                                          meta_.tokenizer_model);
         tokenizer_vocab_size_ = static_cast<int32_t>(tokenizer_->vocab_size());
         std::cout << "[llama_model] Tokenizer loaded successfully. Vocab size: " << tokenizer_vocab_size_ << std::endl;
         return true;

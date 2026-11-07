@@ -30,6 +30,20 @@ public:
     virtual std::string decode(const std::vector<uint32_t>& tokens) const = 0;
 
     /**
+     * @brief Decode with special-token handling (HF `skip_special_tokens`).
+     *
+     * Default: identical to decode(tokens) — only tokenizers with a notion
+     * of special tokens (byte-level BPE with added tokens) override this.
+     * @param tokens Vector of token IDs
+     * @param skip_special_tokens Drop special-token contents before decoding
+     */
+    virtual std::string decode(const std::vector<uint32_t>& tokens,
+                               bool skip_special_tokens) const {
+        (void)skip_special_tokens;
+        return decode(tokens);
+    }
+
+    /**
      * @brief Get the tokenizer type name.
      * @return String identifying the tokenizer type (e.g., "bpe", "wordpiece")
      */

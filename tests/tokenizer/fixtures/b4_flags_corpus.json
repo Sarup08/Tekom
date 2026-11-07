@@ -1,0 +1,648 @@
+{
+  "model": "b4-flags-synthetic",
+  "cases": [
+    {
+      "text": "bar",
+      "ids": [
+        257
+      ],
+      "decode": "bar",
+      "decode_skip_special": "bar"
+    },
+    {
+      "text": "abar",
+      "ids": [
+        97,
+        98,
+        97,
+        114
+      ],
+      "decode": "abar",
+      "decode_skip_special": "abar"
+    },
+    {
+      "text": "barb",
+      "ids": [
+        98,
+        97,
+        114,
+        98
+      ],
+      "decode": "barb",
+      "decode_skip_special": "barb"
+    },
+    {
+      "text": "abar b",
+      "ids": [
+        97,
+        98,
+        97,
+        114,
+        32,
+        98
+      ],
+      "decode": "abar b",
+      "decode_skip_special": "abar b"
+    },
+    {
+      "text": "bar1",
+      "ids": [
+        98,
+        97,
+        114,
+        49
+      ],
+      "decode": "bar1",
+      "decode_skip_special": "bar1"
+    },
+    {
+      "text": "1bar",
+      "ids": [
+        49,
+        98,
+        97,
+        114
+      ],
+      "decode": "1bar",
+      "decode_skip_special": "1bar"
+    },
+    {
+      "text": "bar_",
+      "ids": [
+        98,
+        97,
+        114,
+        95
+      ],
+      "decode": "bar_",
+      "decode_skip_special": "bar_"
+    },
+    {
+      "text": "_bar",
+      "ids": [
+        95,
+        98,
+        97,
+        114
+      ],
+      "decode": "_bar",
+      "decode_skip_special": "_bar"
+    },
+    {
+      "text": "b\u00e9ar",
+      "ids": [
+        98,
+        195,
+        169,
+        97,
+        114
+      ],
+      "decode": "b\u00e9ar",
+      "decode_skip_special": "b\u00e9ar"
+    },
+    {
+      "text": "bar,",
+      "ids": [
+        257,
+        44
+      ],
+      "decode": "bar,",
+      "decode_skip_special": "bar,"
+    },
+    {
+      "text": ",bar",
+      "ids": [
+        44,
+        257
+      ],
+      "decode": ",bar",
+      "decode_skip_special": ",bar"
+    },
+    {
+      "text": "bar \u00a0",
+      "ids": [
+        257,
+        32,
+        194,
+        173
+      ],
+      "decode": "bar \u00a0",
+      "decode_skip_special": "bar \u00a0"
+    },
+    {
+      "text": "\u00a0bar",
+      "ids": [
+        194,
+        173,
+        257
+      ],
+      "decode": "\u00a0bar",
+      "decode_skip_special": "\u00a0bar"
+    },
+    {
+      "text": "bar\t",
+      "ids": [
+        257,
+        9
+      ],
+      "decode": "bar\t",
+      "decode_skip_special": "bar\t"
+    },
+    {
+      "text": " baz",
+      "ids": [
+        258
+      ],
+      "decode": "baz",
+      "decode_skip_special": "baz"
+    },
+    {
+      "text": "baz ",
+      "ids": [
+        258,
+        32
+      ],
+      "decode": "baz ",
+      "decode_skip_special": "baz "
+    },
+    {
+      "text": "  baz",
+      "ids": [
+        258
+      ],
+      "decode": "baz",
+      "decode_skip_special": "baz"
+    },
+    {
+      "text": "baz   ",
+      "ids": [
+        258,
+        32,
+        32,
+        32
+      ],
+      "decode": "baz   ",
+      "decode_skip_special": "baz   "
+    },
+    {
+      "text": "a  baz  b",
+      "ids": [
+        97,
+        258,
+        32,
+        32,
+        98
+      ],
+      "decode": "abaz  b",
+      "decode_skip_special": "abaz  b"
+    },
+    {
+      "text": "baz\t",
+      "ids": [
+        258,
+        9
+      ],
+      "decode": "baz\t",
+      "decode_skip_special": "baz\t"
+    },
+    {
+      "text": "\tbaz",
+      "ids": [
+        258
+      ],
+      "decode": "baz",
+      "decode_skip_special": "baz"
+    },
+    {
+      "text": " qux",
+      "ids": [
+        32,
+        259
+      ],
+      "decode": " qux",
+      "decode_skip_special": " qux"
+    },
+    {
+      "text": "qux ",
+      "ids": [
+        259
+      ],
+      "decode": "qux",
+      "decode_skip_special": "qux"
+    },
+    {
+      "text": "a qux  b",
+      "ids": [
+        97,
+        32,
+        259,
+        98
+      ],
+      "decode": "a quxb",
+      "decode_skip_special": "a quxb"
+    },
+    {
+      "text": "\u00a0baz",
+      "ids": [
+        258
+      ],
+      "decode": "baz",
+      "decode_skip_special": "baz"
+    },
+    {
+      "text": "baz\u00a0",
+      "ids": [
+        258,
+        194,
+        173
+      ],
+      "decode": "baz\u00a0",
+      "decode_skip_special": "baz\u00a0"
+    },
+    {
+      "text": "\nbaz",
+      "ids": [
+        258
+      ],
+      "decode": "baz",
+      "decode_skip_special": "baz"
+    },
+    {
+      "text": "baz\n",
+      "ids": [
+        258,
+        10
+      ],
+      "decode": "baz\n",
+      "decode_skip_special": "baz\n"
+    },
+    {
+      "text": "qux\n",
+      "ids": [
+        259
+      ],
+      "decode": "qux",
+      "decode_skip_special": "qux"
+    },
+    {
+      "text": "qux\u00a0",
+      "ids": [
+        259
+      ],
+      "decode": "qux",
+      "decode_skip_special": "qux"
+    },
+    {
+      "text": "nls",
+      "ids": [
+        270
+      ],
+      "decode": "nls",
+      "decode_skip_special": "nls"
+    },
+    {
+      "text": " nl s",
+      "ids": [
+        32,
+        110,
+        108,
+        32,
+        115
+      ],
+      "decode": " nl s",
+      "decode_skip_special": " nl s"
+    },
+    {
+      "text": "a nls b",
+      "ids": [
+        97,
+        270,
+        32,
+        98
+      ],
+      "decode": "anls b",
+      "decode_skip_special": "anls b"
+    },
+    {
+      "text": "baz baz",
+      "ids": [
+        258,
+        258
+      ],
+      "decode": "bazbaz",
+      "decode_skip_special": "bazbaz"
+    },
+    {
+      "text": "baz  baz",
+      "ids": [
+        258,
+        258
+      ],
+      "decode": "bazbaz",
+      "decode_skip_special": "bazbaz"
+    },
+    {
+      "text": "wiz",
+      "ids": [
+        260
+      ],
+      "decode": "wiz",
+      "decode_skip_special": "wiz"
+    },
+    {
+      "text": "awiz",
+      "ids": [
+        97,
+        119,
+        105,
+        122
+      ],
+      "decode": "awiz",
+      "decode_skip_special": "awiz"
+    },
+    {
+      "text": "wizb",
+      "ids": [
+        119,
+        105,
+        122,
+        98
+      ],
+      "decode": "wizb",
+      "decode_skip_special": "wizb"
+    },
+    {
+      "text": "a wiz b",
+      "ids": [
+        97,
+        260,
+        32,
+        98
+      ],
+      "decode": "awiz b",
+      "decode_skip_special": "awiz b"
+    },
+    {
+      "text": "wow b",
+      "ids": [
+        261,
+        98
+      ],
+      "decode": "wowb",
+      "decode_skip_special": "wowb"
+    },
+    {
+      "text": "a wow",
+      "ids": [
+        97,
+        32,
+        261
+      ],
+      "decode": "a wow",
+      "decode_skip_special": "a wow"
+    },
+    {
+      "text": " wow ",
+      "ids": [
+        32,
+        261
+      ],
+      "decode": " wow",
+      "decode_skip_special": " wow"
+    },
+    {
+      "text": " zap ",
+      "ids": [
+        262
+      ],
+      "decode": "zap",
+      "decode_skip_special": "zap"
+    },
+    {
+      "text": "azapbz",
+      "ids": [
+        97,
+        262,
+        98,
+        122
+      ],
+      "decode": "azapbz",
+      "decode_skip_special": "azapbz"
+    },
+    {
+      "text": "a zap b",
+      "ids": [
+        97,
+        262,
+        98
+      ],
+      "decode": "azapb",
+      "decode_skip_special": "azapb"
+    },
+    {
+      "text": " pop ",
+      "ids": [
+        263
+      ],
+      "decode": "pop",
+      "decode_skip_special": "pop"
+    },
+    {
+      "text": "apopb",
+      "ids": [
+        97,
+        112,
+        111,
+        112,
+        98
+      ],
+      "decode": "apopb",
+      "decode_skip_special": "apopb"
+    },
+    {
+      "text": "a pop  b",
+      "ids": [
+        97,
+        263,
+        98
+      ],
+      "decode": "apopb",
+      "decode_skip_special": "apopb"
+    },
+    {
+      "text": "f o",
+      "ids": [
+        266
+      ],
+      "decode": "f o",
+      "decode_skip_special": "f o"
+    },
+    {
+      "text": "f o!",
+      "ids": [
+        267
+      ],
+      "decode": "f o!",
+      "decode_skip_special": "f o!"
+    },
+    {
+      "text": "f o!x",
+      "ids": [
+        102,
+        32,
+        111,
+        33,
+        120
+      ],
+      "decode": "f o!x",
+      "decode_skip_special": "f o!x"
+    },
+    {
+      "text": "f o! x",
+      "ids": [
+        267,
+        32,
+        120
+      ],
+      "decode": "f o! x",
+      "decode_skip_special": "f o! x"
+    },
+    {
+      "text": "f o x",
+      "ids": [
+        266,
+        32,
+        120
+      ],
+      "decode": "f o x",
+      "decode_skip_special": "f o x"
+    },
+    {
+      "text": "xf o",
+      "ids": [
+        120,
+        102,
+        32,
+        111
+      ],
+      "decode": "xf o",
+      "decode_skip_special": "xf o"
+    },
+    {
+      "text": "f o!x o!x",
+      "ids": [
+        102,
+        32,
+        111,
+        33,
+        120,
+        32,
+        268
+      ],
+      "decode": "f o!x o!x",
+      "decode_skip_special": "f o!x o!x"
+    },
+    {
+      "text": "f o! o!x",
+      "ids": [
+        267,
+        32,
+        268
+      ],
+      "decode": "f o! o!x",
+      "decode_skip_special": "f o! o!x"
+    },
+    {
+      "text": "run   x",
+      "ids": [
+        269,
+        120
+      ],
+      "decode": "runx",
+      "decode_skip_special": "runx"
+    },
+    {
+      "text": "run\t\t x",
+      "ids": [
+        269,
+        120
+      ],
+      "decode": "runx",
+      "decode_skip_special": "runx"
+    },
+    {
+      "text": "run\u00a0 y",
+      "ids": [
+        269,
+        121
+      ],
+      "decode": "runy",
+      "decode_skip_special": "runy"
+    },
+    {
+      "text": "a <sp> b",
+      "ids": [
+        97,
+        32,
+        264,
+        32,
+        98
+      ],
+      "decode": "a <sp> b",
+      "decode_skip_special": "a  b"
+    },
+    {
+      "text": "sws",
+      "ids": [
+        265
+      ],
+      "decode": "sws",
+      "decode_skip_special": ""
+    },
+    {
+      "text": "asws",
+      "ids": [
+        97,
+        115,
+        119,
+        115
+      ],
+      "decode": "asws",
+      "decode_skip_special": "asws"
+    },
+    {
+      "text": "a sws b",
+      "ids": [
+        97,
+        32,
+        265,
+        32,
+        98
+      ],
+      "decode": "a sws b",
+      "decode_skip_special": "a  b"
+    },
+    {
+      "text": "a foo b",
+      "ids": [
+        97,
+        32,
+        256,
+        32,
+        98
+      ],
+      "decode": "a foo b",
+      "decode_skip_special": "a foo b"
+    },
+    {
+      "text": "afoob",
+      "ids": [
+        97,
+        256,
+        98
+      ],
+      "decode": "afoob",
+      "decode_skip_special": "afoob"
+    }
+  ]
+}

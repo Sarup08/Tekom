@@ -133,8 +133,16 @@ void WeightDispatcher::load_single_weight(
         if (weight_data.empty()) {
             // Quantized token_embd: one-time dequant at load (the only place
             // a quantized tensor gets an FP32 copy).
+            // GGUF shapes are innermost-first: dims = [n_embd, n_vocab], so a
+            // TOKEN is the raw row (n_cols of them, n_rows elements each) and
+            // the gather wants out[token_id * n_embd + d]. dequant_into takes
+            // (N rows, K cols); passing (n_cols, n_rows) names the real row
+            // structure. The result is byte-identical to passing (n_rows,
+            // n_cols) whenever the block size divides n_cols (dequant_into
+            // walks the flat block stream; for Q8_0, 32 | 1536) — this is
+            // documentation, not a behavioral change.
             dequant_into(tensor_info.raw_data.data(),
-                         static_cast<float*>(gpu_ptr), qw.quant_type, n_rows, n_cols);
+                         static_cast<float*>(gpu_ptr), qw.quant_type, n_cols, n_rows);
         } else {
             std::memcpy(gpu_ptr, weight_data.data(), weight_size);
         }

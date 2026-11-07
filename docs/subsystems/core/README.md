@@ -193,6 +193,18 @@ quantize_tensor(w, INT8, allocator)     # → QuantizedTensor
   `tests/runtime/test_quantization.cpp` (`legacy_int4_roundtrip`, ASan).
 - Staging buffers fall back to the regular allocator instead of real pinned/shared
   memory.
+- GGUF size math is overflow-checked against hostile inputs: array element counts
+  (`count * elem`), tensor element products (`nelem *= dim`), and the final
+  byte-size product are validated before use — a crafted file fails the load with a
+  clear error instead of reading OOB or wrapping into a multi-PB allocation
+  (`GgufParser::parse_header`).
+- `llama_model::parse_gguf` validates the declared vocabulary against the tensor
+  geometry before the model is usable: `token_embd` dims are range-checked (untrusted
+  i64s — out-of-range values would wrap in the int32 casts), and `vocab.size` metadata
+  must not exceed the LM-head row count (`output.weight`, or the tied `token_embd`).
+  Without this, a file claiming a 2-billion vocab against small tensors would pass load
+  and crash the first request — the sampler indexes `logits[0..n_vocab)` on a row
+  sized by the actual output projection (OOB read, or a multi-GB resize → terminate).
 - `dequant_element` scale-header decode is **not uniform across types**: 20 types read
   their scale as f16 (what a half writes) — byte-exact vs the reference library
   (maxrel=0); Q8_K uses f32 and IQ8_S uses i8. Only the 6 tekom-proprietary legacy types
