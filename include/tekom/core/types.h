@@ -93,8 +93,9 @@ inline std::string dtype_to_string(DType type) {
 enum class QuantType : uint8_t {
     // Reference-compatible values: MUST match the GGUF tensor-type codes exactly,
     // because the raw uint32 read from a GGUF tensor's "type" field is cast directly
-    // to this enum. Gaps (4, 5, 24-28, 31-32, ...) are real reference types tekom does not
-    // implement; they map to "unsupported" by design (can_dequant == false).
+    // to this enum. Every real reference type byte (0-42) is implemented; the only
+    // missing codes are the ones the reference itself removed (4, 5, 31-33, 36-38),
+    // which can never appear in a live GGUF tensor.
     FP32 = 0,
     F16 = 1,
     Q4_0 = 2,
@@ -117,15 +118,29 @@ enum class QuantType : uint8_t {
     IQ3_S = 21,
     IQ2_S = 22,
     IQ4_XS = 23,
+    I8 = 24,      // {i8} 1B — signed 8-bit scalar, qk=1
+    I16 = 25,     // {i16} 2B — signed 16-bit scalar, qk=1
+    I32 = 26,     // {i32} 4B — signed 32-bit scalar, qk=1
+    I64 = 27,     // {i64} 8B — signed 64-bit scalar, qk=1
+    F64 = 28,     // {f64} 8B — IEEE-754 double scalar, qk=1
     IQ1_M = 29,
     BF16 = 30,
+    // Real reference types (verified against reference/llama.cpp @ f1168ac). Bytes
+    // 31-33 and 36-38 are types the reference removed — they are never a live tensor.
+    TQ1_0 = 34,   // {u8 qs[48]; u8 qh[4]; f16 d} 54B/256 — ternary, base-3 trits
+    TQ2_0 = 35,   // {u8 qs[64]; f16 d} 66B/256 — 2-bit ternary, y=(q-1)*d
+    MXFP4 = 39,   // {u8 e (E8M0); u8 qs[16]} 17B/32 — OCP MX FP4 (E2M1), 32-elem blocks
+    NVFP4 = 40,   // {u8 d[4] (UE4M3); u8 qs[32]} 36B/64 — FP4 (E2M1), 4 x 16-elem sub-blocks
+    Q1_0 = 41,    // {f16 d; u8 qs[16]} 18B/128 — 1-bit, y = bit ? d : -d
+    Q2_0 = 42,    // {f16 d; u8 qs[16]} 18B/64 — 2-bit, code-1 in {-1, 0, +1, +2}
     // tekom-specific types that are NOT real current reference types (removed from or
     // never present in the reference implementation, and/or with differing layouts).
     // Isolated in 100+ so they can never collide with a real reference type byte
     // (24=I8, 25=I16, 26=I32, 27=I64, 28=F64, 29=IQ1_M in master). These are
     // reachable only from tekom-internal/synthetic models, never real GGUF.
-    Q1_0 = 100,   // legacy, QK=32 (bf16 scale; differs from the reference Q1_0)
-    Q2_0 = 101,   // legacy, QK=64 (differs from the reference Q2_0 which uses QK=32)
+    Q1_0_LEGACY = 100,  // legacy, QK=32 (bf16 scale; differs from the reference Q1_0)
+    Q2_0_LEGACY = 101,  // legacy, QK=64 bf16 scale; the real reference Q2_0 (byte 42,
+                         // member Q2_0) has the same layout + code grid but an f16 scale
     Q2_1 = 102,   // legacy
     Q3_0 = 103,   // legacy
     Q3_1 = 104,   // legacy

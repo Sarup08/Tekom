@@ -589,7 +589,8 @@ GgufParser::ParsedGguf GgufParser::parse_header(const void* data, size_t size) {
         }
         // Byte size per quantization type comes from the shared block geometry
         // (quant_layout): (ceil(nelem/qk) * block_bytes). Every dequant-capable type
-        // (33, incl. Q4_K and the floats) has a known layout and is decoded via
+        // (44, incl. the K-quants, ternary, and the floats) has a known layout and is
+        // decoded via
         // quant_block::dequant_element. qk==0 marks an unimplemented type byte ->
         // fall back to the fp32 size (nelem*4); dequantize() throws for those.
         QuantType qt = static_cast<QuantType>(static_cast<uint8_t>(info.quant));

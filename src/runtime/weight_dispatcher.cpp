@@ -237,8 +237,8 @@ void WeightDispatcher::dispatch_gemm(
     bool has_gemv_kernel = (qw.quant_type == llama_quant_type::Q4_0 ||
                             qw.quant_type == llama_quant_type::Q8_0 ||
                             qw.quant_type == llama_quant_type::FP8_E5M2 ||
-                            qw.quant_type == llama_quant_type::Q1_0 ||
-                            qw.quant_type == llama_quant_type::Q2_0 ||
+                            qw.quant_type == llama_quant_type::Q1_0_LEGACY ||
+                            qw.quant_type == llama_quant_type::Q2_0_LEGACY ||
                             qw.quant_type == llama_quant_type::Q2_1 ||
                             qw.quant_type == llama_quant_type::Q3_0 ||
                             qw.quant_type == llama_quant_type::Q3_1 ||
@@ -354,6 +354,17 @@ std::string WeightDispatcher::quant_type_to_string(llama_quant_type quant) {
         case llama_quant_type::Q8_0: return "Q8_0";
         case llama_quant_type::Q8_1: return "Q8_1";
         case llama_quant_type::FP8_E5M2: return "FP8_E5M2";
+        case llama_quant_type::MXFP4: return "MXFP4";
+        case llama_quant_type::NVFP4: return "NVFP4";
+        case llama_quant_type::Q2_0: return "Q2_0";
+        case llama_quant_type::Q1_0: return "Q1_0";
+        case llama_quant_type::TQ1_0: return "TQ1_0";
+        case llama_quant_type::TQ2_0: return "TQ2_0";
+        case llama_quant_type::I8: return "I8";
+        case llama_quant_type::I16: return "I16";
+        case llama_quant_type::I32: return "I32";
+        case llama_quant_type::I64: return "I64";
+        case llama_quant_type::F64: return "F64";
         default: return "Unknown";
     }
 }

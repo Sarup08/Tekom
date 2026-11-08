@@ -47,7 +47,7 @@ inline float bf16_to_float(uint16_t d16) {
 //   inf/nan:   handled explicitly.
 // NOT the bfloat16 `bits << 16` conversion. The reference-implementation block types (Q4_0/
 // Q8_0/Q4_1/Q5_0/Q5_1/Q8_1) store their scale as f16, so this is the decode they
-// use; the 6 proprietary Q1_0..Q6_0 keep bf16 (see quant_block.cpp).
+// use; the 6 proprietary Q1_0_LEGACY..Q6_0 keep bf16 (see quant_block.cpp).
 inline float f16_to_float(uint16_t h) {
     const uint32_t sign = (h >> 15) & 1u;
     const uint32_t exp  = (h >> 10) & 0x1F;

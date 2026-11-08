@@ -102,8 +102,8 @@ private:
         BF16 = 30,
         // tekom-specific legacy types (not real types); values mirror
         // QuantType so a cast from GgufQuant to QuantType stays value-correct.
-        Q1_0 = 100,
-        Q2_0 = 101,
+        Q1_0_LEGACY = 100,
+        Q2_0_LEGACY = 101,
         Q2_1 = 102,
         Q3_0 = 103,
         Q3_1 = 104,

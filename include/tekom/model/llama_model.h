@@ -39,14 +39,25 @@ enum class llama_quant_type : uint8_t {
     IQ3_S   = 21,
     IQ2_S   = 22,
     IQ4_XS  = 23,
+    I8      = 24,
+    I16     = 25,
+    I32     = 26,
+    I64     = 27,
+    F64     = 28,
     IQ1_M   = 29,
     BF16    = 30,
+    TQ1_0   = 34,
+    TQ2_0   = 35,
+    MXFP4   = 39,
+    NVFP4   = 40,
+    Q1_0    = 41,
+    Q2_0    = 42,
     // tekom-specific types that are NOT real current reference types. Isolated in
     // 100+ so they never collide with a real reference type byte (this enum mirrors
     // QuantType in tekom/core/types.h and is cast to/from it by numeric value,
     // so the two must stay identical).
-    Q1_0     = 100,  // legacy, QK=32
-    Q2_0     = 101,  // legacy, QK=64
+    Q1_0_LEGACY = 100,  // legacy, QK=32
+    Q2_0_LEGACY = 101,  // legacy, QK=64 bf16 scale (real Q2_0 = byte 42 uses f16)
     Q2_1     = 102,  // legacy
     Q3_0     = 103,  // legacy
     Q3_1     = 104,  // legacy

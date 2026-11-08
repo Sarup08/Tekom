@@ -28,6 +28,39 @@ void get_scale_min_k4(int j, const uint8_t* s, uint8_t* d, uint8_t* m) {
 // 1.5625-bpw grid delta; shared by IQ1_S and IQ1_M (both use the reference IQ1S_DELTA).
 constexpr float IQ1S_DELTA = 0.125f;
 
+// Doubled OCP E2M1 FP4 codebook (kvalues = 2 * E2M1_float), shared by MXFP4 and
+// NVFP4. Transcribed from the reference ggml kvalues_fp4 table (reference/llama.cpp
+// ggml/src/ggml-common.h @ f1168ac); code c decodes to kvalues[c] / 2.
+constexpr int8_t kvalues_fp4[16] = {
+    0, 1, 2, 3, 4, 6, 8, 12, 0, -1, -2, -3, -4, -6, -8, -12,
+};
+
+// OCP E8M0 "half" decode used by MXFP4: 0.5 * 2^(e-127) = 2^(e-128) for every byte,
+// with e=0/1 encoded as the two smallest f32 denormals (2^-128, 2^-127). Pairing this
+// half-decode with the DOUBLED codebook above keeps every representable product exact.
+// All 256 scale bytes decode to finite values (the reference does not special-case
+// e=255). Transcribed from ggml_e8m0_to_fp32_half (reference ggml/src/ggml-impl.h).
+float e8m0_half_to_float(uint8_t e) {
+    uint32_t bits = (e < 2) ? (0x00200000u << e) : (static_cast<uint32_t>(e - 1) << 23);
+    float f;
+    std::memcpy(&f, &bits, sizeof f);
+    return f;
+}
+
+// Unsigned E4M3 (UE4M3) sub-block scale decode used by NVFP4: E4M3FN value * 0.5
+// (matching the doubled codebook). The sign bit is ignored; 0x00 and 0x7F (the
+// signed-NaN pattern) decode to 0. Transcribed from ggml_ue4m3_to_fp32
+// (reference ggml/src/ggml-impl.h). Distinct from fp8_e4m3_to_float, which is the
+// SIGNED decode used by FP8_E4M3 tensors.
+float ue4m3_to_float(uint8_t b) {
+    if (b == 0 || b == 0x7F) return 0.0f;
+    const int exp = (b >> 3) & 0xF;
+    const int man = b & 0x7;
+    float raw = (exp == 0) ? std::ldexpf(static_cast<float>(man), -9)
+                           : std::ldexpf(1.0f + static_cast<float>(man) / 8.0f, exp - 7);
+    return raw * 0.5f;
+}
+
 // OCP E4M3 (FN = finite, no inf/nan): [sign:1][exp:4][mant:3], bias 7.
 //   normal:    (-1)^s * 2^(e-7) * (1 + m/8),  e in 1..15
 //   subnormal: (-1)^s * m * 2^-9,             e == 0
@@ -71,6 +104,11 @@ QuantLayout quant_layout(QuantType q) {
         case QuantType::BF16:     return {1, 2};
         case QuantType::FP8_E5M2: return {1, 1};
         case QuantType::FP8_E4M3: return {1, 1};
+        case QuantType::I8:       return {1, 1};   // {i8} 1B scalar
+        case QuantType::I16:      return {1, 2};   // {i16} 2B scalar
+        case QuantType::I32:      return {1, 4};   // {i32} 4B scalar
+        case QuantType::I64:      return {1, 8};   // {i64} 8B scalar
+        case QuantType::F64:      return {1, 8};   // {f64} 8B scalar
         case QuantType::IQ8_S:    return {256, 385};  // {i8 min[128]; i8 d; u8 qs[256]}
         case QuantType::Q4_0:     return {32, 18};
         case QuantType::Q8_0:     return {32, 34};
@@ -78,8 +116,8 @@ QuantLayout quant_layout(QuantType q) {
         case QuantType::Q5_0:     return {32, 22};
         case QuantType::Q5_1:     return {32, 24};
         case QuantType::Q8_1:     return {32, 36};
-        case QuantType::Q1_0:     return {32, 18};
-        case QuantType::Q2_0:     return {64, 18};
+        case QuantType::Q1_0_LEGACY: return {32, 18};
+        case QuantType::Q2_0_LEGACY: return {64, 18};
         case QuantType::Q2_1:     return {32, 20};
         case QuantType::Q3_0:     return {32, 18};
         case QuantType::Q3_1:     return {32, 20};
@@ -99,6 +137,12 @@ QuantLayout quant_layout(QuantType q) {
         case QuantType::IQ1_M:    return {256,  56};  // {u8 qs[32]; u8 qh[16]; u8 scales[8]}
         case QuantType::IQ4_NL:   return { 32,  18};  // {f16 d; u8 qs[16]}  (QK4_NL=32)
         case QuantType::IQ4_XS:   return {256, 136};  // {f16 d; u16 scales_h; u8 scales_l[4]; u8 qs[128]}
+        case QuantType::MXFP4:    return { 32,  17};  // {u8 e (E8M0); u8 qs[16]} (QK_MXFP4=32)
+        case QuantType::NVFP4:    return { 64,  36};  // {u8 d[4] (UE4M3); u8 qs[32]} (QK_NVFP4=64, sub=16)
+        case QuantType::TQ1_0:    return {256,  54};  // {u8 qs[48]; u8 qh[4]; f16 d} ternary, base-3 (QK=256)
+        case QuantType::TQ2_0:    return {256,  66};  // {u8 qs[64]; f16 d} 2-bit ternary (QK=256)
+        case QuantType::Q1_0:     return {128,  18};  // {f16 d; u8 qs[16]} 1-bit (QK1_0=128)
+        case QuantType::Q2_0:     return { 64,  18};  // {f16 d; u8 qs[16]} 2-bit (QK2_0=64)
         default:                  return {0, 0};  // no known block layout
     }
 }
@@ -117,6 +161,21 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
         }
         case QuantType::BF16:
             return bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+        case QuantType::I8: {   // {i8} — sign-preserving cast to float
+            int8_t v;   std::memcpy(&v, blk, 1); return static_cast<float>(v);
+        }
+        case QuantType::I16: {  // {i16}
+            int16_t v;  std::memcpy(&v, blk, 2); return static_cast<float>(v);
+        }
+        case QuantType::I32: {  // {i32}
+            int32_t v;  std::memcpy(&v, blk, 4); return static_cast<float>(v);
+        }
+        case QuantType::I64: {  // {i64}
+            int64_t v;  std::memcpy(&v, blk, 8); return static_cast<float>(v);
+        }
+        case QuantType::F64: {  // {f64} IEEE-754 double -> float
+            double v;   std::memcpy(&v, blk, 8); return static_cast<float>(v);
+        }
 
         case QuantType::Q4_0: {  // {f16 d; u8 qs[16]} 18B/32 (f16 scale d)
             float scale = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
@@ -176,12 +235,12 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             float scale = f16_to_float(d16);
             return static_cast<float>(reinterpret_cast<const int8_t*>(blk + 4)[i]) * scale;  // qs @ byte 4
         }
-        case QuantType::Q1_0: {  // {bf16 d; u8 qs[16]} 18B/32, 1-bit
+        case QuantType::Q1_0_LEGACY: {  // {bf16 d; u8 qs[16]} 18B/32, 1-bit (tekom-internal legacy)
             float scale = bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
             int bit = (blk[2 + (i >> 3)] >> (i & 7)) & 1;
             return bit ? scale : -scale;
         }
-        case QuantType::Q2_0: {  // {bf16 d; u8 qs[16]} 18B/64, 2-bit
+        case QuantType::Q2_0_LEGACY: {  // {bf16 d; u8 qs[16]} 18B/64, 2-bit (tekom-internal legacy)
             float scale = bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
             int q = (blk[2 + (i >> 2)] >> ((i & 3) << 1)) & 3;
             return static_cast<float>(q - 1) * scale;
@@ -461,6 +520,66 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             return dl * static_cast<float>(kvalues_iq4nl[idx]);
         }
 
+        case QuantType::MXFP4: {  // {u8 e (E8M0); u8 qs[16]} 17B/32 — OCP MX FP4 (E2M1)
+            // Low nibble of byte j decodes element j, high nibble element j+16.
+            // d = 0.5*2^(e-127) pairs with the doubled codebook (kvalues = 2*E2M1).
+            const float d = e8m0_half_to_float(blk[0]);
+            const int j = (i < 16) ? i : i - 16;
+            const uint8_t q = blk[1 + j];
+            const int code = (i < 16) ? (q & 0x0F) : (q >> 4);
+            return static_cast<float>(kvalues_fp4[code]) * d;
+        }
+
+        case QuantType::NVFP4: {  // {u8 d[4] (UE4M3); u8 qs[32]} 36B/64 — 4 x 16-elem sub-blocks
+            const int s = i / 16;
+            const int r = i % 16;
+            const float d = ue4m3_to_float(blk[s]);
+            // Within sub-block s, byte s*8 + r%8 holds two codes (ref
+            // dequantize_row_nvfp4): low nibble -> element r (r<8),
+            // high nibble -> element r-8 (r>=8).
+            const uint8_t q = blk[4 + s * 8 + (r % 8)];
+            const int code = (r < 8) ? (q & 0x0F) : (q >> 4);
+            return static_cast<float>(kvalues_fp4[code]) * d;
+        }
+
+        case QuantType::Q2_0: {  // {f16 d; u8 qs[16]} 18B/64, 2-bit — real reference Q2_0
+            // Code grid: 00=-1, 01=0, 10=+1, 11=+2 (y = (q - 1) * d).
+            const float scale = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            const int q = (blk[2 + (i >> 2)] >> ((i & 3) << 1)) & 3;
+            return static_cast<float>(q - 1) * scale;
+        }
+
+        case QuantType::Q1_0: {  // {f16 d; u8 qs[16]} 18B/128, 1-bit — real reference Q1_0
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
+            const uint8_t bit = (blk[2 + (i >> 3)] >> (i & 7)) & 1;
+            return bit ? d : -d;
+        }
+
+        case QuantType::TQ2_0: {  // {u8 qs[64]; f16 d} 66B/256, 2-bit ternary
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 64));
+            const int g = i >> 7;      // which 128-elem half: 0 or 1
+            const int off = i & 127;
+            const int l = off >> 5;    // 0..3
+            const int m = off & 31;    // 0..31
+            const int code = (blk[g * 32 + m] >> (l * 2)) & 3;
+            return static_cast<float>(code - 1) * d;
+        }
+
+        case QuantType::TQ1_0: {  // {u8 qs[48]; u8 qh[4]; f16 d} 54B/256, base-3 trits
+            // Mirrors reference dequantize_row_tq1_0: q = (u8)(byte * pow3[n]),
+            // xi = ((u16)q * 3) >> 8, y = (xi - 1) * d. The u8 truncation of q is
+            // part of the reference math and is preserved here.
+            static const uint8_t pow3[6] = {1, 3, 9, 27, 81, 243};
+            const float d = f16_to_float(*reinterpret_cast<const uint16_t*>(blk + 52));
+            uint8_t byte; int n;
+            if (i < 160)       { n = i / 32;           byte = blk[i % 32]; }
+            else if (i < 240)  { n = (i - 160) / 16;   byte = blk[32 + ((i - 160) % 16)]; }
+            else               { n = (i - 240) / 4;    byte = blk[48 + ((i - 240) % 4)]; }
+            const uint8_t q = byte * pow3[n];
+            const int16_t xi = static_cast<int16_t>((static_cast<uint16_t>(q) * 3) >> 8);
+            return static_cast<float>(xi - 1) * d;
+        }
+
         default:
             throw std::runtime_error(
                 "dequant_element: unsupported quant type " + std::to_string(static_cast<int>(q)));
@@ -470,9 +589,11 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
 bool can_dequant(QuantType q) {
     switch (q) {
         case QuantType::FP32: case QuantType::F16: case QuantType::BF16:
+        case QuantType::I8: case QuantType::I16: case QuantType::I32:
+        case QuantType::I64: case QuantType::F64:
         case QuantType::Q4_0: case QuantType::Q8_0: case QuantType::Q4_1:
         case QuantType::Q5_0: case QuantType::Q5_1: case QuantType::Q8_1:
-        case QuantType::Q1_0: case QuantType::Q2_0: case QuantType::Q2_1:
+        case QuantType::Q1_0_LEGACY: case QuantType::Q2_0_LEGACY: case QuantType::Q2_1:
         case QuantType::Q3_0: case QuantType::Q3_1: case QuantType::Q6_0:
         case QuantType::FP8_E4M3: case QuantType::FP8_E5M2: case QuantType::IQ8_S:
         case QuantType::Q2_K: case QuantType::Q3_K: case QuantType::Q4_K:
@@ -480,10 +601,14 @@ bool can_dequant(QuantType q) {
         case QuantType::IQ2_XXS: case QuantType::IQ2_XS: case QuantType::IQ2_S:
         case QuantType::IQ3_XXS: case QuantType::IQ3_S: case QuantType::IQ1_S:
         case QuantType::IQ1_M: case QuantType::IQ4_NL: case QuantType::IQ4_XS:
+        case QuantType::MXFP4: case QuantType::NVFP4:
+        case QuantType::Q1_0: case QuantType::TQ1_0: case QuantType::TQ2_0:
+        case QuantType::Q2_0:
             return true;
         default:
-            // Not dequant-capable: genuinely undefined type bytes (e.g. 4, 5, 31..99).
-            // The tekom-internal types 100..108 (Q1_0..Q6_0, IQ8_S, FP8) ARE
+            // Not dequant-capable: only the reference-removed type bytes (4, 5,
+            // 31-33, 36-38) and 43..99 (no such type).
+            // The tekom-internal types 100..108 (Q1_0_LEGACY..Q6_0, IQ8_S, FP8) ARE
             // dequant-capable — they're self-consistently verified against independent
             // reference decoders and are unreachable by real GGUF files (type IDs < 31).
             // As tekom grows its own quant formats (which have no comparable external

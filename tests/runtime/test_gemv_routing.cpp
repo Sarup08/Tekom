@@ -6,8 +6,9 @@
 //   of bug this test locks.
 //
 // Why this exists: test_metal_quant_gemv checks values for the types that have
-//   dedicated Metal kernels, but the 14 types riding the dequant+matmul
-//   fallback (F16, BF16, Q1_0..Q6_0, FP8_E4M3, IQ8_S) have no routing coverage.
+//   dedicated Metal kernels, but the 17 types riding the dequant+matmul
+//   fallback (F16, BF16, Q1_0_LEGACY..Q6_0, FP8_E4M3, IQ8_S, MXFP4, NVFP4, Q2_0) have
+//   no routing coverage.
 //
 // Run: ctest --output-on-failure -R gemv_routing
 #include "tekom/test/test_common.h"
@@ -39,11 +40,16 @@ static uint32_t rng() {
 // Every type can_dequant accepts (mirrors the switch in quant_block.cpp).
 static const QuantType kDequantCapable[] = {
     QuantType::FP32, QuantType::F16, QuantType::BF16,
+    QuantType::I8, QuantType::I16, QuantType::I32,
+    QuantType::I64, QuantType::F64,
     QuantType::Q4_0, QuantType::Q8_0, QuantType::Q4_1,
     QuantType::Q5_0, QuantType::Q5_1, QuantType::Q8_1,
-    QuantType::Q1_0, QuantType::Q2_0, QuantType::Q2_1,
+    QuantType::Q1_0, QuantType::Q1_0_LEGACY,
+    QuantType::Q2_0_LEGACY, QuantType::Q2_1,
     QuantType::Q3_0, QuantType::Q3_1, QuantType::Q6_0,
     QuantType::FP8_E4M3, QuantType::FP8_E5M2, QuantType::IQ8_S,
+    QuantType::MXFP4, QuantType::NVFP4, QuantType::Q2_0,
+    QuantType::TQ1_0, QuantType::TQ2_0,
     QuantType::Q2_K, QuantType::Q3_K, QuantType::Q4_K,
     QuantType::Q5_K, QuantType::Q6_K, QuantType::Q8_K,
     QuantType::IQ2_XXS, QuantType::IQ2_XS, QuantType::IQ2_S,

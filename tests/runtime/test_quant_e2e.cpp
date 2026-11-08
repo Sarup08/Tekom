@@ -6,7 +6,7 @@
 //
 // Why this exists: the golden test locks byte-exact dequant against the reference and
 // the gemv_kernel test locks bit-identity of the hoisted kernels, but neither runs
-// the full dispatch_gemv switch across all 33 dequant-capable types at once. This
+// the full dispatch_gemv switch across all 44 dequant-capable types at once. This
 // test feeds each type a deterministic tensor (the matching golden block bytes where
 // a golden ref exists, else a bounded byte pattern) plus a deterministic x, runs
 // dispatch_gemv, and requires every output to be finite — catching a type that
@@ -31,7 +31,7 @@
 using namespace tekom;
 
 // Every QuantType value in the enum, with its canonical name. The E2E runs each
-// one for which can_dequant() is true (all 33 currently are). Listing them here —
+// one for which can_dequant() is true (all 44 currently are). Listing them here —
 // rather than scanning the sparse enum — is the single source of the type surface.
 struct TypeSpec {
     QuantType q;
@@ -50,7 +50,13 @@ static const TypeSpec kAllTypes[] = {
     {QuantType::IQ4_NL, "IQ4_NL"}, {QuantType::IQ3_S, "IQ3_S"},
     {QuantType::IQ2_S, "IQ2_S"},   {QuantType::IQ4_XS, "IQ4_XS"},
     {QuantType::IQ1_M, "IQ1_M"},   {QuantType::BF16, "BF16"},
-    {QuantType::Q1_0, "Q1_0"},     {QuantType::Q2_0, "Q2_0"},
+    {QuantType::I8, "I8"},         {QuantType::I16, "I16"},
+    {QuantType::I32, "I32"},       {QuantType::I64, "I64"},
+    {QuantType::F64, "F64"},       {QuantType::TQ1_0, "TQ1_0"},
+    {QuantType::MXFP4, "MXFP4"},   {QuantType::NVFP4, "NVFP4"},
+    {QuantType::TQ2_0, "TQ2_0"},   {QuantType::Q2_0, "Q2_0"},
+    {QuantType::Q1_0, "Q1_0"},     {QuantType::Q1_0_LEGACY, "Q1_0_LEGACY"},
+    {QuantType::Q2_0_LEGACY, "Q2_0_LEGACY"},
     {QuantType::Q2_1, "Q2_1"},     {QuantType::Q3_0, "Q3_0"},
     {QuantType::Q3_1, "Q3_1"},     {QuantType::Q6_0, "Q6_0"},
     {QuantType::IQ8_S, "IQ8_S"},   {QuantType::FP8_E4M3, "FP8_E4M3"},

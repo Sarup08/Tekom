@@ -34,9 +34,10 @@ static QuantType name_to_type(const char* n) {
     if (!std::strcmp(n, "Q4_1"))     return QuantType::Q4_1;
     if (!std::strcmp(n, "Q5_0"))     return QuantType::Q5_0;
     if (!std::strcmp(n, "Q5_1"))     return QuantType::Q5_1;
-    // (no Q2_0: tekom's Q2_0 is enum 101, a tekom-specific legacy type with a
-    //  bf16 scale that intentionally differs from the real reference q2_0; it is not
-    //  in the golden table, so this name never arrives here.)
+    if (!std::strcmp(n, "Q2_0"))     return QuantType::Q2_0;
+    // (no Q2_0_LEGACY: tekom-specific enum 101, a legacy type with a bf16 scale that
+    //  differs from the real reference q2_0 (byte 42, now in the golden table); the
+    //  legacy name never arrives here.)
     if (!std::strcmp(n, "Q2_K"))     return QuantType::Q2_K;
     if (!std::strcmp(n, "Q3_K"))     return QuantType::Q3_K;
     if (!std::strcmp(n, "Q4_K"))     return QuantType::Q4_K;
@@ -52,6 +53,11 @@ static QuantType name_to_type(const char* n) {
     if (!std::strcmp(n, "IQ2_XXS"))  return QuantType::IQ2_XXS;
     if (!std::strcmp(n, "IQ3_S"))    return QuantType::IQ3_S;
     if (!std::strcmp(n, "IQ3_XXS"))  return QuantType::IQ3_XXS;
+    if (!std::strcmp(n, "MXFP4"))    return QuantType::MXFP4;
+    if (!std::strcmp(n, "NVFP4"))    return QuantType::NVFP4;
+    if (!std::strcmp(n, "Q1_0"))     return QuantType::Q1_0;
+    if (!std::strcmp(n, "TQ1_0"))    return QuantType::TQ1_0;
+    if (!std::strcmp(n, "TQ2_0"))    return QuantType::TQ2_0;
     std::cerr << "  golden: unknown tekom_name '" << n << "'" << std::endl;
     return QuantType::FP32;
 }

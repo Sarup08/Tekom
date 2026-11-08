@@ -155,7 +155,8 @@ static uint16_t f32_to_f16(float v) {
 // ============================================================================
 // Independent reference decoders for the Tier-1 (QK=32) quant block layouts.
 // These mirror the reference block structures so the GEMV kernel can be cross-checked.
-// Q4_1/Q5_0/Q5_1/Q8_1 are authoritative (2023 reference); Q1_0/Q2_0 from v0.9.11;
+// Q4_1/Q5_0/Q5_1/Q8_1 are authoritative (2023 reference); Q1_0_LEGACY/Q2_0_LEGACY from
+// v0.9.11;
 // Q2_1/Q3_0/Q3_1/Q6_0 are self-consistent reconstructions (see ponytail notes).
 // ============================================================================
 
@@ -197,15 +198,19 @@ static float ref_deq_q8_1(const uint8_t* blk, int i) {
     return static_cast<float>(static_cast<int8_t>(blk[4 + i])) * f16_to_float(d16);  // qs @ byte 4
 }
 
-// Q1_0: 18B/32 = {bf16 d; u8 qs[16]}. 1-bit per elem; val = bit? +1 : -1; y = val*d.
-static float ref_deq_q1_0(const uint8_t* blk, int i) {
+// Q1_0_LEGACY: 18B/32 = {bf16 d; u8 qs[16]}. 1-bit per elem; val = bit? +1 : -1; y = val*d.
+// (The real reference Q1_0, byte 41, uses an f16 scale and QK=128; it is covered by the
+//  golden test, not this Tier-1 bf16 decoder set.)
+static float ref_deq_q1_0_legacy(const uint8_t* blk, int i) {
     uint16_t d16; std::memcpy(&d16, blk + 0, 2);
     int bit = (blk[2 + (i >> 3)] >> (i & 7)) & 1;
     return (bit ? 1.0f : -1.0f) * bf16_to_float(d16);
 }
 
-// Q2_0: 18B/64 = {bf16 d; u8 qs[16]}. 2-bit per elem; val = q - 1; y = val*d.
-static float ref_deq_q2_0(const uint8_t* blk, int i) {
+// Q2_0_LEGACY: 18B/64 = {bf16 d; u8 qs[16]}. 2-bit per elem; val = q - 1; y = val*d.
+// (The real reference Q2_0, byte 42, has the same layout with an f16 scale; it is
+//  covered by the golden test, not this Tier-1 bf16 decoder set.)
+static float ref_deq_q2_0_legacy(const uint8_t* blk, int i) {
     uint16_t d16; std::memcpy(&d16, blk + 0, 2);
     int q = (blk[2 + (i >> 2)] >> ((i & 3) << 1)) & 3;
     return static_cast<float>(q - 1) * bf16_to_float(d16);
@@ -275,13 +280,13 @@ TEST(gguf_size_formulas) {
     // Authoritative sizes from the reference block layouts:
     // Q4_0: 18/32, Q4_1: 20/32, Q5_0: 22/32, Q5_1: 24/32, Q8_0: 34/32,
     // Q8_1: 36/32 (this codebase omits the `s` field), Q4_K: 144/256,
-    // Q1_0: 18/32, Q2_0: 18/64, Q2_1: 20/32, Q3_0: 18/32, Q3_1: 20/32,
+    // Q1_0_LEGACY: 18/32, Q2_0_LEGACY: 18/64, Q2_1: 20/32, Q3_0: 18/32, Q3_1: 20/32,
     // Q6_0: 18/32, F16: 2/elem, BF16: 2/elem
     std::vector<TestCase> cases = {
         {"q40",  2,  {32},    18,  true,  "Q4_0: 18 bytes per 32 elements"},
         {"q41",  3,  {32},    20,  true,  "Q4_1: 20 bytes per 32 elements"},
-        {"q10",  100, {32},   18,  true,  "Q1_0: 18 bytes per 32 elements (tekom-isolated 100)"},
-        {"q20",  101, {64},   18,  true,  "Q2_0: 18 bytes per 64 elements (QK=64, tekom-isolated 101)"},
+        {"q10",  100, {32},   18,  true,  "Q1_0_LEGACY: 18 bytes per 32 elements (tekom-isolated 100)"},
+        {"q20",  101, {64},   18,  true,  "Q2_0_LEGACY: 18 bytes per 64 elements (QK=64, tekom-isolated 101, bf16 scale)"},
         {"q50",  6,  {32},    22,  true,  "Q5_0: 22 bytes per 32 elements"},
         {"q51",  7,  {32},    24,  true,  "Q5_1: 24 bytes per 32 elements"},
         {"q80",  8,  {32},    34,  true,  "Q8_0: 34 bytes per 32 elements"},
@@ -528,13 +533,61 @@ TEST(f16_bf16_dequant) {
     }
 }
 
+TEST(scalar_type_dequant) {
+    // I8/I16/I32/I64/F64 (bytes 24-28) are plain sign-preserving casts. The e2e
+    // pattern only uses positive bytes, so it cannot catch a uint-vs-int cast bug on
+    // the sign bit — assert exact casts including negative values.
+    {   // I8: one int8 per element
+        uint8_t data[] = {0x00, 0x01, 0x7F, 0x80, 0xFF};  // 0,1,127,-128,-1
+        float exp[]    = {0.0f, 1.0f, 127.0f, -128.0f, -1.0f};
+        auto r = GgufParser::dequantize(data, sizeof(data), QuantType::I8, 5);
+        for (int i = 0; i < 5; ++i) CHECK(r[i] == exp[i]);
+    }
+    {   // I16: little-endian int16
+        uint16_t raw[] = {0x0000, 0x0001, 0x7FFF, 0x8000};  // 0,1,32767,-32768
+        uint8_t data[sizeof(raw)];
+        std::memcpy(data, raw, sizeof(raw));
+        float exp[] = {0.0f, 1.0f, 32767.0f, -32768.0f};
+        auto r = GgufParser::dequantize(data, sizeof(data), QuantType::I16, 4);
+        for (int i = 0; i < 4; ++i) CHECK(r[i] == exp[i]);
+    }
+    {   // I32: little-endian int32 (2^31 rounds to ±2147483648.0f in float)
+        uint32_t raw[] = {0x00000001u, 0x7FFFFFFFu, 0x80000000u};
+        uint8_t data[sizeof(raw)];
+        std::memcpy(data, raw, sizeof(raw));
+        auto r = GgufParser::dequantize(data, sizeof(data), QuantType::I32, 3);
+        CHECK(r[0] == 1.0f);
+        CHECK(r[1] == 2147483648.0f);
+        CHECK(r[2] == -2147483648.0f);
+    }
+    {   // I64: little-endian int64 (use 2^62, exactly representable in float)
+        int64_t raw[] = {1, -1, 4611686018427387904LL, -4611686018427387904LL};
+        uint8_t data[sizeof(raw)];
+        std::memcpy(data, raw, sizeof(raw));
+        auto r = GgufParser::dequantize(data, sizeof(raw), QuantType::I64, 4);
+        CHECK(r[0] == 1.0f);
+        CHECK(r[1] == -1.0f);
+        CHECK(r[2] == std::ldexp(1.0f, 62));
+        CHECK(r[3] == std::ldexp(-1.0f, 62));
+    }
+    {   // F64: IEEE-754 double -> float (all within float range; identical conversion)
+        double raw[] = {0.0, 1.0, -1.0, 2.5, 1e30, -7.25e-9};
+        uint8_t data[sizeof(raw)];
+        std::memcpy(data, raw, sizeof(raw));
+        auto r = GgufParser::dequantize(data, sizeof(data), QuantType::F64, 6);
+        float exp[] = {0.0f, 1.0f, -1.0f, 2.5f, 1e30f, -7.25e-9f};
+        for (int i = 0; i < 6; ++i) CHECK(r[i] == exp[i]);
+    }
+}
+
 TEST(unsupported_types_explicit) {
-    // I8 (24) has a size formula (4 bytes / element, scalar int8) but no scalar
-    // dequantize in tekom, so parse must throw "Unsupported GGUF quantization
-    // type" from dequantize, NOT silently mis-size or crash.
+    // Byte 4 is a type the reference implementation removed (it can never appear in a
+    // live GGUF tensor). tekom has no layout or dequant for it, so parse must throw
+    // "Unsupported GGUF quantization type", NOT silently mis-size or crash. (The
+    // earlier example, 24=I8, is now fully implemented.)
     struct TC { uint32_t type; const char* name; size_t bytes; int64_t nelem; };
     std::vector<TC> tcs = {
-        {24, "I8", 32, 8},
+        {4, "removed-4", 32, 8},
     };
 
     for (auto& tc : tcs) {
@@ -911,8 +964,8 @@ static float ref_val(QuantType qt, const uint8_t* blk, int i) {
         case QuantType::Q5_0: return ref_deq_q5_0(blk, i);
         case QuantType::Q5_1: return ref_deq_q5_1(blk, i);
         case QuantType::Q8_1: return ref_deq_q8_1(blk, i);
-        case QuantType::Q1_0: return ref_deq_q1_0(blk, i);
-        case QuantType::Q2_0: return ref_deq_q2_0(blk, i);
+        case QuantType::Q1_0_LEGACY: return ref_deq_q1_0_legacy(blk, i);
+        case QuantType::Q2_0_LEGACY: return ref_deq_q2_0_legacy(blk, i);
         case QuantType::Q2_1: return ref_deq_q2_1(blk, i);
         case QuantType::Q3_0: return ref_deq_q3_0(blk, i);
         case QuantType::Q3_1: return ref_deq_q3_1(blk, i);
@@ -930,7 +983,7 @@ static void fill_block(QuantType qt, int row, uint8_t* blk) {
         p[1] = static_cast<uint8_t>(h >> 8);
     };
     // The real reference types (Q4_1/Q5_0/Q5_1/Q8_1) store their scale as f16; the
-    // proprietary Q1_0..Q6_0 keep bf16. put_f16 / put_bf16 must match that split.
+    // proprietary Q1_0_LEGACY..Q6_0 keep bf16. put_f16 / put_bf16 must match that split.
     auto put_f16 = [](uint8_t* p, float v) {
         uint16_t h = f32_to_f16(v);
         p[0] = static_cast<uint8_t>(h & 0xFF);
@@ -950,9 +1003,9 @@ static void fill_block(QuantType qt, int row, uint8_t* blk) {
             for (int j = 0; j < 16; ++j) blk[8 + j] = static_cast<uint8_t>((j * 13 + row * 7) & 0xFF); break; }
         case QuantType::Q8_1: { put_f16(blk + 0, d); put_f16(blk + 2, 0.0f);  // f16 d; f16 s (skipped in dequant)
             for (int j = 0; j < 32; ++j) blk[4 + j] = static_cast<uint8_t>((j * 13 + row * 7) & 0xFF); break; }
-        case QuantType::Q1_0: { put_bf16(blk + 0, d);
+        case QuantType::Q1_0_LEGACY: { put_bf16(blk + 0, d);
             for (int j = 0; j < 16; ++j) blk[2 + j] = static_cast<uint8_t>((j * 13 + row * 7) & 0xFF); break; }
-        case QuantType::Q2_0: { put_bf16(blk + 0, d);
+        case QuantType::Q2_0_LEGACY: { put_bf16(blk + 0, d);
             for (int j = 0; j < 16; ++j) blk[2 + j] = static_cast<uint8_t>((j * 13 + row * 7) & 0xFF); break; }
         case QuantType::Q2_1: { put_bf16(blk + 0, d); put_bf16(blk + 2, mh);
             for (int j = 0; j < 16; ++j) blk[4 + j] = static_cast<uint8_t>((j * 13 + row * 7) & 0xFF); break; }
@@ -981,8 +1034,8 @@ TEST(gemv_kernels_tier1) {
         {QuantType::Q5_0, "Q5_0", 32, 22},
         {QuantType::Q5_1, "Q5_1", 32, 24},
         {QuantType::Q8_1, "Q8_1", 32, 36},
-        {QuantType::Q1_0, "Q1_0", 32, 18},
-        {QuantType::Q2_0, "Q2_0", 64, 18},
+        {QuantType::Q1_0_LEGACY, "Q1_0_LEGACY", 32, 18},
+        {QuantType::Q2_0_LEGACY, "Q2_0_LEGACY", 64, 18},
         {QuantType::Q2_1, "Q2_1", 32, 20},
         {QuantType::Q3_0, "Q3_0", 32, 18},
         {QuantType::Q3_1, "Q3_1", 32, 20},
@@ -1029,8 +1082,8 @@ TEST(tier1_dequant_roundtrip) {
         {6,   QuantType::Q5_0, "Q5_0", 32, 22},
         {7,   QuantType::Q5_1, "Q5_1", 32, 24},
         {9,   QuantType::Q8_1, "Q8_1", 32, 36},
-        {100, QuantType::Q1_0, "Q1_0", 32, 18},
-        {101, QuantType::Q2_0, "Q2_0", 64, 18},
+        {100, QuantType::Q1_0_LEGACY, "Q1_0_LEGACY", 32, 18},
+        {101, QuantType::Q2_0_LEGACY, "Q2_0_LEGACY", 64, 18},
         {102, QuantType::Q2_1, "Q2_1", 32, 20},
         {103, QuantType::Q3_0, "Q3_0", 32, 18},
         {104, QuantType::Q3_1, "Q3_1", 32, 20},

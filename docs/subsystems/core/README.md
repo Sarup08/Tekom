@@ -115,25 +115,29 @@ ADR 0001 (`docs/decisions/0001-quant-decode-module.md`).
 - `float dequant_element(QuantType, const uint8_t* block, int i)` → decode element `i`.
 - `bf16_to_float` / `f16_to_float` — inline half-precision decoders.
 
-**33 dequant-capable types**, grouped by scale format (`qk`, bytes/block):
+**44 dequant-capable types**, grouped by scale format (`qk`, bytes/block):
 
 | Scale | Types |
 |-------|-------|
-| none (qk=1) | FP32 (4B), F16 (2B), BF16 (2B), FP8_E4M3 (1B), FP8_E5M2 (1B) |
-| f16 | Q4_0 (32,18), Q8_0 (32,34), Q4_1 (32,20), Q5_0 (32,22), Q5_1 (32,24), Q8_1 (32,36), Q2_K (256,84), Q3_K (256,110), Q4_K (256,144), Q5_K (256,176), Q6_K (256,210), IQ2_XXS (256,66), IQ2_XS (256,74), IQ2_S (256,82), IQ3_XXS (256,98), IQ3_S (256,110), IQ1_S (256,50), IQ1_M (256,56), IQ4_NL (32,18), IQ4_XS (256,136) |
+| none (qk=1) | FP32 (4B), F16 (2B), BF16 (2B), FP8_E4M3 (1B), FP8_E5M2 (1B), I8 (1B), I16 (2B), I32 (4B), I64 (8B), F64 (8B) |
+| f16 | Q4_0 (32,18), Q8_0 (32,34), Q4_1 (32,20), Q5_0 (32,22), Q5_1 (32,24), Q8_1 (32,36), Q2_K (256,84), Q3_K (256,110), Q4_K (256,144), Q5_K (256,176), Q6_K (256,210), IQ2_XXS (256,66), IQ2_XS (256,74), IQ2_S (256,82), IQ3_XXS (256,98), IQ3_S (256,110), IQ1_S (256,50), IQ1_M (256,56), IQ4_NL (32,18), IQ4_XS (256,136), Q2_0 (64,18), Q1_0 (128,18), TQ1_0 (256,54), TQ2_0 (256,66) |
 | f32 | Q8_K (256,292) |
 | i8 | IQ8_S (256,385) |
-| bf16 | Q1_0 (32,18), Q2_0 (64,18), Q2_1 (32,20), Q3_0 (32,18), Q3_1 (32,20), Q6_0 (32,18) |
+| E8M0 | MXFP4 (32,17) — OCP MX FP4 (E2M1), one E8M0 scale per 32-elem block |
+| UE4M3 | NVFP4 (64,36) — FP4 (E2M1), four UE4M3 scales per 64-elem block (16-elem sub-blocks) |
+| bf16 | Q1_0_LEGACY (32,18), Q2_0_LEGACY (64,18), Q2_1 (32,20), Q3_0 (32,18), Q3_1 (32,20), Q6_0 (32,18) |
 
-**Real reference vs tekom-specific:** 24 reference-range types (enum 0–30, non-gap) use the
-canonical reference layout. 9 tekom-specific types sit in the 100+ enum range: Q1_0, Q2_0,
-Q2_1, Q3_0, Q3_1, Q6_0 (bf16 scale), IQ8_S, FP8_E4M3, FP8_E5M2.
+**Real reference vs tekom-specific:** 35 reference-range types (every real GGUF tensor
+byte 0–42 except the removed 4, 5, 31–33, 36–38) use the canonical reference layout.
+9 tekom-specific types sit in the 100+ enum range: Q1_0_LEGACY, Q2_0_LEGACY, Q2_1,
+Q3_0, Q3_1, Q6_0 (bf16 scale), IQ8_S, FP8_E4M3, FP8_E5M2. There are no remaining real
+reference gaps — the only unimplemented bytes are the ones the reference removed.
 
-**Scale-format rule:** the 6 legacy types Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0 read their
-scale as **bf16**; every other dequant-capable type reads **f16** (or i8/f32 for the
-special cases). Mixing the two is a silent bit-level error.
+**Scale-format rule:** the 6 legacy types Q1_0_LEGACY, Q2_0_LEGACY, Q2_1, Q3_0, Q3_1, Q6_0 read
+their scale as **bf16**; every other dequant-capable type reads **f16** (or i8/f32/E8M0/
+UE4M3 for the special cases). Mixing the two is a silent bit-level error.
 
-**Q8_1 / Q6_0 / Q2_0 specifics:**
+**Q8_1 / Q6_0 / Q2_0_LEGACY / Q2_0 specifics:**
 
 - **Q8_1** (enum 9, real reference): `{f16 d; f16 s; i8 qs[32]}` = 36B/32. `s` is a
   precomputed sum (`d * sum(qs)`), unused by tekom's dequant (`qs*d`). The reference implementation provides no
@@ -143,9 +147,12 @@ special cases). Mixing the two is a silent bit-level error.
   dequant to call).
 - **Q6_0** (enum 105, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/32, 4-bit. The name
   predates the classic 6-bit Q6_0 (which the reference implementation removed; real byte 42 is Q2_0).
-- **Q2_0** (enum 101, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/64, 2-bit. Differs
-  from the real reference q2_0 (byte 42) in block size (QK=64 vs 32), scale format
-  (bf16 vs f16), and enum value, so it is not byte-compatible with real reference q2_0.
+- **Q2_0_LEGACY** (enum 101, tekom-specific): `{bf16 d; u8 qs[16]}` = 18B/64, 2-bit.
+  Same layout and code grid as the real reference q2_0 (byte 42) but a bf16 scale, so
+  it is not byte-compatible with real reference q2_0 files.
+- **Q2_0** (enum 42, real reference): `{f16 d; u8 qs[16]}` = 18B/64, 2-bit; code grid
+  00=-1, 01=0, 10=+1, 11=+2 (`y = (q-1) * d`). Field-verified 2026-11-08 as the type of
+  `blk.N.ffn_down_exps.weight` in every 4-shard Qwen3.8-Flash-Next GGUF build.
 
 **GEMV:** the CPU GEMV runs hoisted per-type kernels for Q4_0, Q8_0, Q4_K, Q6_K, Q5_K,
 Q8_K, Q5_1 (decode each element once per block); all other types use the uniform
@@ -205,11 +212,13 @@ quantize_tensor(w, INT8, allocator)     # → QuantizedTensor
   Without this, a file claiming a 2-billion vocab against small tensors would pass load
   and crash the first request — the sampler indexes `logits[0..n_vocab)` on a row
   sized by the actual output projection (OOB read, or a multi-GB resize → terminate).
-- `dequant_element` scale-header decode is **not uniform across types**: 20 types read
+- `dequant_element` scale-header decode is **not uniform across types**: 24 types read
   their scale as f16 (what a half writes) — byte-exact vs the reference library
-  (maxrel=0); Q8_K uses f32 and IQ8_S uses i8. Only the 6 tekom-proprietary legacy types
-  (Q1_0, Q2_0, Q2_1, Q3_0, Q3_1, Q6_0) still use `bf16_to_float`; they are
-  self-consistent (roundtrip passes) and no real file maps to them. See §6 and ADR 0001.
+  (maxrel=0); Q8_K uses f32 and IQ8_S uses i8; MXFP4 uses an E8M0 block scale and NVFP4
+  uses four UE4M3 sub-block scales per 64-element block. Only the 6 tekom-proprietary
+  legacy types (Q1_0_LEGACY, Q2_0_LEGACY, Q2_1, Q3_0, Q3_1, Q6_0) still use `bf16_to_float`;
+  they are self-consistent (roundtrip passes) and no real file maps to them. See §6 and
+  ADR 0001.
 - **Off-CPU quantized GEMV is partial.** `KernelCapability.gemv` defaults to `false`.
   Metal sets it: its `dispatch_gemv` runs dedicated kernels for Q4_0/Q8_0/FP8_E5M2, all
   K-quants, Q4_1/Q5_0/Q5_1/Q8_1, and the 9 IQ types, with a CPU-dequant + GPU-matmul
