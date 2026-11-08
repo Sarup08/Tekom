@@ -9,6 +9,18 @@ using namespace tekom;
 
 static llama_server* g_server = nullptr;
 
+// getopt_long discriminants for the long-only options. Multi-character char
+// literals (e.g. 'Lk') are implementation-defined and warn under -Wmultichar;
+// distinct integers are portable and unambiguous.
+enum {
+    OPT_MLOCK = 256,
+    OPT_THREADS_HTTP,
+    OPT_TEMP,
+    OPT_TOP_P,
+    OPT_MIN_P,
+    OPT_REPEAT_PEN,
+};
+
 void sigint_handler(int /*sig*/) {
     LOG_ERROR("\nReceived SIGINT — shutting down...");
     if (g_server) {
@@ -94,17 +106,17 @@ int main(int argc, char* argv[]) {
         {"flash-attn",         no_argument,       0, 'f'},
         {"kv-cache-type",      required_argument, 0, 'k'},
         {"no-mmap",            no_argument,       0, 'N'},
-        {"mlock",              no_argument,       0, 'Lk'},
+        {"mlock",              no_argument,       0, OPT_MLOCK},
         {"api-key",            required_argument, 0, 'A'},
         {"path",               required_argument, 0, 'W'},
         {"timeout",            required_argument, 0, 'O'},
-        {"threads-http",       required_argument, 0, 'hT'},
+        {"threads-http",       required_argument, 0, OPT_THREADS_HTTP},
         {"parallel",           required_argument, 0, 'P'},
-        {"temp",               required_argument, 0, 'Tm'},
+        {"temp",               required_argument, 0, OPT_TEMP},
         {"top-k",              required_argument, 0, 'K'},
-        {"top-p",              required_argument, 0, 'Pp'},
-        {"min-p",              required_argument, 0, 'mp'},
-        {"repeat-penalty",     required_argument, 0, 'rp'},
+        {"top-p",              required_argument, 0, OPT_TOP_P},
+        {"min-p",              required_argument, 0, OPT_MIN_P},
+        {"repeat-penalty",     required_argument, 0, OPT_REPEAT_PEN},
         {"log-level",          required_argument, 0, 'l'},
         {"verbose",            no_argument,       0, 'v'},
         {"help",               no_argument,       0, 'h'},
@@ -168,7 +180,7 @@ int main(int argc, char* argv[]) {
             case 'N':
                 config.no_mmap = true;
                 break;
-            case 'Lk':
+            case OPT_MLOCK:
                 config.mlock = true;
                 break;
             case 'A':
@@ -180,25 +192,25 @@ int main(int argc, char* argv[]) {
             case 'O':
                 config.timeout_seconds = std::stoi(optarg);
                 break;
-            case 'hT':
+            case OPT_THREADS_HTTP:
                 config.n_http_threads = std::stoi(optarg);
                 break;
             case 'P':
                 config.parallel = std::stoi(optarg);
                 break;
-            case 'Tm':
+            case OPT_TEMP:
                 config.temperature = std::stof(optarg);
                 break;
             case 'K':
                 config.top_k = std::stoi(optarg);
                 break;
-            case 'Pp':
+            case OPT_TOP_P:
                 config.top_p = std::stof(optarg);
                 break;
-            case 'mp':
+            case OPT_MIN_P:
                 config.min_p = std::stof(optarg);
                 break;
-            case 'rp':
+            case OPT_REPEAT_PEN:
                 config.repeat_penalty = std::stof(optarg);
                 break;
             case 'l':

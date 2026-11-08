@@ -247,6 +247,18 @@ target_link_libraries(custom_backend PRIVATE tekom)
 set_target_properties(custom_backend PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${EXAMPLE_OUTPUT_DIR})
 
 # ============================================================
+# AIEF Engine Server (runnable)
+# ============================================================
+# The only path that loads a real model and serves the API. main_server.cpp's
+# main() is also compiled into the tekom/tekom_server static libs, but a static
+# lib never links itself into a binary — without this target there is no
+# buildable server. (The lib's main_server.o is not pulled here: its symbols are
+# already defined by the executable's own copy, so there is no duplicate.)
+add_executable(run_server src/server/main_server.cpp)
+target_link_libraries(run_server PRIVATE tekom)
+set_target_properties(run_server PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+# ============================================================
 # Tests
 # ============================================================
 enable_testing()

@@ -16,7 +16,7 @@ Embedded HTTP server exposing an OpenAI/Anthropic-compatible API on top of the r
 
 - Library target: `tekom_server` (STATIC) — links `tekom_runtime`.
 - `main_server.cpp` (its own `main()`) is compiled into both `tekom_server` and the umbrella `tekom` lib.
-- **No executable target wires `tekom_server` into a runnable binary.** `run_server` is not produced by the standard `cmake --build` flow; there is no `add_executable` referencing `main_server.cpp`. To get a server binary you must add an executable target (e.g. `add_executable(run_server src/server/main_server.cpp)` linking `tekom_server`/`tekom`).
+- Executable target: `run_server` — `add_executable(run_server src/server/main_server.cpp)` linking the umbrella `tekom` lib, output to `build/bin/run_server`. Produced by the standard `cmake .. && make` flow. Run `build/bin/run_server -m <model.gguf>` to load a real model and serve; with no `-m` it runs in demo mode (synthetic logits, no real inference).
 
 ## Architecture
 
@@ -136,7 +136,6 @@ If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, gene
 
 ## Gaps / caveats
 
-- **No runnable server binary**: `main_server.cpp`'s `main()` is compiled into static libs but no CMake `add_executable` links it — the server can't be built/run as-is.
 - **No concurrency**: `n_http_threads` is unused and `parallel` only sizes a `llama_scheduler` the server never starts; the single accept loop handles requests synchronously.
 - **Health check is trivial**: `/health` returns `200 "OK"` regardless of model/inference state.
 - **Real tokenizer now integrated**: `tokenize()`/`detokenize()` route through the model's `Tokenizer` when a model is loaded; the identity/hash tokenizer is retained only as a demo-mode fallback (no model). Remaining follow-ups: vocab-size mismatch is warned (not reconciled), and `llama_context::complete()` still hardcodes EOS as token 0.
