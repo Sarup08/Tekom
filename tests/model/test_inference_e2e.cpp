@@ -8,6 +8,7 @@
 
 #include "tekom/tokenizer/tokenizer.h"
 #include "tekom/model/llama_context.h"
+#include "tekom/model/llama_model.h"
 #include "tekom/test/synthetic_model.h"
 #include "tekom/test/test_common.h"
 
@@ -166,6 +167,42 @@ TEST(maxtoken_stopping) {
     auto gen = ctx.complete(prompt, n_predict, greedy_params());
 
     CHECK(gen.size() <= static_cast<size_t>(n_predict));
+}
+
+// --- Group: A2 — a failed executor init is fatal, not silent zeros ---
+
+TEST(executor_init_failure_is_fatal) {
+    // A loaded model (n_layer > 0) whose weight load throws mid-init. Before
+    // A2 the llama_context ctor swallowed the failure and left executor_ null,
+    // so decode()/forward_pass() returned all-zero placeholder logits and
+    // complete() sampled uniform pseudo-text with no error reaching the caller.
+    // After A2 the ctor must propagate the failure instead.
+    llama_model_config config;
+    config.model_path = "/tmp/test_a2_init_fatal.gguf";
+    auto model = std::make_shared<llama_model>(config);
+    llama_model_meta meta;
+    meta.arch_id = llama_arch::LLAMA;
+    meta.n_layer = 1;
+    meta.n_embd = 8;
+    meta.n_head = 1;
+    meta.n_head_kv = 1;
+    meta.n_ff = 8;
+    meta.n_vocab = 100;
+    model->set_meta(meta);
+
+    // token_embd with no dequantizable payload: empty float data + a quant
+    // type the dequantizer refuses (byte 31, reference-removed) makes
+    // WeightDispatcher::load_weights throw during executor init.
+    model->set_weight_data("tok_embeddings.weight", {8, 100}, {});
+    model->set_tensor_quant("tok_embeddings.weight", static_cast<llama_quant_type>(31));
+
+    bool threw = false;
+    try {
+        llama_context ctx(model, 64);
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw);
 }
 
 TEST_MAIN();

@@ -238,7 +238,17 @@ int main(int argc, char* argv[]) {
     LOG_INFO("Log level: %s", log_level_name(g_log_level()));
 
     g_server = new llama_server(config);
-    g_server->start();
+    try {
+        g_server->start();
+    } catch (const std::exception& e) {
+        // Model load or executor init failed (A2): report the cause and exit
+        // non-zero instead of aborting on an unhandled exception or silently
+        // serving placeholder logits.
+        LOG_ERROR("Server failed to start: %s", e.what());
+        delete g_server;
+        g_server = nullptr;
+        return 1;
+    }
 
     delete g_server;
     g_server = nullptr;

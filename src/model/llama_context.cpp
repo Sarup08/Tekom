@@ -603,10 +603,22 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
                   << n_layer << " layers, " << n_embd << " embd, "
                   << model->n_vocab() << " vocab, " << ctx_size << " ctx_size" << std::endl;
     } catch (const std::exception& e) {
+        // A real model was requested (arch metadata present or any tensor
+        // loaded). Swallowing the failure here would leave executor_ null, so
+        // decode()/forward_pass() emit all-zero placeholder logits and
+        // complete() samples uniform pseudo-text with no error reaching the
+        // caller. Propagate it instead (A2) so the caller — the server start
+        // path — reports the cause and aborts rather than serving garbage.
+        if (model_ && (model_->n_layer() > 0 || !model_->tensor_names().empty())) {
+            throw std::runtime_error(
+                std::string("llama_context: failed to initialize TransformerExecutor for a "
+                            "loaded model: ") + e.what());
+        }
+        // No model content (n_layer 0 and no tensors): keep the non-fatal
+        // placeholder fallback so degenerate/demo contexts without a runnable
+        // executor still construct.
         std::cerr << "[llama_context] Failed to initialize TransformerExecutor: "
                   << e.what() << std::endl;
-        // Executor initialization failure is non-fatal; forward_pass() will
-        // fall back to generating placeholder logits.
     }
 }
 

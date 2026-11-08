@@ -212,8 +212,12 @@ project_lm_head (dispatch_gemm) → logits
 - **Non-square GEMV transposes on the host** into a scratch buffer on every
   `dispatch_gemm` call (a correctness fix for `dispatch_matmul`'s `[K,N]` layout, but
   host-side allocation each time).
-- **Executor failure is non-fatal.** If `TransformerExecutor` init throws,
-  `llama_context` continues with placeholder logits rather than propagating the error.
+- **Executor init failure is fatal for a loaded model (A2).** If `TransformerExecutor`
+  init throws while a real model is present (arch metadata or any tensor loaded),
+  `llama_context` rethrows instead of continuing — the caller (the server start path)
+  reports the cause and exits non-zero rather than serving placeholder logits. Only a
+  degenerate context with no model content (n_layer 0 and no tensors) still falls back
+  to placeholder logits.
 
 ## Integration
 

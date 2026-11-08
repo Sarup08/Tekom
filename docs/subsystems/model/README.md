@@ -81,7 +81,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 - `encode()` = `chunked_prefill()` (splits prompts into 512-token chunks, `PREFILL_CHUNK_SIZE`).
 - `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.
 - `complete()` = chunked prefill + autoregressive decode loop. Each step: `decode()` → `sampler.init(logits)` → `sampler.sample()`. Stops on token 0 (EOS).
-- **Fallback**: if the `TransformerExecutor` failed to initialize or is null, `forward_pass`/`decode` return **zero-filled placeholder logits** of shape `{n_tokens, n_vocab}` (32000 when the model reports no vocab size). Executor-init failure is **non-fatal** (logged only).
+- **Fallback**: `forward_pass`/`decode` return **zero-filled placeholder logits** of shape `{n_tokens, n_vocab}` (32000 when the model reports no vocab size) only when the executor is null. For a loaded model, executor-init failure is **fatal** — the ctor rethrows (A2), so a real model never silently degrades to placeholder logits; the no-content (n_layer 0, no tensors) degenerate case is the only fallback.
 
 ### KV cache
 
@@ -138,8 +138,7 @@ second, unread view and was removed). The KV view holds the true `head_dim`
 
 - **Per-block GQA / SSM arrays are scalarized**: LFM2.5's `attention.head_count_kv` is a per-block array `[0,0,8,0,0,8,…]` (10 SSM-only blocks + 6 attention blocks). `extract_metadata` takes the max (8) so the KV cache is sized for the largest block; SSM-only blocks will produce degraded output (the executor has no SSM sublayer). This is a known architectural limitation, not a parser bug.
 - **Embedding tensor name is hardcoded**: `gguf_to_executor_name` maps only `tok_embeddings` → `token_embd`. GGUFs whose embedding tensor uses a different name (e.g. the `qwen35`-arch files) load every other weight but the executor throws `Token embedding weights not loaded`.
-- **Zero-filled placeholder logits**: when the `TransformerExecutor` isn't available, `forward_pass`/`decode` return all-zero logits — generation proceeds but is meaningless. Non-fatal, so a broken model silently "works".
-- **No real sampling when executor is down**: `complete()` samples from the zero-logit distribution (uniform-ish), so demo/failed paths produce pseudo-output.
+- **Placeholder logits are demo/degenerate-only (A2)**: `forward_pass`/`decode` return all-zero logits only when the executor is unavailable. Since A2, a loaded model whose executor fails to initialize throws at context construction (fail-loud), so a broken real model no longer silently "works" and `complete()` can no longer sample uniform pseudo-output from a failed load — only a no-content (n_layer 0, no tensors) context still degrades to placeholder logits.
 - **Grammar is a stub**: `apply_grammar`/`build_grammar`/`mask_grammar` allow all tokens; GBNF constrained decoding is not implemented.
 - **RoPE math**: the executor's `apply_rope` uses `2*d/head_dim` indexing and only `rope_freq_scale`; the `rope_yarn_*` config fields are populated but not applied by the executor's RoPE (extended-context YaRN is effectively a no-op there). The backend `dispatch_yarn_rope` kernels implement a simplified YaRN, not the reference implementation, and are verified only by their own tests, not against a real llama-family model.
 - **CUDA `yarn_rope_kernel` does not implement standard RoPE** (cuda_kernels.cu): it cross-rotates Q and K element-wise (`q[i] = q*c - k*s`) and uses `base^(-dim/head_dim)` for every dimension. It is only reachable via the IR path on CUDA, which is untested on the dev machine — treat as broken until verified.
