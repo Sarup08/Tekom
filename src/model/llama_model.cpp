@@ -413,4 +413,10 @@ bool llama_model::load_tokenizer(const std::string& model_path) {
     }
 }
 
+void llama_model::set_tokenizer(std::unique_ptr<ITokenizer> tokenizer) {
+    tokenizer_ = std::move(tokenizer);
+    tokenizer_vocab_size_ =
+        tokenizer_ ? static_cast<int32_t>(tokenizer_->vocab_size()) : 0;
+}
+
 } // namespace tekom

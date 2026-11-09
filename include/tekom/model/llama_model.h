@@ -346,6 +346,15 @@ public:
     void set_meta(const llama_model_meta& meta) { meta_ = meta; }
 
     /**
+     * @brief Set the tokenizer directly (for testing).
+     *
+     * Mirrors the other in-memory test hooks: replaces the tokenizer without
+     * file I/O so a test can drive real EOS / vocab behavior on a synthetic
+     * model. @param tokenizer The tokenizer to install (nullptr to clear).
+     */
+    void set_tokenizer(std::unique_ptr<ITokenizer> tokenizer);
+
+    /**
      * @brief Load tokenizer from the same directory as the model.
      * @param model_path Path to the model file
      * @return true if tokenizer loaded successfully, false otherwise

@@ -72,7 +72,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 - `detect_architecture()` maps architecture strings (`llama`, `qwen2`, `mistral`, `phi-3`, `deepseek2`, …) to `llama_arch` enums; unknown → `OTHER`.
 - **Quantized GGUF tensors are preserved raw.** `parse_gguf()` stores float tensors (F32/F16/BF16) as FP32 in `weight_data_`, and quantized tensors as their raw bytes in `tensor_info.raw_data` with the real `llama_quant_type` (no eager FP32 copy — the 4x-memory fix; the `WeightDispatcher` dequantizes on demand). The safetensors path still records `quant = F32` for every tensor (no quant support there).
 - Storage: `weight_data_` (name → `vector<float>`) and `tensor_infos_` (name → shape/quant). Accessors: `get_weight`, `get_weight_data`, `get_tensor_info`, `tensor_names`.
-- **Testing hooks** (for `WeightDispatcher` non-F32 paths): `inject_weights`, `set_weight_data`, `set_tensor_quant`, `set_meta` — populate weights/quant without file I/O.
+- **Testing hooks** (no file I/O): `inject_weights`, `set_weight_data`, `set_tensor_quant`, `set_meta` populate weights/quant/meta, and `set_tokenizer` installs a tokenizer directly (used by the inference-loop EOS test) — the WeightDispatcher tests use the former group.
 - `load_tokenizer()` finds a tokenizer file alongside the model (`ModelLoader::find_tokenizer_file`) and loads it via `Tokenizer::from_file`; records `tokenizer_vocab_size_`.
 
 ## llama_context — inference context
@@ -80,7 +80,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 - Owns the paged KV cache (`llama_kv_cache_view`) and a `TransformerExecutor` on the `BackendFactory` best backend (CUDA > Metal > CPU). The executor does the real forward pass: Embedding → Transformer layers → Final RMSNorm → LM head → Logits.
 - `encode()` = `chunked_prefill()` (splits prompts into 512-token chunks, `PREFILL_CHUNK_SIZE`).
 - `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.
-- `complete()` = chunked prefill + autoregressive decode loop. Each step: `decode()` → `sampler.init(logits)` → `sampler.sample()`. Stops on token 0 (EOS).
+- `complete()` = chunked prefill + autoregressive decode loop. Each step: `decode()` → `sampler.init(logits)` → `sampler.sample()`. Stops on token 0 **or** the model tokenizer's real EOS id (A4) — read from `ITokenizer::eos_token_id()` (learned from GGUF `tokenizer.ggml.eos_token_id` / the sidecar `eos_token_id`); with no tokenizer loaded it falls back to stopping on token 0 only.
 - **Fallback**: `forward_pass`/`decode` return **zero-filled placeholder logits** of shape `{n_tokens, n_vocab}` (32000 when the model reports no vocab size) only when the executor is null. For a loaded model, executor-init failure is **fatal** — the ctor rethrows (A2), so a real model never silently degrades to placeholder logits; the no-content (n_layer 0, no tensors) degenerate case is the only fallback.
 
 ### KV cache

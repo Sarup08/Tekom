@@ -3,6 +3,7 @@
 #include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/backend/backend_factory.h"
 #include "tekom/runtime/transformer_executor.h"
+#include "tekom/tokenizer/tokenizer_base.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -782,6 +783,11 @@ std::vector<uint32_t> llama_context::complete(
     int32_t n_vocab = model_->n_vocab();
     if (n_vocab <= 0) n_vocab = 32000; // Default vocab size for demo mode
 
+    // Real EOS id from the model's tokenizer (learned from GGUF metadata or a
+    // sidecar). 0 = unset; the loop still stops on token 0 either way (fallback).
+    const ITokenizer* eos_tok = model_->tokenizer();
+    const uint32_t eos = eos_tok ? static_cast<uint32_t>(eos_tok->eos_token_id()) : 0u;
+
     // Prefill/decode logits are [n_tokens, n_vocab] but llama_sampler::init
     // expects a single row of n_vocab logits. The next token is predicted from
     // the LAST position, so hand the sampler the last row. (Passing the raw
@@ -806,7 +812,7 @@ std::vector<uint32_t> llama_context::complete(
         uint32_t next_token = sampler.sample();
         generated.push_back(next_token);
 
-        if (next_token == 0) break; // EOS
+        if (next_token == 0 || next_token == eos) break; // EOS
 
         // Decode this token at its position; init the next sampler pass.
         llama_batch decode_batch = llama_batch::init(1, 1);

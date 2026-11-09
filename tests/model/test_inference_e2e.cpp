@@ -205,4 +205,52 @@ TEST(executor_init_failure_is_fatal) {
     CHECK(threw);
 }
 
+// --- Group: A4 — complete() stops on the model tokenizer's real EOS id ---
+
+TEST(eos_token_id_stops_generation) {
+    // A4: complete() must stop on the model tokenizer's real EOS id, not just on
+    // token 0. The synthetic model's first generated token is deterministic
+    // (fixed seed + temp-0 sampler), so probe it with no tokenizer attached
+    // (EOS falls back to 0), then install a tokenizer whose EOS is exactly that
+    // token and confirm the loop halts on the very first generated token.
+    SyntheticModel::Config config;
+    config.n_layer = 1;
+    config.n_embd = 16;
+    config.n_head = 2;
+    config.n_head_kv = 2;
+    config.n_ff = 32;
+    config.n_vocab = 1000;
+    config.ctx_size = 128;
+    config.block_size = 8;
+    config.seed = 7;
+
+    std::vector<uint32_t> prompt = {1, 2, 3};
+
+    // Probe: no tokenizer -> eos falls back to 0. First token is the
+    // deterministic prefill-logit sample under temp-0.
+    auto probe_model = SyntheticModel(config).create_model();
+    llama_context probe_ctx(probe_model, config.ctx_size);
+    auto first = probe_ctx.complete(prompt, 1, greedy_params());
+    CHECK(!first.empty());
+    CHECK(first[0] != 0);  // precondition: a non-zero target for the EOS check
+
+    // Install a tokenizer whose real EOS is exactly that first token.
+    auto model = SyntheticModel(config).create_model();
+    std::string json = std::string(
+        R"({"type":"unigram","pieces":[{"text":"a","id":0}],"eos_token_id":)") +
+        std::to_string(first[0]) + "}";
+    auto tok = Tokenizer::from_json(json);
+    CHECK(tok != nullptr);
+    CHECK(tok->eos_token_id() == static_cast<int32_t>(first[0]));
+    model->set_tokenizer(std::move(tok));
+
+    llama_context ctx(model, config.ctx_size);
+    auto gen = ctx.complete(prompt, 16, greedy_params());
+
+    // Halts on the first token (it IS the EOS). Without the A4 eos check this
+    // would run on for the full 16 tokens (or until a token-0 fallback hit).
+    CHECK(gen.size() == 1);
+    CHECK(gen[0] == first[0]);
+}
+
 TEST_MAIN();

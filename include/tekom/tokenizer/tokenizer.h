@@ -282,6 +282,11 @@ public:
      */
     size_t vocab_size() const override;
 
+    /**
+     * @brief Get the end-of-sequence token ID (0 if unset).
+     */
+    int32_t eos_token_id() const override { return static_cast<int32_t>(eos_token_id_); }
+
 private:
     std::unique_ptr<INormalizer> normalizer_;
     std::unique_ptr<ITokenizer> tokenizer_;

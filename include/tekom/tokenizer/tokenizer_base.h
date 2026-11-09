@@ -54,6 +54,18 @@ public:
      * @return Number of tokens in the vocabulary
      */
     virtual size_t vocab_size() const = 0;
+
+    /**
+     * @brief Get the end-of-sequence token ID.
+     *
+     * The autoregressive loop uses this to know when generation should stop.
+     * Default 0 = "no explicit EOS" — the caller then still stops on token 0
+     * (the fallback EOS). Only the `Tokenizer` orchestrator overrides this (it
+     * learns the id from GGUF metadata or a sidecar); the internal sub-tokenizers
+     * keep the default since the model never holds them directly.
+     * @return EOS token ID, or 0 if unset
+     */
+    virtual int32_t eos_token_id() const { return 0; }
 };
 
 } // namespace tekom
