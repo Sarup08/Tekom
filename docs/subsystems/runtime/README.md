@@ -233,3 +233,10 @@ constructs the executor with a raw pointer to that backend, and calls
 `load_weights` + `attach_kv_cache` (the context's own `llama_kv_cache_view`,
 shared — one KV allocation, not two); `encode`/`decode`/`chunked_prefill`
 route through the executor, which is device-agnostic through `IBackend`.
+After successful init (or the degenerate no-content fallback) the context
+then releases the model's host-side tensor data via `model->free()` (A5):
+the dispatcher's device buffers + shared dequant scratch are the resident
+copy, so a large quantized model does not keep a second full copy in host
+RAM. `meta_` (dims/vocab/rope) and the tokenizer stay on the model, and the
+GGUF file was already unmapped by the parser's transient `mmap`; a failed
+init rethrows before the release (A2).

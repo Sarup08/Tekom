@@ -621,6 +621,16 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
         std::cerr << "[llama_context] Failed to initialize TransformerExecutor: "
                   << e.what() << std::endl;
     }
+
+    // A5: the weights are now resident on the device — the WeightDispatcher owns
+    // its own copies (device buffers + the shared dequant scratch). Release the
+    // model's host-side tensor data (quantized raw_data + FP32 weight_data_) so a
+    // large quantized model does not keep a second full copy in host RAM on top of
+    // the device upload. meta_ (dims/vocab/rope) and the tokenizer are untouched,
+    // and the GGUF file itself was already unmapped by the parser (transient
+    // mmap). Reached only on successful or degenerate init: a loaded model whose
+    // executor fails rethrows above (A2) before getting here.
+    if (model_) model_->free();
 }
 
 llama_context::~llama_context() {
