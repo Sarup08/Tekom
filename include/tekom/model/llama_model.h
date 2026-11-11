@@ -303,6 +303,19 @@ public:
     void free();
 
     /**
+     * @brief Release the host-side storage for one tensor.
+     *
+     * Returns the tensor's FP32 weight data and raw quantized bytes to the OS
+     * (swap-with-empty, not clear(), so the buffer is actually freed). The
+     * tensor name and its (now byte-empty) info entry are kept, so
+     * tensor_names() / get_tensor_info() shapes still work. Used by the weight
+     * upload path to flatten the host+device co-residency peak: each tensor's
+     * host bytes go as soon as its device upload succeeds, instead of all of
+     * them staying resident for the whole upload.
+     */
+    void release_tensor(const std::string& name);
+
+    /**
      * @brief Inject weights directly (for testing).
      *
      * Populates the model's internal weight storage without file I/O.

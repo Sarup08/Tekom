@@ -11,6 +11,8 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 | `include/tekom/model/llama_context.h` | `llama_context`, `llama_kv_cache_view`, `llama_batch`, `llama_sampler`, `llama_sampling_params`, `llama_token_data`, `llama_seq_stats` |
 | `src/model/llama_context.cpp` | All three classes above — KV cache, forward pass, sampling, RoPE, **and** `llama_scheduler` |
 | `include/tekom/model/llama_scheduler.h` | `llama_scheduler` interface, `llama_request`, `request_type`, `prefill_state` |
+| `include/tekom/model/model_graph.h` | `ModelGraph` + spec types (`EmbedSpec`, `LayerSpec`, `AttentionSpec`, `FFNSpec`, `RopeSpec`, `NormSpec`, `HeadSpec`) — the typed layer stack the executor runs as |
+| `include/tekom/model/model_graph_builder.h` + `src/model/model_graph_builder.cpp` | `build_model_graph()` — builds a `ModelGraph` from GGUF metadata + tensor presence (QK-norm, attention gate, shortconv, head_dim, YaRN params) |
 
 > Note: `llama_scheduler` is **declared** in `llama_scheduler.h` but **implemented** in `llama_context.cpp` (lines 946–1104). There is no separate `llama_scheduler.cpp`.
 
@@ -38,8 +40,10 @@ Model loading, the KV cache + inference context, token sampling, and the batched
   │  ctor: kv_cache_ = llama_kv_cache_view(...)                │
   │       backend = BackendFactory::instance().best_backend()  │
   │         (CUDA > Metal > CPU; logs the chosen backend_id)   │
-  │       executor_ = TransformerExecutor(exec_config,         │
-  │           backend, backend allocator (CPU fallback))       │
+  │      graph = build_model_graph(*model)                     │
+  │      executor_ = TransformerExecutor(graph,                │
+  │          ctx_size, block_size, backend,                    │
+  │          backend allocator (CPU fallback))                 │
   │       executor_->load_weights(*model);                     │
   │       executor_->attach_kv_cache(kv_cache_.get())          │
   │       (one shared paged KV view: context owns it,          │
@@ -77,7 +81,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 
 ## llama_context — inference context
 
-- Owns the paged KV cache (`llama_kv_cache_view`) and a `TransformerExecutor` on the `BackendFactory` best backend (CUDA > Metal > CPU). The executor does the real forward pass: Embedding → Transformer layers → Final RMSNorm → LM head → Logits.
+- Owns the paged KV cache (`llama_kv_cache_view`) and a `TransformerExecutor` on the `BackendFactory` best backend (CUDA > Metal > CPU). The executor is **graph-driven**: the ctor builds a `ModelGraph` via `build_model_graph(*model)` (per-layer attention/FFN/RoPE specs — QK-norm and the Qwen3 attention gate by tensor presence, YaRN params from GGUF `rope_scaling.*`, head_dim from the O projection), then constructs the executor as `(graph, ctx_size, block_size, backend, allocator)`; the KV cache is shaped from the graph's layer 0 attention spec. The executor then does the real forward pass the graph describes: Embedding → Transformer layers → Final RMSNorm → LM head → Logits.
 - `encode()` = `chunked_prefill()` (splits prompts into 512-token chunks, `PREFILL_CHUNK_SIZE`).
 - `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.
 - `complete()` = chunked prefill + autoregressive decode loop. Each step: `decode()` → `sampler.init(logits)` → `sampler.sample()`. Stops on token 0 **or** the model tokenizer's real EOS id (A4) — read from `ITokenizer::eos_token_id()` (learned from GGUF `tokenizer.ggml.eos_token_id` / the sidecar `eos_token_id`); with no tokenizer loaded it falls back to stopping on token 0 only.
@@ -103,7 +107,14 @@ exists on `llama_context` (the former `apply_rope_to_cached_keys` rotated a
 second, unread view and was removed). The KV view holds the true `head_dim`
 (derived from the O projection at context setup — `n_embd/n_head` is wrong where
 `n_head*head_dim != n_embd`, e.g. MiniCPM5: 16×128=2048 ≠ 1536).
-- `apply_rope_yarn()` — simplified YaRN scaling for extended context (same consecutive-pair rotation).
+- **YaRN** is implemented in the executor's `apply_rope` (host loop, same
+  consecutive-pair rotation): when the layer's `RopeSpec::scaling == YaRN`, each
+  pair's frequency blends the interpolated (`freq_scale`·base^(-2d/head_dim)) and
+  unscaled extrapolation frequencies through a linear ramp between `corr_low` /
+  `corr_high` (from `beta_fast`/`beta_slow`/`orig_ctx`), and cos/sin are scaled by
+  `mscale = attn_factor·(1 + 0.1·ln(1/scale))` — the llama.cpp `rope_yarn`
+  reference. Params come from GGUF `rope_scaling.*` via the builder; standard
+  scaling is bit-identical to pre-YaRN (pinned by `rope_yarn_numerical`).
 - The llama path never calls the backend `dispatch_yarn_rope` kernels — those belong to the IR executor path (`src/ir/ir_executor.cpp`) and are pinned only by their own tests.
 
 ## llama_sampler — token sampling
@@ -141,7 +152,7 @@ second, unread view and was removed). The KV view holds the true `head_dim`
 - **Embedding tensor name is hardcoded**: `gguf_to_executor_name` maps only `tok_embeddings` → `token_embd`. GGUFs whose embedding tensor uses a different name (e.g. the `qwen35`-arch files) load every other weight but the executor throws `Token embedding weights not loaded`.
 - **Placeholder logits are demo/degenerate-only (A2)**: `forward_pass`/`decode` return all-zero logits only when the executor is unavailable. Since A2, a loaded model whose executor fails to initialize throws at context construction (fail-loud), so a broken real model no longer silently "works" and `complete()` can no longer sample uniform pseudo-output from a failed load — only a no-content (n_layer 0, no tensors) context still degrades to placeholder logits.
 - **Grammar is a stub**: `apply_grammar`/`build_grammar`/`mask_grammar` allow all tokens; GBNF constrained decoding is not implemented.
-- **RoPE math**: the executor's `apply_rope` uses `2*d/head_dim` indexing and only `rope_freq_scale`; the `rope_yarn_*` config fields are populated but not applied by the executor's RoPE (extended-context YaRN is effectively a no-op there). The backend `dispatch_yarn_rope` kernels implement a simplified YaRN, not the reference implementation, and are verified only by their own tests, not against a real llama-family model.
+- **RoPE math**: YaRN is now applied by the executor's host `apply_rope` from the graph's `RopeSpec` (see the YaRN bullet in the RoPE section; pinned by `rope_yarn_numerical`, standard scaling bit-identical to pre-YaRN). What remains: the backend `dispatch_yarn_rope` kernels (IR path only) implement a simplified YaRN, not the reference implementation, and are verified only by their own tests, not against a real llama-family model.
 - **CUDA `yarn_rope_kernel` does not implement standard RoPE** (cuda_kernels.cu): it cross-rotates Q and K element-wise (`q[i] = q*c - k*s`) and uses `base^(-dim/head_dim)` for every dimension. It is only reachable via the IR path on CUDA, which is untested on the dev machine — treat as broken until verified.
 - **Metal flash-attention layout (fixed 2026-11-01)**: `flash_attention_v2` indexed head-major `[b, H, seq, dim]` while the executor builds token-major `[b, seq, H, dim]` buffers — coincident only at `seq_q==1 && seq_k==1`, so prefill and multi-token decode were wrong on Metal (MiniCPM5-1B multi-token output needed both this fix and the consecutive-pair RoPE convention above). The kernel now mirrors the CPU reference (token-major) with the causal mask on logical positions, and the contract is pinned by `flash_attention_token_major_contract` in `tests/core/test_transformer_executor.cpp` (numeric CPU parity).
 - **Scheduler is CPU-only and single-threaded-IO**: `scheduler_loop` calls `ctx_->complete` synchronously in `step()`; the `PREFILL`/`DECODE` interleaving in the class doc comment ("dual-batch interleaving", "async CPU-GPU double-buffering") is **not** implemented — `step()` runs COMPLETE synchronously and PREFILL/DECODE paths aren't driven by the loop in practice.

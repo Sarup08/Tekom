@@ -27,8 +27,8 @@ Part of the unified `tekom` library. The Metal files (`.mm`) require
 
 ### 1. The orchestrator — `TransformerExecutor`
 
-`TransformerExecutor` (config: `TransformerExecutorConfig`) ties three collaborators
-together:
+`TransformerExecutor` (driven by a `ModelGraph` — the typed layer stack, built by
+`build_model_graph`, see model/README) ties three collaborators together:
 
 - a `WeightDispatcher` (quantization-aware weights),
 - a `LayerExecutionScheduler` (compute/transfer overlap),
@@ -161,8 +161,8 @@ for `dispatch_matmul`) and selects the kernel:
 ## How a computation flows
 
 ```
-llama_context::forward_pass
-      │  builds TransformerExecutorConfig, wires factory backend + its allocator
+llama_context (ctor)
+      │  builds ModelGraph via build_model_graph, wires factory backend + its allocator
       ▼
 load_weights  →  WeightDispatcher (GGUF names → executor names,
                   float→FP32 / quantized→raw bytes on the backend device)
@@ -171,7 +171,8 @@ attach_kv_cache → shared paged block table (context owns the view)
       ▼
 TransformerExecutor::prefill|decode
       ▼
-execute_layer → execute_attention (QKV + RoPE + KV cache + flash attn + o_proj + resid)
+execute_layer → execute_attention (QKV + optional QK-norm + RoPE/YaRN + KV cache
+               + flash attn + optional attn gate + o_proj + resid)
               → execute_ffn (rmsnorm + gate/up + SwiGLU + down + resid)
       ▼
 project_lm_head (dispatch_gemm) → logits
@@ -209,9 +210,12 @@ project_lm_head (dispatch_gemm) → logits
   is allocated once per `block_size`-token block and shared across its tokens.
 - **Full-KV tensor is rebuilt each attention.** Building the concatenated K/V scans
   the whole `ctx_size` position range each call — O(ctx_size) work per attention.
-- **Non-square GEMV transposes on the host** into a scratch buffer on every
-  `dispatch_gemm` call (a correctness fix for `dispatch_matmul`'s `[K,N]` layout, but
-  host-side allocation each time).
+- **GEMM transposes run on the host.** `dispatch_gemm` transposes `W` from `[N, K]`
+  to `dispatch_matmul`'s expected `[K, N]` layout in one reusable
+  `transpose_scratch_` buffer (sized to the largest K×N ever seen — for a 1B model
+  that is the ~800 MB LM head). A per-call local vector used to make malloc retain
+  every freed chunk (multi-GiB arena growth during a 1B prefill); the member buffer
+  bounds host retention. A fused transpose GEMM kernel would remove the copy entirely.
 - **Executor init failure is fatal for a loaded model (A2).** If `TransformerExecutor`
   init throws while a real model is present (arch metadata or any tensor loaded),
   `llama_context` rethrows instead of continuing — the caller (the server start path)
@@ -227,16 +231,24 @@ Metal > CPU, logs the chosen `backend_id`) and uses **the backend's own allocato
 for the executor (non-owning `shared_ptr` with a no-op deleter — the factory backend
 is a process-lifetime singleton, so it outlives the executor and the weights it
 allocates). Only when the backend reports no device allocator (e.g. Metal
-unavailable) does it fall back to a local `CpuMemoryAllocator`. It then fills a
-`TransformerExecutorConfig` from the model (dim sizes, RoPE params, `block_size`),
-constructs the executor with a raw pointer to that backend, and calls
-`load_weights` + `attach_kv_cache` (the context's own `llama_kv_cache_view`,
+unavailable) does it fall back to a local `CpuMemoryAllocator`. It then builds a `ModelGraph` from the model via `build_model_graph` (per-layer
+attention/FFN/RoPE specs — QK-norm and gated attention by tensor presence, YaRN
+params from GGUF `rope_scaling.*`), constructs the executor as
+`(graph, ctx_size, block_size, backend)`, and calls `load_weights` +
+`attach_kv_cache` (the context's own `llama_kv_cache_view`,
 shared — one KV allocation, not two); `encode`/`decode`/`chunked_prefill`
 route through the executor, which is device-agnostic through `IBackend`.
-After successful init (or the degenerate no-content fallback) the context
-then releases the model's host-side tensor data via `model->free()` (A5):
-the dispatcher's device buffers + shared dequant scratch are the resident
-copy, so a large quantized model does not keep a second full copy in host
-RAM. `meta_` (dims/vocab/rope) and the tokenizer stay on the model, and the
+During upload, each raw-only (quantized) tensor's host bytes are released the
+moment its device copy succeeds (`WeightDispatcher::load_weights` →
+`llama_model::release_tensor`), so the growing device copy and the full host
+file never co-reside (the 2×-file-size load peak). FP32-resident host data
+(norms, test-hook models) is kept so the model stays re-loadable and
+inspectable. After successful init (or the degenerate no-content fallback) the
+context then releases the remainder via `model->free()` (A5): the dispatcher's
+device buffers + shared dequant scratch are the resident copy, so a large
+quantized model does not keep a second full copy in host RAM. The Metal
+backend compiles with ARC so its per-dispatch throwaway MTLBuffers are
+released on scope exit (pre-ARC a prefill leaked several GiB of GPU buffers);
+see the flag comment in `CMakeLists.txt`. `meta_` (dims/vocab/rope) and the tokenizer stay on the model, and the
 GGUF file was already unmapped by the parser's transient `mmap`; a failed
 init rethrows before the release (A2).

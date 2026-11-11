@@ -1,0 +1,194 @@
+// Coverage:
+//   model_graph_builder.cpp | build_model_graph | structure from tensor presence
+//     (block kind, qk_norm, gate, head_dim from O-proj, rope/YaRN params,
+//      demo defaults, GGUF ".weight" name variant, positional-embed policy)
+//
+// Run: ctest --output-on-failure
+#include "tekom/model/model_graph_builder.h"
+#include "tekom/model/llama_model.h"
+
+#include <memory>
+#include <vector>
+
+#include "tekom/test/test_common.h"
+
+using namespace tekom;
+
+namespace {
+
+std::vector<float> zeros(size_t n) { return std::vector<float>(n, 0.0f); }
+
+// One attention block: attn_norm + q/k/v + attn_output ([q_dim, n_embd]) + FFN.
+// The attn_output input dim drives the builder's head_dim derivation.
+void add_attention_block(llama_model& m, int i, int32_t n_embd, int32_t q_dim,
+                         int32_t n_ff) {
+    const size_t embd = static_cast<size_t>(n_embd);
+    const size_t qd = static_cast<size_t>(q_dim);
+    const size_t ff = static_cast<size_t>(n_ff);
+    const std::string p = "blk." + std::to_string(i) + ".";
+    m.set_weight_data(p + "attn_norm", {n_embd}, zeros(embd));
+    m.set_weight_data(p + "attn_q", {q_dim, n_embd}, zeros(qd * embd));
+    m.set_weight_data(p + "attn_k", {q_dim, n_embd}, zeros(qd * embd));
+    m.set_weight_data(p + "attn_v", {q_dim, n_embd}, zeros(qd * embd));
+    m.set_weight_data(p + "attn_output", {q_dim, n_embd}, zeros(qd * embd));
+    m.set_weight_data(p + "ffn_norm", {n_embd}, zeros(embd));
+    m.set_weight_data(p + "ffn_gate", {n_ff, n_embd}, zeros(ff * embd));
+    m.set_weight_data(p + "ffn_up", {n_ff, n_embd}, zeros(ff * embd));
+    m.set_weight_data(p + "ffn_down", {n_embd, n_ff}, zeros(ff * embd));
+}
+
+void add_shortconv_block(llama_model& m, int i, int32_t n_embd, int32_t n_ff) {
+    const size_t embd = static_cast<size_t>(n_embd);
+    const size_t ff = static_cast<size_t>(n_ff);
+    const std::string p = "blk." + std::to_string(i) + ".";
+    m.set_weight_data(p + "attn_norm", {n_embd}, zeros(embd));
+    m.set_weight_data(p + "shortconv.in_proj", {3 * n_embd, n_embd}, zeros(3 * embd * embd));
+    m.set_weight_data(p + "shortconv.out_proj", {n_embd, n_embd}, zeros(embd * embd));
+    m.set_weight_data(p + "shortconv.conv", {n_embd, 3}, zeros(embd * 3));
+    m.set_weight_data(p + "ffn_norm", {n_embd}, zeros(embd));
+    m.set_weight_data(p + "ffn_gate", {n_ff, n_embd}, zeros(ff * embd));
+    m.set_weight_data(p + "ffn_up", {n_ff, n_embd}, zeros(ff * embd));
+    m.set_weight_data(p + "ffn_down", {n_embd, n_ff}, zeros(ff * embd));
+}
+
+// n_embd 8, n_head 2, n_head_kv 1, n_ff 16, n_vocab 5, 2 layers.
+llama_model_meta base_meta(llama_arch arch, int32_t n_layer) {
+    llama_model_meta m;
+    m.arch_id = arch;
+    m.n_vocab = 5;
+    m.n_embd = 8;
+    m.n_layer = n_layer;
+    m.n_head = 2;
+    m.n_head_kv = 1;
+    m.n_ff = 16;
+    return m;
+}
+
+}  // namespace
+
+// ── Standard attention stack (GQA, square q_dim) ──────────────────────
+TEST(builder_standard_attention) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    add_attention_block(*model, 0, 8, 8, 16);
+    add_attention_block(*model, 1, 8, 8, 16);
+    model->set_meta(base_meta(llama_arch::OTHER, 2));
+
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.layers.size() == 2);
+    CHECK(g.embed.n_embd == 8);
+    CHECK(g.embed.n_vocab == 5);
+    CHECK(g.embed.add_positional_embeddings == false);  // not a GPT-2-family arch
+    CHECK(g.final_norm.kind == NormKind::RMS);
+    CHECK(g.loop_factor == 1);
+    for (const LayerSpec& l : g.layers) {
+        CHECK(l.attn.kind == AttentionSpec::Kind::Softmax);
+        CHECK(l.attn.n_head == 2);
+        CHECK(l.attn.n_head_kv == 1);
+        CHECK(l.attn.head_dim == 4);  // q_dim 8 / n_head 2
+        CHECK(l.attn.gate == false);
+        CHECK(l.qk_norm.kind == NormKind::None);
+        CHECK(l.ffn.n_ff == 16);
+        CHECK(l.rope.kind == RopeSpec::Kind::RoPE);
+        CHECK(l.rope.scaling == RopeScaling::Standard);
+        CHECK(l.rope.base == 10000.0f);
+    }
+}
+
+// ── MiniCPM-style: n_head*head_dim != n_embd, head_dim from O-proj ─────
+TEST(builder_head_dim_from_o_proj) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    // q_dim 4 with n_embd 8 and n_head 2: n_embd/n_head (4) would be WRONG;
+    // the O projection says the attention space is 4-wide -> head_dim 2.
+    add_attention_block(*model, 0, 8, 4, 16);
+    model->set_meta(base_meta(llama_arch::OTHER, 1));
+
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.layers[0].attn.head_dim == 2);
+}
+
+// ── LFM2 hybrid: shortconv + attention blocks, arch LFM2 ───────────────
+TEST(builder_lfm2_shortconv_routing) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    add_shortconv_block(*model, 0, 8, 16);
+    add_attention_block(*model, 1, 8, 8, 16);
+    model->set_meta(base_meta(llama_arch::LFM2, 2));
+
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.layers[0].attn.kind == AttentionSpec::Kind::Shortconv);
+    CHECK(g.layers[1].attn.kind == AttentionSpec::Kind::Softmax);
+    CHECK(g.embed.add_positional_embeddings == false);  // LFM2 is RoPE-only
+}
+
+// ── Qwen-style: QK norm + attention gate, detected by presence ─────────
+TEST(builder_qk_norm_and_gate) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    add_attention_block(*model, 0, 8, 8, 16);
+    model->set_weight_data("blk.0.attn_q_norm", {4}, zeros(4));
+    model->set_weight_data("blk.0.attn_k_norm", {4}, zeros(4));
+    model->set_weight_data("blk.0.attn_gate", {8, 8}, zeros(64));
+    model->set_meta(base_meta(llama_arch::OTHER, 1));
+
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.layers[0].qk_norm.kind == NormKind::RMS);
+    CHECK(g.layers[0].attn.gate == true);
+}
+
+// ── GGUF ".weight" name variant detects the same structure ─────────────
+TEST(builder_gguf_name_variant) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    const std::string p = "blk.0.";
+    model->set_weight_data(p + "attn_norm.weight", {8}, zeros(8));
+    model->set_weight_data(p + "attn_q.weight", {8, 8}, zeros(64));
+    model->set_weight_data(p + "attn_k.weight", {8, 8}, zeros(64));
+    model->set_weight_data(p + "attn_v.weight", {8, 8}, zeros(64));
+    model->set_weight_data(p + "attn_output.weight", {8, 8}, zeros(64));
+    model->set_weight_data(p + "attn_q_norm.weight", {4}, zeros(4));
+    model->set_weight_data(p + "attn_k_norm.weight", {4}, zeros(4));
+    model->set_weight_data(p + "attn_gate.weight", {8, 8}, zeros(64));
+    model->set_meta(base_meta(llama_arch::OTHER, 1));
+
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.layers[0].attn.kind == AttentionSpec::Kind::Softmax);
+    CHECK(g.layers[0].qk_norm.kind == NormKind::RMS);
+    CHECK(g.layers[0].attn.gate == true);
+    CHECK(g.layers[0].attn.head_dim == 4);
+}
+
+// ── Demo mode: no metadata, no tensors -> runnable 1-layer default ─────
+TEST(builder_demo_defaults) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.layers.size() == 1);
+    CHECK(g.embed.n_embd == 128);
+    CHECK(g.layers[0].attn.n_head == 1);
+    CHECK(g.layers[0].attn.n_head_kv == 1);
+    CHECK(g.layers[0].attn.head_dim == 128);
+    CHECK(g.layers[0].ffn.n_ff == 0);
+}
+
+// ── YaRN params carried through from meta ──────────────────────────────
+TEST(builder_yarn_params) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    add_attention_block(*model, 0, 8, 8, 16);
+    llama_model_meta m = base_meta(llama_arch::OTHER, 1);
+    m.freq_base = 500000.0f;
+    m.freq_scale = 0.8f;
+    m.rope_scaling_type = true;  // yarn
+    m.rope_scaling_yarn_ext_factor = 0.7f;
+    m.rope_scaling_yarn_attn_factor = 0.85f;
+    m.rope_scaling_yarn_beta_fast = 32.0f;
+    m.rope_scaling_yarn_beta_slow = 1.0f;
+    m.rope_scaling_orig_ctx = 4096;
+    model->set_meta(m);
+
+    ModelGraph g = build_model_graph(*model);
+    const RopeSpec& r = g.layers[0].rope;
+    CHECK(r.scaling == RopeScaling::YaRN);
+    CHECK(r.base == 500000.0f);
+    CHECK(r.scale == 0.8f);
+    CHECK(r.ext_factor == static_cast<double>(0.7f));   // float-stored in meta
+    CHECK(r.attn_factor == static_cast<double>(0.85f));
+    CHECK(r.orig_ctx == 4096);
+}
+
+TEST_MAIN();

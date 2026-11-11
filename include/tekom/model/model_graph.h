@@ -1,0 +1,91 @@
+#pragma once
+#include <cstdint>
+#include <vector>
+
+namespace tekom {
+
+// ── ModelGraph: the typed layer stack a model is run as ────────────────
+//
+// Every model the executor runs is a fixed-order stack:
+//   embed → (N × layer, repeated loop_factor times) → final-norm → head
+// A graph is pure data produced by a per-family *builder* (build_model_graph
+// in model_graph_builder.h) from GGUF metadata + tensor presence. The
+// executor runs whatever stack the graph describes; backends supply kernels.
+//
+// This is deliberately NOT a general DAG/IR: no topological sort, no fusion
+// passes — all targets are linear decoder stacks (.current_goal.md,
+// "Target architecture"). A new arch is a builder filling these specs, plus
+// a new *kind* only when a genuinely new sub-layer appears.
+//
+// Kinds below cover what current builders emit. MoE/MLA/linear-attn/SSM
+// kinds are added as those archs enter scope (Milestone 5/6), not now.
+
+// Norm applied at a stage (per-head QK norm, final norm). LayerNorm is the
+// only kind pending (BERT track).
+enum class NormKind { None, RMS };
+
+struct NormSpec {
+    NormKind kind = NormKind::None;
+};
+
+// Position-encoding scheme for one layer's attention.
+enum class RopeScaling { Standard, YaRN };
+
+struct RopeSpec {
+    enum class Kind { None, RoPE } kind = Kind::RoPE;
+    RopeScaling scaling = RopeScaling::Standard;
+    float base = 10000.0f;   // rope_theta
+    float scale = 1.0f;      // global frequency multiplier (NTK-style)
+    // YaRN parameters (used when scaling == YaRN), from GGUF rope_scaling.*:
+    double ext_factor = -1.0;  // -1 = unset (auto)
+    double attn_factor = 1.0;
+    double beta_fast = 32.0;
+    double beta_slow = 1.0;
+    int32_t orig_ctx = 0;      // context length the base frequencies target
+};
+
+struct EmbedSpec {
+    int32_t n_embd = 0;
+    int32_t n_vocab = 0;
+    bool tie_to_head = false;              // embedding matrix doubles as LM head
+    bool add_positional_embeddings = false; // classic GPT-2/GPT-J family adds
+                                            // sinusoidal embeddings to tokens
+};
+
+struct AttentionSpec {
+    // Softmax = standard causal attention (GQA when n_head_kv < n_head).
+    // Shortconv = LFM2-style convolution block replacing attention.
+    enum class Kind { Softmax, Shortconv } kind = Kind::Softmax;
+    int32_t n_head = 0;
+    int32_t n_head_kv = 0;
+    int32_t head_dim = 0;
+    bool gate = false;   // learned sigmoid output gate on the attention result (Qwen3)
+};
+
+struct FFNSpec {
+    int32_t n_ff = 0;
+    // All current archs use SwiGLU; add an activation knob when a GELU arch
+    // enters scope (none do today).
+};
+
+struct LayerSpec {
+    AttentionSpec attn;
+    FFNSpec ffn;
+    RopeSpec rope;
+    NormSpec qk_norm;             // per-head RMSNorm on q/k before RoPE (Qwen/Gemma)
+    double attn_out_scale = 1.0;  // Gemma "s" factor on the attention output
+};
+
+struct HeadSpec {
+    bool use_lm_head = true;  // false = pooler/classifier head (BERT track)
+};
+
+struct ModelGraph {
+    EmbedSpec embed;
+    std::vector<LayerSpec> layers;  // one per block, run in order
+    NormSpec final_norm;            // builder sets explicitly (RMS for all today)
+    HeadSpec head;
+    int32_t loop_factor = 1;        // >1 = stack repeated, weights shared (Dory)
+};
+
+}  // namespace tekom

@@ -16,6 +16,7 @@
 #include <string>
 #include <random>
 
+#include "tekom/test/test_graph.h"
 #include "tekom/test/test_common.h"
 #include "tekom/core/types.h"
 #include "tekom/core/tensor.h"
@@ -1334,20 +1335,12 @@ TEST(executor_quant_integration) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig ec;
-    ec.n_layer = cfg.n_layer;
-    ec.n_embd = cfg.n_embd;
-    ec.n_head = cfg.n_head;
-    ec.n_head_kv = cfg.n_head_kv;
-    ec.n_ff = cfg.n_ff;
-    ec.n_vocab = cfg.n_vocab;
-    ec.ctx_size = cfg.ctx_size;
-    ec.head_dim = cfg.n_embd / cfg.n_head;
-    ec.block_size = cfg.block_size;
+    ModelGraph graph = make_test_graph(cfg.n_layer, cfg.n_embd, cfg.n_head,
+                                       cfg.n_head_kv, cfg.n_ff, cfg.n_vocab);
 
-    TransformerExecutor executor(ec, &backend, allocator);
+    TransformerExecutor executor(graph, cfg.ctx_size, cfg.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(ec.ctx_size);
+    executor.init_kv_cache(cfg.ctx_size);
 
     // Run prefill: should produce valid (non-zero, non-NaN) logits
     // even with quant tags, because the dispatcher falls back to FP32 matmul.

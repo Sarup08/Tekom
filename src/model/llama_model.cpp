@@ -323,6 +323,17 @@ void llama_model::free() {
     tensor_names_.clear();
 }
 
+void llama_model::release_tensor(const std::string& name) {
+    auto it = weight_data_.find(name);
+    if (it != weight_data_.end()) {
+        std::vector<float>().swap(it->second);
+    }
+    auto info = tensor_infos_.find(name);
+    if (info != tensor_infos_.end()) {
+        std::vector<uint8_t>().swap(info->second.raw_data);
+    }
+}
+
 void llama_model::inject_weights(
     const std::map<std::string, std::pair<std::vector<int64_t>, std::vector<float>>>& weights)
 {

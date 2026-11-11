@@ -68,10 +68,14 @@ size_t GpuTensorTracker::tensor_count() const {
 // ============================================================================
 
 TransformerExecutor::TransformerExecutor(
-    const TransformerExecutorConfig& config,
+    const ModelGraph& graph,
+    int32_t ctx_size,
+    int32_t block_size,
     IBackend* backend,
     std::shared_ptr<IMemoryAllocator> allocator)
-    : config_(config),
+    : graph_(graph),
+      ctx_size_(ctx_size),
+      block_size_(block_size),
       backend_(backend),
       allocator_(std::move(allocator)),
       tensor_tracker_(allocator),
@@ -87,14 +91,19 @@ TransformerExecutor::TransformerExecutor(
     scheduler_config_.max_in_flight = 4;
     scheduler_config_.overlap_attention_ffn = false;
     scheduler_config_.overlap_layer_transfer = true;
-    scheduler_config_.n_embd = config_.n_embd;
+    scheduler_config_.n_embd = graph_.embed.n_embd;
 
     scheduler_ = create_layer_scheduler(scheduler_config_, backend_, allocator_);
 
     LOG_INFO("TransformerExecutor initialized for device: %s", backend_->backend_id().c_str());
-    LOG_INFO("Config: n_layer=%d, n_embd=%d, n_head=%d, n_head_kv=%d, n_ff=%d, n_vocab=%d, ctx_size=%d",
-             config_.n_layer, config_.n_embd, config_.n_head, config_.n_head_kv,
-             config_.n_ff, config_.n_vocab, config_.ctx_size);
+    LOG_INFO("Graph: layers=%d loop_factor=%d n_embd=%d n_vocab=%d ctx_size=%d",
+             static_cast<int>(graph_.layers.size()), graph_.loop_factor,
+             graph_.embed.n_embd, graph_.embed.n_vocab, ctx_size_);
+    if (!graph_.layers.empty()) {
+        const LayerSpec& l0 = graph_.layers[0];
+        LOG_INFO("Layer 0: n_head=%d n_head_kv=%d head_dim=%d n_ff=%d",
+                 l0.attn.n_head, l0.attn.n_head_kv, l0.attn.head_dim, l0.ffn.n_ff);
+    }
 }
 
 TransformerExecutor::~TransformerExecutor() {
@@ -109,15 +118,15 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
 
     LOG_INFO("Prefill: %d tokens", batch.n_tokens);
 
-    Tensor embeddings = allocate_scratch({batch.n_tokens, config_.n_embd});
+    Tensor embeddings = allocate_scratch({batch.n_tokens, graph_.embed.n_embd});
     lookup_token_embeddings(batch.tokens, embeddings);
-    if (config_.add_positional_embeddings) {
+    if (graph_.embed.add_positional_embeddings) {
         add_positional_embeddings(embeddings, batch.positions);
     }
 
     current_positions_ = batch.positions;
     Tensor hidden_states = embeddings;
-    for (int32_t layer_idx = 0; layer_idx < config_.n_layer; ++layer_idx) {
+    for (int32_t layer_idx = 0; layer_idx < n_layers(); ++layer_idx) {
         execute_layer(layer_idx, hidden_states, hidden_states);
     }
     current_positions_.clear();
@@ -125,7 +134,7 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
 
-    LOG_INFO("Prefill complete. Logits: [%d, %d]", batch.n_tokens, config_.n_vocab);
+    LOG_INFO("Prefill complete. Logits: [%d, %d]", batch.n_tokens, graph_.embed.n_vocab);
     return logits;
 }
 
@@ -134,9 +143,9 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
 
     LOG_INFO("Decode: token %d at position %d", batch.tokens[0], batch.positions[0]);
 
-    Tensor embeddings = allocate_scratch({1, config_.n_embd});
+    Tensor embeddings = allocate_scratch({1, graph_.embed.n_embd});
     lookup_token_embeddings(batch.tokens, embeddings);
-    if (config_.add_positional_embeddings) {
+    if (graph_.embed.add_positional_embeddings) {
         add_positional_embeddings(embeddings, batch.positions);
     }
 
@@ -144,7 +153,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
 
     current_positions_ = batch.positions;
     Tensor hidden_states = embeddings;
-    for (int32_t layer_idx = 0; layer_idx < config_.n_layer; ++layer_idx) {
+    for (int32_t layer_idx = 0; layer_idx < n_layers(); ++layer_idx) {
         LOG_INFO("Decode: executing layer %d", layer_idx);
         try {
             execute_layer(layer_idx, hidden_states, hidden_states);
@@ -158,7 +167,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
 
-    LOG_INFO("Decode complete. Logits: [1, %d]", config_.n_vocab);
+    LOG_INFO("Decode complete. Logits: [1, %d]", graph_.embed.n_vocab);
     return logits;
 }
 
@@ -179,7 +188,7 @@ std::vector<uint32_t> TransformerExecutor::complete(
         auto* logits_ptr = static_cast<float*>(logits.data_ptr());
         int32_t next_token = 0;
         float max_logit = -1e30f;
-        for (int32_t j = 0; j < config_.n_vocab; ++j) {
+        for (int32_t j = 0; j < graph_.embed.n_vocab; ++j) {
             if (logits_ptr[j] > max_logit) {
                 max_logit = logits_ptr[j];
                 next_token = j;
@@ -308,7 +317,7 @@ std::shared_ptr<AsyncHandle> TransformerExecutor::find_async_op(uint64_t op_id) 
 
 // ── Tensor Residency Management ──────────────────────────────────────────
 
-void TransformerExecutor::load_weights(const llama_model& model) {
+void TransformerExecutor::load_weights(llama_model& model) {
     LOG_INFO("Loading weights via WeightDispatcher...");
     weight_dispatcher_->load_weights(model);
     LOG_INFO("Weight loading complete.");
@@ -335,7 +344,10 @@ void TransformerExecutor::init_kv_cache(int32_t ctx_size) {
 
     LOG_INFO("Initializing KV cache: ctx_size=%d", ctx_size);
     kv_cache_owner_ = std::make_unique<llama_kv_cache_view>(
-        config_.n_layer, config_.n_head_kv, config_.head_dim, ctx_size, config_.block_size);
+        n_layers(),
+        graph_.layers.empty() ? 0 : graph_.layers[0].attn.n_head_kv,
+        graph_.layers.empty() ? 0 : graph_.layers[0].attn.head_dim,
+        ctx_size, block_size_);
     kv_cache_ = kv_cache_owner_.get();
     kv_cache_initialized_ = true;
 
@@ -387,8 +399,8 @@ void TransformerExecutor::embd_to_attention(
 {
     // `stride` is the row width of the flat [n_tokens, stride] source (n_embd for
     // Q, n_kv_heads*head_dim for GQA K/V). It must be >= n_heads*head_dim. Using
-    // config_.n_embd unconditionally over-reads K/V when n_kv_heads*head_dim <
-    // n_embd (GQA), corrupting adjacent memory and segfaulting. (F12)
+    // n_embd unconditionally over-reads K/V when n_kv_heads*head_dim < n_embd
+    // (GQA), corrupting adjacent memory and segfaulting. (F12)
     for (int64_t t = 0; t < n_tokens; ++t) {
         for (int64_t h = 0; h < n_heads; ++h) {
             const float* src = in + t * stride + h * head_dim;
@@ -443,10 +455,9 @@ void TransformerExecutor::execute_layer(
 }
 
 bool TransformerExecutor::is_shortconv_layer(int32_t layer_idx) const {
-    std::string prefix = "blk." + std::to_string(layer_idx) + ".";
-    // A shortconv block stores shortconv.in_proj; an attention block stores attn_q.
-    // (Both store attn_norm + the FFN weights, so those can't discriminate.)
-    return weight_dispatcher_->get_weight(prefix + "shortconv.in_proj") != nullptr;
+    // The builder set this from weight presence (a shortconv block stores
+    // shortconv.in_proj); the executor no longer probes the dispatcher itself.
+    return layer_spec(layer_idx).attn.kind == AttentionSpec::Kind::Shortconv;
 }
 
 /**
@@ -489,7 +500,7 @@ void TransformerExecutor::execute_attention(
     // 7. O_proj
     // 8. Residual add
 
-    std::string prefix = "blk." + std::to_string(layer_idx) + ".";
+    std::string prefix = layer_weight_prefix(layer_idx);
 
     const auto* attn_norm = weight_dispatcher_->get_weight(prefix + "attn_norm");
     const auto* q_proj = weight_dispatcher_->get_weight(prefix + "attn_q");
@@ -501,16 +512,18 @@ void TransformerExecutor::execute_attention(
         throw std::runtime_error("Attention weights not loaded for layer " + std::to_string(layer_idx));
     }
 
-    int64_t n_embd = config_.n_embd;
-    int64_t n_heads = config_.n_head;
-    int64_t n_kv_heads = config_.n_head_kv;
-    int64_t head_dim = config_.head_dim;
+    const LayerSpec& layer = layer_spec(layer_idx);
+    int64_t n_embd = graph_.embed.n_embd;
+    int64_t n_heads = layer.attn.n_head;
+    int64_t n_kv_heads = layer.attn.n_head_kv;
+    int64_t head_dim = layer.attn.head_dim;
     int64_t n_tokens = input.shape().dims[0];
 
     // The attention projection space (q_dim = n_heads*head_dim) may be WIDER than
     // n_embd: some archs (e.g. MiniCPM) use a head_dim with n_heads*head_dim !=
     // n_embd, so Q projects to q_dim and the O projection maps q_dim -> n_embd.
-    // head_dim is derived from the O weight at context setup (not n_embd/n_head).
+    // head_dim comes from the ModelGraph (the builder derives it from the O
+    // projection's input dim, not n_embd/n_head).
     int64_t q_dim = n_heads * head_dim;      // Q / attention-output width
     int64_t kv_dim = n_kv_heads * head_dim;  // K/V width (GQA: narrower than q_dim)
     if (n_kv_heads == 0 || head_dim <= 0) {
@@ -595,7 +608,7 @@ void TransformerExecutor::execute_attention(
     apply_qk_norm(layer_idx, q_attn, k_attn, n_tokens);
     // Step 3: Apply RoPE to Q and K in attention layout
     const std::vector<int32_t>& positions = current_positions_;
-    apply_rope(q_attn, k_attn, positions, n_tokens);
+    apply_rope(q_attn, k_attn, positions, n_tokens, layer);
     // Step 4: Store K/V in KV cache
     if (kv_cache_) {
         for (int64_t t = 0; t < n_tokens; ++t) {
@@ -629,9 +642,9 @@ void TransformerExecutor::execute_attention(
                 throw std::runtime_error("KV cache pointer is null for position " + std::to_string(pos) + " layer " + std::to_string(layer_idx));
             }
             // K/V are in attention layout: [n_tokens, n_kv_heads, head_dim]
-            for (int32_t h = 0; h < config_.n_head_kv; ++h) {
-                const float* k_head = static_cast<const float*>(k_attn.data_ptr()) + (t * config_.n_head_kv + h) * head_dim;
-                const float* v_head = static_cast<const float*>(v_attn.data_ptr()) + (t * config_.n_head_kv + h) * head_dim;
+            for (int32_t h = 0; h < n_kv_heads; ++h) {
+                const float* k_head = static_cast<const float*>(k_attn.data_ptr()) + (t * n_kv_heads + h) * head_dim;
+                const float* v_head = static_cast<const float*>(v_attn.data_ptr()) + (t * n_kv_heads + h) * head_dim;
                 float* k_dst = k_cache + h * head_dim;
                 float* v_dst = v_cache + h * head_dim;
                 std::memcpy(k_dst, k_head, head_dim * sizeof(float));
@@ -655,12 +668,12 @@ void TransformerExecutor::execute_attention(
 
     if (kv_cache_) {
         // Count how many tokens have KV cache entries
-        for (int64_t t = 0; t < config_.ctx_size; ++t) {
+        for (int64_t t = 0; t < ctx_size_; ++t) {
             if (kv_cache_->block_table_entry(static_cast<int32_t>(t)) >= 0) {
                 seq_k = t + 1;
             }
         }
-        if (seq_k > config_.ctx_size) seq_k = config_.ctx_size;
+        if (seq_k > ctx_size_) seq_k = ctx_size_;
 
         // Build full KV cache tensor by concatenating cached K/V with current K/V.
 
@@ -712,7 +725,7 @@ void TransformerExecutor::execute_attention(
             static_cast<float*>(attn_output_reshaped.data_ptr()),
             1, n_heads, n_kv_heads,
             n_tokens, seq_k, head_dim,
-            attention_scale(), true,
+            attention_scale(layer_idx), true,
             all_positions.data());
     } else {
         // No KV cache: use current K/V directly
@@ -723,7 +736,7 @@ void TransformerExecutor::execute_attention(
             static_cast<float*>(attn_output_reshaped.data_ptr()),
             1, n_heads, n_kv_heads,
             n_tokens, seq_k, head_dim,
-            attention_scale(), true);
+            attention_scale(layer_idx), true);
     }
     // Step 6: Reshape attention output to [n_tokens, q_dim] (the projection
     // space; q_dim may be wider than n_embd for non-standard head_dim).
@@ -732,6 +745,28 @@ void TransformerExecutor::execute_attention(
         static_cast<const float*>(attn_output_reshaped.data_ptr()),
         static_cast<float*>(attn_output.data_ptr()),
         n_tokens, n_heads, head_dim, q_dim);
+    // Step 6.5: Gated attention (optional, arch-gated by LayerSpec::attn.gate).
+    // attn_out = attn_out * sigmoid(W_gate @ x_normed), where x_normed is the
+    // attention input (post-attn_norm, `normed` from step 1) and W_gate projects
+    // n_embd -> q_dim. Applied elementwise to the pre-O-proj attention output.
+    // Reference: llama.cpp gated-attention archs (muse-spark, qwen35 dense
+    // blocks) — the gate is a linear projection of the attention INPUT, not of
+    // the attention output. No-op for archs without an attn_gate weight.
+    if (layer.attn.gate) {
+        const auto* gate_w = weight_dispatcher_->get_weight(prefix + "attn_gate");
+        if (!gate_w) {
+            throw std::runtime_error("attn_gate weight not loaded for layer " +
+                std::to_string(layer_idx));
+        }
+        Tensor gate_out = allocate_scratch({n_tokens, q_dim});
+        float* gate_ptr = static_cast<float*>(gate_out.data_ptr());
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_gate", normed_ptr, gate_ptr,
+                                          n_tokens, n_embd, q_dim);
+        float* attn_out = static_cast<float*>(attn_output.data_ptr());
+        for (int64_t i = 0; i < n_tokens * q_dim; ++i) {
+            attn_out[i] *= 1.0f / (1.0f + std::exp(-gate_ptr[i]));
+        }
+    }
     // Step 7: Output projection — attn_output weight maps q_dim -> n_embd.
     Tensor attn_proj = allocate_scratch({n_tokens, n_embd});
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());
@@ -761,7 +796,7 @@ void TransformerExecutor::execute_ffn(
     // 5. down_proj: hidden → ffn_output [n_tokens, n_embd]
     // 6. Residual add
 
-    std::string prefix = "blk." + std::to_string(layer_idx) + ".";
+    std::string prefix = layer_weight_prefix(layer_idx);
 
     const auto* ffn_norm = weight_dispatcher_->get_weight(prefix + "ffn_norm");
     const auto* gate_proj = weight_dispatcher_->get_weight(prefix + "ffn_gate");
@@ -772,8 +807,8 @@ void TransformerExecutor::execute_ffn(
         throw std::runtime_error("FFN weights not loaded for layer " + std::to_string(layer_idx));
     }
 
-    int64_t n_embd = config_.n_embd;
-    int64_t n_ff = config_.n_ff;
+    int64_t n_embd = graph_.embed.n_embd;
+    int64_t n_ff = layer_spec(layer_idx).ffn.n_ff;
     int64_t n_tokens = input.shape().dims[0];
 
     if (n_ff == 0) {
@@ -835,7 +870,7 @@ void TransformerExecutor::execute_ffn(
 }
 
 void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens) {
-    std::string prefix = "blk." + std::to_string(layer_idx) + ".";
+    std::string prefix = layer_weight_prefix(layer_idx);
     const auto* q_norm = weight_dispatcher_->get_weight(prefix + "attn_q_norm");
     const auto* k_norm = weight_dispatcher_->get_weight(prefix + "attn_k_norm");
     if (!q_norm && !k_norm) return;  // standard arch — no QK norm
@@ -845,7 +880,8 @@ void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k,
             " has only one of attn_q_norm / attn_k_norm (expected both or neither)");
     }
 
-    int64_t head_dim = config_.head_dim;
+    const LayerSpec& layer = layer_spec(layer_idx);
+    int64_t head_dim = layer.attn.head_dim;
     // QK norm is per-head RMSNorm over head_dim dims with the learned scale.
     // The norm weights are stored once (length head_dim) and shared across heads.
     float* qd = static_cast<float*>(q.data_ptr());
@@ -853,8 +889,8 @@ void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k,
     const float* qw = static_cast<const float*>(q_norm->gpu_tensor.data_ptr());
     const float* kw = static_cast<const float*>(k_norm->gpu_tensor.data_ptr());
 
-    int64_t n_heads_q = config_.n_head;
-    int64_t n_heads_kv = config_.n_head_kv;
+    int64_t n_heads_q = layer.attn.n_head;
+    int64_t n_heads_kv = layer.attn.n_head_kv;
     for (int64_t t = 0; t < n_tokens; ++t) {
         for (int64_t h = 0; h < n_heads_q; ++h) {
             float* head = qd + (t * n_heads_q + h) * head_dim;
@@ -868,7 +904,7 @@ void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k,
 }
 
 void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& input, Tensor& output) {
-    std::string prefix = "blk." + std::to_string(layer_idx) + ".";
+    std::string prefix = layer_weight_prefix(layer_idx);
     const auto* attn_norm = weight_dispatcher_->get_weight(prefix + "attn_norm");
     const auto* in_proj = weight_dispatcher_->get_weight(prefix + "shortconv.in_proj");
     const auto* out_proj = weight_dispatcher_->get_weight(prefix + "shortconv.out_proj");
@@ -878,7 +914,7 @@ void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& inp
             "Shortconv weights not loaded for layer " + std::to_string(layer_idx));
     }
 
-    int64_t n_embd = config_.n_embd;
+    int64_t n_embd = graph_.embed.n_embd;
     int64_t n_tokens = input.shape().dims[0];
 
     // Conv kernel: l_cache taps of width n_embd (FP32). For LFM2.5 l_cache=3.
@@ -963,11 +999,12 @@ void TransformerExecutor::apply_rope(
     Tensor& q,
     Tensor& k,
     const std::vector<int32_t>& positions,
-    int64_t n_tokens)
+    int64_t n_tokens,
+    const LayerSpec& layer)
 {
-    int64_t head_dim = config_.head_dim;
-    int64_t n_heads_q = config_.n_head;
-    int64_t n_heads_k = config_.n_head_kv;
+    int64_t head_dim = layer.attn.head_dim;
+    int64_t n_heads_q = layer.attn.n_head;
+    int64_t n_heads_k = layer.attn.n_head_kv;
 
     // Validate dimensions
     if (n_tokens <= 0) {
@@ -1013,6 +1050,55 @@ void TransformerExecutor::apply_rope(
     float* q_data = static_cast<float*>(q.data_ptr());
     float* k_data = static_cast<float*>(k.data_ptr());
 
+    // YaRN (arXiv:2309.00071), mirroring ggml's rope_yarn /
+    // ggml_rope_yarn_corr_dims (reference: jquesnelle/yarn). The rotation
+    // magnitude (cos/sin) is scaled by mscale = attn_factor; per-pair the
+    // frequency blends the freq_scale-interpolated frequency (high-dim
+    // region) with the unscaled "extrapolation" frequency (low-dim region)
+    // through a linear ramp between corr_low and corr_high pair indices.
+    // Standard scaling keeps the plain path below (bit-identical).
+    // The per-pair frequency table is hoisted out of the token loop.
+    const bool yarn = layer.rope.scaling == RopeScaling::YaRN;
+    std::vector<float> yarn_freq(static_cast<size_t>(head_dim / 2));
+    float yarn_ms = 1.0f;  // magnitude scale (1.0 = standard path, unchanged)
+    if (yarn) {
+        // ext_factor < 0 means unset (llama.cpp defaults it to 1.0 for yarn
+        // models); orig_ctx 0 means unset (llama.cpp defaults to 1024).
+        const float ext_factor =
+            layer.rope.ext_factor < 0.0 ? 1.0f : static_cast<float>(layer.rope.ext_factor);
+        const int32_t orig_ctx = layer.rope.orig_ctx > 0 ? layer.rope.orig_ctx : 1024;
+        // corr_dim(beta) = n_dims * log(n_ctx_orig / (beta * 2*pi)) / (2*log(base))
+        const double log_base = std::log(static_cast<double>(layer.rope.base));
+        const auto corr_dim = [head_dim, orig_ctx, log_base](double beta) {
+            return static_cast<float>(
+                static_cast<double>(head_dim) *
+                std::log(static_cast<double>(orig_ctx) / (beta * 2.0 * M_PI)) /
+                (2.0 * log_base));
+        };
+        float corr_low = std::floor(corr_dim(layer.rope.beta_fast));
+        float corr_high = std::ceil(corr_dim(layer.rope.beta_slow));
+        corr_low = std::max(0.0f, corr_low);
+        corr_high = std::min(static_cast<float>(head_dim - 1), corr_high);
+        yarn_ms = static_cast<float>(layer.rope.attn_factor);
+        if (ext_factor != 0.0f) {
+            yarn_ms *= 1.0f + 0.1f * std::log(1.0f / layer.rope.scale);
+        }
+        for (int64_t d = 0; d < head_dim / 2; ++d) {
+            const float freq_extrap = std::pow(layer.rope.base,
+                -2.0f * d / static_cast<float>(head_dim));
+            const float freq_interp = layer.rope.scale * freq_extrap;
+            float freq = freq_interp;
+            if (ext_factor != 0.0f) {
+                const float y = (static_cast<float>(d) - corr_low) /
+                                std::max(0.001f, corr_high - corr_low);
+                const float ramp = 1.0f - std::min(1.0f, std::max(0.0f, y));
+                const float ramp_mix = ramp * ext_factor;
+                freq = freq_interp * (1.0f - ramp_mix) + freq_extrap * ramp_mix;
+            }
+            yarn_freq[static_cast<size_t>(d)] = freq;
+        }
+    }
+
     for (int64_t t = 0; t < n_tokens; ++t) {
         int32_t pos = positions[t];
 
@@ -1020,11 +1106,13 @@ void TransformerExecutor::apply_rope(
         for (int64_t h = 0; h < n_heads_q; ++h) {
             float* q_head = q_data + (t * n_heads_q + h) * head_dim;
             for (int64_t d = 0; d < head_dim / 2; ++d) {
-                float freq = std::pow(config_.rope_freq_base,
-                    -2.0f * d / static_cast<float>(head_dim)) * config_.rope_freq_scale;
+                const float freq = yarn ? yarn_freq[static_cast<size_t>(d)]
+                                        : std::pow(layer.rope.base,
+                                              -2.0f * d / static_cast<float>(head_dim)) *
+                                              layer.rope.scale;
                 float angle = static_cast<float>(pos) * freq;
-                float cos_val = std::cos(angle);
-                float sin_val = std::sin(angle);
+                float cos_val = std::cos(angle) * yarn_ms;
+                float sin_val = std::sin(angle) * yarn_ms;
 
                 float q0 = q_head[2 * d];
                 float q1 = q_head[2 * d + 1];
@@ -1037,11 +1125,13 @@ void TransformerExecutor::apply_rope(
         for (int64_t h = 0; h < n_heads_k; ++h) {
             float* k_head = k_data + (t * n_heads_k + h) * head_dim;
             for (int64_t d = 0; d < head_dim / 2; ++d) {
-                float freq = std::pow(config_.rope_freq_base,
-                    -2.0f * d / static_cast<float>(head_dim)) * config_.rope_freq_scale;
+                const float freq = yarn ? yarn_freq[static_cast<size_t>(d)]
+                                        : std::pow(layer.rope.base,
+                                              -2.0f * d / static_cast<float>(head_dim)) *
+                                              layer.rope.scale;
                 float angle = static_cast<float>(pos) * freq;
-                float cos_val = std::cos(angle);
-                float sin_val = std::sin(angle);
+                float cos_val = std::cos(angle) * yarn_ms;
+                float sin_val = std::sin(angle) * yarn_ms;
 
                 float k0 = k_head[2 * d];
                 float k1 = k_head[2 * d + 1];
@@ -1128,10 +1218,10 @@ void TransformerExecutor::lookup_token_embeddings(
     int64_t n_vocab = embed_weights->shape.dims[1];
     int64_t n_tokens = tokens.size();
 
-    if (n_embd != config_.n_embd) {
+    if (n_embd != graph_.embed.n_embd) {
         throw std::runtime_error(
             "Embedding dim mismatch: weight has " + std::to_string(n_embd) +
-            " but config expects " + std::to_string(config_.n_embd));
+            " but graph expects " + std::to_string(graph_.embed.n_embd));
     }
 
     Shape output_shape = {n_tokens, n_embd};
@@ -1246,10 +1336,10 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
     // so dims[0] = embedding dimension, dims[1] = vocabulary size (F8c).
     int64_t n_vocab = lm_head_weights->shape.dims[1];
 
-    if (n_embd != config_.n_embd) {
+    if (n_embd != graph_.embed.n_embd) {
         throw std::runtime_error(
             "LM head input dim mismatch: got " + std::to_string(n_embd) +
-            " expected " + std::to_string(config_.n_embd));
+            " expected " + std::to_string(graph_.embed.n_embd));
     }
 
     Shape logits_shape = {n_tokens, n_vocab};

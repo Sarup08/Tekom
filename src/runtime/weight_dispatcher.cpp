@@ -47,7 +47,7 @@ WeightDispatcher::WeightDispatcher(
     }
 }
 
-void WeightDispatcher::load_weights(const llama_model& model) {
+void WeightDispatcher::load_weights(llama_model& model) {
     std::lock_guard<std::mutex> lock(mutex_);
 
     std::cout << "[WeightDispatcher] Loading weights with quantization awareness..." << std::endl;
@@ -75,6 +75,16 @@ void WeightDispatcher::load_weights(const llama_model& model) {
         // Executor expects: "token_embd", "blk.0.attn_q"
         std::string exec_name = gguf_to_executor_name(name);
         load_single_weight(exec_name, *tensor_info, *weight_data);
+        // Upload succeeded -> for raw-only (quantized) tensors the host raw
+        // bytes were the upload source and are now redundant. Release them
+        // per tensor (instead of all at once after the loop) so the growing
+        // device copy and the full host file don't co-reside during upload.
+        // FP32-resident host data (small norms; synthetic/test-hook models
+        // that carry no raw bytes) is kept so the model stays re-loadable and
+        // inspectable.
+        if (weights_.count(exec_name) > 0 && !tensor_info->raw_data.empty()) {
+            model.release_tensor(name);
+        }
     }
 
     std::cout << "[WeightDispatcher] Loaded " << weights_.size() << " weight tensors." << std::endl;
@@ -293,15 +303,14 @@ void WeightDispatcher::dispatch_gemm(
     // (rows = outputs), so they must be transposed into [K, N] first — a
     // square weight is still stored output-row-major and would be silently
     // transposed the wrong way if passed raw.
-    std::vector<float> wt;
-    wt.resize(static_cast<size_t>(K) * N);
+    transpose_scratch_.resize(static_cast<size_t>(K) * N);
     for (int64_t k = 0; k < K; ++k) {
         for (int64_t n = 0; n < N; ++n) {
-            wt[static_cast<size_t>(k) * N + n] = W[static_cast<size_t>(n) * K + k];
+            transpose_scratch_[static_cast<size_t>(k) * N + n] = W[static_cast<size_t>(n) * K + k];
         }
     }
 
-    backend_->dispatch_matmul(x, wt.data(), y, M, K, N);
+    backend_->dispatch_matmul(x, transpose_scratch_.data(), y, M, K, N);
 }
 
 const QuantizedWeight* WeightDispatcher::get_weight(const std::string& name) const {

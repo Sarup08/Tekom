@@ -13,41 +13,11 @@
 #include "tekom/backend/backend.h"
 #include "tekom/runtime/layer_scheduler.h"
 #include "tekom/runtime/weight_dispatcher.h"
+#include "tekom/model/model_graph.h"
 #include "tekom/model/llama_context.h"
 #include "tekom/model/llama_model.h"
 
 namespace tekom {
-
-/**
- * @brief Configuration for the TransformerExecutor.
- */
-struct TransformerExecutorConfig {
-    int32_t n_layer = 0;
-    int32_t n_embd = 0;
-    int32_t n_head = 0;
-    int32_t n_head_kv = 0;
-    int32_t n_ff = 0;
-    int32_t n_vocab = 0;
-    int32_t ctx_size = 4096;
-    int32_t head_dim = 128;
-    int32_t block_size = 16;
-    bool use_flash_attn = false;
-    bool use_paged_attention = false;
-    bool use_fused_kernels = true;
-    float rope_freq_base = 10000.0f;
-    float rope_freq_scale = 1.0f;
-    float rope_yarn_ext_factor = -1.0f;
-    float rope_yarn_attn_factor = 1.0f;
-    float rope_yarn_beta_fast = 32.0f;
-    float rope_yarn_beta_slow = 1.0f;
-    int32_t rope_orig_ctx = 0;
-    bool rope_scaling_yarn = false;
-    // Architecture-specific behavior. LFM2 (and its hybrid shortconv/attention
-    // blocks) uses RoPE only — no additive sinusoidal positional embeddings — and
-    // carries per-head QK RMSNorm + shortconv blocks. Defaulted for legacy archs.
-    bool is_lfm2 = false;
-    bool add_positional_embeddings = true;  // RoPE-only archs set false
-};
 
 /**
  * @brief GPU Tensor Residency Tracker.
@@ -216,12 +186,17 @@ class TransformerExecutor {
 public:
     /**
      * @brief Construct a TransformerExecutor.
-     * @param config Executor configuration
+     * @param graph The typed layer stack to run (from build_model_graph); the
+     *        executor is arch-agnostic and runs whatever the graph describes.
+     * @param ctx_size Maximum context size in tokens (KV cache capacity)
+     * @param block_size KV cache paged-block size (tokens per physical block)
      * @param backend GPU backend for kernel dispatch
      * @param allocator Memory allocator for GPU tensors
      */
     TransformerExecutor(
-        const TransformerExecutorConfig& config,
+        const ModelGraph& graph,
+        int32_t ctx_size,
+        int32_t block_size,
         IBackend* backend,
         std::shared_ptr<IMemoryAllocator> allocator);
 
@@ -332,9 +307,11 @@ public:
 
     /**
      * @brief Load model weights to GPU.
-     * @param model The model to load weights from
+     * @param model The model to load weights from. Non-const: the dispatcher
+     *        releases each tensor's host bytes after its device upload
+     *        succeeds (flattens the 2x-file-size load peak).
      */
-    void load_weights(const llama_model& model);
+    void load_weights(llama_model& model);
 
     /**
      * @brief Unload model weights from GPU.
@@ -399,9 +376,9 @@ public:
     int32_t n_sequences() const;
 
     /**
-     * @brief Get executor configuration.
+     * @brief Get the graph the executor runs.
      */
-    const TransformerExecutorConfig& config() const { return config_; }
+    const ModelGraph& graph() const { return graph_; }
 
     /**
      * @brief Get the backend.
@@ -429,7 +406,9 @@ public:
     void set_scheduler_config(const LayerSchedulerConfig& config);
 
 private:
-    TransformerExecutorConfig config_;
+    ModelGraph graph_;
+    int32_t ctx_size_;    // KV cache capacity (tokens)
+    int32_t block_size_;  // KV paged-block size (tokens per physical block)
     IBackend* backend_;
     std::shared_ptr<IMemoryAllocator> allocator_;
 
@@ -532,8 +511,10 @@ public:
      * @param q Query tensor (modified in-place)
      * @param k Key tensor (modified in-place)
      * @param positions Token positions
+     * @param layer The layer's spec (head dims + position-encoding rope)
      */
-    void apply_rope(Tensor& q, Tensor& k, const std::vector<int32_t>& positions, int64_t n_tokens);
+    void apply_rope(Tensor& q, Tensor& k, const std::vector<int32_t>& positions,
+                    int64_t n_tokens, const LayerSpec& layer);
 
 private:
     /**
@@ -586,10 +567,36 @@ private:
     // ── Helper Methods ─────────────────────────────────────────────────
 
     /**
-     * @brief Get the scale factor for attention (1/sqrt(head_dim)).
+     * @brief Total number of executor steps: layers × loop_factor (loop_factor
+     *        >1 repeats the stack, sharing weights and per-block KV).
      */
-    float attention_scale() const {
-        return 1.0f / std::sqrt(static_cast<float>(config_.head_dim));
+    int32_t n_layers() const {
+        return static_cast<int32_t>(graph_.layers.size()) * graph_.loop_factor;
+    }
+
+    /**
+     * @brief The spec of the stack block backing executor step `layer_idx`
+     *        (wraps around when loop_factor > 1).
+     */
+    const LayerSpec& layer_spec(int32_t layer_idx) const {
+        const int32_t n = static_cast<int32_t>(graph_.layers.size());
+        return graph_.layers[static_cast<size_t>(layer_idx % n)];
+    }
+
+    /**
+     * @brief Get the scale factor for a layer's attention (1/sqrt(head_dim)).
+     */
+    float attention_scale(int32_t layer_idx) const {
+        return 1.0f / std::sqrt(static_cast<float>(layer_spec(layer_idx).attn.head_dim));
+    }
+
+    /**
+     * @brief Weight name prefix ("blk.N.") for executor step `layer_idx`
+     *        (wraps around when loop_factor > 1).
+     */
+    std::string layer_weight_prefix(int32_t layer_idx) const {
+        const int32_t n = static_cast<int32_t>(graph_.layers.size());
+        return "blk." + std::to_string(layer_idx % n) + ".";
     }
 
     /**

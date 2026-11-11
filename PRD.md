@@ -345,7 +345,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 | `llama_request` | `tekom/model/llama_scheduler.h` | Scheduler queue item: `id`, `type` (PREFILL/DECODE/COMPLETE), `prompt_tokens[]`, `sampling`, `n_predict`, `stream`, `seq_id`, `callback`, `submitted_at`, `completed`. |
 | `llama_scheduler` | `tekom/model/llama_scheduler.h` | Chunked prefill + continuous batching: `submit()`, `start()`, `stop()`, `step()`, TTFT/ITL stats. |
 | `TransformerExecutor` | `tekom/runtime/transformer_executor.h` | Orchestrates transformer execution: `prefill()`, `decode()`, `complete()`, async variants. |
-| `TransformerExecutorConfig` | `tekom/runtime/transformer_executor.h` | Config: n_layer, n_embd, n_head, n_head_kv, n_ff, n_vocab, ctx_size, head_dim, block_size, flash_attn, paged_attention, fused_kernels, RoPE params. |
+| `ModelGraph` | `tekom/model/model_graph.h` | The typed layer stack the executor runs as: `EmbedSpec`, `vector<LayerSpec>` (per block: `AttentionSpec` — softmax/shortconv, GQA, Qwen3 gate — `FFNSpec`, `RopeSpec` — standard/YaRN — `qk_norm`, `attn_out_scale`), final `NormSpec`, `HeadSpec`, `loop_factor`. Built from GGUF metadata + tensor presence by `build_model_graph()` (`tekom/model/model_graph_builder.h`). |
 | `AsyncHandle` | `tekom/runtime/transformer_executor.h` | Async execution handle: `completed`, `callback`, `stream`. |
 | `LayerOp` | `tekom/runtime/layer_scheduler.h` | Scheduled operation: `id`, `name`, `launch` callable, `stream`, `completion_event`, `deps_`, `memory_bytes`, `is_transfer`. |
 | `ExecutionPlan` | `tekom/runtime/layer_scheduler.h` | DAG of LayerOps with dependency tracking. |
@@ -641,7 +641,7 @@ double llama_scheduler::avg_itl_ms() const;
 void llama_scheduler::handle_sigint();
 
 // TransformerExecutor
-TransformerExecutor::TransformerExecutor(const TransformerExecutorConfig& config, IBackend* backend, shared_ptr<IMemoryAllocator> allocator);
+TransformerExecutor::TransformerExecutor(const ModelGraph& graph, int32_t ctx_size, int32_t block_size, IBackend* backend, shared_ptr<IMemoryAllocator> allocator);
 Tensor TransformerExecutor::prefill(const llama_batch& batch);
 Tensor TransformerExecutor::decode(const llama_batch& batch);
 vector<uint32_t> TransformerExecutor::complete(const vector<uint32_t>& prompt_tokens, int32_t n_predict, const llama_sampling_params& params = {});
@@ -905,7 +905,7 @@ Sampling:
 | **Model Forward Pass** | Implemented | `llama_context::encode()`/`decode()` now use the `TransformerExecutor` for real weight-based inference. The previous synthetic-logits demo mode has been replaced. |
 | **LoRA** | Config-only | LoRA paths and scales are accepted as config (`lora_path`, `lora_scales`), but `llama_model` loads no LoRA adapters — `load()` has zero LoRA references; adapter application is not implemented. |
 | **GBNF Grammar** | Simplified | Grammar state machine is defined in `llama_sampler` but full GBNF parsing is not implemented. `build_grammar()` and `mask_grammar()` are no-ops that allow all tokens. |
-| **YaRN RoPE Scaling** | Implemented | `apply_rope_yarn()` is fully implemented in `llama_context.cpp` with dynamic scale factor computation. Parameters are read from GGUF metadata. |
+| **YaRN RoPE Scaling** | Implemented | YaRN is applied in the executor's host `apply_rope` (`transformer_executor.cpp`) when a layer's `RopeSpec::scaling == YaRN`: each pair's frequency blends the interpolated (`freq_scale`-scaled) and unscaled extrapolation frequencies through a linear ramp between `corr_low`/`corr_high` (from `beta_fast`/`beta_slow`/`orig_ctx`), and cos/sin are scaled by `mscale = attn_factor·(1 + 0.1·ln(1/scale))` — the llama.cpp `rope_yarn` reference. Params come from GGUF `rope_scaling.*` via `build_model_graph`; standard scaling is bit-identical to pre-YaRN. Pinned by `rope_yarn_numerical` (tests/core). |
 | **Observability Export** | In-memory only | Metrics and traces are collected in-memory; no HTTP endpoint for Prometheus scraping is exposed. |
 | **Scheduler** | Implemented | `llama_scheduler` is fully implemented with chunked prefill (512-token chunks), continuous batching, TTFT/ITL tracking, and a background worker thread. |
 | **MemoryPlanner** | Implemented | `MemoryPlanner` with scratch buffers and tensor lifetime analysis is implemented but not yet integrated into the main inference path. |

@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <algorithm>
 
+#include "tekom/test/test_graph.h"
 #include "tekom/test/test_common.h"
 #include "tekom/core/types.h"
 #include "tekom/core/tensor.h"
@@ -117,18 +118,10 @@ TEST(transformer_scratch_audit) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = config.n_layer;
-    exec_config.n_embd = config.n_embd;
-    exec_config.n_head = config.n_head;
-    exec_config.n_head_kv = config.n_head_kv;
-    exec_config.n_ff = config.n_ff;
-    exec_config.n_vocab = config.n_vocab;
-    exec_config.ctx_size = config.ctx_size;
-    exec_config.head_dim = config.n_embd / config.n_head;
-    exec_config.block_size = config.block_size;
+    ModelGraph graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                       config.n_head_kv, config.n_ff, config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, config.ctx_size, config.block_size, &backend, allocator);
     executor.load_weights(*model);
 
     // Run prefill to trigger scratch allocations
@@ -223,16 +216,7 @@ TEST(scratch_memory_leak_detection) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = 2;
-    exec_config.n_embd = 64;
-    exec_config.n_head = 4;
-    exec_config.n_head_kv = 4;
-    exec_config.n_ff = 128;
-    exec_config.n_vocab = 1000;
-    exec_config.ctx_size = 256;
-    exec_config.head_dim = 16;
-    exec_config.block_size = 8;
+    ModelGraph graph = make_test_graph(2, 64, 4, 4, 128, 1000, 16);
 
     // Create model and executor
     SyntheticModel::Config model_config;
@@ -246,7 +230,7 @@ TEST(scratch_memory_leak_detection) {
     model_config.block_size = 8;
 
     auto model = SyntheticModel(model_config).create_model();
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, 256, 8, &backend, allocator);
     executor.load_weights(*model);
 
     // Run multiple inference cycles

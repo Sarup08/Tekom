@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <numeric>
 
+#include "tekom/test/test_graph.h"
 #include "tekom/test/test_common.h"
 #include "tekom/core/types.h"
 #include "tekom/core/tensor.h"
@@ -297,20 +298,11 @@ static void test_transformer_prefill(IBackend* backend, const char* backend_name
     }
 
     // Create executor
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = config.n_layer;
-    exec_config.n_embd = config.n_embd;
-    exec_config.n_head = config.n_head;
-    exec_config.n_head_kv = config.n_head_kv;
-    exec_config.n_ff = config.n_ff;
-    exec_config.n_vocab = config.n_vocab;
-    exec_config.ctx_size = config.ctx_size;
-    exec_config.head_dim = config.n_embd / config.n_head;
-    exec_config.rope_freq_base = 10000.0f;
-    exec_config.rope_freq_scale = 1.0f;
+    ModelGraph graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                       config.n_head_kv, config.n_ff, config.n_vocab);
 
     auto mem_alloc = std::make_shared<CpuMemoryAllocator>();
-    TransformerExecutor executor(exec_config, backend, mem_alloc);
+    TransformerExecutor executor(graph, config.ctx_size, 16, backend, mem_alloc);
     executor.load_weights(*model);
 
     // Run prefill with 4 tokens
@@ -402,20 +394,11 @@ static void test_transformer_decode(IBackend* backend, const char* backend_name)
     }
 
     // Create executor
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = config.n_layer;
-    exec_config.n_embd = config.n_embd;
-    exec_config.n_head = config.n_head;
-    exec_config.n_head_kv = config.n_head_kv;
-    exec_config.n_ff = config.n_ff;
-    exec_config.n_vocab = config.n_vocab;
-    exec_config.ctx_size = config.ctx_size;
-    exec_config.head_dim = config.n_embd / config.n_head;
-    exec_config.rope_freq_base = 10000.0f;
-    exec_config.rope_freq_scale = 1.0f;
+    ModelGraph graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                       config.n_head_kv, config.n_ff, config.n_vocab);
 
     auto mem_alloc = std::make_shared<CpuMemoryAllocator>();
-    TransformerExecutor executor(exec_config, backend, mem_alloc);
+    TransformerExecutor executor(graph, config.ctx_size, 16, backend, mem_alloc);
     executor.load_weights(*model);
 
     // Run prefill first

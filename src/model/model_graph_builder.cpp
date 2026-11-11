@@ -1,0 +1,117 @@
+#include "tekom/model/model_graph_builder.h"
+#include "tekom/model/llama_model.h"
+
+namespace tekom {
+
+namespace {
+
+// tensor_infos_ is keyed by the name the tensor was stored under: GGUF-parsed
+// models carry the ".weight" suffix ("blk.0.attn_q.weight"), test-injected
+// models (set_weight_data) do not ("blk.0.attn_q"). Presence checks must try
+// both spellings.
+bool has_tensor(const llama_model& model, const std::string& name) {
+    return model.get_tensor_info(name) != nullptr ||
+           model.get_tensor_info(name + ".weight") != nullptr;
+}
+
+const llama_tensor_info* tensor_any(const llama_model& model, const std::string& name) {
+    const llama_tensor_info* info = model.get_tensor_info(name);
+    return info ? info : model.get_tensor_info(name + ".weight");
+}
+
+}  // namespace
+
+ModelGraph build_model_graph(const llama_model& model) {
+    // Demo-mode defaults: a metadata-less model (n_layer 0) still gets a
+    // runnable 1-layer graph — mirrors the pre-refactor llama_context defaults.
+    int32_t n_layer = model.n_layer();
+    int32_t n_head_kv = model.n_head_kv();
+    int32_t n_embd = model.n_embd();
+    int32_t n_head = model.n_head();
+    if (n_layer == 0) n_layer = 1;
+    if (n_head_kv == 0) n_head_kv = 1;
+    if (n_embd == 0) n_embd = 128;
+    if (n_head == 0) n_head = 1;
+
+    ModelGraph graph;
+    graph.embed.n_embd = n_embd;
+    graph.embed.n_vocab = model.n_vocab();
+    graph.final_norm.kind = NormKind::RMS;  // every current arch ends in RMSNorm
+    graph.layers.resize(static_cast<size_t>(n_layer));
+
+    // head_dim: some archs (MiniCPM) use n_head*head_dim != n_embd — the QKV
+    // projection runs in the wider space and the O projection maps back.
+    // Read the true attention width from the O projection's input dim
+    // (attn_output is [n_head*head_dim, n_embd], innermost-first), falling
+    // back to n_embd/n_head when the tensor is absent (demo/synthetic).
+    int32_t head_dim = n_embd / n_head;
+    if (head_dim == 0) head_dim = 128;
+    const llama_tensor_info* o_info = tensor_any(model, "blk.0.attn_output");
+    if (o_info && o_info->shape.size() >= 1 && n_head > 0 &&
+        o_info->shape[0] % n_head == 0 && o_info->shape[0] / n_head > 0) {
+        head_dim = static_cast<int32_t>(o_info->shape[0] / n_head);
+    }
+
+    // Positional-embedding policy (arch-gated): only the classic
+    // GPT-2/GPT-J/BLOOM/GPT-bigcode family adds sinusoidal embeddings to the
+    // token embedding. Every RoPE arch derives position from RoPE on Q/K —
+    // adding embeddings there corrupts the input (at position 0 the sinusoid
+    // is [0,1,0,1,...], silently +1.0 on every odd dim).
+    llama_arch arch = model.meta().arch_id;
+    graph.embed.add_positional_embeddings =
+        arch == llama_arch::GPT2 || arch == llama_arch::GPTJ ||
+        arch == llama_arch::BLOOM || arch == llama_arch::GPT_BIGCODE;
+
+    // One rope spec for the whole stack (per-layer rope is a future axis).
+    RopeSpec rope;
+    rope.base = model.rope_freq_base();
+    rope.scale = model.rope_freq_scale();
+    if (model.rope_scaling_yarn()) {
+        rope.scaling = RopeScaling::YaRN;
+        // meta stores the YARN knobs as float; the spec keeps double for the
+        // frequency math (explicit promotion at the boundary).
+        rope.ext_factor = static_cast<double>(model.yarn_ext_factor());
+        rope.attn_factor = static_cast<double>(model.yarn_attn_factor());
+        rope.beta_fast = static_cast<double>(model.yarn_beta_fast());
+        rope.beta_slow = static_cast<double>(model.yarn_beta_slow());
+        rope.orig_ctx = model.rope_orig_ctx();
+    }
+
+    for (int32_t i = 0; i < n_layer; ++i) {
+        const std::string prefix = "blk." + std::to_string(i) + ".";
+        LayerSpec& layer = graph.layers[static_cast<size_t>(i)];
+        layer.attn.n_head = n_head;
+        layer.attn.n_head_kv = n_head_kv;
+        layer.attn.head_dim = head_dim;
+        layer.rope = rope;
+        layer.ffn.n_ff = model.n_ff();
+
+        // Block kind by weight presence — the same test the executor's
+        // is_shortconv_layer runs (a shortconv block stores
+        // shortconv.in_proj; an attention block stores attn_q).
+        if (has_tensor(model, prefix + "shortconv.in_proj")) {
+            layer.attn.kind = AttentionSpec::Kind::Shortconv;
+        }
+
+        // Per-head QK norm, by presence (the executor enforces both-or-neither
+        // at run time).
+        if (has_tensor(model, prefix + "attn_q_norm") &&
+            has_tensor(model, prefix + "attn_k_norm")) {
+            layer.qk_norm.kind = NormKind::RMS;
+        }
+
+        // Gated attention: a learned sigmoid gate on the attention output
+        // (attn_out = attn_out * sigmoid(W_gate @ x_normed)). Present in the
+        // gated-attention archs (muse-spark / muse-glimmer, qwen35 dense blocks,
+        // some Mistral-family models) — NOT in standard Qwen2/3, which have no
+        // attn_gate tensor. Detected by presence on Softmax layers only.
+        if (layer.attn.kind == AttentionSpec::Kind::Softmax &&
+            has_tensor(model, prefix + "attn_gate")) {
+            layer.attn.gate = true;
+        }
+    }
+
+    return graph;
+}
+
+}  // namespace tekom

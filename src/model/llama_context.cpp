@@ -1,5 +1,6 @@
 #include "tekom/model/llama_context.h"
 #include "tekom/model/llama_scheduler.h"
+#include "tekom/model/model_graph_builder.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/backend/backend_factory.h"
 #include "tekom/runtime/transformer_executor.h"
@@ -487,47 +488,30 @@ uint64_t llama_sampler::rng_next() {
 llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_size)
     : model_(model), ctx_size_(ctx_size)
 {
-    // Use defaults if model metadata is unavailable (demo mode)
-    int32_t n_layer = model->n_layer();
-    int32_t n_head_kv = model->n_head_kv();
-    int32_t n_embd = model->n_embd();
-    int32_t n_head = model->n_head();
-
-    if (n_layer == 0) n_layer = 1;
-    if (n_head_kv == 0) n_head_kv = 1;
-    if (n_embd == 0) n_embd = 128;
-    if (n_head == 0) n_head = 1;
-
-    int32_t head_dim = n_embd / n_head;
-    if (head_dim == 0) head_dim = 128;
-    // Some archs (e.g. MiniCPM) use a head_dim such that n_head*head_dim != n_embd:
-    // the QKV projection runs in a wider space (q_dim = n_head*head_dim) and the
-    // O projection maps it back to n_embd. Deriving head_dim as n_embd/n_head (the
-    // standard-Llama assumption) misconfigures QKV widths, RoPE, the attention
-    // scale, and the KV-cache size. Instead read the true attention width from the
-    // O projection's input dim (attn_output weight is [n_head*head_dim, n_embd],
-    // stored innermost-first -> shape[0] = n_head*head_dim) and divide by n_head.
-    // Falls back to n_embd/n_head when the tensor is absent (demo/synthetic models).
-    const llama_tensor_info* o_info = model->get_tensor_info("blk.0.attn_output.weight");
-    if (o_info && o_info->shape.size() >= 1 && n_head > 0 &&
-        o_info->shape[0] % n_head == 0 && o_info->shape[0] / n_head > 0) {
-        head_dim = static_cast<int32_t>(o_info->shape[0] / n_head);
-    }
-
-    // The context owns the paged KV cache; the executor attaches to it
-    // below (one view / block table / allocation for the whole request).
-    kv_cache_ = std::make_unique<llama_kv_cache_view>(n_layer, n_head_kv, head_dim, ctx_size);
-
-    if (model->kv_cache_type() != "f16") {
-        kv_cache_->set_cache_type(model->kv_cache_type());
-    }
-
     // ── Initialize the TransformerExecutor for real inference ──
     // The executor loads model weights and executes the full forward pass:
     //   Embedding → Transformer Layers → Final RMSNorm → LM Head → Logits
     // The backend is selected from the BackendFactory based on available
     // hardware (CUDA > Metal > CPU); CPU is the universal fallback.
     try {
+        // Build the model graph first: its specs drive the KV cache shape,
+        // the executor dims, and per-layer routing (block kind, QK norm,
+        // gate, rope params). Demo-mode defaults (a metadata-less model ->
+        // a runnable 1-layer graph) live in the builder.
+        ModelGraph graph = build_model_graph(*model);
+
+        // The context owns the paged KV cache; the executor attaches to it
+        // below (one view / block table / allocation for the whole request).
+        kv_cache_ = std::make_unique<llama_kv_cache_view>(
+            static_cast<int32_t>(graph.layers.size()) * graph.loop_factor,
+            graph.layers.empty() ? 0 : graph.layers[0].attn.n_head_kv,
+            graph.layers.empty() ? 0 : graph.layers[0].attn.head_dim,
+            ctx_size);
+
+        if (model->kv_cache_type() != "f16") {
+            kv_cache_->set_cache_type(model->kv_cache_type());
+        }
+
         // The executor stores a raw pointer to the backend, so the backend
         // must outlive the executor. The BackendFactory is a process-lifetime
         // singleton, which guarantees this.
@@ -549,46 +533,8 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
             executor_allocator_ = std::make_shared<CpuMemoryAllocator>();
         }
 
-        TransformerExecutorConfig exec_config;
-        exec_config.n_layer = n_layer;
-        exec_config.n_embd = n_embd;
-        exec_config.n_head = n_head;
-        exec_config.n_head_kv = n_head_kv;
-        exec_config.n_ff = model->n_ff();
-        exec_config.n_vocab = model->n_vocab();
-        exec_config.ctx_size = ctx_size;
-        exec_config.head_dim = head_dim;
-        exec_config.block_size = kv_cache_->block_size();
-        exec_config.rope_freq_base = model->rope_freq_base();
-        exec_config.rope_freq_scale = model->rope_freq_scale();
-        // LFM2 (and similar hybrid archs) use RoPE only — no additive
-        // sinusoidal positional embeddings — so suppress them. The shortconv/
-        // attention routing inside the executor is by weight presence, so no
-        // further arch-specific wiring is needed here.
-        exec_config.is_lfm2 = (model->meta().arch_id == llama_arch::LFM2);
-        // Positional-embedding policy is driven by the arch, not by "not LFM2":
-        // only the classic GPT-2/GPT-J/BLOOM/GPT-bigcode family adds positional
-        // embeddings to the token embedding.  Every RoPE-based arch (the entire
-        // Llama family, incl. MiniCPM5) derives position from RoPE applied to
-        // Q/K inside the attention blocks, so NO additive positional embedding
-        // may be added here — doing so corrupts the input (a classic failure:
-        // at position 0 the sinusoid is [0,1,0,1,...], silently +1.0 on every
-        // odd embedding dim).
-        llama_arch arch = model->meta().arch_id;
-        exec_config.add_positional_embeddings =
-            (arch == llama_arch::GPT2) || (arch == llama_arch::GPTJ) ||
-            (arch == llama_arch::BLOOM) || (arch == llama_arch::GPT_BIGCODE);
-        if (model->rope_scaling_yarn()) {
-            exec_config.rope_scaling_yarn = true;
-            exec_config.rope_yarn_ext_factor = model->yarn_ext_factor();
-            exec_config.rope_yarn_attn_factor = model->yarn_attn_factor();
-            exec_config.rope_yarn_beta_fast = model->yarn_beta_fast();
-            exec_config.rope_yarn_beta_slow = model->yarn_beta_slow();
-            exec_config.rope_orig_ctx = model->rope_orig_ctx();
-        }
-
         executor_ = std::make_unique<TransformerExecutor>(
-            exec_config, backend, executor_allocator_);
+            graph, ctx_size, kv_cache_->block_size(), backend, executor_allocator_);
 
         // Load model weights into the executor.
         // The WeightDispatcher maps GGUF tensor names (e.g., "tok_embeddings.weight")
@@ -601,7 +547,7 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
         executor_->attach_kv_cache(kv_cache_.get());
 
         std::cout << "[llama_context] TransformerExecutor initialized with "
-                  << n_layer << " layers, " << n_embd << " embd, "
+                  << graph.layers.size() << " layers, " << graph.embed.n_embd << " embd, "
                   << model->n_vocab() << " vocab, " << ctx_size << " ctx_size" << std::endl;
     } catch (const std::exception& e) {
         // A real model was requested (arch metadata present or any tensor

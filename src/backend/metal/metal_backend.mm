@@ -1760,8 +1760,13 @@ MetalBackend::MetalBackend() {
 MetalBackend::~MetalBackend() {
     // Clean up pipeline cache
     std::lock_guard<std::mutex> lock(pipeline_mutex_);
+    // ARC: each cache entry holds the +1 taken via __bridge_retained in
+    // compile_pipeline; transfer ownership to ARC and let it release once
+    // (pre-ARC this was an explicit [release], which ARC forbids).
     for (auto& pair : pipeline_cache_) {
-        [pair.second release];
+        id<MTLComputePipelineState> p =
+            (__bridge_transfer id<MTLComputePipelineState>)pair.second;
+        (void)p;  // released at end of iteration
     }
     pipeline_cache_.clear();
 }
@@ -1861,7 +1866,11 @@ void MetalBackend::compile_pipeline(const char* source, const char* function_nam
 
     {
         std::lock_guard<std::mutex> lock(pipeline_mutex_);
-        pipeline_cache_[cache_key] = (void*)pipeline;
+        // The header keeps the cache as void* (pure C++), so the cache takes
+        // an explicit +1 via __bridge_retained; ~MetalBackend releases each
+        // entry once. A plain (void*) cast would leave the cache entry
+        // dangling once the ARC-owned local `pipeline` is released at return.
+        pipeline_cache_[cache_key] = (__bridge_retained void*)pipeline;
     }
     std::cout << "[MetalBackend] Compiled '" << cache_key << "' pipeline." << std::endl;
 }
@@ -1919,7 +1928,7 @@ void MetalBackend::dispatch_flash_attention(
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("flash_attention_v2");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("flash_attention_v2");
     if (!pipeline) {
         std::cerr << "[MetalBackend] FlashAttention: Pipeline creation failed." << std::endl;
         return;
@@ -2029,7 +2038,7 @@ void MetalBackend::dispatch_paged_attention(
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("paged_attention_v1");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("paged_attention_v1");
     if (!pipeline) {
         std::cerr << "[MetalBackend] PagedAttention: Pipeline creation failed." << std::endl;
         return;
@@ -2116,7 +2125,7 @@ void MetalBackend::dispatch_fused_rms_norm_gemv(
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("fused_rms_norm_gemv");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("fused_rms_norm_gemv");
     if (!pipeline) {
         std::cerr << "[MetalBackend] FusedRMSNormGEMV: Pipeline creation failed." << std::endl;
         return;
@@ -2198,7 +2207,7 @@ void MetalBackend::dispatch_fused_add_swiglu(
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("fused_add_swiglu");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("fused_add_swiglu");
     if (!pipeline) {
         std::cerr << "[MetalBackend] FusedAddSwiGLU: Pipeline creation failed." << std::endl;
         return;
@@ -2266,7 +2275,7 @@ void MetalBackend::dispatch_add(const float* a, const float* b, float* c, int64_
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("add");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("add");
     if (!pipeline) {
         std::cerr << "[MetalBackend] Add: Pipeline creation failed." << std::endl;
         return;
@@ -2328,7 +2337,7 @@ void MetalBackend::dispatch_mul(const float* a, const float* b, float* c, int64_
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("mul");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("mul");
     if (!pipeline) {
         std::cerr << "[MetalBackend] Mul: Pipeline creation failed." << std::endl;
         return;
@@ -2390,7 +2399,7 @@ void MetalBackend::dispatch_fill(float value, float* data, int64_t n) {
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("fill");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("fill");
     if (!pipeline) {
         std::cerr << "[MetalBackend] Fill: Pipeline creation failed." << std::endl;
         return;
@@ -2449,7 +2458,7 @@ void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("matmul");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("matmul");
     if (!pipeline) {
         std::cerr << "[MetalBackend] MatMul: Pipeline creation failed." << std::endl;
         return;
@@ -2519,7 +2528,7 @@ void MetalBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_di
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("rms_norm");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("rms_norm");
     if (!pipeline) {
         std::cerr << "[MetalBackend] RMSNorm: Pipeline creation failed." << std::endl;
         return;
@@ -2580,7 +2589,7 @@ void MetalBackend::dispatch_rms_norm_with_weights(const float* x, const float* w
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("rms_norm_with_weights");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("rms_norm_with_weights");
     if (!pipeline) {
         std::cerr << "[MetalBackend] RMSNormWithWeights: Pipeline creation failed." << std::endl;
         return;
@@ -2646,7 +2655,7 @@ void MetalBackend::dispatch_swiglu(const float* x, const float* gate, float* y, 
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("swiglu");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("swiglu");
     if (!pipeline) {
         std::cerr << "[MetalBackend] SwiGLU: Pipeline creation failed." << std::endl;
         return;
@@ -2715,7 +2724,7 @@ void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positio
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("yarn_rope");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("yarn_rope");
     if (!pipeline) {
         std::cerr << "[MetalBackend] YaRN RoPE: Pipeline creation failed." << std::endl;
         return;
@@ -2791,7 +2800,7 @@ void MetalBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_0");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_0");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q4_0: Pipeline creation failed." << std::endl;
         return;
@@ -2861,7 +2870,7 @@ void MetalBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_0");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_0");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q8_0: Pipeline creation failed." << std::endl;
         return;
@@ -2928,7 +2937,7 @@ void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_fp8_e5m2");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_fp8_e5m2");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV FP8 E5M2: Pipeline creation failed." << std::endl;
         return;
@@ -2992,7 +3001,7 @@ void MetalBackend::dispatch_gemv_q8_0_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_0_raw");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_0_raw");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q8_0 raw: Pipeline creation failed." << std::endl;
         return;
@@ -3056,7 +3065,7 @@ void MetalBackend::dispatch_gemv_q4_0_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_0_raw");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_0_raw");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q4_0 raw: Pipeline creation failed." << std::endl;
         return;
@@ -3120,7 +3129,7 @@ void MetalBackend::dispatch_gemv_q4_k_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_k");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_k");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q4_K raw: Pipeline creation failed." << std::endl;
         return;
@@ -3182,7 +3191,7 @@ void MetalBackend::dispatch_gemv_q5_k_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q5_k");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q5_k");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q5_K raw: Pipeline creation failed." << std::endl;
         return;
@@ -3244,7 +3253,7 @@ void MetalBackend::dispatch_gemv_q6_k_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q6_k");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q6_k");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q6_K raw: Pipeline creation failed." << std::endl;
         return;
@@ -3306,7 +3315,7 @@ void MetalBackend::dispatch_gemv_q8_k_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_k");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_k");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q8_K raw: Pipeline creation failed." << std::endl;
         return;
@@ -3368,7 +3377,7 @@ void MetalBackend::dispatch_gemv_q2_k_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q2_k");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q2_k");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q2_K raw: Pipeline creation failed." << std::endl;
         return;
@@ -3430,7 +3439,7 @@ void MetalBackend::dispatch_gemv_q3_k_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q3_k");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q3_k");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q3_K raw: Pipeline creation failed." << std::endl;
         return;
@@ -3492,7 +3501,7 @@ void MetalBackend::dispatch_gemv_q4_1_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_1");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_1");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q4_1 raw: Pipeline creation failed." << std::endl;
         return;
@@ -3554,7 +3563,7 @@ void MetalBackend::dispatch_gemv_q5_0_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q5_0");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q5_0");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q5_0 raw: Pipeline creation failed." << std::endl;
         return;
@@ -3616,7 +3625,7 @@ void MetalBackend::dispatch_gemv_q5_1_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q5_1");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q5_1");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q5_1 raw: Pipeline creation failed." << std::endl;
         return;
@@ -3678,7 +3687,7 @@ void MetalBackend::dispatch_gemv_q8_1_raw(const uint8_t* A, const float* x, floa
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_1");
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_1");
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV Q8_1 raw: Pipeline creation failed." << std::endl;
         return;
@@ -3741,7 +3750,7 @@ void MetalBackend::dispatch_gemv_iq_raw(const char* pipeline_name, QuantType qua
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (id<MTLComputePipelineState>)get_or_create_pipeline(pipeline_name);
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline(pipeline_name);
     if (!pipeline) {
         std::cerr << "[MetalBackend] GEMV IQ raw (" << pipeline_name << "): Pipeline creation failed." << std::endl;
         return;

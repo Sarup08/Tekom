@@ -58,6 +58,13 @@ if(ENABLE_METAL)
         if(METAL_FRAMEWORK AND MPS_FRAMEWORK)
             find_library(FOUNDATION_FRAMEWORK Foundation)
             list(APPEND TEKOM_BACKEND_SOURCES src/backend/metal/metal_backend.mm)
+            # ARC: every dispatch function allocates its per-call MTLBuffers as
+            # locals. Without ARC those are never released — a prefill leaked
+            # several GiB of GPU buffers (watched: IOAccelerator grew to 5.7G).
+            # The void* pipeline_cache_ entries are managed explicitly via
+            # __bridge_retained (compile_pipeline) / __bridge_transfer (dtor).
+            set_source_files_properties(src/backend/metal/metal_backend.mm
+                PROPERTIES COMPILE_FLAGS "-fobjc-arc")
             list(APPEND TEKOM_LIBS ${METAL_FRAMEWORK} ${MPS_FRAMEWORK} ${FOUNDATION_FRAMEWORK} objc)
             list(APPEND TEKOM_DEFS HAVE_METAL=1)
             message(STATUS "Metal framework configured natively.")
@@ -108,6 +115,7 @@ target_link_libraries(tekom_ir PRIVATE tekom_core tekom_backend)
 add_library(tekom_model STATIC
     src/model/llama_model.cpp
     src/model/llama_context.cpp
+    src/model/model_graph_builder.cpp
 )
 target_link_libraries(tekom_model PRIVATE tekom_ir tekom_backend tekom_core)
 
@@ -191,6 +199,7 @@ add_library(tekom STATIC
     src/ir/hf_cache_resolver.cpp
     src/model/llama_model.cpp
     src/model/llama_context.cpp
+    src/model/model_graph_builder.cpp
     src/runtime/transformer_executor.cpp
     src/runtime/layer_scheduler.cpp
     src/runtime/metal_layer_scheduler.mm

@@ -78,9 +78,14 @@ public:
 
     /**
      * @brief Load all model weights with quantization awareness.
-     * @param model The model to load weights from
+     * @param model The model to load weights from. Non-const: after each
+     *        raw-only (quantized) tensor's device upload succeeds, its host
+     *        raw bytes are released (release_tensor) so host and device
+     *        copies don't co-reside for the whole upload (the 2x-file-size
+     *        load peak). FP32-resident host data is kept (model stays
+     *        re-loadable / inspectable).
      */
-    void load_weights(const llama_model& model);
+    void load_weights(llama_model& model);
 
     /**
      * @brief Map a GGUF tensor name to the executor's expected weight name.
@@ -160,6 +165,13 @@ private:
     // unload_weights().
     BufferPtr scratch_dequant_;
     size_t scratch_capacity_ = 0;
+
+    // Reusable host buffer for the M>1 matmul transpose (dispatch_gemm). A
+    // per-call local vector made malloc retain every freed large chunk — the
+    // arena grew to multiple GiB during a 1B prefill and was never returned to
+    // the OS. One member vector bounds host retention to the largest K*N ever
+    // seen. dispatch_gemm holds mutex_, so the buffer is not shared.
+    std::vector<float> transpose_scratch_;
 
     /**
      * @brief Allocate a device buffer with the allocator's device type.

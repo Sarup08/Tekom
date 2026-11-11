@@ -24,6 +24,7 @@
 #include "tekom/runtime/transformer_executor.h"
 #include "tekom/model/llama_context.h"
 #include "tekom/test/synthetic_model.h"
+#include "tekom/test/test_graph.h"
 #include "tekom/test/test_common.h"
 
 using namespace tekom;
@@ -93,14 +94,14 @@ static float max_abs_diff(const Tensor& a, const Tensor& b) {
 
 // Run the same prefill+decode workload on the given backend against the same
 // weights, and return the max element-wise difference vs the CPU reference logits.
-static float compare_gpu_loads(IBackend* backend, const llama_model* model,
-                               const TransformerExecutorConfig& cfg,
+static float compare_gpu_loads(IBackend* backend, llama_model* model,
+                               const ModelGraph& graph, int32_t ctx_size, int32_t block_size,
                                const llama_batch& prefill_batch,
                                const llama_batch& decode_batch,
                                const Tensor& cpu_prefill, const Tensor& cpu_decode) {
-    TransformerExecutor executor(cfg, backend, std::make_shared<CpuMemoryAllocator>());
+    TransformerExecutor executor(graph, ctx_size, block_size, backend, std::make_shared<CpuMemoryAllocator>());
     executor.load_weights(*model);
-    executor.init_kv_cache(cfg.ctx_size);
+    executor.init_kv_cache(ctx_size);
 
     Tensor gpu_prefill = executor.prefill(prefill_batch);
     Tensor gpu_decode = executor.decode(decode_batch);
@@ -206,25 +207,17 @@ TEST(test_weight_loading) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
 
     // The WeightDispatcher is private, so verify weights are loaded indirectly:
     // a prefill runs execute_attention/execute_ffn, which throw "weights not loaded"
     // if the dispatcher has no weights. A successful, finite, non-zero prefill
     // therefore proves the weights were loaded and used.
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     llama_batch batch = llama_batch::init(3, 1);
     batch.add_token(10, 0, 0, false);
@@ -266,20 +259,12 @@ TEST(test_prefill) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     // Run prefill with 4 tokens
     llama_batch batch = llama_batch::init(4, 1);
@@ -339,20 +324,12 @@ TEST(test_decode) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     // First, prefill to populate KV cache
     llama_batch prefill_batch = llama_batch::init(3, 1);
@@ -414,20 +391,12 @@ TEST(test_kv_cache_reuse) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     // Prefill 3 tokens
     llama_batch prefill_batch = llama_batch::init(3, 1);
@@ -443,7 +412,7 @@ TEST(test_kv_cache_reuse) {
 
     // Reset and re-prefill the same 3 tokens, then decode the same token
     executor.reset_kv_cache();
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     llama_batch prefill_batch2 = llama_batch::init(3, 1);
     prefill_batch2.add_token(10, 0, 0, false);
@@ -488,20 +457,12 @@ TEST(test_complete) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     std::vector<uint32_t> prompt = {10, 20, 30};
 
@@ -547,17 +508,9 @@ TEST(test_cpu_gpu_comparison) {
 
     auto model = SyntheticModel(config).create_model();
 
-    // Shared config + batches used by every backend path (identical inputs).
-    TransformerExecutorConfig cfg;
-    cfg.n_layer = config.n_layer;
-    cfg.n_embd = config.n_embd;
-    cfg.n_head = config.n_head;
-    cfg.n_head_kv = config.n_head_kv;
-    cfg.n_ff = config.n_ff;
-    cfg.n_vocab = config.n_vocab;
-    cfg.ctx_size = config.ctx_size;
-    cfg.head_dim = config.n_embd / config.n_head;
-    cfg.block_size = config.block_size;
+    // Shared graph + batches used by every backend path (identical inputs).
+    ModelGraph graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                       config.n_head_kv, config.n_ff, config.n_vocab);
 
     llama_batch prefill_batch = llama_batch::init(3, 1);
     prefill_batch.add_token(10, 0, 0, false);
@@ -573,9 +526,9 @@ TEST(test_cpu_gpu_comparison) {
         auto cpu_allocator = std::make_shared<CpuMemoryAllocator>();
         CpuBackend cpu_backend;
 
-        TransformerExecutor cpu_executor(cfg, &cpu_backend, cpu_allocator);
+        TransformerExecutor cpu_executor(graph, config.ctx_size, config.block_size, &cpu_backend, cpu_allocator);
         cpu_executor.load_weights(*model);
-        cpu_executor.init_kv_cache(cfg.ctx_size);
+        cpu_executor.init_kv_cache(config.ctx_size);
 
         cpu_prefill = cpu_executor.prefill(prefill_batch);
         CHECK(cpu_prefill.shape().size() == 3 * config.n_vocab);
@@ -588,9 +541,9 @@ TEST(test_cpu_gpu_comparison) {
         std::cout << "  CPU prefill/decode: OK (finite, non-zero)" << std::endl;
 
         // Determinism: a fresh executor with the same weights must reproduce the logits.
-        TransformerExecutor cpu_executor2(cfg, &cpu_backend, cpu_allocator);
+        TransformerExecutor cpu_executor2(graph, config.ctx_size, config.block_size, &cpu_backend, cpu_allocator);
         cpu_executor2.load_weights(*model);
-        cpu_executor2.init_kv_cache(cfg.ctx_size);
+        cpu_executor2.init_kv_cache(config.ctx_size);
         Tensor cpu_prefill2 = cpu_executor2.prefill(prefill_batch);
         CHECK(max_abs_diff(cpu_prefill, cpu_prefill2) < 1e-6f);
         std::cout << "  CPU deterministic (re-run identical)" << std::endl;
@@ -607,7 +560,7 @@ TEST(test_cpu_gpu_comparison) {
     if (MetalBackend::is_available()) {
         try {
             MetalBackend gpu_backend;
-            float diff = compare_gpu_loads(&gpu_backend, &*model, cfg, prefill_batch, decode_batch, cpu_prefill, cpu_decode);
+            float diff = compare_gpu_loads(&gpu_backend, &*model, graph, config.ctx_size, config.block_size, prefill_batch, decode_batch, cpu_prefill, cpu_decode);
             float scale = array_max_abs(static_cast<float*>(cpu_prefill.data_ptr()), cpu_prefill.shape().size());
             std::cout << "  GPU (Metal) vs CPU max abs diff: " << diff
                       << " (relative " << (diff / (scale + 1e-6f)) << ")" << std::endl;
@@ -623,7 +576,7 @@ TEST(test_cpu_gpu_comparison) {
     if (CudaBackend::is_available()) {
         try {
             CudaBackend gpu_backend;
-            float diff = compare_gpu_loads(&gpu_backend, &*model, cfg, prefill_batch, decode_batch, cpu_prefill, cpu_decode);
+            float diff = compare_gpu_loads(&gpu_backend, &*model, graph, config.ctx_size, config.block_size, prefill_batch, decode_batch, cpu_prefill, cpu_decode);
             float scale = array_max_abs(static_cast<float*>(cpu_prefill.data_ptr()), cpu_prefill.shape().size());
             std::cout << "  GPU (CUDA) vs CPU max abs diff: " << diff
                       << " (relative " << (diff / (scale + 1e-6f)) << ")" << std::endl;
@@ -661,20 +614,12 @@ TEST(test_attention_not_placeholder) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = config.n_layer;
-    exec_config.n_embd = config.n_embd;
-    exec_config.n_head = config.n_head;
-    exec_config.n_head_kv = config.n_head_kv;
-    exec_config.n_ff = config.n_ff;
-    exec_config.n_vocab = config.n_vocab;
-    exec_config.ctx_size = config.ctx_size;
-    exec_config.head_dim = config.n_embd / config.n_head;
-    exec_config.block_size = config.block_size;
+    ModelGraph graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                       config.n_head_kv, config.n_ff, config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, config.ctx_size, config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(config.ctx_size);
 
     // Run with different input tokens and verify outputs differ
     llama_batch batch1 = llama_batch::init(2, 1);
@@ -723,20 +668,12 @@ TEST(test_dimension_validation) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     // Valid prefill should succeed
     llama_batch batch = llama_batch::init(4, 1);
@@ -790,20 +727,12 @@ TEST(test_kv_cache_reset) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     // Freshly-initialized cache has no allocated blocks yet (all in the free
     // pool), so used memory is 0 until a forward pass allocates blocks.
@@ -814,7 +743,7 @@ TEST(test_kv_cache_reset) {
     CHECK(!executor.kv_cache_initialized());
 
     // Re-init should work
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
     CHECK(executor.kv_cache_memory_used() == 0);
 
     executor.reset_kv_cache();
@@ -842,20 +771,12 @@ TEST(test_rope_prefill) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     llama_batch batch = llama_batch::init(4, 1);
     batch.add_token(10, 0, 0, true);
@@ -903,20 +824,12 @@ TEST(test_rope_decode) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     llama_batch prefill_batch = llama_batch::init(3, 1);
     prefill_batch.add_token(10, 0, 0, false);
@@ -967,20 +880,12 @@ TEST(test_rope_gqa) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     llama_batch batch = llama_batch::init(4, 1);
     batch.add_token(10, 0, 0, true);
@@ -1028,20 +933,12 @@ TEST(test_rope_mqa) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     llama_batch batch = llama_batch::init(4, 1);
     batch.add_token(10, 0, 0, true);
@@ -1089,20 +986,12 @@ TEST(test_rope_nonzero_positions) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     llama_batch batch_nonzero = llama_batch::init(4, 1);
     batch_nonzero.add_token(10, 10, 0, true);
@@ -1119,7 +1008,7 @@ TEST(test_rope_nonzero_positions) {
     try {
         Tensor logits_nonzero = executor.prefill(batch_nonzero);
         executor.reset_kv_cache();
-        executor.init_kv_cache(exec_config.ctx_size);
+        executor.init_kv_cache(syn_config.ctx_size);
         Tensor logits_zero = executor.prefill(batch_zero);
 
         auto* ptr_nonzero = static_cast<float*>(logits_nonzero.data_ptr());
@@ -1158,20 +1047,12 @@ TEST(test_rope_multi_layer) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     llama_batch batch = llama_batch::init(4, 1);
     batch.add_token(10, 0, 0, true);
@@ -1270,21 +1151,13 @@ TEST(test_rope_numerical) {
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
-    TransformerExecutorConfig exec_config;
-    exec_config.n_layer = syn_config.n_layer;
-    exec_config.n_embd = syn_config.n_embd;
-    exec_config.n_head = syn_config.n_head;
-    exec_config.n_head_kv = syn_config.n_head_kv;
-    exec_config.n_ff = syn_config.n_ff;
-    exec_config.n_vocab = syn_config.n_vocab;
-    exec_config.ctx_size = syn_config.ctx_size;
-    exec_config.head_dim = syn_config.n_embd / syn_config.n_head;
-    exec_config.block_size = syn_config.block_size;
-    exec_config.rope_freq_base = freq_base;
+    ModelGraph graph = make_test_graph(syn_config.n_layer, syn_config.n_embd, syn_config.n_head,
+                                       syn_config.n_head_kv, syn_config.n_ff, syn_config.n_vocab);
+    graph.layers[0].rope.base = freq_base;
 
-    TransformerExecutor executor(exec_config, &backend, allocator);
+    TransformerExecutor executor(graph, syn_config.ctx_size, syn_config.block_size, &backend, allocator);
     executor.load_weights(*model);
-    executor.init_kv_cache(exec_config.ctx_size);
+    executor.init_kv_cache(syn_config.ctx_size);
 
     llama_batch batch = llama_batch::init(n_tokens, 1);
     batch.add_token(10, 0, 0, true);
@@ -1298,7 +1171,7 @@ TEST(test_rope_numerical) {
         int64_t total = n_tokens * 1000;
 
         executor.reset_kv_cache();
-        executor.init_kv_cache(exec_config.ctx_size);
+        executor.init_kv_cache(syn_config.ctx_size);
         Tensor logits2 = executor.prefill(batch);
         auto* logits_ptr2 = static_cast<float*>(logits2.data_ptr());
 

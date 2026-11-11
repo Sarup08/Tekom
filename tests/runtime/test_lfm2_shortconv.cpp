@@ -11,6 +11,7 @@
 // Run: ctest --output-on-failure
 #include "tekom/runtime/transformer_executor.h"
 #include "tekom/model/llama_model.h"
+#include "tekom/model/model_graph_builder.h"
 #include "tekom/backend/cpu/cpu_backend.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
 
@@ -36,7 +37,6 @@ constexpr int64_t F = 8;   // n_ff
 constexpr int64_t T = 5;   // n_tokens (also n_vocab for the tiny test)
 constexpr int64_t N = 4;   // n_head
 constexpr int64_t KV = 4;  // n_head_kv (== n_head: no GQA)
-constexpr int64_t HD = 2;  // head_dim = E / N (even)
 constexpr int64_t L = 2;   // n_layer (one shortconv block + one attention block)
 
 // Deterministic pseudo-random in [-1, 1) from an integer seed (xorshift).
@@ -119,29 +119,16 @@ std::shared_ptr<llama_model> build_model() {
     return model;
 }
 
-TransformerExecutorConfig make_config() {
-    TransformerExecutorConfig c;
-    c.n_layer = L;
-    c.n_embd = static_cast<int32_t>(E);
-    c.n_head = static_cast<int32_t>(N);
-    c.n_head_kv = static_cast<int32_t>(KV);
-    c.n_ff = static_cast<int32_t>(F);
-    c.n_vocab = static_cast<int32_t>(T);
-    c.ctx_size = 32;
-    c.head_dim = static_cast<int32_t>(HD);
-    c.block_size = 4;
-    c.is_lfm2 = true;
-    c.add_positional_embeddings = false;
-    return c;
-}
-
-std::shared_ptr<TransformerExecutor> make_executor(const llama_model& model) {
+std::shared_ptr<TransformerExecutor> make_executor(llama_model& model) {
     static CpuBackend backend;  // must outlive the executor
     auto allocator = std::make_shared<CpuMemoryAllocator>();
-    auto cfg = make_config();
-    auto exec = std::make_shared<TransformerExecutor>(cfg, &backend, allocator);
+    // Build the graph from the model itself: the builder detects the
+    // shortconv block by weight presence (shortconv.in_proj) and the rest of
+    // the dims from meta — the same path llama_context takes.
+    ModelGraph graph = build_model_graph(model);
+    auto exec = std::make_shared<TransformerExecutor>(graph, 32, 4, &backend, allocator);
     exec->load_weights(model);
-    exec->init_kv_cache(cfg.ctx_size);
+    exec->init_kv_cache(32);
     return exec;
 }
 
