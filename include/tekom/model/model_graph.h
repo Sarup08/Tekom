@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace tekom {
@@ -95,6 +97,11 @@ struct ModelGraph {
     float norm_eps = 1e-6f;         // LayerNorm epsilon (GGUF attention.layer_norm_eps)
     HeadSpec head;
     int32_t loop_factor = 1;        // >1 = stack repeated, weights shared (Dory)
+    // Naming axis: gguf tensor name -> executor weight name, applied by the
+    // weight dispatcher after the ".weight" suffix strip. The builder fills
+    // the arch's rules (base rule for every arch: tok_embeddings ->
+    // token_embd); an empty map passes names through unchanged.
+    std::unordered_map<std::string, std::string> name_map;
 };
 
 }  // namespace tekom

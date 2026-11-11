@@ -19,6 +19,9 @@ inline ModelGraph make_test_graph(int32_t n_layer, int32_t n_embd, int32_t n_hea
     g.embed.n_embd = n_embd;
     g.embed.n_vocab = n_vocab;
     g.final_norm.kind = NormKind::RMS;
+    // Same base naming rule the real builder fills (SyntheticModel injects
+    // "tok_embeddings.weight").
+    g.name_map["tok_embeddings"] = "token_embd";
     if (head_dim <= 0) head_dim = n_embd / n_head;
     g.layers.resize(static_cast<size_t>(n_layer));
     for (auto& layer : g.layers) {

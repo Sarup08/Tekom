@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <unordered_map>
 #include <cstdint>
 
 #include "tekom/core/memory.h"
@@ -84,20 +85,12 @@ public:
      *        copies don't co-reside for the whole upload (the 2x-file-size
      *        load peak). FP32-resident host data is kept (model stays
      *        re-loadable / inspectable).
+     * @param name_map gguf-name -> executor-name renames, applied after the
+     *        ".weight" suffix strip (the ModelGraph's naming axis; an empty
+     *        map passes names through unchanged).
      */
-    void load_weights(llama_model& model);
-
-    /**
-     * @brief Map a GGUF tensor name to the executor's expected weight name.
-     *
-     * GGUF files store weights with names like "tok_embeddings.weight" and
-     * "blk.0.attn_q.weight". The TransformerExecutor expects names like
-     * "token_embd" and "blk.0.attn_q". This method performs the conversion.
-     *
-     * @param gguf_name Original GGUF tensor name
-     * @return Executor-compatible weight name
-     */
-    static std::string gguf_to_executor_name(const std::string& gguf_name);
+    void load_weights(llama_model& model,
+                      const std::unordered_map<std::string, std::string>& name_map = {});
 
     /**
      * @brief Dispatch a GEMM operation with automatic quantization handling.

@@ -130,6 +130,12 @@ ModelGraph build_model_graph(const llama_model& model) {
         }
     }
 
+    // Naming axis: per-arch GGUF->executor tensor renames (applied by the
+    // dispatcher after the ".weight" strip). Every arch uses the standard
+    // embedding name; non-standard-name archs add entries here — data, not
+    // dispatcher code.
+    graph.name_map["tok_embeddings"] = "token_embd";
+
     return graph;
 }
 

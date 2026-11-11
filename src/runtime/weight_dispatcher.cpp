@@ -47,7 +47,9 @@ WeightDispatcher::WeightDispatcher(
     }
 }
 
-void WeightDispatcher::load_weights(llama_model& model) {
+void WeightDispatcher::load_weights(
+    llama_model& model,
+    const std::unordered_map<std::string, std::string>& name_map) {
     std::lock_guard<std::mutex> lock(mutex_);
 
     std::cout << "[WeightDispatcher] Loading weights with quantization awareness..." << std::endl;
@@ -70,10 +72,19 @@ void WeightDispatcher::load_weights(llama_model& model) {
             continue;
         }
 
-        // Map GGUF tensor name to executor-expected name.
-        // GGUF stores: "tok_embeddings.weight", "blk.0.attn_q.weight"
-        // Executor expects: "token_embd", "blk.0.attn_q"
-        std::string exec_name = gguf_to_executor_name(name);
+        // Executor-expected name: strip the trailing ".weight" suffix (GGUF
+        // stores "tok_embeddings.weight", "blk.0.attn_q.weight"; the executor
+        // expects "token_embd", "blk.0.attn_q"), then apply the graph's
+        // per-arch name renames (name_map; empty = pass-through).
+        std::string exec_name = name;
+        constexpr const char* kWeightSuffix = ".weight";
+        if (exec_name.size() > strlen(kWeightSuffix) &&
+            exec_name.compare(exec_name.size() - strlen(kWeightSuffix), strlen(kWeightSuffix),
+                              kWeightSuffix) == 0) {
+            exec_name = exec_name.substr(0, exec_name.size() - strlen(kWeightSuffix));
+        }
+        auto map_it = name_map.find(exec_name);
+        if (map_it != name_map.end()) exec_name = map_it->second;
         load_single_weight(exec_name, *tensor_info, *weight_data);
         // Upload succeeded -> for raw-only (quantized) tensors the host raw
         // bytes were the upload source and are now redundant. Release them
@@ -88,24 +99,6 @@ void WeightDispatcher::load_weights(llama_model& model) {
     }
 
     std::cout << "[WeightDispatcher] Loaded " << weights_.size() << " weight tensors." << std::endl;
-}
-
-std::string WeightDispatcher::gguf_to_executor_name(const std::string& gguf_name) {
-    // Strip trailing ".weight" suffix if present (e.g., "tok_embeddings.weight" → "tok_embeddings")
-    std::string name = gguf_name;
-    constexpr const char* kWeightSuffix = ".weight";
-    if (name.size() > strlen(kWeightSuffix) &&
-        name.compare(name.size() - strlen(kWeightSuffix), strlen(kWeightSuffix), kWeightSuffix) == 0)
-    {
-        name = name.substr(0, name.size() - strlen(kWeightSuffix));
-    }
-
-    // Map "tok_embeddings" → "token_embd" (executor convention)
-    if (name == "tok_embeddings") {
-        name = "token_embd";
-    }
-
-    return name;
 }
 
 void WeightDispatcher::load_single_weight(

@@ -1348,7 +1348,7 @@ TEST(fused_qkv_matches_split) {
         const auto* qw = model->get_weight_data(p + "attn_q.weight");
         const auto* kw = model->get_weight_data(p + "attn_k.weight");
         const auto* vw = model->get_weight_data(p + "attn_v.weight");
-        std::vector<float> fused(static_cast<size_t>(row) * n_embd);
+        std::vector<float> fused(static_cast<size_t>(row * n_embd));
         for (int64_t c = 0; c < q_dim; ++c) {
             std::copy(qw->begin() + c * n_embd, qw->begin() + (c + 1) * n_embd,
                       fused.begin() + c * n_embd);
@@ -1446,6 +1446,72 @@ TEST(pos_embd_out_of_range_throws) {
         threw = true;
     }
     CHECK(threw);
+}
+
+// ============================================================================
+// Naming axis: the graph's name_map renames non-standard GGUF tensor names
+// when the dispatcher loads (wte -> token_embd). Without the rule the token
+// lookup must fail loudly.
+// ============================================================================
+
+TEST(weight_name_map_rename) {
+    SyntheticModel::Config config;
+    config.n_layer = 1;
+    config.n_embd = 32;
+    config.n_head = 4;
+    config.n_head_kv = 4;
+    config.n_ff = 64;
+    config.n_vocab = 100;
+    config.ctx_size = 64;
+    config.block_size = 8;
+
+    auto model = SyntheticModel(config).create_model();
+    // Also store the embedding table under a non-standard name ("wte"); the
+    // name_map decides which tensor becomes "token_embd".
+    const auto* tok = model->get_weight_data("tok_embeddings.weight");
+    model->set_weight_data("wte.weight", {config.n_embd, config.n_vocab}, *tok);
+
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    // With the rename rule, the table loads as "token_embd" and prefill works.
+    {
+        ModelGraph graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                           config.n_head_kv, config.n_ff, config.n_vocab);
+        graph.name_map.erase("tok_embeddings");
+        graph.name_map["wte"] = "token_embd";
+        TransformerExecutor executor(graph, config.ctx_size, config.block_size, &backend,
+                                     allocator);
+        executor.load_weights(*model);
+        executor.init_kv_cache(config.ctx_size);
+
+        llama_batch batch = llama_batch::init(2, 1);
+        batch.add_token(1, 0, 0, true);
+        batch.add_token(2, 1, 0, true);
+        Tensor logits = executor.prefill(batch);
+        CHECK(arrays_nonzero(static_cast<const float*>(logits.data_ptr()),
+                             2 * config.n_vocab));
+    }
+
+    // Without the rule the table is stored as "wte": the token lookup must
+    // fail loudly instead of reading a null pointer.
+    {
+        ModelGraph bad_graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                               config.n_head_kv, config.n_ff, config.n_vocab);
+        bad_graph.name_map.clear();
+        TransformerExecutor executor(bad_graph, config.ctx_size, config.block_size, &backend,
+                                     allocator);
+        executor.load_weights(*model);
+        bool threw = false;
+        try {
+            llama_batch batch = llama_batch::init(1, 1);
+            batch.add_token(1, 0, 0, true);
+            executor.prefill(batch);
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        CHECK(threw);
+    }
 }
 
 TEST_MAIN();

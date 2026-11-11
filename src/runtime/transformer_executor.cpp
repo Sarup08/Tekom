@@ -319,7 +319,7 @@ std::shared_ptr<AsyncHandle> TransformerExecutor::find_async_op(uint64_t op_id) 
 
 void TransformerExecutor::load_weights(llama_model& model) {
     LOG_INFO("Loading weights via WeightDispatcher...");
-    weight_dispatcher_->load_weights(model);
+    weight_dispatcher_->load_weights(model, graph_.name_map);
     LOG_INFO("Weight loading complete.");
 }
 
