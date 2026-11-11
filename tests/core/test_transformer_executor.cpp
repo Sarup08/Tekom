@@ -1000,6 +1000,55 @@ TEST(rope_numerical) {
 }
 
 // ============================================================================
+// LayerNorm Numerical Validation
+// ============================================================================
+
+TEST(layer_norm_numerical) {
+    // Locks in the ggml_norm convention layer_norm_row must use: mean-center,
+    // POPULATION variance (no Bessel correction), scale = 1/sqrt(var + eps),
+    // then affine gamma* + beta. Reference computed in double (independent of
+    // the float implementation) — for x={1,2,3,4}, mean=2.5, var=1.25 exactly.
+    const float eps = 1e-5f;
+    const float x[4] = {1.0f, 2.0f, 3.0f, 4.0f};
+    const float gamma[4] = {2.0f, -1.0f, 0.5f, 3.0f};
+    const float beta[4] = {0.1f, 0.2f, 0.3f, 0.4f};
+
+    const double mean = 2.5;
+    const double var = 1.25;
+    const double scale = 1.0 / std::sqrt(var + static_cast<double>(eps));
+
+    float out[4];
+    TransformerExecutor::layer_norm_row(x, gamma, beta, out, 4, eps);
+    bool ok = true;
+    for (int i = 0; i < 4; ++i) {
+        const double ref = (static_cast<double>(x[i]) - mean) * scale *
+                           static_cast<double>(gamma[i]) + static_cast<double>(beta[i]);
+        ok = ok && std::abs(static_cast<double>(out[i]) - ref) < 1e-4;
+    }
+    CHECK(ok);
+
+    // beta=nullptr (bias-less arch): no shift added.
+    float no_beta[4];
+    TransformerExecutor::layer_norm_row(x, gamma, nullptr, no_beta, 4, eps);
+    bool ok2 = true;
+    for (int i = 0; i < 4; ++i) {
+        const double ref = (static_cast<double>(x[i]) - mean) * scale *
+                           static_cast<double>(gamma[i]);
+        ok2 = ok2 && std::abs(static_cast<double>(no_beta[i]) - ref) < 1e-4;
+    }
+    CHECK(ok2);
+
+    // Mean-centering property: with gamma=1, beta=0 the normalized row has
+    // mean ~0 (this is what distinguishes LayerNorm from RMSNorm).
+    const float ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    float centered[4];
+    TransformerExecutor::layer_norm_row(x, ones, nullptr, centered, 4, eps);
+    double csum = 0.0;
+    for (int i = 0; i < 4; ++i) csum += static_cast<double>(centered[i]);
+    CHECK(std::abs(csum / 4.0) < 1e-4);
+}
+
+// ============================================================================
 // YaRN RoPE Numerical Validation
 // ============================================================================
 

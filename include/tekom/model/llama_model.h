@@ -151,6 +151,7 @@ struct llama_model_meta {
     int32_t n_head = 0;
     int32_t n_head_kv = 0;
     int32_t n_ff = 0;
+    float norm_eps = 1e-6f;   // LayerNorm epsilon (GGUF attention.layer_norm_eps)
     float freq_base = 10000.0f;
     float freq_scale = 1.0f;
     float rope_scaling_yarn_ext_factor = -1.0f;

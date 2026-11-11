@@ -572,13 +572,15 @@ void TransformerExecutor::execute_attention(
             " has no FP32 view (quantized norm weights are not supported)");
     }
     const float* attn_norm_w = static_cast<const float*>(attn_norm->gpu_tensor.data_ptr());
-    // The RMSNormed input is identical for all three QKV projections (same
-    // input_ptr and attn_norm_w), so normalize ONCE; the old code re-ran the
-    // full n_tokens*n_embd RMSNorm per projection (3x the work, 3x scratch).
+    // LayerNorm archs (GPT-2) also store a norm bias (attn_norm_b); RMS archs
+    // have none. The normed input is identical for all three QKV projections
+    // (same input_ptr and norm weights), so normalize ONCE; the old code re-ran
+    // the full n_tokens*n_embd norm per projection (3x the work, 3x scratch).
+    const float* attn_norm_b = weight_bias_data(prefix + "attn_norm_b");
     Tensor normed = allocate_scratch({n_tokens, n_embd});
     float* normed_ptr = static_cast<float*>(normed.data_ptr());
-    backend_->dispatch_rms_norm_with_weights(input_ptr, attn_norm_w, normed_ptr,
-                                             n_tokens, n_embd);
+    apply_stage_norm(layer.pre_norm, input_ptr, attn_norm_w, attn_norm_b, normed_ptr,
+                     n_tokens, n_embd);
     // Per-projection output width: Q is n_embd; K/V are n_kv_heads*head_dim for
     // GQA (e.g. Llama-2-7B: 16 q heads, 2 kv heads -> K/V width 256, not n_embd).
     // Passing n_embd for K/V over-reads the (n_embd, n_kv_heads*head_dim) weight
@@ -807,16 +809,18 @@ void TransformerExecutor::execute_ffn(
         throw std::runtime_error("FFN weights not loaded for layer " + std::to_string(layer_idx));
     }
 
+    const LayerSpec& layer = layer_spec(layer_idx);
     int64_t n_embd = graph_.embed.n_embd;
-    int64_t n_ff = layer_spec(layer_idx).ffn.n_ff;
+    int64_t n_ff = layer.ffn.n_ff;
     int64_t n_tokens = input.shape().dims[0];
 
     if (n_ff == 0) {
         throw std::runtime_error("n_ff must be > 0 for FFN");
     }
 
-    LOG_INFO("FFN: RMSNorm");
-    // Step 1: RMSNorm with learned weights via backend dispatch
+    LOG_INFO("FFN: stage norm");
+    // Step 1: stage norm (RMS via backend kernel, or host LayerNorm for GPT-2)
+    // with learned weights.
     Tensor normed = allocate_scratch(input.shape());
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
     float* normed_ptr = static_cast<float*>(normed.data_ptr());
@@ -827,7 +831,8 @@ void TransformerExecutor::execute_ffn(
             " has no FP32 view (quantized norm weights are not supported)");
     }
     const float* norm_w = static_cast<const float*>(ffn_norm->gpu_tensor.data_ptr());
-    backend_->dispatch_rms_norm_with_weights(input_ptr, norm_w, normed_ptr, n_tokens, n_embd);
+    const float* norm_b = weight_bias_data(prefix + "ffn_norm_b");
+    apply_stage_norm(layer.pre_norm, input_ptr, norm_w, norm_b, normed_ptr, n_tokens, n_embd);
 
     LOG_INFO("FFN: gate/up proj");
     // Step 2-3: gate_proj and up_proj
@@ -901,6 +906,33 @@ void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k,
             backend_->dispatch_rms_norm_with_weights(head, kw, head, 1, head_dim);
         }
     }
+}
+
+const float* TransformerExecutor::weight_bias_data(const std::string& name) {
+    const auto* w = weight_dispatcher_->get_weight(name);
+    if (!w) return nullptr;  // absent -> no bias for this arch
+    // Bias/norm vectors are F32 in real GGUFs; a quantized one has no FP32
+    // view — fail loudly rather than read a null pointer.
+    if (w->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+        throw std::runtime_error(name + " has no FP32 view (quantized bias not supported)");
+    }
+    return static_cast<const float*>(w->gpu_tensor.data_ptr());
+}
+
+void TransformerExecutor::apply_stage_norm(const NormSpec& spec, const float* in,
+                                           const float* gamma, const float* beta,
+                                           float* out, int64_t n_tokens, int64_t n_embd) {
+    if (spec.kind == NormKind::LayerNorm) {
+        // Host loop (RoPE/pos-emb precedent: data_ptr is host-visible on all
+        // backends, incl. Metal unified memory). No backend LN kernel exists.
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            layer_norm_row(in + t * n_embd, gamma, beta, out + t * n_embd, n_embd,
+                           graph_.norm_eps);
+        }
+        return;
+    }
+    // RMS (default for every current RMS arch) — backend kernel with weights.
+    backend_->dispatch_rms_norm_with_weights(in, gamma, out, n_tokens, n_embd);
 }
 
 void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& input, Tensor& output) {
@@ -993,6 +1025,31 @@ void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& inp
     backend_->dispatch_add(input_ptr, out_ptr, output_ptr, n_tokens * n_embd);
 
     LOG_INFO("Shortconv layer %d complete (l_cache=%ld)", layer_idx, (long)l_cache);
+}
+
+void TransformerExecutor::layer_norm_row(const float* x, const float* gamma,
+                                         const float* beta, float* out, int64_t n,
+                                         float eps)
+{
+    // ggml_norm convention (ggml-cpu/ops.cpp): mean then population variance
+    // (no Bessel correction), scale = 1/sqrt(var + eps). The affine gamma*+beta
+    // is applied separately here (llama.cpp's build_norm keeps it as its own
+    // mul/add ops); beta is optional (nullptr for bias-less archs).
+    float sum = 0.0f;
+    for (int64_t d = 0; d < n; ++d) sum += x[d];
+    const float mean = sum / static_cast<float>(n);
+    float var = 0.0f;
+    for (int64_t d = 0; d < n; ++d) {
+        const float v = x[d] - mean;
+        var += v * v;
+    }
+    var /= static_cast<float>(n);
+    const float scale = 1.0f / std::sqrt(var + eps);
+    for (int64_t d = 0; d < n; ++d) {
+        float y = (x[d] - mean) * scale * gamma[d];
+        if (beta) y += beta[d];
+        out[d] = y;
+    }
 }
 
 void TransformerExecutor::apply_rope(
@@ -1284,35 +1341,50 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
 
     float* data_ptr = static_cast<float*>(hidden_states.data_ptr());
 
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        const float* row = data_ptr + t * n_embd;
-        float* out_row = data_ptr + t * n_embd;
-        backend_->dispatch_rms_norm(row, out_row, n_embd);
-    }
-
-    // Multiply by learned final-norm weight. GGUF names it "output_norm";
-    // some formats use "rms_norm" — try both. (The old code only looked for
-    // "rms_norm", so real Llama GGUFs silently skipped the learned final-norm
-    // scale -> distorted final hidden state -> wrong logits.)
+    // Learned final-norm weight. GGUF names it "output_norm"; some formats use
+    // "rms_norm" — try both. (The old code only looked for "rms_norm", so real
+    // Llama GGUFs silently skipped the learned final-norm scale -> distorted
+    // final hidden state -> wrong logits.)
     const auto* norm_weight = weight_dispatcher_->get_weight("output_norm");
     if (!norm_weight) norm_weight = weight_dispatcher_->get_weight("rms_norm");
+    const float* gamma = nullptr;
     if (norm_weight) {
         // Norm vectors are F32 in real GGUFs; fail loudly on a quantized norm
         // instead of reading a null pointer.
         if (norm_weight->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
-            throw std::runtime_error("final rms norm has no FP32 view "
+            throw std::runtime_error("final norm has no FP32 view "
                 "(quantized norm weights are not supported)");
         }
-        const float* w = static_cast<const float*>(norm_weight->gpu_tensor.data_ptr());
+        gamma = static_cast<const float*>(norm_weight->gpu_tensor.data_ptr());
+    }
+    // GPT-2 (LayerNorm) also stores an output bias (output_norm_b); RMS archs
+    // have none.
+    const float* beta = weight_bias_data("output_norm_b");
+
+    if (graph_.final_norm.kind == NormKind::LayerNorm) {
+        if (!gamma) {
+            throw std::runtime_error("final LayerNorm requires output_norm weights");
+        }
         for (int64_t t = 0; t < n_tokens; ++t) {
-            float* row = data_ptr + t * n_embd;
-            for (int64_t d = 0; d < n_embd; ++d) {
-                row[d] *= w[d];
+            layer_norm_row(data_ptr + t * n_embd, gamma, beta, data_ptr + t * n_embd,
+                           n_embd, graph_.norm_eps);
+        }
+    } else {
+        // RMS: normalize (no weights) then scale by the learned gamma.
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            backend_->dispatch_rms_norm(data_ptr + t * n_embd, data_ptr + t * n_embd, n_embd);
+        }
+        if (gamma) {
+            for (int64_t t = 0; t < n_tokens; ++t) {
+                float* row = data_ptr + t * n_embd;
+                for (int64_t d = 0; d < n_embd; ++d) {
+                    row[d] *= gamma[d];
+                }
             }
         }
     }
 
-    LOG_INFO("Final RMSNorm: %d tokens, embd=%d", n_tokens, n_embd);
+    LOG_INFO("Final norm: %d tokens, embd=%d", n_tokens, n_embd);
 }
 
 // ── LM Head Projection ─────────────────────────────────────────────────

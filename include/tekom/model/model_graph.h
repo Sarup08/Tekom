@@ -20,9 +20,10 @@ namespace tekom {
 // Kinds below cover what current builders emit. MoE/MLA/linear-attn/SSM
 // kinds are added as those archs enter scope (Milestone 5/6), not now.
 
-// Norm applied at a stage (per-head QK norm, final norm). LayerNorm is the
-// only kind pending (BERT track).
-enum class NormKind { None, RMS };
+// Norm applied at a stage (per-head QK norm, pre-projection stage norm, final
+// norm). RMS = RMSNorm (Llama/Qwen family, no mean-centering, no bias);
+// LayerNorm = mean-centered with an affine gamma+beta (GPT-2 and friends).
+enum class NormKind { None, RMS, LayerNorm };
 
 struct NormSpec {
     NormKind kind = NormKind::None;
@@ -64,8 +65,10 @@ struct AttentionSpec {
 
 struct FFNSpec {
     int32_t n_ff = 0;
-    // All current archs use SwiGLU; add an activation knob when a GELU arch
-    // enters scope (none do today).
+    // SwiGLU = gated (h = down @ (swish(gate@x) ⊙ up@x), Llama/Qwen family).
+    // GELU = plain GPT-2 FFN (h = down @ gelu(up@x + up_b) + down_b; no gate
+    // tensor, biases present).
+    enum class Act { SwiGLU, GELU } act = Act::SwiGLU;
 };
 
 struct LayerSpec {
@@ -73,6 +76,8 @@ struct LayerSpec {
     FFNSpec ffn;
     RopeSpec rope;
     NormSpec qk_norm;             // per-head RMSNorm on q/k before RoPE (Qwen/Gemma)
+    NormSpec pre_norm{NormKind::RMS};  // attn/FFN stage norm (default RMS; GPT-2
+                                       // sets LayerNorm — gamma+beta, no RoPE family)
     double attn_out_scale = 1.0;  // Gemma "s" factor on the attention output
 };
 
@@ -84,6 +89,7 @@ struct ModelGraph {
     EmbedSpec embed;
     std::vector<LayerSpec> layers;  // one per block, run in order
     NormSpec final_norm;            // builder sets explicitly (RMS for all today)
+    float norm_eps = 1e-6f;         // LayerNorm epsilon (GGUF attention.layer_norm_eps)
     HeadSpec head;
     int32_t loop_factor = 1;        // >1 = stack repeated, weights shared (Dory)
 };

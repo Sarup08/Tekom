@@ -503,6 +503,21 @@ private:
      */
     void apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens);
 
+    /**
+     * @brief attn/FFN stage norm: RMSNorm via the backend kernel (all current
+     *        RMS archs), or host LayerNorm when `spec` is LayerNorm (GPT-2).
+     *        `gamma` is the learned scale (attn_norm / ffn_norm), `beta` the
+     *        learned shift (attn_norm_b / ffn_norm_b) or nullptr.
+     */
+    void apply_stage_norm(const NormSpec& spec, const float* in, const float* gamma,
+                          const float* beta, float* out, int64_t n_tokens, int64_t n_embd);
+
+    /**
+     * @brief FP32 data of an optional bias vector, or nullptr when absent.
+     *        Fails loudly if present but quantized (no FP32 view).
+     */
+    const float* weight_bias_data(const std::string& name);
+
 public:
     /**
      * @brief Apply RoPE to Q and K tensors. Public (rather than private) so
@@ -515,6 +530,15 @@ public:
      */
     void apply_rope(Tensor& q, Tensor& k, const std::vector<int32_t>& positions,
                     int64_t n_tokens, const LayerSpec& layer);
+
+    /**
+     * @brief Host LayerNorm over one row: (x - mean) / sqrt(var + eps) * gamma
+     *        + beta, with `var` the population variance (ggml_norm convention).
+     *        `beta` may be nullptr (arch without a norm bias). Public so the
+     *        math is unit-testable in isolation (see tests/runtime/test_gpt2_executor).
+     */
+    static void layer_norm_row(const float* x, const float* gamma, const float* beta,
+                               float* out, int64_t n, float eps);
 
 private:
     /**

@@ -36,6 +36,7 @@ ModelGraph build_model_graph(const llama_model& model) {
     ModelGraph graph;
     graph.embed.n_embd = n_embd;
     graph.embed.n_vocab = model.n_vocab();
+    graph.norm_eps = model.meta().norm_eps;
     graph.final_norm.kind = NormKind::RMS;  // every current arch ends in RMSNorm
     graph.layers.resize(static_cast<size_t>(n_layer));
 
