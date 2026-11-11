@@ -1049,6 +1049,36 @@ TEST(layer_norm_numerical) {
 }
 
 // ============================================================================
+// GELU Numerical Validation
+// ============================================================================
+
+TEST(gelu_numerical) {
+    // Locks in the HF tanh-GELU approximation (ggml_gelu_f32, ggml-cpu/vec.h)
+    // that GPT-2's plain FFN uses. Reference in double (independent of the
+    // float impl). Also pins the two sanity properties: gelu(0)==0 and the
+    // odd-function symmetry gelu(-x) = -x*gelu'(x) (gelu(-x) ≈ -x + ... is NOT
+    // symmetric, but gelu(0)==0 and monotonicity hold).
+    auto ref = [](double x) {
+        return 0.5 * x * (1.0 + std::tanh(0.79788456080286535587989211986876 * x *
+                                          (1.0 + 0.044715 * x * x)));
+    };
+    const float xs[] = {-2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f};
+    bool ok = true;
+    for (float xv : xs) {
+        const double r = ref(static_cast<double>(xv));
+        ok = ok && std::abs(static_cast<double>(TransformerExecutor::gelu(xv)) - r) < 1e-5;
+    }
+    CHECK(ok);
+    // Exact at the origin.
+    CHECK(TransformerExecutor::gelu(0.0f) == 0.0f);
+    // Non-negative for x >= 0 (the tanh term keeps 1+tanh(...) > 0 there).
+    bool nonneg = true;
+    for (float xv : xs)
+        if (xv >= 0.0f) nonneg = nonneg && TransformerExecutor::gelu(xv) >= 0.0f;
+    CHECK(nonneg);
+}
+
+// ============================================================================
 // YaRN RoPE Numerical Validation
 // ============================================================================
 

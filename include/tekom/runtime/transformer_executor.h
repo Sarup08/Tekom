@@ -540,6 +540,13 @@ public:
     static void layer_norm_row(const float* x, const float* gamma, const float* beta,
                                float* out, int64_t n, float eps);
 
+    /**
+     * @brief HF tanh-approx GELU: 0.5x(1 + tanh(sqrt(2/pi)·x·(1 + 0.044715x²))),
+     *        the ggml_gelu_f32 reference (ggml-cpu/vec.h). GPT-2's plain FFN
+     *        activation (NOT GEGLU/SwiGLU). Public so the math is unit-testable.
+     */
+    static float gelu(float x);
+
 private:
     /**
      * @brief Compute attention scores and output.

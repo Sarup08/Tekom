@@ -790,13 +790,10 @@ void TransformerExecutor::execute_ffn(
 {
     LOG_INFO("FFN layer %d start", layer_idx);
 
-    // Pipeline:
-    // 1. RMSNorm of input
-    // 2. gate_proj: normed → gate [n_tokens, n_ff]
-    // 3. up_proj: normed → up [n_tokens, n_ff]
-    // 4. SwiGLU(gate, up) → hidden [n_tokens, n_ff]
-    // 5. down_proj: hidden → ffn_output [n_tokens, n_embd]
-    // 6. Residual add
+    // Pipeline (two variants by FFNSpec::act):
+    //   SwiGLU: stage-norm → gate+up GEMV → swiglu → down GEMV → residual
+    //   GELU:   stage-norm → up GEMV + up_b → GELU → down GEMV + down_b → residual
+    // (GPT-2's plain FFN has no gate projection and uses biases.)
 
     std::string prefix = layer_weight_prefix(layer_idx);
 
@@ -805,11 +802,13 @@ void TransformerExecutor::execute_ffn(
     const auto* up_proj = weight_dispatcher_->get_weight(prefix + "ffn_up");
     const auto* down_proj = weight_dispatcher_->get_weight(prefix + "ffn_down");
 
-    if (!ffn_norm || !gate_proj || !up_proj || !down_proj) {
+    const LayerSpec& layer = layer_spec(layer_idx);
+    const bool use_gelu = layer.ffn.act == FFNSpec::Act::GELU;
+    // GELU (GPT-2) has no gate projection; SwiGLU needs all four.
+    if (!ffn_norm || !up_proj || !down_proj || (!use_gelu && !gate_proj)) {
         throw std::runtime_error("FFN weights not loaded for layer " + std::to_string(layer_idx));
     }
 
-    const LayerSpec& layer = layer_spec(layer_idx);
     int64_t n_embd = graph_.embed.n_embd;
     int64_t n_ff = layer.ffn.n_ff;
     int64_t n_tokens = input.shape().dims[0];
@@ -834,39 +833,55 @@ void TransformerExecutor::execute_ffn(
     const float* norm_b = weight_bias_data(prefix + "ffn_norm_b");
     apply_stage_norm(layer.pre_norm, input_ptr, norm_w, norm_b, normed_ptr, n_tokens, n_embd);
 
-    LOG_INFO("FFN: gate/up proj");
-    // Step 2-3: gate_proj and up_proj
-    Tensor gate_out = allocate_scratch({n_tokens, n_ff});
-    Tensor up_out = allocate_scratch({n_tokens, n_ff});
-    float* gate_ptr = static_cast<float*>(gate_out.data_ptr());
-    float* up_ptr = static_cast<float*>(up_out.data_ptr());
-
-    weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate", normed_ptr, gate_ptr, n_tokens, n_embd, n_ff);
-    weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr, n_tokens, n_embd, n_ff);
-
-    LOG_INFO("FFN: SwiGLU");
-    // Step 4: SwiGLU(gate, up) → hidden.
-    // dispatch_swiglu is a single-row elementwise op over hidden_dim floats
-    // (see IBackend::dispatch_swiglu and the reference impl), so a 2D
-    // [n_tokens, n_ff] buffer must be processed row by row. Passing the whole
-    // buffer as one flat vector silently computes only the first row and
-    // leaves the rest of `ffn_hidden` uninitialized — which is why 1-token
-    // runs looked correct while any multi-token prefill diverged.
     Tensor ffn_hidden = allocate_scratch({n_tokens, n_ff});
     float* hidden_ptr = static_cast<float*>(ffn_hidden.data_ptr());
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        backend_->dispatch_swiglu(gate_ptr + t * n_ff, up_ptr + t * n_ff,
-                                  hidden_ptr + t * n_ff, n_ff);
+    if (use_gelu) {
+        // GPT-2 plain FFN: up GEMV → +up_b → GELU (host). No gate tensor.
+        LOG_INFO("FFN: up proj + GELU");
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, hidden_ptr,
+                                          n_tokens, n_embd, n_ff);
+        if (const float* up_b = weight_bias_data(prefix + "ffn_up.bias")) {
+            for (int64_t t = 0; t < n_tokens; ++t)
+                for (int64_t i = 0; i < n_ff; ++i) hidden_ptr[t * n_ff + i] += up_b[i];
+        }
+        for (int64_t i = 0; i < n_tokens * n_ff; ++i) hidden_ptr[i] = gelu(hidden_ptr[i]);
+    } else {
+        // SwiGLU (Llama/Qwen): gate + up GEMV → swiglu.
+        LOG_INFO("FFN: gate/up proj");
+        Tensor gate_out = allocate_scratch({n_tokens, n_ff});
+        Tensor up_out = allocate_scratch({n_tokens, n_ff});
+        float* gate_ptr = static_cast<float*>(gate_out.data_ptr());
+        float* up_ptr = static_cast<float*>(up_out.data_ptr());
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate", normed_ptr, gate_ptr,
+                                          n_tokens, n_embd, n_ff);
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr,
+                                          n_tokens, n_embd, n_ff);
+        LOG_INFO("FFN: SwiGLU");
+        // dispatch_swiglu is a single-row elementwise op over hidden_dim floats
+        // (see IBackend::dispatch_swiglu and the reference impl), so a 2D
+        // [n_tokens, n_ff] buffer must be processed row by row. Passing the whole
+        // buffer as one flat vector silently computes only the first row and
+        // leaves the rest of `ffn_hidden` uninitialized — which is why 1-token
+        // runs looked correct while any multi-token prefill diverged.
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            backend_->dispatch_swiglu(gate_ptr + t * n_ff, up_ptr + t * n_ff,
+                                      hidden_ptr + t * n_ff, n_ff);
+        }
     }
 
     LOG_INFO("FFN: down_proj");
-    // Step 5: down_proj
     Tensor ffn_output = allocate_scratch({n_tokens, n_embd});
     float* down_ptr = static_cast<float*>(ffn_output.data_ptr());
-    weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr, n_tokens, n_ff, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr,
+                                      n_tokens, n_ff, n_embd);
+    if (use_gelu) {
+        if (const float* down_b = weight_bias_data(prefix + "ffn_down.bias")) {
+            for (int64_t t = 0; t < n_tokens; ++t)
+                for (int64_t i = 0; i < n_embd; ++i) down_ptr[t * n_embd + i] += down_b[i];
+        }
+    }
 
     LOG_INFO("FFN: residual add");
-    // Step 6: Residual add
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
     float* output_ptr = static_cast<float*>(output.data_ptr());
     backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
@@ -1050,6 +1065,14 @@ void TransformerExecutor::layer_norm_row(const float* x, const float* gamma,
         if (beta) y += beta[d];
         out[d] = y;
     }
+}
+
+float TransformerExecutor::gelu(float x) {
+    // ggml_gelu_f32 (ggml-cpu/vec.h): the HF tanh GELU approximation. GPT-2's
+    // FFN uses this plain activation (its build_ffn call passes gate=NULL +
+    // LLM_FFN_GELU) — NOT the gated SwiGLU the Llama family uses.
+    return 0.5f * x * (1.0f + std::tanhf(0.79788456080286535587989211986876f * x *
+                                        (1.0f + 0.044715f * x * x)));
 }
 
 void TransformerExecutor::apply_rope(
