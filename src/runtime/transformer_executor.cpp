@@ -1116,6 +1116,10 @@ void TransformerExecutor::apply_rope(
     int64_t n_tokens,
     const LayerSpec& layer)
 {
+    // NoPE archs (GPT-2): position comes from the learned position table,
+    // not from rotating Q/K — nothing to do here.
+    if (layer.rope.kind == RopeSpec::Kind::None) return;
+
     int64_t head_dim = layer.attn.head_dim;
     int64_t n_heads_q = layer.attn.n_head;
     int64_t n_heads_k = layer.attn.n_head_kv;
@@ -1370,7 +1374,37 @@ void TransformerExecutor::add_positional_embeddings(Tensor& embeddings,
     int64_t n_tokens = embeddings.shape().dims[0];
     int64_t n_embd = embeddings.shape().dims[1];
 
-    // Sinusoidal positional embeddings (complementary to RoPE).
+    // Learned position table (GPT-2 "position_embeddings" [n_embd, max_pos]
+    // innermost-first): row-gather by position, same pattern as the token
+    // lookup above.
+    const auto* pos_weights = weight_dispatcher_->get_weight("position_embeddings");
+    if (pos_weights) {
+        if (pos_weights->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("position_embeddings has no FP32 view "
+                "(quantized position tables are not supported)");
+        }
+        if (pos_weights->shape.dims.size() < 2 || pos_weights->shape.dims[0] != n_embd) {
+            throw std::runtime_error("position_embeddings shape mismatch: expected "
+                "[n_embd=" + std::to_string(n_embd) + ", max_pos]");
+        }
+        const int64_t max_pos = pos_weights->shape.dims[1];
+        const float* W = static_cast<const float*>(pos_weights->gpu_tensor.data_ptr());
+        float* embed_ptr = static_cast<float*>(embeddings.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            const int32_t pos = positions[static_cast<size_t>(t)];
+            if (pos < 0 || pos >= max_pos) {
+                throw std::runtime_error("Position out of range: " + std::to_string(pos) +
+                    " >= max_pos " + std::to_string(max_pos));
+            }
+            backend_->dispatch_add(W + pos * n_embd, embed_ptr + t * n_embd,
+                                   embed_ptr + t * n_embd, n_embd);
+        }
+        LOG_INFO("Positional embeddings (learned): %d tokens", static_cast<int>(n_tokens));
+        return;
+    }
+
+    // Sinusoidal fallback for synthetic models without a learned table
+    // (complementary to RoPE).
     Tensor pos_embed = allocate_scratch(embeddings.shape());
     float* pos_ptr = static_cast<float*>(pos_embed.data_ptr());
 

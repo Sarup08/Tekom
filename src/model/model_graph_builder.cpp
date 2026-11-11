@@ -53,15 +53,19 @@ ModelGraph build_model_graph(const llama_model& model) {
         head_dim = static_cast<int32_t>(o_info->shape[0] / n_head);
     }
 
-    // Positional-embedding policy (arch-gated): only the classic
-    // GPT-2/GPT-J/BLOOM/GPT-bigcode family adds sinusoidal embeddings to the
-    // token embedding. Every RoPE arch derives position from RoPE on Q/K —
-    // adding embeddings there corrupts the input (at position 0 the sinusoid
-    // is [0,1,0,1,...], silently +1.0 on every odd dim).
+    // GPT-2 (arch "gpt2"): LayerNorm stages, plain GELU FFN, no RoPE, and a
+    // learned position table — the executor row-gathers the
+    // position_embeddings weight by position when present (sinusoidal
+    // fallback for synthetic models without the table).
+    // GPT-J/BLOOM/GPT-bigcode are follow-ups (ALiBi/RoPE variants); until
+    // then they get no positional embeddings instead of the sinusoids that
+    // silently corrupted them (at position 0 the sinusoid is [0,1,0,1,...]).
     llama_arch arch = model.meta().arch_id;
-    graph.embed.add_positional_embeddings =
-        arch == llama_arch::GPT2 || arch == llama_arch::GPTJ ||
-        arch == llama_arch::BLOOM || arch == llama_arch::GPT_BIGCODE;
+    const bool is_gpt2 = arch == llama_arch::GPT2;
+    graph.embed.add_positional_embeddings = is_gpt2;
+    if (is_gpt2) {
+        graph.final_norm.kind = NormKind::LayerNorm;
+    }
 
     // One rope spec for the whole stack (per-layer rope is a future axis).
     RopeSpec rope;
@@ -86,6 +90,13 @@ ModelGraph build_model_graph(const llama_model& model) {
         layer.attn.head_dim = head_dim;
         layer.rope = rope;
         layer.ffn.n_ff = model.n_ff();
+
+        // GPT-2 stage specs (see the arch-gated block above).
+        if (is_gpt2) {
+            layer.pre_norm = NormSpec{NormKind::LayerNorm};
+            layer.ffn.act = FFNSpec::Act::GELU;
+            layer.rope.kind = RopeSpec::Kind::None;
+        }
 
         // Block kind by weight presence — the same test the executor's
         // is_shortconv_layer runs (a shortconv block stores

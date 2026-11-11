@@ -51,6 +51,21 @@ void add_shortconv_block(llama_model& m, int i, int32_t n_embd, int32_t n_ff) {
     m.set_weight_data(p + "ffn_down", {n_embd, n_ff}, zeros(ff * embd));
 }
 
+// One GPT-2 attention block: fused attn_qkv [n_embd, qkv_row] (no separate
+// q/k/v, no ffn_gate — the GELU FFN has none).
+void add_gpt2_block(llama_model& m, int i, int32_t n_embd, int32_t qkv_row) {
+    const size_t embd = static_cast<size_t>(n_embd);
+    const size_t qkv = static_cast<size_t>(qkv_row);
+    const size_t ff = static_cast<size_t>(16);
+    const std::string p = "blk." + std::to_string(i) + ".";
+    m.set_weight_data(p + "attn_norm", {n_embd}, zeros(embd));
+    m.set_weight_data(p + "attn_qkv", {qkv_row, n_embd}, zeros(qkv * embd));
+    m.set_weight_data(p + "attn_output", {n_embd, n_embd}, zeros(embd * embd));
+    m.set_weight_data(p + "ffn_norm", {n_embd}, zeros(embd));
+    m.set_weight_data(p + "ffn_up", {16, n_embd}, zeros(ff * embd));
+    m.set_weight_data(p + "ffn_down", {n_embd, 16}, zeros(ff * embd));
+}
+
 // n_embd 8, n_head 2, n_head_kv 1, n_ff 16, n_vocab 5, 2 layers.
 llama_model_meta base_meta(llama_arch arch, int32_t n_layer) {
     llama_model_meta m;
@@ -91,6 +106,27 @@ TEST(builder_standard_attention) {
         CHECK(l.rope.kind == RopeSpec::Kind::RoPE);
         CHECK(l.rope.scaling == RopeScaling::Standard);
         CHECK(l.rope.base == 10000.0f);
+    }
+}
+
+// ── GPT-2 arch: LayerNorm stages, GELU FFN, no RoPE, learned pos table ──
+TEST(builder_gpt2_spec) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    // q_dim = n_head*head_dim = 8, kv_dim = n_head_kv*head_dim = 4
+    // -> fused row width 8 + 2*4 = 16.
+    add_gpt2_block(*model, 0, 8, 16);
+    add_gpt2_block(*model, 1, 8, 16);
+    model->set_meta(base_meta(llama_arch::GPT2, 2));
+
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.embed.add_positional_embeddings == true);
+    CHECK(g.final_norm.kind == NormKind::LayerNorm);
+    for (const LayerSpec& l : g.layers) {
+        CHECK(l.attn.kind == AttentionSpec::Kind::Softmax);
+        CHECK(l.attn.qkv_fused == true);
+        CHECK(l.pre_norm.kind == NormKind::LayerNorm);
+        CHECK(l.ffn.act == FFNSpec::Act::GELU);
+        CHECK(l.rope.kind == RopeSpec::Kind::None);
     }
 }
 

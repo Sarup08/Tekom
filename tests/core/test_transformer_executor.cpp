@@ -1405,4 +1405,47 @@ TEST(fused_qkv_matches_split) {
     }
 }
 
+// ============================================================================
+// Learned position table: a position beyond the table's row count must fail
+// loudly instead of reading out of bounds.
+// ============================================================================
+
+TEST(pos_embd_out_of_range_throws) {
+    SyntheticModel::Config config;
+    config.n_layer = 1;
+    config.n_embd = 32;
+    config.n_head = 4;
+    config.n_head_kv = 4;
+    config.n_ff = 64;
+    config.n_vocab = 100;
+    config.ctx_size = 32;
+    config.block_size = 8;
+
+    auto model = SyntheticModel(config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    // Learned table [n_embd, max_pos=8]; position 16 is beyond it even though
+    // the KV cache (ctx 32) would accept it.
+    model->set_weight_data("position_embeddings.weight", {32, 8},
+                           std::vector<float>(32 * 8, 0.01f));
+
+    ModelGraph graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                       config.n_head_kv, config.n_ff, config.n_vocab);
+    graph.embed.add_positional_embeddings = true;
+    TransformerExecutor executor(graph, config.ctx_size, config.block_size, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(config.ctx_size);
+
+    llama_batch batch = llama_batch::init(1, 1);
+    batch.add_token(1, 16, 0, true);
+    bool threw = false;
+    try {
+        executor.prefill(batch);
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    CHECK(threw);
+}
+
 TEST_MAIN();
