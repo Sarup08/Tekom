@@ -39,6 +39,13 @@ static bool arrays_different(const float* a, const float* b, int64_t n, float to
     return false;
 }
 
+static bool arrays_close(const float* a, const float* b, int64_t n, float tol) {
+    for (int64_t i = 0; i < n; ++i) {
+        if (std::abs(a[i] - b[i]) > tol) return false;
+    }
+    return true;
+}
+
 static float array_mean(const float* data, int64_t n) {
     double sum = 0.0;
     for (int64_t i = 0; i < n; ++i) sum += data[i];
@@ -1303,6 +1310,98 @@ TEST(flash_attention_token_major_contract) {
                 CHECK(std::abs(got - acc) < 1e-4f);
             }
         }
+    }
+}
+
+// ============================================================================
+// Fused QKV (GPT-2 attn_qkv) must be numerically identical to the split
+// attn_q/attn_k/attn_v path for the same weights.
+// ============================================================================
+
+TEST(fused_qkv_matches_split) {
+    // GQA dims so the fused row is genuinely wider than the split K/V:
+    // q_dim=32, kv_dim=16, row=32+2*16=64.
+    SyntheticModel::Config config;
+    config.n_layer = 2;
+    config.n_embd = 32;
+    config.n_head = 4;
+    config.n_head_kv = 2;
+    config.n_ff = 64;
+    config.n_vocab = 100;
+    config.ctx_size = 64;
+    config.block_size = 8;
+
+    auto model = SyntheticModel(config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    const int64_t n_embd = config.n_embd;
+    const int64_t head_dim = n_embd / config.n_head;
+    const int64_t q_dim = config.n_head * head_dim;
+    const int64_t kv_dim = config.n_head_kv * head_dim;
+    const int64_t row = q_dim + 2 * kv_dim;
+
+    // Build the fused weight from the same split rows the executor reads:
+    // rows 0..q_dim-1 of attn_q, 0..kv_dim-1 of attn_k and attn_v.
+    for (int32_t i = 0; i < config.n_layer; ++i) {
+        const std::string p = "blk." + std::to_string(i) + ".";
+        const auto* qw = model->get_weight_data(p + "attn_q.weight");
+        const auto* kw = model->get_weight_data(p + "attn_k.weight");
+        const auto* vw = model->get_weight_data(p + "attn_v.weight");
+        std::vector<float> fused(static_cast<size_t>(row) * n_embd);
+        for (int64_t c = 0; c < q_dim; ++c) {
+            std::copy(qw->begin() + c * n_embd, qw->begin() + (c + 1) * n_embd,
+                      fused.begin() + c * n_embd);
+        }
+        for (int64_t c = 0; c < kv_dim; ++c) {
+            std::copy(kw->begin() + c * n_embd, kw->begin() + (c + 1) * n_embd,
+                      fused.begin() + (q_dim + c) * n_embd);
+        }
+        for (int64_t c = 0; c < kv_dim; ++c) {
+            std::copy(vw->begin() + c * n_embd, vw->begin() + (c + 1) * n_embd,
+                      fused.begin() + (q_dim + kv_dim + c) * n_embd);
+        }
+        model->set_weight_data(p + "attn_qkv.weight", {n_embd, row}, std::move(fused));
+    }
+
+    // Split path (Llama-style graph).
+    ModelGraph split_graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                             config.n_head_kv, config.n_ff, config.n_vocab);
+    {
+        TransformerExecutor executor(split_graph, config.ctx_size, config.block_size,
+                                     &backend, allocator);
+        executor.load_weights(*model);
+        executor.init_kv_cache(config.ctx_size);
+
+        llama_batch batch = llama_batch::init(3, 1);
+        batch.add_token(1, 0, 0, true);
+        batch.add_token(2, 1, 0, true);
+        batch.add_token(3, 2, 0, true);
+        Tensor logits_split = executor.prefill(batch);
+        // Copy before the fused run: prefill returns a view into allocator
+        // scratch, which the next prefill may recycle.
+        const int64_t n = 3 * config.n_vocab;
+        std::vector<float> split_copy(static_cast<const float*>(logits_split.data_ptr()),
+                                      static_cast<const float*>(logits_split.data_ptr()) + n);
+
+        // Fused path (GPT-2-style graph, same weights).
+        ModelGraph fused_graph = make_test_graph(config.n_layer, config.n_embd,
+                                                 config.n_head, config.n_head_kv,
+                                                 config.n_ff, config.n_vocab);
+        for (auto& layer : fused_graph.layers) layer.attn.qkv_fused = true;
+        TransformerExecutor fused_executor(fused_graph, config.ctx_size, config.block_size,
+                                           &backend, allocator);
+        fused_executor.load_weights(*model);
+        fused_executor.init_kv_cache(config.ctx_size);
+
+        llama_batch batch2 = llama_batch::init(3, 1);
+        batch2.add_token(1, 0, 0, true);
+        batch2.add_token(2, 1, 0, true);
+        batch2.add_token(3, 2, 0, true);
+        Tensor logits_fused = fused_executor.prefill(batch2);
+
+        const float* b = static_cast<const float*>(logits_fused.data_ptr());
+        CHECK(arrays_close(split_copy.data(), b, n, 1e-5f));
     }
 }
 

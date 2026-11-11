@@ -502,17 +502,22 @@ void TransformerExecutor::execute_attention(
 
     std::string prefix = layer_weight_prefix(layer_idx);
 
-    const auto* attn_norm = weight_dispatcher_->get_weight(prefix + "attn_norm");
-    const auto* q_proj = weight_dispatcher_->get_weight(prefix + "attn_q");
-    const auto* k_proj = weight_dispatcher_->get_weight(prefix + "attn_k");
-    const auto* v_proj = weight_dispatcher_->get_weight(prefix + "attn_v");
-    const auto* o_proj = weight_dispatcher_->get_weight(prefix + "attn_output");
+    const LayerSpec& layer = layer_spec(layer_idx);
+    const bool qkv_fused = layer.attn.kind == AttentionSpec::Kind::Softmax &&
+                            layer.attn.qkv_fused;
 
-    if (!attn_norm || !q_proj || !k_proj || !v_proj || !o_proj) {
+    const auto* attn_norm = weight_dispatcher_->get_weight(prefix + "attn_norm");
+    const auto* o_proj = weight_dispatcher_->get_weight(prefix + "attn_output");
+    // Fused (GPT-2): one attn_qkv weight. Split (Llama family): attn_q/k/v.
+    const auto* qkv_proj = qkv_fused ? weight_dispatcher_->get_weight(prefix + "attn_qkv") : nullptr;
+    const auto* q_proj = qkv_fused ? nullptr : weight_dispatcher_->get_weight(prefix + "attn_q");
+    const auto* k_proj = qkv_fused ? nullptr : weight_dispatcher_->get_weight(prefix + "attn_k");
+    const auto* v_proj = qkv_fused ? nullptr : weight_dispatcher_->get_weight(prefix + "attn_v");
+
+    if (!attn_norm || !o_proj || (qkv_fused ? !qkv_proj : (!q_proj || !k_proj || !v_proj))) {
         throw std::runtime_error("Attention weights not loaded for layer " + std::to_string(layer_idx));
     }
 
-    const LayerSpec& layer = layer_spec(layer_idx);
     int64_t n_embd = graph_.embed.n_embd;
     int64_t n_heads = layer.attn.n_head;
     int64_t n_kv_heads = layer.attn.n_head_kv;
@@ -535,6 +540,13 @@ void TransformerExecutor::execute_attention(
     if (q_proj && q_proj->shape.dims.size() >= 2 && q_proj->shape.dims[1] != q_dim) {
         throw std::runtime_error("Q projection width mismatch: weight=" +
             std::to_string(q_proj->shape.dims[1]) + " != n_heads*head_dim=" + std::to_string(q_dim));
+    }
+    // Fused GPT-2 weight is [n_embd, q_dim + 2*kv_dim] (each row Q|K|V).
+    if (qkv_fused && qkv_proj->shape.dims.size() >= 2 &&
+        qkv_proj->shape.dims[1] != q_dim + 2 * kv_dim) {
+        throw std::runtime_error("Fused QKV width mismatch: weight=" +
+            std::to_string(qkv_proj->shape.dims[1]) +
+            " != q_dim+2*kv_dim=" + std::to_string(q_dim + 2 * kv_dim));
     }
 
     // Step 1: RMSNorm + QKV projection
@@ -585,13 +597,35 @@ void TransformerExecutor::execute_attention(
     // GQA (e.g. Llama-2-7B: 16 q heads, 2 kv heads -> K/V width 256, not n_embd).
     // Passing n_embd for K/V over-reads the (n_embd, n_kv_heads*head_dim) weight
     // and produces NaN/out-of-bounds dequant. (F10: GQA K/V projection width.)
-    for (const QkvProj& p : projs) {
-        int64_t out_dim = (p.name == std::string("attn_q")) ? q_dim : kv_dim;
+    if (qkv_fused) {
+        // GPT-2: one [n_embd, q_dim+2*kv_dim] weight, each row [Q|K|V]; the bias
+        // spans the whole row. One GEMV, then split each row into the separate
+        // q/k/v buffers the rest of the pipeline already expects.
+        const int64_t row = q_dim + 2 * kv_dim;
+        Tensor qkv = allocate_scratch({n_tokens, row});
+        float* qkv_ptr = static_cast<float*>(qkv.data_ptr());
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_qkv", normed_ptr, qkv_ptr,
+                                          n_tokens, n_embd, row);
+        const float* qkv_b = weight_bias_data(prefix + "attn_qkv.bias");
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            float* r = qkv_ptr + t * row;
+            for (int64_t c = 0; c < row; ++c) {
+                if (qkv_b) r[c] += qkv_b[c];
+            }
+            std::memcpy(q_ptr + t * q_dim, r, static_cast<size_t>(q_dim) * sizeof(float));
+            std::memcpy(k_ptr + t * kv_dim, r + q_dim, static_cast<size_t>(kv_dim) * sizeof(float));
+            std::memcpy(v_ptr + t * kv_dim, r + q_dim + kv_dim,
+                        static_cast<size_t>(kv_dim) * sizeof(float));
+        }
+    } else {
         // dispatch_gemm routes M==1 to the native GEMV kernel on raw bytes and
         // M>1 to dequant+matmul, and works for both FP32-resident and
         // quantized projection weights.
-        weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
-                                          n_tokens, n_embd, out_dim);
+        for (const QkvProj& p : projs) {
+            int64_t out_dim = (p.name == std::string("attn_q")) ? q_dim : kv_dim;
+            weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
+                                              n_tokens, n_embd, out_dim);
+        }
     }
     // Step 2: Reshape Q/K/V to attention layout [n_tokens, n_heads, head_dim]
     int64_t q_attn_elems = n_tokens * n_heads * head_dim;

@@ -94,6 +94,13 @@ ModelGraph build_model_graph(const llama_model& model) {
             layer.attn.kind = AttentionSpec::Kind::Shortconv;
         }
 
+        // Fused QKV by presence: GPT-2 stores one attn_qkv (split Q|K|V per
+        // row); the Llama family stores separate attn_q/k/v. Softmax layers only.
+        if (layer.attn.kind == AttentionSpec::Kind::Softmax &&
+            has_tensor(model, prefix + "attn_qkv")) {
+            layer.attn.qkv_fused = true;
+        }
+
         // Per-head QK norm, by presence (the executor enforces both-or-neither
         // at run time).
         if (has_tensor(model, prefix + "attn_q_norm") &&

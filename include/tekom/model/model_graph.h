@@ -61,6 +61,9 @@ struct AttentionSpec {
     int32_t n_head_kv = 0;
     int32_t head_dim = 0;
     bool gate = false;   // learned sigmoid output gate on the attention result (Qwen3)
+    // true = single fused attn_qkv weight [n_embd, q_dim+2*kv_dim] split into
+    // Q|K|V per row (GPT-2); false = separate attn_q/attn_k/attn_v (Llama family).
+    bool qkv_fused = false;
 };
 
 struct FFNSpec {
