@@ -84,7 +84,22 @@ void WeightDispatcher::load_weights(
             exec_name = exec_name.substr(0, exec_name.size() - strlen(kWeightSuffix));
         }
         auto map_it = name_map.find(exec_name);
-        if (map_it != name_map.end()) exec_name = map_it->second;
+        if (map_it != name_map.end()) {
+            exec_name = map_it->second;
+        } else if (exec_name.rfind("blk.", 0) == 0) {
+            // Per-block tensors ("blk.0.attn_norm.bias") match the map on
+            // the block-relative suffix ("attn_norm.bias"), keeping the
+            // "blk.<i>." prefix on the renamed result.
+            const size_t d1 = exec_name.find('.');
+            const size_t d2 = (d1 == std::string::npos)
+                                  ? std::string::npos
+                                  : exec_name.find('.', d1 + 1);
+            if (d2 != std::string::npos) {
+                auto it2 = name_map.find(exec_name.substr(d2 + 1));
+                if (it2 != name_map.end())
+                    exec_name = exec_name.substr(0, d2 + 1) + it2->second;
+            }
+        }
         load_single_weight(exec_name, *tensor_info, *weight_data);
         // Upload succeeded -> for raw-only (quantized) tensors the host raw
         // bytes were the upload source and are now redundant. Release them

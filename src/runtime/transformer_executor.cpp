@@ -808,6 +808,13 @@ void TransformerExecutor::execute_attention(
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());
     float* proj_ptr = static_cast<float*>(attn_proj.data_ptr());
     weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+    // GPT-2's O projection has a bias (h = ln1 + o @ W_o + b_o); the QKV and
+    // FFN biases are added at their sites, this one was missing, shifting the
+    // attention residual of every layer by a constant vector.
+    if (const float* o_b = weight_bias_data(prefix + "attn_output.bias")) {
+        for (int64_t t = 0; t < n_tokens; ++t)
+            for (int64_t i = 0; i < n_embd; ++i) proj_ptr[t * n_embd + i] += o_b[i];
+    }
 
     // Step 8: Residual add
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());

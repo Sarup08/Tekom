@@ -227,9 +227,11 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
                                "num_key_value_heads"},
                               meta_.n_head);
     meta_.n_ff = get_int({"feed_forward_length", "intermediate_size"}, 0);
-    // LayerNorm epsilon (GPT-2 stores attention.layer_norm_eps = 1e-5). RMS-only
-    // archs omit the key; the default keeps them unchanged.
-    meta_.norm_eps = get_float({"attention.layer_norm_eps", "layer_norm_eps"}, 1e-6f);
+    // LayerNorm epsilon (GPT-2 stores attention.layer_norm_epsilon = 1e-5).
+    // RMS-only archs omit the key; the default keeps them unchanged.
+    meta_.norm_eps = get_float({"attention.layer_norm_eps",
+                                "attention.layer_norm_epsilon", "layer_norm_eps"},
+                               1e-6f);
 
     // ── RoPE ──────────────────────────────────────────────────────────
     meta_.freq_base = get_float({"rope.freq_base", "rope_theta", "rope_base"},

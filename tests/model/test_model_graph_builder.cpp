@@ -121,6 +121,12 @@ TEST(builder_gpt2_spec) {
     ModelGraph g = build_model_graph(*model);
     CHECK(g.embed.add_positional_embeddings == true);
     CHECK(g.final_norm.kind == NormKind::LayerNorm);
+    // GGUF-spelling renames: real GPT-2 stores position_embd and X.bias
+    // norm biases; the executor loads position_embeddings and X_b.
+    CHECK(g.name_map.at("position_embd") == "position_embeddings");
+    CHECK(g.name_map.at("attn_norm.bias") == "attn_norm_b");
+    CHECK(g.name_map.at("ffn_norm.bias") == "ffn_norm_b");
+    CHECK(g.name_map.at("output_norm.bias") == "output_norm_b");
     for (const LayerSpec& l : g.layers) {
         CHECK(l.attn.kind == AttentionSpec::Kind::Softmax);
         CHECK(l.attn.qkv_fused == true);

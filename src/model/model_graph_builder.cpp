@@ -136,6 +136,17 @@ ModelGraph build_model_graph(const llama_model& model) {
     // dispatcher code.
     graph.name_map["tok_embeddings"] = "token_embd";
 
+    // GPT-2 GGUF spellings differ from the executor names for the position
+    // table ("position_embd") and the norm biases (GGUF stores X.bias; the
+    // executor loads X_b). Without these the learned position table and every
+    // LayerNorm beta silently go missing.
+    if (is_gpt2) {
+        graph.name_map["position_embd"] = "position_embeddings";
+        graph.name_map["attn_norm.bias"] = "attn_norm_b";
+        graph.name_map["ffn_norm.bias"] = "ffn_norm_b";
+        graph.name_map["output_norm.bias"] = "output_norm_b";
+    }
+
     return graph;
 }
 
