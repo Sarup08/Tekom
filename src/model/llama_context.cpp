@@ -537,8 +537,9 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
             graph, ctx_size, kv_cache_->block_size(), backend, executor_allocator_);
 
         // Load model weights into the executor.
-        // The WeightDispatcher maps GGUF tensor names (e.g., "tok_embeddings.weight")
-        // to executor-expected names (e.g., "token_embd") automatically.
+        // Per-arch GGUF→executor name renames (e.g., GPT-2 position_embd and
+        // the X.bias norm biases) come from graph.name_map, filled by the
+        // builder; the dispatcher applies them after the ".weight" strip.
         executor_->load_weights(*model);
         // Share the context's KV cache with the executor (non-owning).
         // Without this the executor would keep a second, private cache of

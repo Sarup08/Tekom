@@ -82,6 +82,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 ## llama_context — inference context
 
 - Owns the paged KV cache (`llama_kv_cache_view`) and a `TransformerExecutor` on the `BackendFactory` best backend (CUDA > Metal > CPU). The executor is **graph-driven**: the ctor builds a `ModelGraph` via `build_model_graph(*model)` (per-layer attention/FFN/RoPE specs — QK-norm and the Qwen3 attention gate by tensor presence, YaRN params from GGUF `rope_scaling.*`, head_dim from the O projection), then constructs the executor as `(graph, ctx_size, block_size, backend, allocator)`; the KV cache is shaped from the graph's layer 0 attention spec. The executor then does the real forward pass the graph describes: Embedding → Transformer layers → Final RMSNorm → LM head → Logits.
+  - **GPT-2 (arch `gpt2`)**: per-layer **LayerNorm** (γ+β, host) instead of RMS, **fused QKV** (`attn_qkv` + bias, split executor-side), **GELU** FFN with up/down biases, **learned positional table** (row-gather by position; GPT-2's only position signal), RoPE off, and per-arch `name_map` renames for the GGUF spellings (`position_embd` → `position_embeddings`, norm biases `X.bias` → `X_b`). Verified against a torch reference on the original HF weights (GPT-2-124M, 40-token greedy token-identical — see runtime/README).
 - `encode()` = `chunked_prefill()` (splits prompts into 512-token chunks, `PREFILL_CHUNK_SIZE`).
 - `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.
 - `complete()` = chunked prefill + autoregressive decode loop. Each step: `decode()` → `sampler.init(logits)` → `sampler.sample()`. Stops on token 0 **or** the model tokenizer's real EOS id (A4) — read from `ITokenizer::eos_token_id()` (learned from GGUF `tokenizer.ggml.eos_token_id` / the sidecar `eos_token_id`); with no tokenizer loaded it falls back to stopping on token 0 only.
@@ -116,6 +117,7 @@ second, unread view and was removed). The KV view holds the true `head_dim`
   reference. Params come from GGUF `rope_scaling.*` via the builder; standard
   scaling is bit-identical to pre-YaRN (pinned by `rope_yarn_numerical`).
 - The llama path never calls the backend `dispatch_yarn_rope` kernels — those belong to the IR executor path (`src/ir/ir_executor.cpp`) and are pinned only by their own tests.
+- **No RoPE archs**: the builder sets `rope.kind = None` for GPT-2 and `apply_rope` early-returns; position comes from the learned `position_embeddings` table instead.
 
 ## llama_sampler — token sampling
 
@@ -143,13 +145,13 @@ second, unread view and was removed). The KV view holds the true `head_dim`
 ## Integration
 
 - **Server** (`server/README.md`): `llama_server` owns `llama_model` + `llama_context` + `llama_scheduler`; `ctx_->complete()` is the inference entry point.
-- **Runtime** (`runtime/README.md`): `TransformerExecutor` (created inside `llama_context`) is the actual compute; `WeightDispatcher` maps GGUF names → executor names.
+- **Runtime** (`runtime/README.md`): `TransformerExecutor` (created inside `llama_context`) is the actual compute; `WeightDispatcher` applies the graph's `name_map` (GGUF names → executor names).
 - **Tests**: `model_test_sampling` (sampling), `model_test_model_metadata` (loading), `model_test_inference_e2e` (context), `test_real_model` (integration, manual).
 
 ## Gaps / caveats
 
 - **Per-block GQA / SSM arrays are scalarized**: LFM2.5's `attention.head_count_kv` is a per-block array `[0,0,8,0,0,8,…]` (10 SSM-only blocks + 6 attention blocks). `extract_metadata` takes the max (8) so the KV cache is sized for the largest block; SSM-only blocks will produce degraded output (the executor has no SSM sublayer). This is a known architectural limitation, not a parser bug.
-- **Embedding tensor name is hardcoded**: `gguf_to_executor_name` maps only `tok_embeddings` → `token_embd`. GGUFs whose embedding tensor uses a different name (e.g. the `qwen35`-arch files) load every other weight but the executor throws `Token embedding weights not loaded`.
+- **Per-arch name renames are data, and the list is small**: `ModelGraph::name_map` (filled by the builder; applied by the dispatcher after the `.weight` strip, with block-relative suffix matching for `blk.<i>.*` tensors) currently holds the base rule `tok_embeddings` → `token_embd` plus the GPT-2 spellings (`position_embd` → `position_embeddings`, norm biases `X.bias` → `X_b`). A GGUF whose embedding tensor uses any other name (e.g. the `qwen35`-arch files) loads every other weight but the executor throws `Token embedding weights not loaded` — add a `name_map` entry in the builder for that arch.
 - **Placeholder logits are demo/degenerate-only (A2)**: `forward_pass`/`decode` return all-zero logits only when the executor is unavailable. Since A2, a loaded model whose executor fails to initialize throws at context construction (fail-loud), so a broken real model no longer silently "works" and `complete()` can no longer sample uniform pseudo-output from a failed load — only a no-content (n_layer 0, no tensors) context still degrades to placeholder logits.
 - **Grammar is a stub**: `apply_grammar`/`build_grammar`/`mask_grammar` allow all tokens; GBNF constrained decoding is not implemented.
 - **RoPE math**: YaRN is now applied by the executor's host `apply_rope` from the graph's `RopeSpec` (see the YaRN bullet in the RoPE section; pinned by `rope_yarn_numerical`, standard scaling bit-identical to pre-YaRN). What remains: the backend `dispatch_yarn_rope` kernels (IR path only) implement a simplified YaRN, not the reference implementation, and are verified only by their own tests, not against a real llama-family model.

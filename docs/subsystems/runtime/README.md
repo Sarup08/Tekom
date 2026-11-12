@@ -61,10 +61,16 @@ hybrid shortconv blocks) + `execute_ffn` in a **single** `LayerOp.launch` lambda
 finer decomposition), so the scheduler runs the whole layer as one op.
 
 **`execute_attention`** (8-step pipeline):
-1. Per-token `dispatch_rms_norm_with_weights` (scaled by the learned
-   `attn_norm`), then one batched `dispatch_gemm` per Q/K/V projection
-   (M==1 → native GEMV kernel on raw bytes, M>1 → shared-scratch dequant +
-   matmul) — the same path for FP32-resident and quantized weights.
+1. Stage norm over the layer input, computed ONCE and scaled by the learned
+   `attn_norm`: `dispatch_rms_norm_with_weights` for RMS archs, host
+   LayerNorm `(x-mean)/sqrt(var+eps)·γ + β` for LayerNorm archs (GPT-2; β
+   from `attn_norm_b` when present, `norm_eps` from GGUF metadata). Then the
+   QKV projection: split archs run one batched `dispatch_gemm` per Q/K/V;
+   fused archs (GPT-2) run one GEMM on `blk.<i>.attn_qkv`
+   `[n_tokens, q_dim+2*kv_dim]` + the fused bias, then split each row into
+   the q/k/v buffers. (M==1 → native GEMV kernel on raw bytes, M>1 →
+   shared-scratch dequant + matmul — the same path for FP32-resident and
+   quantized weights.)
 2. Reshape Q/K/V to attention layout (`embd_to_attention`): Q
    `[n_tokens, n_heads, head_dim]`, K/V `[n_tokens, n_kv_heads, head_dim]`.
    GQA: the K/V projection width is `n_kv_heads*head_dim`, not `n_embd` —
@@ -82,15 +88,26 @@ finer decomposition), so the scheduler runs the whole layer as one op.
     `cpu_backend.h` is the normative implementation.
 6. Reshape attention output back to `[n_tokens, n_embd]`
    (`attention_to_embd`).
-7. O projection (`weight_dispatcher_->dispatch_gemm`).
+7. O projection (`weight_dispatcher_->dispatch_gemm`) + `attn_output.bias`
+   when present (GPT-2 — dropping it shifts every layer's residual by a
+   constant; caught by the GPT-2-124M real-model reference check).
 8. Residual add of the layer input (`dispatch_add`).
 
-**`execute_ffn`** (6-step pipeline): RMSNorm with learned weights
-(`dispatch_rms_norm_with_weights`) → gate/up projections (GEMV) → SwiGLU
-(`dispatch_swiglu`) → down projection (GEMV) → residual add.
+**`execute_ffn`** (two variants by `FFNSpec::act`): SwiGLU (Llama/Qwen):
+stage norm with learned weights → gate/up projections (GEMV) → SwiGLU
+(`dispatch_swiglu`) → down projection (GEMV) → residual add. GELU (GPT-2):
+stage norm → up GEMM + `ffn_up.bias` → host tanh-approx GELU → down GEMM +
+`ffn_down.bias` → residual add (no gate tensor). Biases are added at their
+sites when the weight is present — a no-op for bias-less archs.
 
 Weights are looked up by executor name (`blk.<i>.attn_q`, `blk.<i>.ffn_gate`, …) and
 the execution throws if any are missing.
+
+**Real-model parity (GPT-2):** GPT-2-124M (real GGUF, CPU, watched run)
+matches a torch reference on the original HF weights to F16 rounding —
+prefill top-1 logit −100.252 vs −100.250, p(262) 0.0845 vs 0.0846, and
+40-token greedy generation (chunked prefill + KV-cache decode) is
+token-identical to the reference (2026-11-12).
 
 ### 3. RoPE — `apply_rope`
 
@@ -123,8 +140,10 @@ A backend-agnostic interface plus two implementations:
 
 ### 5. Quantization-aware weights — `WeightDispatcher`
 
-`WeightDispatcher::load_weights` maps GGUF tensor names to executor names
-(`gguf_to_executor_name`: `tok_embeddings` → `token_embd`, strips `.weight`) and
+`WeightDispatcher::load_weights` renames GGUF tensor names to executor names
+via the `ModelGraph::name_map` filled by the builder (base rule
+`tok_embeddings` → `token_embd`; GPT-2: `position_embd` → `position_embeddings`
+and the norm biases `X.bias` → `X_b`), strips `.weight`, and
 places each tensor on the device per the **placement rule** (the 4x-FP32-memory
 fix — no per-tensor FP32 copy of quantized weights):
 

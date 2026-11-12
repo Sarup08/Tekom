@@ -22,9 +22,10 @@ cd build && cmake .. && make
 cmake -DENABLE_CUDA=ON ..
 
 # Run demos (smoke verification)
-./demo_phase7   # GPU backend focused
-./demo_phase8   # IR model loading (safetensors/gguf)
-./hello_tensor  # main demo
+./examples/hello_tensor      # main demo
+./examples/load_model        # model loading
+./examples/chat_completion   # chat completion
+./bin/run_server             # HTTP server (health/models/chat)
 
 # Run the CTest suite
 ctest --output-on-failure
