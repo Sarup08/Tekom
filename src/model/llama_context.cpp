@@ -3,9 +3,11 @@
 #include "tekom/model/model_graph_builder.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/backend/backend_factory.h"
+#include "tekom/core/quant_block.h"
 #include "tekom/runtime/transformer_executor.h"
 #include "tekom/tokenizer/tokenizer_base.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <random>
@@ -14,13 +16,31 @@
 
 namespace tekom {
 
+// Name (case-insensitive) -> cache type. Throws for anything outside the
+// supported set: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1.
+static QuantType kv_cache_type_from_name(const std::string& name) {
+    std::string n;
+    n.reserve(name.size());
+    for (char c : name) n.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    if (n == "f32" || n == "fp32") return QuantType::FP32;
+    if (n == "f16" || n == "fp16") return QuantType::F16;
+    if (n == "bf16") return QuantType::BF16;
+    if (n == "q8_0") return QuantType::Q8_0;
+    if (n == "q4_0") return QuantType::Q4_0;
+    if (n == "q5_0") return QuantType::Q5_0;
+    if (n == "q4_1") return QuantType::Q4_1;
+    if (n == "q5_1") return QuantType::Q5_1;
+    throw std::runtime_error("Unsupported KV cache type '" + name +
+        "' (supported: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1)");
+}
+
 // ─── llama_kv_cache_view ───────────────────────────────────────────────
 
 llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
                                           int32_t head_dim, int32_t max_tokens,
                                           int32_t block_size)
     : n_layer_(n_layer), n_head_kv_(n_head_kv), head_dim_(head_dim),
-      block_size_(block_size), cache_type_("f16") {
+      block_size_(block_size), cache_type_name_("f32"), cache_quant_type_(QuantType::FP32) {
     if (n_layer <= 0) n_layer = 1;
     if (n_head_kv <= 0) n_head_kv = 1;
     if (head_dim <= 0) head_dim = 128;
@@ -28,8 +48,7 @@ llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
     if (block_size <= 0) block_size = 16;
     total_blocks_ = (max_tokens + block_size - 1) / block_size;
 
-    int32_t kv_per_token = n_layer_ * n_head_kv_ * head_dim_;
-    int32_t kv_per_block = kv_per_token * block_size;
+    size_t kv_per_block = kv_bytes_per_block();
 
     blocks_.resize(total_blocks_);
     block_table_.resize(max_tokens, -1);
@@ -37,8 +56,8 @@ llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
 
     for (int32_t i = 0; i < total_blocks_; ++i) {
         blocks_[i] = std::make_shared<llama_kv_block>();
-        blocks_[i]->key.resize(kv_per_block);
-        blocks_[i]->value.resize(kv_per_block);
+        blocks_[i]->key.assign(kv_per_block, 0);
+        blocks_[i]->value.assign(kv_per_block, 0);
         // Start in the free pool: mark freed so used_blocks() counts them as
         // available. alloc_block() clears the flag when a block is assigned.
         blocks_[i]->freed = true;
@@ -51,12 +70,29 @@ llama_kv_cache_view::~llama_kv_cache_view() {
     clear();
 }
 
-int32_t llama_kv_cache_view::kv_elem_per_token_per_layer() const {
-    return n_head_kv_ * head_dim_;
+size_t llama_kv_cache_view::kv_bytes_per_token_layer() const {
+    QuantLayout layout = quant_layout(cache_quant_type_);
+    if (layout.qk <= 0) {
+        throw std::runtime_error("KV cache type " + cache_type_name_ + " has no known layout");
+    }
+    if (layout.qk == 1) {
+        return static_cast<size_t>(n_head_kv_) * head_dim_ * layout.block_bytes;
+    }
+    // Block types (qk=32): each head_dim row is head_dim/qk blocks
+    if (head_dim_ % layout.qk != 0) {
+        throw std::runtime_error("KV cache type " + cache_type_name_ +
+            " requires head_dim divisible by " + std::to_string(layout.qk) +
+            ", got " + std::to_string(head_dim_));
+    }
+    return static_cast<size_t>(n_head_kv_) * (head_dim_ / layout.qk) * layout.block_bytes;
 }
 
-int32_t llama_kv_cache_view::kv_elem_per_token() const {
-    return n_layer_ * n_head_kv_ * head_dim_;
+size_t llama_kv_cache_view::kv_bytes_per_block() const {
+    return static_cast<size_t>(block_size_) * n_layer_ * kv_bytes_per_token_layer();
+}
+
+size_t llama_kv_cache_view::kv_block_base(int32_t offset, int32_t layer) const {
+    return (static_cast<size_t>(offset) * n_layer_ + layer) * kv_bytes_per_token_layer();
 }
 
 int32_t llama_kv_cache_view::alloc_block() {
@@ -101,7 +137,7 @@ void llama_kv_cache_view::dec_ref(int32_t block_idx) {
     }
 }
 
-// Shared bounds check for key_ptr/value_ptr: token and layer must be in
+// Shared bounds check for store_*/load_*: token and layer must be in
 // range and the token's block must be a valid, non-negative index.
 bool llama_kv_cache_view::kv_ptr_in_range(int32_t token_idx, int32_t layer) const {
     if (token_idx < 0 || token_idx >= static_cast<int32_t>(block_table_.size())) return false;
@@ -110,48 +146,105 @@ bool llama_kv_cache_view::kv_ptr_in_range(int32_t token_idx, int32_t layer) cons
     return block_idx >= 0 && block_idx < total_blocks_;
 }
 
-float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer) {
-    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;
-    int32_t block_idx = block_table_[token_idx];
-
-    int32_t offset = block_offsets_[token_idx];
-    int32_t kv_per_token = kv_elem_per_token();
-    int32_t kv_per_layer = kv_elem_per_token_per_layer();
-    int32_t base = offset * kv_per_token + layer * kv_per_layer;
-    return blocks_[block_idx]->key.data() + base;
+void llama_kv_cache_view::set_cache_type(const std::string& type) {
+    QuantType q = kv_cache_type_from_name(type);
+    if (used_blocks() != 0) {
+        throw std::runtime_error("set_cache_type: cannot change the KV cache type while blocks are in use");
+    }
+    cache_quant_type_ = q;
+    cache_type_name_ = type;
+    // Re-lay-out every block's storage for the new type.
+    size_t per_block = kv_bytes_per_block();  // throws if head_dim is incompatible
+    for (auto& block : blocks_) {
+        block->key.assign(per_block, 0);
+        block->value.assign(per_block, 0);
+    }
 }
 
-const float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer) const {
-    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;
-    int32_t block_idx = block_table_[token_idx];
-
-    int32_t offset = block_offsets_[token_idx];
-    int32_t kv_per_token = kv_elem_per_token();
-    int32_t kv_per_layer = kv_elem_per_token_per_layer();
-    int32_t base = offset * kv_per_token + layer * kv_per_layer;
-    return blocks_[block_idx]->key.data() + base;
+void llama_kv_cache_view::store_key(int32_t token_idx, int32_t layer, const float* src) {
+    if (!kv_ptr_in_range(token_idx, layer)) {
+        throw std::runtime_error("store_key: out of range (token=" + std::to_string(token_idx) +
+            ", layer=" + std::to_string(layer) + ")");
+    }
+    QuantLayout layout = quant_layout(cache_quant_type_);
+    uint8_t* dst = blocks_[block_table_[token_idx]]->key.data() +
+                   kv_block_base(block_offsets_[token_idx], layer);
+    if (layout.qk == 1) {
+        int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
+        for (int64_t i = 0; i < n; ++i) {
+            quantize_block(cache_quant_type_, src + i, dst + i * layout.block_bytes);
+        }
+        return;
+    }
+    for (int32_t h = 0; h < n_head_kv_; ++h) {
+        for (int32_t b = 0; b < head_dim_ / layout.qk; ++b) {
+            quantize_block(cache_quant_type_, src + (h * head_dim_ + b * layout.qk),
+                           dst + ((h * head_dim_) / layout.qk + b) * layout.block_bytes);
+        }
+    }
 }
 
-float* llama_kv_cache_view::value_ptr(int32_t token_idx, int32_t layer) {
-    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;
-    int32_t block_idx = block_table_[token_idx];
-
-    int32_t offset = block_offsets_[token_idx];
-    int32_t kv_per_token = kv_elem_per_token();
-    int32_t kv_per_layer = kv_elem_per_token_per_layer();
-    int32_t base = offset * kv_per_token + layer * kv_per_layer;
-    return blocks_[block_idx]->value.data() + base;
+void llama_kv_cache_view::store_value(int32_t token_idx, int32_t layer, const float* src) {
+    if (!kv_ptr_in_range(token_idx, layer)) {
+        throw std::runtime_error("store_value: out of range (token=" + std::to_string(token_idx) +
+            ", layer=" + std::to_string(layer) + ")");
+    }
+    QuantLayout layout = quant_layout(cache_quant_type_);
+    uint8_t* dst = blocks_[block_table_[token_idx]]->value.data() +
+                   kv_block_base(block_offsets_[token_idx], layer);
+    if (layout.qk == 1) {
+        int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
+        for (int64_t i = 0; i < n; ++i) {
+            quantize_block(cache_quant_type_, src + i, dst + i * layout.block_bytes);
+        }
+        return;
+    }
+    for (int32_t h = 0; h < n_head_kv_; ++h) {
+        for (int32_t b = 0; b < head_dim_ / layout.qk; ++b) {
+            quantize_block(cache_quant_type_, src + (h * head_dim_ + b * layout.qk),
+                           dst + ((h * head_dim_) / layout.qk + b) * layout.block_bytes);
+        }
+    }
 }
 
-const float* llama_kv_cache_view::value_ptr(int32_t token_idx, int32_t layer) const {
-    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;
-    int32_t block_idx = block_table_[token_idx];
+bool llama_kv_cache_view::load_key(int32_t token_idx, int32_t layer, float* dst) const {
+    if (!kv_ptr_in_range(token_idx, layer)) return false;  // sparse prefix: no entry
+    QuantLayout layout = quant_layout(cache_quant_type_);
+    const uint8_t* src = blocks_[block_table_[token_idx]]->key.data() +
+                         kv_block_base(block_offsets_[token_idx], layer);
+    if (layout.qk == 1) {
+        int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
+        for (int64_t i = 0; i < n; ++i) {
+            dst[i] = dequant_element(cache_quant_type_, src + i * layout.block_bytes, 0);
+        }
+        return true;
+    }
+    int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
+    for (int64_t i = 0; i < n; ++i) {
+        const uint8_t* blk = src + (i / layout.qk) * layout.block_bytes;
+        dst[i] = dequant_element(cache_quant_type_, blk, i % layout.qk);
+    }
+    return true;
+}
 
-    int32_t offset = block_offsets_[token_idx];
-    int32_t kv_per_token = kv_elem_per_token();
-    int32_t kv_per_layer = kv_elem_per_token_per_layer();
-    int32_t base = offset * kv_per_token + layer * kv_per_layer;
-    return blocks_[block_idx]->value.data() + base;
+bool llama_kv_cache_view::load_value(int32_t token_idx, int32_t layer, float* dst) const {
+    if (!kv_ptr_in_range(token_idx, layer)) return false;  // sparse prefix: no entry
+    QuantLayout layout = quant_layout(cache_quant_type_);
+    const uint8_t* src = blocks_[block_table_[token_idx]]->value.data() +
+                         kv_block_base(block_offsets_[token_idx], layer);
+    if (layout.qk == 1) {
+        int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
+        for (int64_t i = 0; i < n; ++i) {
+            dst[i] = dequant_element(cache_quant_type_, src + i * layout.block_bytes, 0);
+        }
+        return true;
+    }
+    int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
+    for (int64_t i = 0; i < n; ++i) {
+        const uint8_t* blk = src + (i / layout.qk) * layout.block_bytes;
+        dst[i] = dequant_element(cache_quant_type_, blk, i % layout.qk);
+    }
+    return true;
 }
 
 int32_t llama_kv_cache_view::block_table_entry(int32_t token_idx) const {
@@ -168,13 +261,11 @@ int32_t llama_kv_cache_view::used_blocks() const {
 }
 
 size_t llama_kv_cache_view::memory_used_bytes() const {
-    size_t elems_per_token = static_cast<size_t>(n_layer_) * n_head_kv_ * head_dim_ * 2; // key + value
-    return static_cast<size_t>(used_blocks()) * block_size_ * elems_per_token * sizeof(float);
+    return static_cast<size_t>(used_blocks()) * 2 * kv_bytes_per_block(); // key + value
 }
 
 size_t llama_kv_cache_view::memory_total_bytes() const {
-    size_t elems_per_token = static_cast<size_t>(n_layer_) * n_head_kv_ * head_dim_ * 2;
-    return static_cast<size_t>(total_blocks_) * block_size_ * elems_per_token * sizeof(float);
+    return static_cast<size_t>(total_blocks_) * 2 * kv_bytes_per_block();
 }
 
 void llama_kv_cache_view::clear() {
@@ -204,7 +295,12 @@ bool llama_kv_cache_view::defrag(float threshold) {
             if (write_pos != read_pos) {
                 blocks_[write_pos] = blocks_[read_pos];
                 blocks_[write_pos]->freed = false;
+                // Re-size the vacated slot: a later alloc + store writes
+                // kv_bytes_per_block() bytes into it (empty storage would
+                // overflow the vector).
                 blocks_[read_pos] = std::make_shared<llama_kv_block>();
+                blocks_[read_pos]->key.assign(kv_bytes_per_block(), 0);
+                blocks_[read_pos]->value.assign(kv_bytes_per_block(), 0);
                 blocks_[read_pos]->freed = true;
                 remap[read_pos] = write_pos;
             }
@@ -508,9 +604,10 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
             graph.layers.empty() ? 0 : graph.layers[0].attn.head_dim,
             ctx_size);
 
-        if (model->kv_cache_type() != "f16") {
-            kv_cache_->set_cache_type(model->kv_cache_type());
-        }
+        // The cache type is real storage, not a label: apply whatever the
+        // model config asks for (default "f32" = FP32-resident, the historical
+        // behavior). Unsupported types throw and the context ctor propagates.
+        kv_cache_->set_cache_type(model->kv_cache_type());
 
         // The executor stores a raw pointer to the backend, so the backend
         // must outlive the executor. The BackendFactory is a process-lifetime

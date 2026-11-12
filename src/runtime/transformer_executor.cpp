@@ -339,15 +339,16 @@ void TransformerExecutor::sync() {
 
 // ── KV Cache Management ──────────────────────────────────────────────────
 
-void TransformerExecutor::init_kv_cache(int32_t ctx_size) {
+void TransformerExecutor::init_kv_cache(int32_t ctx_size, const std::string& cache_type) {
     if (kv_cache_initialized_) reset_kv_cache();
 
-    LOG_INFO("Initializing KV cache: ctx_size=%d", ctx_size);
+    LOG_INFO("Initializing KV cache: ctx_size=%d, type=%s", ctx_size, cache_type.c_str());
     kv_cache_owner_ = std::make_unique<llama_kv_cache_view>(
         n_layers(),
         graph_.layers.empty() ? 0 : graph_.layers[0].attn.n_head_kv,
         graph_.layers.empty() ? 0 : graph_.layers[0].attn.head_dim,
         ctx_size, block_size_);
+    kv_cache_owner_->set_cache_type(cache_type);
     kv_cache_ = kv_cache_owner_.get();
     kv_cache_initialized_ = true;
 
@@ -666,26 +667,18 @@ void TransformerExecutor::execute_attention(
                 kv_cache_->set_block_offset(pos, pos % kv_cache_->block_size());
             }
 
-            // Write K and V for this token into THIS layer's cache slot.
-            // execute_attention runs once per layer, so only layer_idx's slot
-            // is valid here. (The old code looped over all layers and wrote
-            // this layer's K/V into every slot; after a layer sweep every slot
-            // held the last layer's K/V, so during decode each layer attended
-            // to the wrong layer's cached K/V -> incoherent output.)
-            float* k_cache = kv_cache_->key_ptr(pos, layer_idx);
-            float* v_cache = kv_cache_->value_ptr(pos, layer_idx);
-            if (!k_cache || !v_cache) {
-                throw std::runtime_error("KV cache pointer is null for position " + std::to_string(pos) + " layer " + std::to_string(layer_idx));
-            }
+            // Write K and V for this token into THIS layer's cache slot,
+            // quantized to the cache type. execute_attention runs once per
+            // layer, so only layer_idx's slot is valid here. (The old code
+            // looped over all layers and wrote this layer's K/V into every
+            // slot; after a layer sweep every slot held the last layer's
+            // K/V, so during decode each layer attended to the wrong layer's
+            // cached K/V -> incoherent output.)
             // K/V are in attention layout: [n_tokens, n_kv_heads, head_dim]
-            for (int32_t h = 0; h < n_kv_heads; ++h) {
-                const float* k_head = static_cast<const float*>(k_attn.data_ptr()) + (t * n_kv_heads + h) * head_dim;
-                const float* v_head = static_cast<const float*>(v_attn.data_ptr()) + (t * n_kv_heads + h) * head_dim;
-                float* k_dst = k_cache + h * head_dim;
-                float* v_dst = v_cache + h * head_dim;
-                std::memcpy(k_dst, k_head, head_dim * sizeof(float));
-                std::memcpy(v_dst, v_head, head_dim * sizeof(float));
-            }
+            const float* k_row = static_cast<const float*>(k_attn.data_ptr()) + t * n_kv_heads * head_dim;
+            const float* v_row = static_cast<const float*>(v_attn.data_ptr()) + t * n_kv_heads * head_dim;
+            kv_cache_->store_key(pos, layer_idx, k_row);
+            kv_cache_->store_value(pos, layer_idx, v_row);
         }
     }
     // Step 5: FlashAttention
@@ -730,21 +723,12 @@ void TransformerExecutor::execute_attention(
         float* k_full_ptr = static_cast<float*>(k_full.data_ptr());
         float* v_full_ptr = static_cast<float*>(v_full.data_ptr());
 
-        // Copy cached K/V for all positions
+        // Dequantize cached K/V for all positions into the FP32 tensors the
+        // flash-attention kernels consume.
         for (int64_t t = 0; t < seq_k - n_tokens; ++t) {
             int32_t pos = static_cast<int32_t>(t);
-            for (int64_t h = 0; h < n_kv_heads; ++h) {
-                const float* k_cache = kv_cache_->key_ptr(pos, layer_idx);
-                const float* v_cache = kv_cache_->value_ptr(pos, layer_idx);
-                if (k_cache) {
-                    std::memcpy(k_full_ptr + (t * n_kv_heads + h) * head_dim,
-                               k_cache + h * head_dim, head_dim * sizeof(float));
-                }
-                if (v_cache) {
-                    std::memcpy(v_full_ptr + (t * n_kv_heads + h) * head_dim,
-                               v_cache + h * head_dim, head_dim * sizeof(float));
-                }
-            }
+            kv_cache_->load_key(pos, layer_idx, k_full_ptr + t * n_kv_heads * head_dim);
+            kv_cache_->load_value(pos, layer_idx, v_full_ptr + t * n_kv_heads * head_dim);
         }
 
         // Append current K/V

@@ -338,8 +338,8 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 | `llama_sampling_params` | `tekom/model/llama_context.h` | Sampling config: temperature, top-k/p, min-p, penalty_range, penalties, DRY params, grammar, prev_tokens. |
 | `llama_sampling_ctx` | `tekom/model/llama_context.h` | Sampling state: params, candidates, dry_candidates, prev_tokens, rng, n_prev, n_probs, min_keep, grammar_initialized. |
 | `llama_sampler` | `tekom/model/llama_context.h` | Applies sampling: `init()`, `apply_top_k()`, `apply_top_p()`, `apply_min_p()`, `apply_temperature()`, `apply_grammar()`, `sample()`, `softmax()`, `reset()`, `accept()`. |
-| `llama_kv_block` | `tekom/model/llama_context.h` | KV cache block: `key[]`, `value[]`, `freed`, `ref_count`. |
-| `llama_kv_cache_view` | `tekom/model/llama_context.h` | PagedAttention manager: block alloc/free, ref counting, key/value pointer access, defragmentation, block table management. |
+| `llama_kv_block` | `tekom/model/llama_context.h` | KV cache block: raw `key[]`/`value[]` byte buffers in the cache type, `freed`, `ref_count`. |
+| `llama_kv_cache_view` | `tekom/model/llama_context.h` | PagedAttention manager: block alloc/free, ref counting, quantized K/V store/load (f32/f16/bf16/q8_0/q4_0/q5_0/q4_1/q5_1), defragmentation, block table management. |
 | `llama_batch` | `tekom/model/llama_context.h` | Batch container: `tokens[]`, `positions[]`, `seq_ids[]`, `logits[]`, `n_tokens`. |
 | `llama_context` | `tekom/model/llama_context.h` | KV cache + forward pass: `encode()`, `decode()`, `complete()`, `reset_sequence()`, `reset_all()`, `emergency_purge()`. |
 | `llama_request` | `tekom/model/llama_scheduler.h` | Scheduler queue item: `id`, `type` (PREFILL/DECODE/COMPLETE), `prompt_tokens[]`, `sampling`, `n_predict`, `stream`, `seq_id`, `callback`, `submitted_at`, `completed`. |
@@ -600,8 +600,12 @@ int32_t llama_kv_cache_view::alloc_block();
 void llama_kv_cache_view::free_block(int32_t block_idx);
 void llama_kv_cache_view::inc_ref(int32_t block_idx);
 void llama_kv_cache_view::dec_ref(int32_t block_idx);
-float* llama_kv_cache_view::key_ptr(int32_t token_idx, int32_t layer);
-float* llama_kv_cache_view::value_ptr(int32_t token_idx, int32_t layer);
+void llama_kv_cache_view::store_key(int32_t token_idx, int32_t layer, const float* src);
+void llama_kv_cache_view::store_value(int32_t token_idx, int32_t layer, const float* src);
+bool llama_kv_cache_view::load_key(int32_t token_idx, int32_t layer, float* dst) const;
+bool llama_kv_cache_view::load_value(int32_t token_idx, int32_t layer, float* dst) const;
+void llama_kv_cache_view::set_cache_type(const std::string& type);
+QuantType llama_kv_cache_view::cache_quant_type() const;
 int32_t llama_kv_cache_view::block_table_entry(int32_t token_idx) const;
 void llama_kv_cache_view::set_block_table_entry(int32_t token_idx, int32_t block_idx);
 void llama_kv_cache_view::set_block_offset(int32_t token_idx, int32_t offset);
@@ -809,7 +813,7 @@ Hardware:
   -ub, --ubatch-size <n>       Physical micro-batch size (default: 512)
   -t, --threads <n>            CPU threads (default: 4)
   -fa, --flash-attn            Enable FlashAttention
-      --kv-cache-type <t>      f16, q8_0, q4_0, fp8_e5m2 (default: f16)
+      --kv-cache-type <t>      f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1 (default: f32)
       --no-mmap                Disable memory-mapped model loading
       --mlock                  Lock model in RAM
 

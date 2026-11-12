@@ -106,7 +106,9 @@ struct llama_model_config {
     int32_t n_gpu_layers = 0;
     std::string tensor_split;
     bool flash_attn = false;
-    std::string kv_cache_type = "f16";
+    // KV cache storage type: f32 (default), f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1.
+    // K/V are stored in this type; f32 matches the historical FP32-resident cache.
+    std::string kv_cache_type = "f32";
     int32_t ctx_size = 4096;
     int32_t batch_size = 512;
     uint64_t seed = 1234;

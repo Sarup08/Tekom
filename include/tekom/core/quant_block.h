@@ -64,4 +64,41 @@ inline float f16_to_float(uint16_t h) {
     return v;
 }
 
+// float -> IEEE 754 binary16 (f16), round-to-nearest-even. Inverse of
+// f16_to_float. Overflow -> inf, underflow -> +/-0 (sign preserved).
+inline uint16_t float_to_f16(float f) {
+    uint32_t bits;
+    std::memcpy(&bits, &f, sizeof(float));
+    const uint32_t sign = (bits & 0x80000000u) >> 16;
+    const int32_t exp = static_cast<int32_t>((bits >> 23) & 0xFF);
+    const uint32_t mant = bits & 0x007FFFFFu;
+    if (exp == 0xFF) return static_cast<uint16_t>(sign | 0x7C00u | (mant ? 0x200u : 0u));
+    const int32_t new_exp = exp - 127 + 15;
+    if (new_exp >= 31) return static_cast<uint16_t>(sign | 0x7C00u);  // overflow -> inf
+    if (new_exp <= 0) {
+        if (new_exp < -10) return static_cast<uint16_t>(sign);        // underflow -> 0
+        const uint32_t m = mant | 0x800000u;
+        const uint32_t shift = static_cast<uint32_t>(14 - new_exp);
+        uint32_t rounded = m >> shift;
+        const uint32_t rem = m & ((1u << shift) - 1u);
+        const uint32_t half = 1u << (shift - 1u);
+        if (rem > half || (rem == half && (rounded & 1u))) ++rounded;
+        return static_cast<uint16_t>(sign | rounded);
+    }
+    // RNE the 23-bit mantissa down to 10 bits. Max value 0x7FFFFF+0xFFF+1 =
+    // 0x800FFF; >>13 gives at most 0x1000, i.e. it can roll into the exponent.
+    uint32_t rounded = (mant + 0x0FFFu + ((mant >> 13) & 1u)) >> 13;
+    if (rounded == 0x1000u) {
+        return static_cast<uint16_t>(sign | (static_cast<uint32_t>(new_exp + 1) << 10));
+    }
+    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(new_exp) << 10) | rounded);
+}
+
+// Encode one block of type q: qk elements from x into the raw layout that
+// dequant_element decodes — the inverse of dequant_element. Supported:
+// FP32/F16/BF16 (1-element blocks) and Q4_0/Q4_1/Q5_0/Q5_1/Q8_0 (32-element
+// blocks with f16 scales, the reference GGUF layouts). Anything else throws.
+// Used by the KV cache to store K/V rows in the configured cache type.
+void quantize_block(QuantType q, const float* x, uint8_t* blk);
+
 }  // namespace tekom

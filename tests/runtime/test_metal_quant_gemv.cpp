@@ -40,19 +40,9 @@ static uint32_t rng() {
     return static_cast<uint32_t>(rng_state);
 }
 
-// float -> f16 (truncate the 13 dropped mantissa bits; test scales are
-// normal-range, and the reference decodes the same bits, so truncation is
-// harmless — it just makes the scale a slightly coarser value).
-static uint16_t float_to_f16(float v) {
-    uint32_t bits;
-    std::memcpy(&bits, &v, 4);
-    uint16_t sign = static_cast<uint16_t>((bits >> 16) & 0x8000);
-    int32_t exp = static_cast<int32_t>((bits >> 23) & 0xFF) - 127 + 15;
-    if (exp <= 0) return sign;               // test scales never underflow
-    if (exp >= 31) return sign | 0x7C00;     // inf; test scales never overflow
-    return sign | static_cast<uint16_t>((exp << 10) | ((bits >> 13) & 0x3FF));
-}
-
+// float -> f16 comes from tekom::float_to_f16 (quant_block.h): round-to-nearest-
+// even. The reference decodes the stored bits, so the rounding mode is irrelevant
+// to the bit-exact comparison below.
 static void put_f16(std::vector<uint8_t>& buf, size_t off, float v) {
     uint16_t h = float_to_f16(v);
     buf[off] = static_cast<uint8_t>(h & 0xFF);

@@ -161,8 +161,11 @@ private:
  * @brief KV cache block — a page of tokens in the paged KV cache.
  */
 struct llama_kv_block {
-    std::vector<float> key;   // [n_layer][n_head_kv][head_dim] per token
-    std::vector<float> value; // [n_layer][n_head_kv][head_dim] per token
+    // Raw storage in the cache type (f32/f16/bf16/q8_0/q4_0/q5_0/q4_1/q5_1).
+    // Per token, per layer: n_head_kv rows of head_dim elements, packed per
+    // llama_kv_cache_view::kv_bytes_per_token_layer().
+    std::vector<uint8_t> key;
+    std::vector<uint8_t> value;
     bool freed = false;
     int32_t ref_count = 1;
 };
@@ -207,19 +210,29 @@ public:
     void dec_ref(int32_t block_idx);
 
     /**
-     * @brief Map a logical token index to physical memory.
-     * @param token_idx Logical token position
-     * @param layer Which transformer layer
-     * @return Pointer to the key data for this token/layer
+     * @brief Store one token's keys (FP32, [n_head_kv][head_dim]) at this
+     *        layer, quantized to the cache type.
      */
-    float* key_ptr(int32_t token_idx, int32_t layer);
-    const float* key_ptr(int32_t token_idx, int32_t layer) const;
+    void store_key(int32_t token_idx, int32_t layer, const float* src);
 
     /**
-     * @brief Map a logical token index to physical memory (value).
+     * @brief Store one token's values (FP32, [n_head_kv][head_dim]) at this
+     *        layer, quantized to the cache type.
      */
-    float* value_ptr(int32_t token_idx, int32_t layer);
-    const float* value_ptr(int32_t token_idx, int32_t layer) const;
+    void store_value(int32_t token_idx, int32_t layer, const float* src);
+
+    /**
+     * @brief Load one token's keys (cache type -> FP32, [n_head_kv][head_dim]).
+     * @return false (dst untouched) if the token has no cache entry, e.g. a
+     *         sparse prefix position — mirroring the old null key_ptr behavior.
+     */
+    bool load_key(int32_t token_idx, int32_t layer, float* dst) const;
+
+    /**
+     * @brief Load one token's values (cache type -> FP32, [n_head_kv][head_dim]).
+     * @return false (dst untouched) if the token has no cache entry.
+     */
+    bool load_value(int32_t token_idx, int32_t layer, float* dst) const;
 
     /**
      * @brief Get the block table entry for a token index.
@@ -305,14 +318,22 @@ public:
     int32_t head_dim() const { return head_dim_; }
 
     /**
-     * @brief Get the KV cache type (f16, q8_0, q4_0, fp8_e5m2).
+     * @brief Get the KV cache type name (f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1).
      */
-    const std::string& cache_type() const { return cache_type_; }
+    const std::string& cache_type() const { return cache_type_name_; }
 
     /**
-     * @brief Set KV cache type (affects memory layout).
+     * @brief Get the KV cache type.
      */
-    void set_cache_type(const std::string& type) { cache_type_ = type; }
+    QuantType cache_quant_type() const { return cache_quant_type_; }
+
+    /**
+     * @brief Set KV cache type (changes the storage layout and memory
+     *        footprint). Supported: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1,
+     *        q5_1 (case-insensitive). Only valid while no blocks are in use;
+     *        unknown types and in-use caches throw.
+     */
+    void set_cache_type(const std::string& type);
 
 private:
     int32_t n_layer_;
@@ -320,7 +341,8 @@ private:
     int32_t head_dim_;
     int32_t block_size_;
     int32_t total_blocks_;
-    std::string cache_type_;
+    std::string cache_type_name_;
+    QuantType cache_quant_type_;
 
     std::vector<std::shared_ptr<llama_kv_block>> blocks_;
     std::vector<int32_t> free_list_;
@@ -329,12 +351,14 @@ private:
 
     int32_t next_block_idx_ = 0;
 
-    // Size of key/value data per token per layer
-    int32_t kv_elem_per_token_per_layer() const;
-    // Size of key/value data per token (all layers)
-    int32_t kv_elem_per_token() const;
-    // Bounds check shared by key_ptr/value_ptr
+    // Bytes of key (or value) data per token per layer, in the cache type
+    size_t kv_bytes_per_token_layer() const;
+    // Bytes of one physical block of key (or value): block_size tokens
+    size_t kv_bytes_per_block() const;
+    // Bounds check shared by store_*/load_*
     bool kv_ptr_in_range(int32_t token_idx, int32_t layer) const;
+    // Byte offset of (offset-within-block, layer) inside one block's data
+    size_t kv_block_base(int32_t offset, int32_t layer) const;
 };
 
 /**

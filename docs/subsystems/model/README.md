@@ -95,7 +95,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 - Virtualizes cache into physical blocks (`block_size`, default 16 tokens). Block table maps token index → physical block; offset tracks position within a block.
 - `alloc_block` / `free_block` / `inc_ref` / `dec_ref` (reference counting for shared prefixes); `defrag`; usage accounting (`memory_used_bytes`, `capacity_tokens`).
 - Physical layout: `BlockTable[floor(i/B)] * B + (i mod B)`.
-- Supports a `cache_type` string (`f16`, `q8_0`, `q4_0`, `fp8_e5m2`); `llama_context` sets it from `model->kv_cache_type()` when not `f16`.
+- **KV cache quantization is real storage**: `cache_type` is `f32` (default), `f16`, `bf16`, `q8_0`, `q4_0`, `q5_0`, `q4_1`, or `q5_1`. K/V rows (per head_dim row, 32-element blocks for the block types) are quantized at store (`store_key`/`store_value`) and dequantized at load (`load_key`/`load_value`), via the shared `quantize_block`/`dequant_element` pair. Block types require `head_dim % 32 == 0`; `set_cache_type` throws on unknown types or a cache with blocks in use. `llama_context` applies `model->kv_cache_type()` at init (default `f32` = the historical FP32-resident cache); memory accounting (`memory_used_bytes`/`memory_total_bytes`) is per-type. Pinned by `tests/runtime/test_kv_quant.cpp` (round-trip per type, memory, e2e prefill+decode vs the f32 baseline).
 
 ### RoPE
 
@@ -162,4 +162,4 @@ second, unread view and was removed). The KV view holds the true `head_dim`
 - **`handle_sigint` does nothing** beyond printing a message.
 - **`llama_scheduler` impl lives in `llama_context.cpp`**, which is unusual and makes the two files tightly coupled.
 - **No continuous-batching prefill**: `process_prefill` runs the whole prompt in one `encode()` call and marks complete immediately; the `prefill_states_` chunking (`chunk_idx`) is set up but not iterated across `step()` calls.
-- **KV cache is FP32 and rebuilt**: `llama_kv_cache_view` stores `float` key/value regardless of `cache_type`; the cache type string only records intent.
+- **Attention still reads FP32 KV**: the cache stores K/V in the configured type (see the KV cache section), but `execute_attention` dequantizes the cached prefix into a fresh FP32 K/V tensor per layer per step before dispatching flash attention. The bandwidth win of quantized attention (keep KV quantized through the attention kernel, dequant on the fly) is not implemented yet — that is the natural next step for faster prefill/decode.

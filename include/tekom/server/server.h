@@ -203,7 +203,8 @@ public:
         int32_t n_threads = 4;
         int32_t n_threads_batch = 4;
         bool flash_attn = false;
-        std::string kv_cache_type = "f16";
+        // KV cache storage type: f32 (default), f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1
+        std::string kv_cache_type = "f32";
         bool no_mmap = false;
         bool mlock = false;
 

@@ -618,4 +618,124 @@ bool can_dequant(QuantType q) {
     }
 }
 
+namespace {
+
+// Pack 32 five-bit codes (0..31) into the Q5_0/Q5_1 layout: qs holds the low
+// 4 bits (2 per byte), qh holds the high bit — bit i of qh is the high bit of
+// element i (bits 0..15 -> elements 0..15, bits 16..31 -> elements 16..31),
+// the arrangement dequant_element reads.
+void pack_q5(const int* q, uint8_t* qs, uint32_t* qh) {
+    for (int i = 0; i < 16; ++i) {
+        qs[i] = static_cast<uint8_t>((q[i] & 0x0F) | ((q[16 + i] & 0x0F) << 4));
+        *qh |= static_cast<uint32_t>((q[i] >> 4) & 1) << i;
+        *qh |= static_cast<uint32_t>((q[16 + i] >> 4) & 1) << (16 + i);
+    }
+}
+
+}  // namespace
+
+void quantize_block(QuantType q, const float* x, uint8_t* blk) {
+    switch (q) {
+        case QuantType::FP32: {
+            std::memcpy(blk, x, sizeof(float));
+            return;
+        }
+        case QuantType::F16: {
+            uint16_t h = float_to_f16(x[0]);
+            std::memcpy(blk, &h, 2);
+            return;
+        }
+        case QuantType::BF16: {
+            // Round-to-nearest-even on the 16-bit mantissa drop.
+            uint32_t bits;
+            std::memcpy(&bits, &x[0], sizeof(float));
+            uint16_t b16 = static_cast<uint16_t>((bits + 0x7FFFu + ((bits >> 16) & 1u)) >> 16);
+            std::memcpy(blk, &b16, 2);
+            return;
+        }
+        case QuantType::Q4_0: {  // {f16 d; u8 qs[16]} 18B/32
+            float amax = 0.0f;
+            for (int i = 0; i < 32; ++i) amax = std::max(amax, std::fabs(x[i]));
+            uint16_t d16 = float_to_f16(amax / 8.0f);
+            std::memcpy(blk, &d16, 2);
+            float d = f16_to_float(d16);
+            float id = d != 0.0f ? 1.0f / d : 0.0f;
+            for (int i = 0; i < 16; ++i) {
+                int q0 = std::clamp<int>(static_cast<int>(std::lround(x[i] * id)), -8, 7) + 8;
+                int q1 = std::clamp<int>(static_cast<int>(std::lround(x[16 + i] * id)), -8, 7) + 8;
+                blk[2 + i] = static_cast<uint8_t>(q0 | (q1 << 4));
+            }
+            return;
+        }
+        case QuantType::Q8_0: {  // {f16 d; i8 qs[32]} 34B/32
+            float amax = 0.0f;
+            for (int i = 0; i < 32; ++i) amax = std::max(amax, std::fabs(x[i]));
+            uint16_t d16 = float_to_f16(amax / 127.0f);
+            std::memcpy(blk, &d16, 2);
+            float d = f16_to_float(d16);
+            float id = d != 0.0f ? 1.0f / d : 0.0f;
+            for (int i = 0; i < 32; ++i) {
+                blk[2 + i] = static_cast<uint8_t>(
+                    std::clamp<int>(static_cast<int>(std::lround(x[i] * id)), -127, 127));
+            }
+            return;
+        }
+        case QuantType::Q4_1: {  // {f16 d; f16 m; u8 qs[16]} 20B/32, val = code*d + m
+            float mn = x[0], mx = x[0];
+            for (int i = 1; i < 32; ++i) { mn = std::min(mn, x[i]); mx = std::max(mx, x[i]); }
+            uint16_t d16 = float_to_f16((mx - mn) / 15.0f);
+            uint16_t m16 = float_to_f16(mn);
+            std::memcpy(blk, &d16, 2);
+            std::memcpy(blk + 2, &m16, 2);
+            float d = f16_to_float(d16);
+            float minv = f16_to_float(m16);
+            float id = d != 0.0f ? 1.0f / d : 0.0f;
+            for (int i = 0; i < 16; ++i) {
+                int q0 = std::clamp<int>(static_cast<int>(std::lround((x[i] - minv) * id)), 0, 15);
+                int q1 = std::clamp<int>(static_cast<int>(std::lround((x[16 + i] - minv) * id)), 0, 15);
+                blk[4 + i] = static_cast<uint8_t>(q0 | (q1 << 4));
+            }
+            return;
+        }
+        case QuantType::Q5_0: {  // {f16 d; u32 qh; u8 qs[16]} 22B/32
+            float amax = 0.0f;
+            for (int i = 0; i < 32; ++i) amax = std::max(amax, std::fabs(x[i]));
+            uint16_t d16 = float_to_f16(amax / 16.0f);
+            std::memcpy(blk, &d16, 2);
+            float d = f16_to_float(d16);
+            float id = d != 0.0f ? 1.0f / d : 0.0f;
+            int q[32];
+            for (int i = 0; i < 32; ++i) {
+                q[i] = std::clamp<int>(static_cast<int>(std::lround(x[i] * id)), -16, 15) + 16;
+            }
+            uint32_t qh = 0;
+            pack_q5(q, blk + 6, &qh);
+            std::memcpy(blk + 2, &qh, 4);
+            return;
+        }
+        case QuantType::Q5_1: {  // {f16 d; f16 m; u32 qh; u8 qs[16]} 24B/32, val = code*d + m
+            float mn = x[0], mx = x[0];
+            for (int i = 1; i < 32; ++i) { mn = std::min(mn, x[i]); mx = std::max(mx, x[i]); }
+            uint16_t d16 = float_to_f16((mx - mn) / 30.0f);  // 30 levels fit in 5 bits
+            uint16_t m16 = float_to_f16(mn);
+            std::memcpy(blk, &d16, 2);
+            std::memcpy(blk + 2, &m16, 2);
+            float d = f16_to_float(d16);
+            float minv = f16_to_float(m16);
+            float id = d != 0.0f ? 1.0f / d : 0.0f;
+            int q[32];
+            for (int i = 0; i < 32; ++i) {
+                q[i] = std::clamp<int>(static_cast<int>(std::lround((x[i] - minv) * id)), 0, 30);
+            }
+            uint32_t qh = 0;
+            pack_q5(q, blk + 8, &qh);
+            std::memcpy(blk + 4, &qh, 4);
+            return;
+        }
+        default:
+            throw std::runtime_error(
+                "quantize_block: unsupported quant type " + std::to_string(static_cast<int>(q)));
+    }
+}
+
 }  // namespace tekom

@@ -334,8 +334,11 @@ public:
     /**
      * @brief Initialize KV cache on GPU.
      * @param ctx_size Maximum context size in tokens
+     * @param cache_type KV cache storage type (f32 default, f16, bf16,
+     *        q8_0, q4_0, q5_0, q4_1, q5_1). K/V are stored quantized in this
+     *        type and dequantized to FP32 for attention.
      */
-    void init_kv_cache(int32_t ctx_size);
+    void init_kv_cache(int32_t ctx_size, const std::string& cache_type = "f32");
 
     /**
      * @brief Attach an externally owned KV cache view (non-owning).
