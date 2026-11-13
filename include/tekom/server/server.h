@@ -12,6 +12,7 @@
 #include <sstream>
 #include <iostream>
 #include <cstring>
+#include <cctype>
 #include <algorithm>
 #include <random>
 #include <chrono>
@@ -22,6 +23,26 @@
 #include "tekom/tokenizer/tokenizer_base.h"
 
 namespace tekom {
+/**
+ * @brief Map the --turbo-quant CLI vocabulary onto KV cache type names.
+ *
+ * The turbo-quant option set (D3) is the friendly subset used for the
+ * prefill KV path: bf16/fp16/f16 (float), int8, int4. int8/int4 map to the
+ * canonical GGUF block types q8_0/q4_0. Case-insensitive; throws for anything
+ * else (f32 is the no-flag default, not a turbo option — use --kv-cache-type).
+ * The result is a name llama_kv_cache_view::set_cache_type accepts.
+ */
+inline std::string turbo_quant_to_kv_cache_type(const std::string& name) {
+    std::string n;
+    n.reserve(name.size());
+    for (char c : name) n.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    if (n == "bf16") return "bf16";
+    if (n == "fp16" || n == "f16") return "f16";
+    if (n == "int8") return "q8_0";
+    if (n == "int4") return "q4_0";
+    throw std::invalid_argument("unsupported --turbo-quant '" + name +
+        "' (supported: bf16, fp16, f16, int8, int4)");
+}
 
 /**
  * @brief HTTP request parsed from raw bytes.
@@ -183,7 +204,8 @@ inline std::string now_iso() {
  *   --ctx-size <n>       (context size, default: 4096)
  *   --n-gpu-layers <n>   (GPU offload layers)
  *   --flash-attn         (enable FlashAttention)
- *   --kv-cache-type <t>  (f16, q8_0, q4_0, fp8_e5m2)
+ *   --kv-cache-type <t>  (f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1; default f32)
+ *   --turbo-quant <t>    KV quant used during prefill (bf16, fp16, f16, int8, int4; default: f32)
  *   --parallel <n>       (concurrent request slots)
  */
 class llama_server {

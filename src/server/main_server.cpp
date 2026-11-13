@@ -19,6 +19,7 @@ enum {
     OPT_TOP_P,
     OPT_MIN_P,
     OPT_REPEAT_PEN,
+    OPT_TURBO_QUANT,
 };
 
 void sigint_handler(int /*sig*/) {
@@ -46,6 +47,7 @@ void print_usage(const char* prog) {
               << "  -tb, --threads-batch <n>  CPU threads for batch processing (default: 4)\n"
               << "  -fa, --flash-attn         Enable FlashAttention optimization\n"
               << "      --kv-cache-type <t>   KV cache type: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1 (default: f32)\n"
+              << "      --turbo-quant <t>     KV quant used during prefill: bf16, fp16, f16, int8, int4 (default: f32 = full precision)\n"
               << "      --no-mmap             Do not memory-map model file\n"
               << "      --mlock               Lock model in RAM, preventing OS swapping\n"
               << "\n"
@@ -81,6 +83,7 @@ void print_usage(const char* prog) {
               << "Examples:\n"
               << "  " << prog << " -m models/llama-3-8b.gguf --ctx-size 16384 --flash-attn\n"
               << "  " << prog << " -m models/mistral-7b.gguf -ngl 33 --kv-cache-type q8_0 --port 9000\n"
+              << "  " << prog << " -m models/llama-3-8b.gguf --turbo-quant int8 --port 9000\n"
               << "  " << prog << " --host 0.0.0.0 --port 8080 --parallel 8 --threads 8\n"
               << "  " << prog << " -m model.gguf --lora adapter.gguf --temp 0.7 --top-p 0.9\n"
               << "  " << prog << " -m model.gguf --log-level debug\n"
@@ -89,6 +92,9 @@ void print_usage(const char* prog) {
 
 int main(int argc, char* argv[]) {
     llama_server::server_config config;
+    std::string turbo_quant_arg;
+    bool have_turbo_quant = false;
+    bool have_kv_cache_type = false;
 
     static struct option long_options[] = {
         {"model",              required_argument, 0, 'm'},
@@ -105,6 +111,7 @@ int main(int argc, char* argv[]) {
         {"threads-batch",      required_argument, 0, 'T'},
         {"flash-attn",         no_argument,       0, 'f'},
         {"kv-cache-type",      required_argument, 0, 'k'},
+        {"turbo-quant",        required_argument, 0, OPT_TURBO_QUANT},
         {"no-mmap",            no_argument,       0, 'N'},
         {"mlock",              no_argument,       0, OPT_MLOCK},
         {"api-key",            required_argument, 0, 'A'},
@@ -176,6 +183,11 @@ int main(int argc, char* argv[]) {
                 break;
             case 'k':
                 config.kv_cache_type = optarg;
+                have_kv_cache_type = true;
+                break;
+            case OPT_TURBO_QUANT:
+                turbo_quant_arg = optarg;
+                have_turbo_quant = true;
                 break;
             case 'N':
                 config.no_mmap = true;
@@ -225,6 +237,23 @@ int main(int argc, char* argv[]) {
             default:
                 print_usage(argv[0]);
                 return 1;
+        }
+    }
+
+    // --turbo-quant is the friendly front-end for the prefill KV quant (D3):
+    // it maps onto the same KV cache type as --kv-cache-type. f32 (the no-flag
+    // default) keeps prefill bit-identical to the historical FP32 path; the
+    // other options put the quantization error in the prefill math.
+    if (have_turbo_quant && have_kv_cache_type) {
+        std::cerr << "Error: use only one of --turbo-quant or --kv-cache-type\n";
+        return 1;
+    }
+    if (have_turbo_quant) {
+        try {
+            config.kv_cache_type = turbo_quant_to_kv_cache_type(turbo_quant_arg);
+        } catch (const std::exception& e) {
+            std::cerr << "Error: " << e.what() << "\n";
+            return 1;
         }
     }
 

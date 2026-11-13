@@ -814,6 +814,7 @@ Hardware:
   -t, --threads <n>            CPU threads (default: 4)
   -fa, --flash-attn            Enable FlashAttention
       --kv-cache-type <t>      f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1 (default: f32)
+  --turbo-quant <t>        KV quant used during prefill: bf16, fp16, f16, int8, int4 (default: f32)
       --no-mmap                Disable memory-mapped model loading
       --mlock                  Lock model in RAM
 

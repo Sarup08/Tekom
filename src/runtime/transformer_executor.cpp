@@ -696,7 +696,7 @@ void TransformerExecutor::execute_attention(
     backend_->dispatch_fill(0.0f, attn_out_ptr, n_tokens * n_heads * head_dim);
 
     if (kv_cache_) {
-        // Count how many tokens have KV cache entries
+        // Count how many tokens have KV cache entries (scan bound).
         for (int64_t t = 0; t < ctx_size_; ++t) {
             if (kv_cache_->block_table_entry(static_cast<int32_t>(t)) >= 0) {
                 seq_k = t + 1;
@@ -704,16 +704,29 @@ void TransformerExecutor::execute_attention(
         }
         if (seq_k > ctx_size_) seq_k = ctx_size_;
 
-        // Build full KV cache tensor by concatenating cached K/V with current K/V.
-
-        // Build positions array for all cached tokens plus current tokens
-        all_positions.reserve(seq_k);
-        for (int64_t t = 0; t < seq_k - n_tokens; ++t) {
-            all_positions.push_back(static_cast<int32_t>(t));
+        // Build the row list for the full K/V tensor: every position that has
+        // a cached entry (the prefix, in position order), then the current
+        // chunk's positions in token order. Positions with NO entry are
+        // skipped — a cache whose first entry starts at a non-zero position
+        // has no phantom prefix to attend to (the old contiguous-range build
+        // read uninitialized rows there). Current positions are marked so
+        // they appear exactly once.
+        std::vector<uint8_t> is_current(static_cast<size_t>(seq_k), 0);
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            int32_t p = positions[static_cast<size_t>(t)];
+            if (p >= 0 && p < seq_k) is_current[static_cast<size_t>(p)] = 1;
+        }
+        all_positions.reserve(static_cast<size_t>(seq_k) + static_cast<size_t>(n_tokens));
+        for (int64_t t = 0; t < seq_k; ++t) {
+            if (kv_cache_->block_table_entry(static_cast<int32_t>(t)) >= 0 &&
+                !is_current[static_cast<size_t>(t)]) {
+                all_positions.push_back(static_cast<int32_t>(t));
+            }
         }
         for (int64_t t = 0; t < n_tokens; ++t) {
-            all_positions.push_back(positions[t]);
+            all_positions.push_back(positions[static_cast<size_t>(t)]);
         }
+        seq_k = static_cast<int64_t>(all_positions.size());
 
         // Build full K and V tensors by reading from KV cache
         int64_t full_kv_elems = seq_k * n_kv_heads * head_dim;
@@ -723,19 +736,26 @@ void TransformerExecutor::execute_attention(
         float* k_full_ptr = static_cast<float*>(k_full.data_ptr());
         float* v_full_ptr = static_cast<float*>(v_full.data_ptr());
 
-        // Dequantize cached K/V for all positions into the FP32 tensors the
-        // flash-attention kernels consume.
-        for (int64_t t = 0; t < seq_k - n_tokens; ++t) {
-            int32_t pos = static_cast<int32_t>(t);
-            kv_cache_->load_key(pos, layer_idx, k_full_ptr + t * n_kv_heads * head_dim);
-            kv_cache_->load_value(pos, layer_idx, v_full_ptr + t * n_kv_heads * head_dim);
+        // Dequantize cached K/V for all rows into the FP32 tensors the
+        // flash-attention kernels consume. Every row — prefix and current —
+        // is read back from the cache, where step 4 just quantized the current
+        // chunk, so the cache type is what prefill attends with (D3
+        // turbo-quant): f32 is bit-identical to the old FP32 append,
+        // f16/bf16/int8/int4 put the quantization error in the prefill math.
+        // A failed readback throws — every row above was verified to have an
+        // entry, and silently attending to an uninitialized row would corrupt
+        // the output.
+        for (int64_t i = 0; i < seq_k; ++i) {
+            int32_t pos = all_positions[static_cast<size_t>(i)];
+            float* k_row = k_full_ptr + i * n_kv_heads * head_dim;
+            float* v_row = v_full_ptr + i * n_kv_heads * head_dim;
+            if (!kv_cache_->load_key(pos, layer_idx, k_row) ||
+                !kv_cache_->load_value(pos, layer_idx, v_row)) {
+                throw std::runtime_error("KV cache readback failed: position " +
+                    std::to_string(pos) + " has no entry (layer " +
+                    std::to_string(layer_idx) + ", seq_k=" + std::to_string(seq_k) + ")");
+            }
         }
-
-        // Append current K/V
-        std::memcpy(k_full_ptr + (seq_k - n_tokens) * n_kv_heads * head_dim,
-                   k_attn.data_ptr(), n_tokens * n_kv_heads * head_dim * sizeof(float));
-        std::memcpy(v_full_ptr + (seq_k - n_tokens) * n_kv_heads * head_dim,
-                    v_attn.data_ptr(), n_tokens * n_kv_heads * head_dim * sizeof(float));
 
         // Dispatch flash attention with full KV cache and positions
         backend_->dispatch_flash_attention(

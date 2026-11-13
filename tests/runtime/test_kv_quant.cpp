@@ -208,4 +208,70 @@ TEST(kv_quant_e2e_per_type) {
     }
 }
 
+// D3 (turbo-quant): prefill attention consumes K/V in the cache type — the
+// current chunk round-trips through the quantized cache (the step-5 readback),
+// so the given quant is what prefill actually computes with. Pin:
+//   f32    — bit-identical to the no-cache FP32 reference (lossless readback);
+//   others — finite, cos>0.99 vs f32, and NOT bit-identical (the quantization
+//            error is in the prefill math; before D3 a one-shot prefill
+//            bypassed the cache entirely and was bit-identical to FP32).
+static Tensor run_prefill_only(const std::string& cache_type, bool with_cache) {
+    SyntheticModel::Config config;
+    config.n_layer = 2;
+    config.n_embd = 64;
+    config.n_head = 2;      // head_dim = 32 (divisible by 32 for block types)
+    config.n_head_kv = 2;
+    config.n_ff = 128;
+    config.n_vocab = 1000;
+    config.ctx_size = 256;
+    config.block_size = 8;
+
+    auto model = SyntheticModel(config).create_model();
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    ModelGraph graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                       config.n_head_kv, config.n_ff, config.n_vocab);
+
+    TransformerExecutor executor(graph, config.ctx_size, config.block_size, &backend, allocator);
+    executor.load_weights(*model);
+    if (with_cache) executor.init_kv_cache(config.ctx_size, cache_type);
+
+    llama_batch prefill_batch = llama_batch::init(4, 1);
+    prefill_batch.add_token(10, 0, 0, false);
+    prefill_batch.add_token(20, 1, 0, false);
+    prefill_batch.add_token(30, 2, 0, false);
+    prefill_batch.add_token(40, 3, 0, false);
+    return executor.prefill(prefill_batch);
+}
+
+TEST(turbo_prefill_uses_cache_type) {
+    const int n = 4 /*tokens*/ * 1000 /*vocab*/;
+    Tensor ref = run_prefill_only("f32", /*with_cache=*/false);
+    Tensor f32 = run_prefill_only("f32", /*with_cache=*/true);
+    auto* ref_ptr = static_cast<const float*>(ref.data_ptr());
+    auto* f32_ptr = static_cast<const float*>(f32.data_ptr());
+    // f32 readback is lossless: cached prefill == raw FP32 prefill, bit-for-bit.
+    for (int i = 0; i < n; ++i) CHECK(f32_ptr[i] == ref_ptr[i]);
+
+    for (const char* type : {"f16", "bf16", "q8_0", "q4_0"}) {
+        Tensor v = run_prefill_only(type, /*with_cache=*/true);
+        auto* v_ptr = static_cast<const float*>(v.data_ptr());
+        bool finite = true;
+        bool identical = true;
+        double dot = 0.0, na = 0.0, nb = 0.0;
+        for (int i = 0; i < n; ++i) {
+            if (!std::isfinite(v_ptr[i])) finite = false;
+            if (v_ptr[i] != f32_ptr[i]) identical = false;
+            dot += static_cast<double>(v_ptr[i]) * f32_ptr[i];
+            na += static_cast<double>(v_ptr[i]) * v_ptr[i];
+            nb += static_cast<double>(f32_ptr[i]) * f32_ptr[i];
+        }
+        CHECK(finite);
+        CHECK(!identical);  // the quant is in the prefill math, not just storage
+        float cos = static_cast<float>(dot / std::sqrt(na * nb));
+        CHECK(cos > 0.99f);
+    }
+}
+
 TEST_MAIN()
