@@ -57,6 +57,16 @@ The main entry point. Responsibilities:
 - **`synchronize()`** — drains pending work.
 - **`capabilities()`** — advertises every op for which an MSL kernel exists,
   including `gemv` (see "Quantized GEMV dispatch" below).
+- **Zero-copy dispatch buffers** — every dispatch argument is wrapped as an
+  `MTLBuffer` by the file-local `wrap_buffer`: a pointer that is exactly the base
+  of an allocator-owned buffer reuses that buffer's `MTLBuffer` object (fast path,
+  `MetalMemoryAllocator::find_buffer`); foreign CPU pointers (scratch
+  `std::vector`s, test buffers) are wrapped with `newBufferWithBytesNoCopy` on
+  unified memory, so the GPU reads/writes the caller's bytes directly; only a
+  misaligned foreign pointer falls back to a copy buffer, in which case the
+  dispatch memcpys the output back (guarded by `contents() != ptr`). Dispatches
+  wait for completion before returning, so the transient buffers never outlive
+  the caller's memory. Covered by `tests/runtime/test_metal_buffer_wrap.cpp`.
 - **Pipeline management** — see "Shader compilation" below.
 
 ## Shader compilation
@@ -92,7 +102,7 @@ scheduler / model
 MetalBackend::dispatch_*
       │  guard init → get_or_create_pipeline → command buffer/encoder
       ▼
-raw pointers → MTLBuffer (StorageModeShared)  # setBuffer:atIndex:
+raw pointers → MTLBuffer via wrap_buffer (zero-copy, StorageModeShared)  # setBuffer:atIndex:
       │  scalars (n, dims) via setBytes:atIndex:
       ▼
 dispatchThreads:grid:threadsPerThreadgroup:   # grid from threadgroup size
@@ -161,15 +171,15 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 
 ## Profiling
 
-Not present in the Metal backend; dispatch methods only log a success message.
+Not present in the Metal backend; dispatch methods are silent (the only output
+is one-shot `std::cerr` warnings for pipeline-compile failures and the GEMV
+dequant fallback).
 
 ## Gaps (not yet implemented)
 
 - `dispatch_paged_attention_fp8` and `dispatch_paged_attention_int8` bodies are
   stubs that log "not yet implemented".
-- Memory allocation is unbounded per call: every dispatch wraps its raw pointers in
-  fresh `MTLBuffer`s rather than reusing allocator-backed buffers, so small ops
-  allocate on the hot path. The `dispatch_gemv` dequant fallback additionally
+- The `dispatch_gemv` dequant fallback additionally
   allocates a full `n_rows × n_cols` FP32 temp per call — correct, but 4× the
     weight's raw size.    The Q/K/simple-Q/IQ families (Q4_0/Q8_0, the six K
     super-blocks Q2_K..Q8_K, Q4_1/Q5_0/Q5_1/Q8_1, and the 9 IQ types) now have

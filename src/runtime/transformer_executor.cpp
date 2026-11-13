@@ -116,7 +116,7 @@ TransformerExecutor::~TransformerExecutor() {
 Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     if (batch.n_tokens == 0) throw std::runtime_error("Prefill batch is empty");
 
-    LOG_INFO("Prefill: %d tokens", batch.n_tokens);
+    LOG_DEBUG("Prefill: %d tokens", batch.n_tokens);
 
     Tensor embeddings = allocate_scratch({batch.n_tokens, graph_.embed.n_embd});
     lookup_token_embeddings(batch.tokens, embeddings);
@@ -134,14 +134,14 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
 
-    LOG_INFO("Prefill complete. Logits: [%d, %d]", batch.n_tokens, graph_.embed.n_vocab);
+    LOG_DEBUG("Prefill complete. Logits: [%d, %d]", batch.n_tokens, graph_.embed.n_vocab);
     return logits;
 }
 
 Tensor TransformerExecutor::decode(const llama_batch& batch) {
     if (batch.n_tokens != 1) throw std::runtime_error("Decode requires exactly 1 token");
 
-    LOG_INFO("Decode: token %d at position %d", batch.tokens[0], batch.positions[0]);
+    LOG_DEBUG("Decode: token %d at position %d", batch.tokens[0], batch.positions[0]);
 
     Tensor embeddings = allocate_scratch({1, graph_.embed.n_embd});
     lookup_token_embeddings(batch.tokens, embeddings);
@@ -149,12 +149,12 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
         add_positional_embeddings(embeddings, batch.positions);
     }
 
-    LOG_INFO("Decode: about to execute layers");
+    LOG_DEBUG("Decode: about to execute layers");
 
     current_positions_ = batch.positions;
     Tensor hidden_states = embeddings;
     for (int32_t layer_idx = 0; layer_idx < n_layers(); ++layer_idx) {
-        LOG_INFO("Decode: executing layer %d", layer_idx);
+        LOG_DEBUG("Decode: executing layer %d", layer_idx);
         try {
             execute_layer(layer_idx, hidden_states, hidden_states);
         } catch (const std::exception& e) {
@@ -167,7 +167,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
 
-    LOG_INFO("Decode complete. Logits: [1, %d]", graph_.embed.n_vocab);
+    LOG_DEBUG("Decode complete. Logits: [1, %d]", graph_.embed.n_vocab);
     return logits;
 }
 
@@ -334,7 +334,7 @@ void TransformerExecutor::ensure_on_device(Tensor& tensor) {
 }
 
 void TransformerExecutor::sync() {
-    LOG_INFO("Sync completed");
+    LOG_DEBUG("Sync completed");
 }
 
 // ── KV Cache Management ──────────────────────────────────────────────────
@@ -452,7 +452,7 @@ void TransformerExecutor::execute_layer(
         run();
     }
 
-    LOG_INFO("Layer %d complete (%s)", layer_idx, shortconv ? "shortconv" : "attn");
+    LOG_DEBUG("Layer %d complete (%s)", layer_idx, shortconv ? "shortconv" : "attn");
 }
 
 bool TransformerExecutor::is_shortconv_layer(int32_t layer_idx) const {
@@ -825,7 +825,7 @@ void TransformerExecutor::execute_attention(
     float* output_ptr = static_cast<float*>(output.data_ptr());
     backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
 
-    LOG_INFO("Attention layer %d complete", layer_idx);
+    LOG_DEBUG("Attention layer %d complete", layer_idx);
 }
 
 void TransformerExecutor::execute_ffn(
@@ -833,7 +833,7 @@ void TransformerExecutor::execute_ffn(
     const Tensor& input,
     Tensor& output)
 {
-    LOG_INFO("FFN layer %d start", layer_idx);
+    LOG_DEBUG("FFN layer %d start", layer_idx);
 
     // Pipeline (two variants by FFNSpec::act):
     //   SwiGLU: stage-norm → gate+up GEMV → swiglu → down GEMV → residual
@@ -862,7 +862,7 @@ void TransformerExecutor::execute_ffn(
         throw std::runtime_error("n_ff must be > 0 for FFN");
     }
 
-    LOG_INFO("FFN: stage norm");
+    LOG_DEBUG("FFN: stage norm");
     // Step 1: stage norm (RMS via backend kernel, or host LayerNorm for GPT-2)
     // with learned weights.
     Tensor normed = allocate_scratch(input.shape());
@@ -882,7 +882,7 @@ void TransformerExecutor::execute_ffn(
     float* hidden_ptr = static_cast<float*>(ffn_hidden.data_ptr());
     if (use_gelu) {
         // GPT-2 plain FFN: up GEMV → +up_b → GELU (host). No gate tensor.
-        LOG_INFO("FFN: up proj + GELU");
+        LOG_DEBUG("FFN: up proj + GELU");
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, hidden_ptr,
                                           n_tokens, n_embd, n_ff);
         if (const float* up_b = weight_bias_data(prefix + "ffn_up.bias")) {
@@ -892,7 +892,7 @@ void TransformerExecutor::execute_ffn(
         for (int64_t i = 0; i < n_tokens * n_ff; ++i) hidden_ptr[i] = gelu(hidden_ptr[i]);
     } else {
         // SwiGLU (Llama/Qwen): gate + up GEMV → swiglu.
-        LOG_INFO("FFN: gate/up proj");
+        LOG_DEBUG("FFN: gate/up proj");
         Tensor gate_out = allocate_scratch({n_tokens, n_ff});
         Tensor up_out = allocate_scratch({n_tokens, n_ff});
         float* gate_ptr = static_cast<float*>(gate_out.data_ptr());
@@ -901,7 +901,7 @@ void TransformerExecutor::execute_ffn(
                                           n_tokens, n_embd, n_ff);
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr,
                                           n_tokens, n_embd, n_ff);
-        LOG_INFO("FFN: SwiGLU");
+        LOG_DEBUG("FFN: SwiGLU");
         // dispatch_swiglu is a single-row elementwise op over hidden_dim floats
         // (see IBackend::dispatch_swiglu and the reference impl), so a 2D
         // [n_tokens, n_ff] buffer must be processed row by row. Passing the whole
@@ -914,7 +914,7 @@ void TransformerExecutor::execute_ffn(
         }
     }
 
-    LOG_INFO("FFN: down_proj");
+    LOG_DEBUG("FFN: down_proj");
     Tensor ffn_output = allocate_scratch({n_tokens, n_embd});
     float* down_ptr = static_cast<float*>(ffn_output.data_ptr());
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr,
@@ -926,12 +926,12 @@ void TransformerExecutor::execute_ffn(
         }
     }
 
-    LOG_INFO("FFN: residual add");
+    LOG_DEBUG("FFN: residual add");
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
     float* output_ptr = static_cast<float*>(output.data_ptr());
     backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
 
-    LOG_INFO("FFN layer %d complete", layer_idx);
+    LOG_DEBUG("FFN layer %d complete", layer_idx);
 }
 
 void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens) {
@@ -1084,7 +1084,7 @@ void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& inp
     float* output_ptr = static_cast<float*>(output.data_ptr());
     backend_->dispatch_add(input_ptr, out_ptr, output_ptr, n_tokens * n_embd);
 
-    LOG_INFO("Shortconv layer %d complete (l_cache=%ld)", layer_idx, (long)l_cache);
+    LOG_DEBUG("Shortconv layer %d complete (l_cache=%ld)", layer_idx, (long)l_cache);
 }
 
 void TransformerExecutor::layer_norm_row(const float* x, const float* gamma,
@@ -1373,7 +1373,7 @@ void TransformerExecutor::lookup_token_embeddings(
         backend_->dispatch_add(token_embed, out_row, out_row, n_embd);
     }
 
-    LOG_INFO("Token embeddings: %d tokens, vocab=%d, embd=%d",
+    LOG_DEBUG("Token embeddings: %d tokens, vocab=%d, embd=%d",
              n_tokens, n_vocab, n_embd);
 }
 
@@ -1410,7 +1410,7 @@ void TransformerExecutor::add_positional_embeddings(Tensor& embeddings,
             backend_->dispatch_add(W + pos * n_embd, embed_ptr + t * n_embd,
                                    embed_ptr + t * n_embd, n_embd);
         }
-        LOG_INFO("Positional embeddings (learned): %d tokens", static_cast<int>(n_tokens));
+        LOG_DEBUG("Positional embeddings (learned): %d tokens", static_cast<int>(n_tokens));
         return;
     }
 
@@ -1431,7 +1431,7 @@ void TransformerExecutor::add_positional_embeddings(Tensor& embeddings,
     float* embed_ptr = static_cast<float*>(embeddings.data_ptr());
     backend_->dispatch_add(embed_ptr, pos_ptr, embed_ptr, n_tokens * n_embd);
 
-    LOG_INFO("Positional embeddings: %d tokens", n_tokens);
+    LOG_DEBUG("Positional embeddings: %d tokens", n_tokens);
 }
 
 // ── Final RMSNorm ──────────────────────────────────────────────────────
@@ -1486,7 +1486,7 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
         }
     }
 
-    LOG_INFO("Final norm: %d tokens, embd=%d", n_tokens, n_embd);
+    LOG_DEBUG("Final norm: %d tokens, embd=%d", n_tokens, n_embd);
 }
 
 // ── LM Head Projection ─────────────────────────────────────────────────
@@ -1529,7 +1529,7 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
         static_cast<const float*>(normalized_states.data_ptr()),
         logits_ptr, n_tokens, n_embd, n_vocab);
 
-    LOG_INFO("LM head: %d tokens, vocab=%d, embd=%d", n_tokens, n_vocab, n_embd);
+    LOG_DEBUG("LM head: %d tokens, vocab=%d, embd=%d", n_tokens, n_vocab, n_embd);
 
     return logits;
 }
