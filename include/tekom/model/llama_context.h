@@ -235,6 +235,23 @@ public:
     bool load_value(int32_t token_idx, int32_t layer, float* dst) const;
 
     /**
+     * @brief Pointer to one token's cached keys in CACHE-TYPE storage
+     *        (kv_bytes_per_token_layer() bytes, the [n_head_kv][head_dim]
+     *        layout in the type's block encoding).
+     * @return nullptr if the token has no cache entry — mirroring load_key.
+     *
+     * The quantized-KV attention path (D3) copies these rows into one compact
+     * staging buffer so the attention kernel can dequant on the fly.
+     */
+    const uint8_t* raw_key_row(int32_t token_idx, int32_t layer) const;
+
+    /**
+     * @brief Pointer to one token's cached values in CACHE-TYPE storage.
+     * @return nullptr if the token has no cache entry.
+     */
+    const uint8_t* raw_value_row(int32_t token_idx, int32_t layer) const;
+
+    /**
      * @brief Get the block table entry for a token index.
      */
     int32_t block_table_entry(int32_t token_idx) const;
@@ -328,6 +345,12 @@ public:
     QuantType cache_quant_type() const { return cache_quant_type_; }
 
     /**
+     * @brief Bytes of key (or value) data per token per layer, in the cache
+     *        type — the size of one raw_key_row()/raw_value_row() row.
+     */
+    size_t kv_bytes_per_token_layer() const;
+
+    /**
      * @brief Set KV cache type (changes the storage layout and memory
      *        footprint). Supported: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1,
      *        q5_1 (case-insensitive). Only valid while no blocks are in use;
@@ -351,8 +374,6 @@ private:
 
     int32_t next_block_idx_ = 0;
 
-    // Bytes of key (or value) data per token per layer, in the cache type
-    size_t kv_bytes_per_token_layer() const;
     // Bytes of one physical block of key (or value): block_size tokens
     size_t kv_bytes_per_block() const;
     // Bounds check shared by store_*/load_*

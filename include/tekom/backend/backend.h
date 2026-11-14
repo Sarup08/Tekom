@@ -56,6 +56,12 @@ struct KernelCapability {
     // Phase 3: FlashAttention
     bool flash_attention = false;
 
+    // D3: flash attention with KV kept in cache-type storage (quantized
+    // attention — the kernel dequants on the fly). K/V arrive as raw rows in
+    // the KV cache type; the result is bit-exact with dispatch_flash_attention
+    // on the dequantized K/V (same values, same op order).
+    bool flash_attention_quant = false;
+
     // Phase 4: PagedAttention
     bool paged_attention = false;
     bool paged_attention_fp8 = false;
@@ -83,6 +89,7 @@ struct KernelCapability {
         if (op_name == "dequant_weight") return dequant_weight;
         if (op_name == "matmul_nk") return matmul_nk;
         if (op_name == "flash_attention") return flash_attention;
+        if (op_name == "flash_attention_quant") return flash_attention_quant;
         if (op_name == "paged_attention") return paged_attention;
         if (op_name == "paged_attention_fp8") return paged_attention_fp8;
         if (op_name == "paged_attention_int8") return paged_attention_int8;
@@ -109,6 +116,7 @@ struct KernelCapability {
         dequant_weight = dequant_weight || other.dequant_weight;
         matmul_nk = matmul_nk || other.matmul_nk;
         flash_attention = flash_attention || other.flash_attention;
+        flash_attention_quant = flash_attention_quant || other.flash_attention_quant;
         paged_attention = paged_attention || other.paged_attention;
         paged_attention_fp8 = paged_attention_fp8 || other.paged_attention_fp8;
         paged_attention_int8 = paged_attention_int8 || other.paged_attention_int8;
@@ -440,6 +448,39 @@ public:
         float scale,
         bool is_causal,
         const int32_t* positions = nullptr) = 0;
+
+    /**
+     * @brief FlashAttention with KV kept in cache-type storage (D3).
+     *
+     * K/V are token-major [seq_k, n_kv_heads, head_dim] rows in `kv_quant`
+     * storage — the same block encoding the KV cache uses per row (see
+     * llama_kv_cache_view::raw_key_row). The kernel dequants on the fly, so
+     * the caller never materializes an FP32 K/V build. The result is
+     * bit-exact with dispatch_flash_attention on dequantized K/V: the kernel
+     * consumes exactly the dequant_element values, in the same op order.
+     *
+     * Advertised via capabilities().flash_attention_quant; the default
+     * throws so backends without a quantized-kernel (CUDA) keep the
+     * dequant-then-dispatch path.
+     */
+    virtual void dispatch_flash_attention_quant(
+        const float* q,
+        const uint8_t* k_raw,
+        const uint8_t* v_raw,
+        float* out,
+        QuantType kv_quant,
+        int64_t batch_size,
+        int64_t n_heads,
+        int64_t n_kv_heads,
+        int64_t seq_q,
+        int64_t seq_k,
+        int64_t head_dim,
+        float scale,
+        bool is_causal,
+        const int32_t* positions = nullptr) {
+        throw std::runtime_error("dispatch_flash_attention_quant not supported by " +
+                                 backend_id());
+    }
 
     // ── Phase 4: PagedAttention Kernels ────────────────────────────────
 

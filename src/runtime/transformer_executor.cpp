@@ -728,45 +728,85 @@ void TransformerExecutor::execute_attention(
         }
         seq_k = static_cast<int64_t>(all_positions.size());
 
-        // Build full K and V tensors by reading from KV cache
-        int64_t full_kv_elems = seq_k * n_kv_heads * head_dim;
-        Tensor k_full = allocate_scratch({full_kv_elems});
-        Tensor v_full = allocate_scratch({full_kv_elems});
-
-        float* k_full_ptr = static_cast<float*>(k_full.data_ptr());
-        float* v_full_ptr = static_cast<float*>(v_full.data_ptr());
-
-        // Dequantize cached K/V for all rows into the FP32 tensors the
-        // flash-attention kernels consume. Every row — prefix and current —
-        // is read back from the cache, where step 4 just quantized the current
-        // chunk, so the cache type is what prefill attends with (D3
-        // turbo-quant): f32 is bit-identical to the old FP32 append,
-        // f16/bf16/int8/int4 put the quantization error in the prefill math.
-        // A failed readback throws — every row above was verified to have an
-        // entry, and silently attending to an uninitialized row would corrupt
-        // the output.
-        for (int64_t i = 0; i < seq_k; ++i) {
-            int32_t pos = all_positions[static_cast<size_t>(i)];
-            float* k_row = k_full_ptr + i * n_kv_heads * head_dim;
-            float* v_row = v_full_ptr + i * n_kv_heads * head_dim;
-            if (!kv_cache_->load_key(pos, layer_idx, k_row) ||
-                !kv_cache_->load_value(pos, layer_idx, v_row)) {
-                throw std::runtime_error("KV cache readback failed: position " +
-                    std::to_string(pos) + " has no entry (layer " +
-                    std::to_string(layer_idx) + ", seq_k=" + std::to_string(seq_k) + ")");
+        if (backend_->capabilities().flash_attention_quant) {
+            // D3: keep K/V in cache-type storage through the attention
+            // kernel. Stage ONE compact raw buffer — [seq_k, n_kv_heads,
+            // head_dim] in the cache-type encoding — one memcpy per row from
+            // the paged blocks, and let the backend kernel dequant on the
+            // fly. Bit-exact with the FP32-build path below (same dequant
+            // values, same op order), and for quantized cache types the
+            // staging buffer is up to 7x smaller (q4_0: 0.5625 B/elem vs
+            // 4 B/elem) and the row gather is memcpy instead of a
+            // per-element dequant loop.
+            const size_t row_bytes = kv_cache_->kv_bytes_per_token_layer();
+            Tensor k_raw = allocate_scratch({seq_k * static_cast<int64_t>(row_bytes)}, DType::UINT8);
+            Tensor v_raw = allocate_scratch({seq_k * static_cast<int64_t>(row_bytes)}, DType::UINT8);
+            uint8_t* k_raw_ptr = static_cast<uint8_t*>(k_raw.data_ptr());
+            uint8_t* v_raw_ptr = static_cast<uint8_t*>(v_raw.data_ptr());
+            for (int64_t i = 0; i < seq_k; ++i) {
+                int32_t pos = all_positions[static_cast<size_t>(i)];
+                const uint8_t* kr = kv_cache_->raw_key_row(pos, layer_idx);
+                const uint8_t* vr = kv_cache_->raw_value_row(pos, layer_idx);
+                if (!kr || !vr) {
+                    throw std::runtime_error("KV cache readback failed: position " +
+                        std::to_string(pos) + " has no entry (layer " +
+                        std::to_string(layer_idx) + ", seq_k=" + std::to_string(seq_k) + ")");
+                }
+                memcpy(k_raw_ptr + static_cast<size_t>(i) * row_bytes, kr, row_bytes);
+                memcpy(v_raw_ptr + static_cast<size_t>(i) * row_bytes, vr, row_bytes);
             }
-        }
+            backend_->dispatch_flash_attention_quant(
+                static_cast<const float*>(q_attn.data_ptr()),
+                k_raw_ptr, v_raw_ptr,
+                static_cast<float*>(attn_output_reshaped.data_ptr()),
+                kv_cache_->cache_quant_type(),
+                1, n_heads, n_kv_heads,
+                n_tokens, seq_k, head_dim,
+                attention_scale(layer_idx), true,
+                all_positions.data());
+        } else {
+            // Backends without a quantized-KV kernel (CUDA) keep the old
+            // path: build full FP32 K/V tensors by reading from the KV
+            // cache.
+            int64_t full_kv_elems = seq_k * n_kv_heads * head_dim;
+            Tensor k_full = allocate_scratch({full_kv_elems});
+            Tensor v_full = allocate_scratch({full_kv_elems});
 
-        // Dispatch flash attention with full KV cache and positions
-        backend_->dispatch_flash_attention(
-            static_cast<const float*>(q_attn.data_ptr()),
-            static_cast<const float*>(k_full.data_ptr()),
-            static_cast<const float*>(v_full.data_ptr()),
-            static_cast<float*>(attn_output_reshaped.data_ptr()),
-            1, n_heads, n_kv_heads,
-            n_tokens, seq_k, head_dim,
-            attention_scale(layer_idx), true,
-            all_positions.data());
+            float* k_full_ptr = static_cast<float*>(k_full.data_ptr());
+            float* v_full_ptr = static_cast<float*>(v_full.data_ptr());
+
+            // Dequantize cached K/V for all rows into the FP32 tensors the
+            // flash-attention kernels consume. Every row — prefix and current —
+            // is read back from the cache, where step 4 just quantized the current
+            // chunk, so the cache type is what prefill attends with (D3
+            // turbo-quant): f32 is bit-identical to the old FP32 append,
+            // f16/bf16/int8/int4 put the quantization error in the prefill math.
+            // A failed readback throws — every row above was verified to have an
+            // entry, and silently attending to an uninitialized row would corrupt
+            // the output.
+            for (int64_t i = 0; i < seq_k; ++i) {
+                int32_t pos = all_positions[static_cast<size_t>(i)];
+                float* k_row = k_full_ptr + i * n_kv_heads * head_dim;
+                float* v_row = v_full_ptr + i * n_kv_heads * head_dim;
+                if (!kv_cache_->load_key(pos, layer_idx, k_row) ||
+                    !kv_cache_->load_value(pos, layer_idx, v_row)) {
+                    throw std::runtime_error("KV cache readback failed: position " +
+                        std::to_string(pos) + " has no entry (layer " +
+                        std::to_string(layer_idx) + ", seq_k=" + std::to_string(seq_k) + ")");
+                }
+            }
+
+            // Dispatch flash attention with full KV cache and positions
+            backend_->dispatch_flash_attention(
+                static_cast<const float*>(q_attn.data_ptr()),
+                static_cast<const float*>(k_full.data_ptr()),
+                static_cast<const float*>(v_full.data_ptr()),
+                static_cast<float*>(attn_output_reshaped.data_ptr()),
+                1, n_heads, n_kv_heads,
+                n_tokens, seq_k, head_dim,
+                attention_scale(layer_idx), true,
+                all_positions.data());
+        }
     } else {
         // No KV cache: use current K/V directly
         backend_->dispatch_flash_attention(

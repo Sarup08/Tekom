@@ -41,6 +41,7 @@ public:
         caps.gemv = true;  // Phase 6.20: generic dispatch_gemv implemented
         caps.matmul_nk = true;  // D1: host-transpose + matmul (behavior-identical)
         caps.flash_attention = true;   // naive O(N^2) CPU fallback
+        caps.flash_attention_quant = true;  // D3: dequant rows, then naive 3-pass
         caps.paged_attention = false;  // not implemented on CPU
         caps.paged_attention_fp8 = false;
         caps.paged_attention_int8 = false;
@@ -582,6 +583,66 @@ public:
                 }
             }
         }
+    }
+
+    // ── Phase 3: FlashAttention quantized KV (D3, CPU) ─────────────────
+    // K/V stay in cache-type storage: the caller passes compact raw rows
+    // (token-major [seq_k, n_kv_heads, head_dim], the same block encoding
+    // the KV cache uses per row — see llama_kv_cache_view::raw_key_row).
+    // The CPU reference dequants each row once with dequant_element — the
+    // same values, in the same order, as the old load_key-then-dispatch
+    // path — then runs the naive 3-pass kernel above unchanged, so the
+    // result is bit-exact with dispatch_flash_attention on dequantized K/V.
+    void dispatch_flash_attention_quant(
+        const float* q, const uint8_t* k_raw, const uint8_t* v_raw, float* out,
+        QuantType kv_quant,
+        int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
+        int64_t seq_q, int64_t seq_k, int64_t head_dim,
+        float scale, bool is_causal,
+        const int32_t* positions = nullptr) override
+    {
+        // The KV cache stores only the 8 cache types (see set_cache_type);
+        // anything else — e.g. a weight quant type — is a caller bug.
+        const bool kv_ok = kv_quant == QuantType::FP32 || kv_quant == QuantType::F16 ||
+                           kv_quant == QuantType::BF16 || kv_quant == QuantType::Q8_0 ||
+                           kv_quant == QuantType::Q4_0 || kv_quant == QuantType::Q5_0 ||
+                           kv_quant == QuantType::Q4_1 || kv_quant == QuantType::Q5_1;
+        if (!kv_ok) {
+            throw std::runtime_error("dispatch_flash_attention_quant: KV type not a KV cache type");
+        }
+        const QuantLayout L = quant_layout(kv_quant);
+        if (L.qk <= 0) {
+            throw std::runtime_error("dispatch_flash_attention_quant: KV type has no known layout");
+        }
+        if (L.qk != 1 && head_dim % L.qk != 0) {
+            throw std::runtime_error("dispatch_flash_attention_quant: KV type requires head_dim divisible by " +
+                std::to_string(L.qk) + ", got " + std::to_string(head_dim));
+        }
+        const size_t row_bytes = (L.qk == 1)
+            ? static_cast<size_t>(n_kv_heads) * static_cast<size_t>(head_dim) * static_cast<size_t>(L.block_bytes)
+            : static_cast<size_t>(n_kv_heads) * static_cast<size_t>(head_dim / L.qk) * static_cast<size_t>(L.block_bytes);
+        const int64_t row_elems = n_kv_heads * head_dim;
+        const size_t n_rows = static_cast<size_t>(batch_size) * static_cast<size_t>(seq_k);
+        std::vector<float> k_deq(n_rows * static_cast<size_t>(row_elems));
+        std::vector<float> v_deq(k_deq.size());
+        for (size_t r = 0; r < n_rows; ++r) {
+            const uint8_t* k_row = k_raw + r * row_bytes;
+            const uint8_t* v_row = v_raw + r * row_bytes;
+            float* kd = k_deq.data() + r * static_cast<size_t>(row_elems);
+            float* vd = v_deq.data() + r * static_cast<size_t>(row_elems);
+            for (int64_t i = 0; i < row_elems; ++i) {
+                const uint8_t* kb = (L.qk == 1) ? (k_row + static_cast<size_t>(i) * static_cast<size_t>(L.block_bytes))
+                                                : (k_row + static_cast<size_t>(i / L.qk) * static_cast<size_t>(L.block_bytes));
+                const uint8_t* vb = (L.qk == 1) ? (v_row + static_cast<size_t>(i) * static_cast<size_t>(L.block_bytes))
+                                                : (v_row + static_cast<size_t>(i / L.qk) * static_cast<size_t>(L.block_bytes));
+                int e = (L.qk == 1) ? 0 : static_cast<int>(i % L.qk);
+                kd[i] = dequant_element(kv_quant, kb, e);
+                vd[i] = dequant_element(kv_quant, vb, e);
+            }
+        }
+        dispatch_flash_attention(q, k_deq.data(), v_deq.data(), out,
+                                 batch_size, n_heads, n_kv_heads,
+                                 seq_q, seq_k, head_dim, scale, is_causal, positions);
     }
 
     // ── Phase 4: PagedAttention (CPU fallback — not implemented) ───────

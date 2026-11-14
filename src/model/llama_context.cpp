@@ -247,6 +247,18 @@ bool llama_kv_cache_view::load_value(int32_t token_idx, int32_t layer, float* ds
     return true;
 }
 
+const uint8_t* llama_kv_cache_view::raw_key_row(int32_t token_idx, int32_t layer) const {
+    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;  // sparse prefix: no entry
+    return blocks_[block_table_[token_idx]]->key.data() +
+           kv_block_base(block_offsets_[token_idx], layer);
+}
+
+const uint8_t* llama_kv_cache_view::raw_value_row(int32_t token_idx, int32_t layer) const {
+    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;  // sparse prefix: no entry
+    return blocks_[block_table_[token_idx]]->value.data() +
+           kv_block_base(block_offsets_[token_idx], layer);
+}
+
 int32_t llama_kv_cache_view::block_table_entry(int32_t token_idx) const {
     if (token_idx < 0 || token_idx >= static_cast<int32_t>(block_table_.size())) return -1;
     return block_table_[token_idx];
