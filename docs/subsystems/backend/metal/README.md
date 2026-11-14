@@ -188,6 +188,7 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 | GEMV IQ (9 types) raw-A | `gemv_iq4xs_raw_kernel` / `gemv_iq4nl_raw_kernel` / `gemv_iq3s_raw_kernel` / `gemv_iq3xxs_raw_kernel` / `gemv_iq2xs_raw_kernel` / `gemv_iq2xxs_raw_kernel` / `gemv_iq2s_raw_kernel` / `gemv_iq1s_raw_kernel` / `gemv_iq1m_raw_kernel` |
 | Dequant+transpose (22 types, M>1) | `dequant_transpose_q4_0_kernel` / `..._q8_0` / `..._fp8_e5m2` / `..._q2_k` / `..._q3_k` / `..._q4_k` / `..._q5_k` / `..._q6_k` / `..._q8_k` / `..._q4_1` / `..._q5_0` / `..._q5_1` / `..._q8_1` / `..._iq2xxs` / `..._iq2xs` / `..._iq2s` / `..._iq3xxs` / `..._iq3s` / `..._iq1s` / `..._iq1m` / `..._iq4nl` / `..._iq4xs` |
 | FlashAttention-2 | `flash_attention_v2` |
+| FlashAttention-2, quantized KV (D3) | `flash_attention_quant` |
 | Paged Attention | `paged_attention_v1` |
 | Fused RMS-Norm + GEMV | `fused_rms_norm_gemv` |
 | Fused Add + SwiGLU | `fused_add_swiglu` |
@@ -217,6 +218,12 @@ dequant fallback).
   head_dim]`) and masks causally by logical position — the same convention as
   the CPU kernel. `runtime_test_metal_transformer` checks Metal prefill/decode
   logits numerically against the CPU reference (max err < 1e-5).
+- `flash_attention_quant` (D3) keeps K/V in KV-cache-type storage (all 8 cache
+  types) and dequants on the fly — the block formulas are 1:1 copies of the D1
+  `dequant_transpose_*` kernels — with the same token-major layout and
+  logical-position causal mask. Pinned bit-exact against `flash_attention_v2`
+  (and within 1e-6 of the CPU quantized dispatch) by
+  `runtime_test_quantized_flash_attention`.
 
 ## Integration
 

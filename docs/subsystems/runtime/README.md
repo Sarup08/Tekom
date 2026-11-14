@@ -77,8 +77,13 @@ finer decomposition), so the scheduler runs the whole layer as one op.
    passing `n_embd` over-reads the weight and OOB-dequantizes (F10 fix).
 3. RoPE on Q and K (see `apply_rope` below).
 4. Write K/V into the paged KV cache (allocates cache blocks via the block table).
-5. Build a full K/V tensor from cached + current KV and dispatch
-    `dispatch_flash_attention`. The flash-attention output buffer is **zeroed before
+5. Read every KV row back from the paged cache as raw rows
+    (`raw_key_row`/`raw_value_row` — cached prefix + the current chunk) into one
+    compact staging buffer and dispatch `dispatch_flash_attention_quant` on
+    backends that advertise the `flash_attention_quant` capability (CPU: dequant
+    staging + the FP32 kernel; Metal: `flash_attention_quant` dequants in-kernel —
+    no FP32 K/V build). Backends without the cap (CUDA) keep the old
+    dequant-to-FP32 build + `dispatch_flash_attention`. The flash-attention output buffer is **zeroed before
     dispatch** (`execute_attention` / `compute_attention`) because the CPU flash kernel
     accumulates `+=` into scratch that `std::malloc` does not zero-initialize; the Metal
     kernel zeros its own output, so the pre-zero is required for CPU/GPU parity.
@@ -220,13 +225,18 @@ project_lm_head (dispatch_gemm) → logits
   by elementwise kernels; a quantized norm throws loudly (real GGUFs store them F32).
 - **RoPE is a host computation.** `apply_rope` rotates in place on the CPU, serialized
   with the rest of the layer, so it does not overlap with attention.
-- **Flash-attention kernels are pinned only by the contract, not by tests.** No test
-  calls `dispatch_flash_attention` directly, so a kernel that violates the token-major
+- **Flash-attention kernels were pinned only by the contract, not by tests.** No test
+  called `dispatch_flash_attention` directly, so a kernel that violates the token-major
   layout (step 5 of `execute_attention`) compiles clean and passes the suite while
   silently scrambling multi-token attention. The Metal `flash_attention_v2` kernel did
   exactly that — head-major `[b, H, seq, dim]` indexing that coincides with the
   contract only at `seq_q==1 && seq_k==1` — fixed 2026-11-01 during MiniCPM5-1B e2e.
-  The CUDA `dispatch_flash_attention` also indexes head-major, but its per-head
+  The quantized path now has direct coverage: `tests/runtime/test_quantized_flash_attention.cpp`
+  calls `dispatch_flash_attention_quant` (and the Metal FP32 `dispatch_flash_attention`)
+  directly, for all 8 cache types through the real paged view, bit-exact against the
+  FP32 dispatch, with finite-output guards (an all-NaN kernel would otherwise pass —
+  two NaNs compare bit-equal and NaN is skipped by max-error). The CUDA
+  `dispatch_flash_attention` also indexes head-major, but its per-head
   slicing assumes contiguous per-head blocks, so it needs a different fix
   (per-head gather/transpose) — unverified on this machine (no CUDA device).
 - **The GPU "plan" is a single op.** `build_gpu_layer_plan` wraps the whole layer in
@@ -236,8 +246,11 @@ project_lm_head (dispatch_gemm) → logits
 - **KV cache writes per token.** Each token's K/V is copied host-side, per KV
   head, into this layer's cache slot inside the attention loop; a physical block
   is allocated once per `block_size`-token block and shared across its tokens.
-- **Full-KV tensor is rebuilt each attention.** Building the concatenated K/V scans
-  the whole `ctx_size` position range each call — O(ctx_size) work per attention.
+- **KV staging is rebuilt each attention.** The full KV set is read back from the
+  paged cache into one compact staging buffer per attention call — O(ctx_size) work
+  per attention — though the copy is now in cache-type bytes (4–7× smaller than FP32
+  for the int types) and cap-advertising backends dequant only in-kernel (CPU still
+  dequants the staging into an FP32 buffer before the kernel).
 - **GEMM transposes on the host (residual path).** FP32-resident weights on
   `matmul_nk` backends (Metal, CPU) are read as `[N, K]` directly, and on Metal
   the quantized path's transpose is fused into the dequant kernel — but CUDA and
