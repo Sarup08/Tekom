@@ -57,6 +57,17 @@ static bool bit_exact(const float* a, const float* b, size_t n) {
     return true;
 }
 
+// NaN guard: a fully-NaN output is bit-identical to another NaN output and
+// max_rel_err skips NaN silently (std::max returns the non-NaN operand), so
+// without this a kernel that never wrote would "pass". Finite input + identity
+// positions can never produce NaN, so any NaN is a kernel/launch bug.
+static bool all_finite(const float* a, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        if (!std::isfinite(a[i])) return false;
+    }
+    return true;
+}
+
 static double max_rel_err(const float* a, const float* b, size_t n) {
     double err = 0.0;
     for (size_t i = 0; i < n; ++i) {
@@ -149,6 +160,8 @@ TEST(cpu_flash_attention_quant_all_types) {
         cpu.dispatch_flash_attention(
             f.q.data(), f.k_ref.data(), f.v_ref.data(), out_f.data(),
             1, kNHeads, kNKvHeads, kSeqQ, kSeqK, kHeadDim, scale, true, f.positions.data());
+        REQUIRE(all_finite(out_q.data(), n_out));
+        REQUIRE(all_finite(out_f.data(), n_out));
         std::cout << "  " << kTypeNames[ti] << ": bit-exact = " << (bit_exact(out_q.data(), out_f.data(), n_out) ? "yes" : "NO") << std::endl;
         REQUIRE(bit_exact(out_q.data(), out_f.data(), n_out));
     }
@@ -205,6 +218,9 @@ TEST(metal_flash_attention_quant_all_types) {
         cpu.dispatch_flash_attention_quant(
             f.q.data(), f.k_raw.data(), f.v_raw.data(), out_cq.data(), qt,
             1, kNHeads, kNKvHeads, kSeqQ, kSeqK, kHeadDim, scale, true, f.positions.data());
+        REQUIRE(all_finite(out_mq.data(), n_out));
+        REQUIRE(all_finite(out_mf.data(), n_out));
+        REQUIRE(all_finite(out_cq.data(), n_out));
         const double cross_err = max_rel_err(out_mq.data(), out_cq.data(), n_out);
         std::cout << "  " << kTypeNames[ti] << ": bit-exact vs FP32 = "
                   << (bit_exact(out_mq.data(), out_mf.data(), n_out) ? "yes" : "NO")

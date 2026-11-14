@@ -98,6 +98,18 @@ public:
         const int32_t* positions = nullptr);
 
     /**
+     * @brief D3: FlashAttention with KV in cache-type storage (quantized
+     *        attention — the kernel dequants on the fly). See IBackend.
+     */
+    void dispatch_flash_attention_quant(
+        const float* q, const uint8_t* k_raw, const uint8_t* v_raw, float* out,
+        QuantType kv_quant,
+        int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
+        int64_t seq_q, int64_t seq_k, int64_t head_dim,
+        float scale, bool is_causal,
+        const int32_t* positions = nullptr) override;
+
+    /**
      * @brief Dispatch PagedAttention to Metal GPU.
      */
     void dispatch_paged_attention(

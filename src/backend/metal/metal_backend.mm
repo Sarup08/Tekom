@@ -103,6 +103,162 @@ kernel void flash_attention_v2(
 }
 )METAL";
 
+// ============================================================================
+// D3: quantized-KV flash attention. Same kernel as flash_attention_v2, but
+// K/V stay in KV cache-type storage (raw rows) and are dequantized on the fly
+// — no FP32 K/V build. Bit-exact with flash_attention_v2 on dequantized K/V:
+// kv_dequant returns exactly what CPU dequant_element produces (the block
+// formulas are 1:1 copies of the D1 dequant_transpose_* kernels, which are
+// bit-verified against dequant_element; f16/bf16/f32 match quant_block.h's
+// f16_to_float/bf16_to_float), and the pass/op order is unchanged.
+//
+// Buffers: Q (float) [[0]], K (raw bytes) [[1]], V (raw bytes) [[2]],
+// Out (float) [[3]], M [[4]], N [[5]], K_dim [[6]], scale [[7]], is_causal [[8]],
+// n_heads [[9]], n_kv_heads [[10]], batch_size [[11]], has_positions [[12]],
+// positions [[13]], kv_code [[14]] (0=f32 1=f16 2=bf16 3=q8_0 4=q4_0 5=q5_0
+// 6=q4_1 7=q5_1), row_stride (bytes per K/V token) [[15]], kv_row_bytes
+// (bytes per KV-head row) [[16]], qk [[17]], block_bytes [[18]].
+// ponytail: kv_dequant re-reads the block scale per element (3 passes);
+// hoist per block if a profiler shows a KV-dequant throughput regression.
+// (dequant_prolog is defined below with the D1 dequant kernels.)
+static std::string dequant_prolog();
+
+static const std::string FLASH_ATTN_Q_SHADER_SOURCE = dequant_prolog() + R"METAL(
+static inline float kv_dequant(device const uint8_t* row, int idx, int kv_code,
+                               int qk, int block_bytes) {
+    device const uint8_t* blk = (qk == 1) ? (row + (size_t)idx * block_bytes)
+                                          : (row + (size_t)(idx / 32) * block_bytes);
+    int e = (qk == 1) ? 0 : (idx % 32);
+    if (kv_code == 0) {
+        return *(device const float*)blk;  // F32: identity
+    }
+    if (kv_code == 1) {                    // F16
+        return f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+    }
+    if (kv_code == 2) {                    // BF16: high half of the float word
+        union { uint32_t u; float f; } t;  // MSL has no bit-cast intrinsic
+        t.u = (uint32_t)((uint16_t)blk[0] | ((uint16_t)blk[1] << 8)) << 16;
+        return t.f;
+    }
+    if (kv_code == 3) {                    // Q8_0 {f16 d; i8 qs[32]} 34B/32
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        return (float)((int8_t)blk[2 + e]) * scale;
+    }
+    if (kv_code == 4) {                    // Q4_0 {f16 d; u8 qs[16]} 18B/32
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        int val = (e < 16) ? (blk[2 + e] & 0x0F) : (blk[2 + (e - 16)] >> 4);
+        return (float)(val - 8) * scale;
+    }
+    if (kv_code == 5) {                    // Q5_0 {f16 d; u32 qh; u8 qs[16]} 22B/32
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        uint32_t qh = (uint32_t)blk[2] | ((uint32_t)blk[3] << 8)
+                    | ((uint32_t)blk[4] << 16) | ((uint32_t)blk[5] << 24);
+        // i16 = e mod 16 for every read (mirrors dequant_transpose_q5_0_kernel;
+        // raw e would OOB past the 16-byte qs and mis-shift qh for e >= 16).
+        int i16 = (e < 16) ? e : e - 16;
+        uint8_t xh0 = ((qh >> i16) << 4) & 0x10;
+        uint8_t xh1 = ((qh >> (i16 + 12)) & 0x10);
+        int val = (e < 16) ? ((blk[6 + i16] & 0x0F) | xh0) - 16
+                           : ((blk[6 + i16] >> 4) | xh1) - 16;
+        return (float)val * scale;
+    }
+    if (kv_code == 6) {                    // Q4_1 {f16 d; f16 m; u8 qs[16]} 20B/32
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        int val = (e < 16) ? (blk[4 + e] & 0x0F) : (blk[4 + (e - 16)] >> 4);
+        return (float)val * scale + minv;
+    }
+    // Q5_1 {f16 d; f16 m; u32 qh; u8 qs[16]} 24B/32 (i16 = e mod 16, see Q5_0)
+    float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+    float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+    uint32_t qh = (uint32_t)blk[4] | ((uint32_t)blk[5] << 8)
+                | ((uint32_t)blk[6] << 16) | ((uint32_t)blk[7] << 24);
+    int i16 = (e < 16) ? e : e - 16;
+    uint8_t xh0 = ((qh >> i16) << 4) & 0x10;
+    uint8_t xh1 = ((qh >> (i16 + 12)) & 0x10);
+    int val = (e < 16) ? ((blk[8 + i16] & 0x0F) | xh0) : ((blk[8 + i16] >> 4) | xh1);
+    return (float)val * scale + minv;
+}
+
+kernel void flash_attention_quant(
+    device const float* Q [[buffer(0)]],
+    device const uint8_t* K [[buffer(1)]],
+    device const uint8_t* V [[buffer(2)]],
+    device float* Out [[buffer(3)]],
+    constant const int& M [[buffer(4)]],
+    constant const int& N [[buffer(5)]],
+    constant const int& K_dim [[buffer(6)]],
+    constant const float& scale [[buffer(7)]],
+    constant const bool& is_causal [[buffer(8)]],
+    constant const int& n_heads [[buffer(9)]],
+    constant const int& n_kv_heads [[buffer(10)]],
+    constant const int& batch_size [[buffer(11)]],
+    constant const bool& has_positions [[buffer(12)]],
+    constant const int32_t* positions [[buffer(13)]],
+    constant const int& kv_code [[buffer(14)]],
+    constant const int& row_stride [[buffer(15)]],
+    constant const int& kv_row_bytes [[buffer(16)]],
+    constant const int& qk [[buffer(17)]],
+    constant const int& block_bytes [[buffer(18)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    int total = batch_size * n_heads * M;
+    if (gid >= (uint)total) return;
+    int i = gid % M;
+    int h = (gid / M) % n_heads;
+    int b = gid / (M * n_heads);
+    int kvh = h * n_kv_heads / n_heads;
+    int64_t q_off = ((int64_t)b * M + i) * (int64_t)n_heads * K_dim + (int64_t)h * K_dim;
+    device const float* q_row = Q + q_off;
+    float* out_row = Out + q_off;
+    // K/V row base for the current (batch, kv_head), in bytes.
+    int64_t kv_head_off = ((int64_t)b * N) * (int64_t)row_stride + (int64_t)kvh * kv_row_bytes;
+    // Query i is the (N - M + i)-th entry of `positions` (same as v2).
+    int q_pos = has_positions ? positions[N - M + i] : i;
+
+    for (int d = 0; d < K_dim; ++d) out_row[d] = 0.0f;
+    float max_val = -1e30f;
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        device const uint8_t* k_row = K + kv_head_off + (int64_t)j * row_stride;
+        for (int d = 0; d < K_dim; ++d) {
+            score += q_row[d] * kv_dequant(k_row, d, kv_code, qk, block_bytes);
+        }
+        score *= scale;
+        int k_pos = has_positions ? positions[j] : j;
+        if (is_causal && k_pos > q_pos) continue;
+        max_val = (score > max_val) ? score : max_val;
+    }
+    float sum = 0.0f;
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        device const uint8_t* k_row = K + kv_head_off + (int64_t)j * row_stride;
+        for (int d = 0; d < K_dim; ++d) {
+            score += q_row[d] * kv_dequant(k_row, d, kv_code, qk, block_bytes);
+        }
+        score *= scale;
+        int k_pos = has_positions ? positions[j] : j;
+        if (is_causal && k_pos > q_pos) continue;
+        sum += exp(score - max_val);
+    }
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        device const uint8_t* k_row = K + kv_head_off + (int64_t)j * row_stride;
+        for (int d = 0; d < K_dim; ++d) {
+            score += q_row[d] * kv_dequant(k_row, d, kv_code, qk, block_bytes);
+        }
+        score *= scale;
+        int k_pos = has_positions ? positions[j] : j;
+        if (is_causal && k_pos > q_pos) continue;
+        float w = exp(score - max_val) / sum;
+        device const uint8_t* v_row = V + kv_head_off + (int64_t)j * row_stride;
+        for (int d = 0; d < K_dim; ++d) {
+            out_row[d] += w * kv_dequant(v_row, d, kv_code, qk, block_bytes);
+        }
+    }
+}
+)METAL";
+
 static const char* FUSED_RMS_NORM_GEMV_SHADER_SOURCE = R"METAL(
 // DEBUG: v2 - using direct indexing
 #include <metal_stdlib>
@@ -2552,6 +2708,7 @@ void MetalBackend::initialize_hardware() {
     struct KernelDef { const char* source; const char* function_name; const char* cache_key; };
     const KernelDef kernels[] = {
         {FLASH_ATTN_V2_SHADER_SOURCE, "flash_attention_v2", "flash_attention_v2"},
+        {FLASH_ATTN_Q_SHADER_SOURCE.c_str(), "flash_attention_quant", "flash_attention_quant"},
         {PAGED_ATTN_V1_SHADER_SOURCE, "paged_attention_v1", "paged_attention_v1"},
         {FUSED_RMS_NORM_GEMV_SHADER_SOURCE, "fused_rms_norm_gemv", "fused_rms_norm_gemv"},
         {FUSED_ADD_SWIGLU_SHADER_SOURCE, "fused_add_swiglu", "fused_add_swiglu"},
@@ -2797,6 +2954,146 @@ void MetalBackend::dispatch_flash_attention(
     // Zero-copy (wrap_buffer): the kernel wrote the caller's buffer directly;
     // only the misaligned copy-fallback (contents() != out) needs a memcpy.
      if (out_buffer.contents != (const void*)out) memcpy(out, (const float*)out_buffer.contents, out_size);
+}
+
+// Map a KV cache type to the flash_attention_quant kernel's kv_code;
+// throws on types the cache can never hold (the kernel covers the 8
+// set_cache_type types only).
+static int metal_kv_code(QuantType q) {
+    switch (q) {
+        case QuantType::FP32:  return 0;
+        case QuantType::F16:   return 1;
+        case QuantType::BF16:  return 2;
+        case QuantType::Q8_0:  return 3;
+        case QuantType::Q4_0:  return 4;
+        case QuantType::Q5_0:  return 5;
+        case QuantType::Q4_1:  return 6;
+        case QuantType::Q5_1:  return 7;
+        default: break;
+    }
+    throw std::runtime_error("dispatch_flash_attention_quant: unsupported KV type");
+}
+
+void MetalBackend::dispatch_flash_attention_quant(
+    const float* q, const uint8_t* k_raw, const uint8_t* v_raw, float* out,
+    QuantType kv_quant,
+    int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
+    int64_t seq_q, int64_t seq_k, int64_t head_dim,
+    float scale, bool is_causal,
+    const int32_t* positions)
+{
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] FlashAttentionQuant: Backend not initialized." << std::endl;
+        return;
+    }
+
+    const int kv_code = metal_kv_code(kv_quant);  // throws if not a KV cache type
+    const QuantLayout L = quant_layout(kv_quant);
+    if (L.qk != 1 && head_dim % L.qk != 0) {
+        throw std::runtime_error("dispatch_flash_attention_quant: head_dim " +
+            std::to_string(head_dim) + " not divisible by qk " + std::to_string(L.qk));
+    }
+
+    // Ensure pipelines are compiled
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("flash_attention_quant");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] FlashAttentionQuant: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] FlashAttentionQuant: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] FlashAttentionQuant: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    int64_t M = seq_q;
+    int64_t N = seq_k;
+    const int64_t kv_row_bytes = (L.qk == 1) ? head_dim * L.block_bytes
+                                             : (head_dim / L.qk) * L.block_bytes;
+    const int64_t row_stride = n_kv_heads * kv_row_bytes;
+
+    size_t q_size = static_cast<size_t>(M) * static_cast<size_t>(n_heads) * static_cast<size_t>(head_dim) * sizeof(float);
+    size_t k_size = static_cast<size_t>(N) * static_cast<size_t>(row_stride);
+    size_t v_size = k_size;
+    size_t out_size = q_size;
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> q_buffer = wrap_buffer(device, q, q_size, allocator_.get());
+    id<MTLBuffer> k_buffer = wrap_buffer(device, k_raw, k_size, allocator_.get());
+    id<MTLBuffer> v_buffer = wrap_buffer(device, v_raw, v_size, allocator_.get());
+    id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get());
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:q_buffer offset:0 atIndex:0];
+    [encoder setBuffer:k_buffer offset:0 atIndex:1];
+    [encoder setBuffer:v_buffer offset:0 atIndex:2];
+    [encoder setBuffer:out_buffer offset:0 atIndex:3];
+
+    int m_int = (int)M;
+    int n_int = (int)N;
+    int head_dim_int = (int)head_dim;
+    float scale_float = scale;
+    bool causal_bool = is_causal;
+    int batch_int = (int)batch_size;
+    int heads_int = (int)n_heads;
+    int kv_heads_int = (int)n_kv_heads;
+    bool has_positions = (positions != nullptr);
+    int stride_int = (int)row_stride;
+    int kv_row_int = (int)kv_row_bytes;
+    int qk_int = L.qk;
+    int block_bytes_int = L.block_bytes;
+
+    [encoder setBytes:&m_int length:sizeof(int) atIndex:4];
+    [encoder setBytes:&n_int length:sizeof(int) atIndex:5];
+    [encoder setBytes:&head_dim_int length:sizeof(int) atIndex:6];
+    [encoder setBytes:&scale_float length:sizeof(float) atIndex:7];
+    [encoder setBytes:&causal_bool length:sizeof(bool) atIndex:8];
+    [encoder setBytes:&heads_int length:sizeof(int) atIndex:9];
+    [encoder setBytes:&kv_heads_int length:sizeof(int) atIndex:10];
+    [encoder setBytes:&batch_int length:sizeof(int) atIndex:11];
+    [encoder setBytes:&has_positions length:sizeof(bool) atIndex:12];
+
+    // Optional per-position causal mask (null -> logical positions j > i)
+    id<MTLBuffer> pos_buffer = nullptr;
+    if (positions) {
+        size_t pos_size = static_cast<size_t>(N) * sizeof(int32_t);
+        pos_buffer = wrap_buffer(device, positions, pos_size, allocator_.get());
+        [encoder setBuffer:pos_buffer offset:0 atIndex:13];
+    } else {
+        [encoder setBuffer:nullptr offset:0 atIndex:13];
+    }
+
+    [encoder setBytes:&kv_code length:sizeof(int) atIndex:14];
+    [encoder setBytes:&stride_int length:sizeof(int) atIndex:15];
+    [encoder setBytes:&kv_row_int length:sizeof(int) atIndex:16];
+    [encoder setBytes:&qk_int length:sizeof(int) atIndex:17];
+    [encoder setBytes:&block_bytes_int length:sizeof(int) atIndex:18];
+
+    // Threadgroup size; 1D grid with one thread per (batch, head) query row
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    int64_t total_rows = (int64_t)batch_size * n_heads * M;
+    MTLSize grid_size = MTLSizeMake((NSUInteger)total_rows, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    // Zero-copy (wrap_buffer): the kernel wrote the caller's buffer directly;
+    // only the misaligned copy-fallback (contents() != out) needs a memcpy.
+    if (out_buffer.contents != (const void*)out) memcpy(out, (const float*)out_buffer.contents, out_size);
 }
 
 void MetalBackend::dispatch_paged_attention(
@@ -4870,6 +5167,8 @@ KernelCapability MetalBackend::capabilities() const {
     caps.dequant_weight = true;
     caps.matmul_nk = true;
     caps.flash_attention = true;
+    // D3: quantized-KV flash attention (KV stays in cache-type storage).
+    caps.flash_attention_quant = true;
     caps.paged_attention = true;
     // FP8 and INT8 paged attention are stubs — not yet implemented
     caps.paged_attention_fp8 = false;
