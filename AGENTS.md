@@ -134,7 +134,9 @@ Spend a little time *before* coding on the best way to tackle the problem, what 
 
 ## 4. Git discipline
 
-- **Do not commit** unless the user explicitly asks.
+- **Commit after every checkpoint / major implementation.** When a coherent,
+  verified increment is complete (implementation done, build clean, tests
+  passing), commit it — don't leave major finished work uncommitted.
 - Keep changes scoped to the task; avoid tangential modifications.
 
 ---
