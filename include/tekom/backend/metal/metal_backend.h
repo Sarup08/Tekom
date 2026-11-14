@@ -130,6 +130,31 @@ public:
     void dispatch_matmul(const float* A, const float* B, float* C,
                          int64_t M, int64_t K, int64_t N) override;
 
+    /**
+     * @brief Matrix multiply with B stored [N,K] (rows = outputs): C = A @ B^T.
+     *
+     * D1: the matmul kernel takes a b_is_nk flag and indexes B[n*K+k], so a
+     * native FP32-resident weight needs no host K*N transpose.
+     */
+    void dispatch_matmul_nk(const float* A, const float* B_nk, float* C,
+                            int64_t M, int64_t K, int64_t N) override;
+
+    // ── D1: Quantized-Weight Dequant + Transpose (M>1 GEMM) ────────────
+
+    /**
+     * @brief Native dequant+transpose coverage: one MSL kernel per type with
+     *        a raw-A GEMV kernel (22 types; the IQ family shares the
+     *        lookup-tables buffer).
+     */
+    bool supports_dequant_transpose(QuantType quant) const override;
+
+    /**
+     * @brief Dequantize the raw [N,K] quant weight into out_kn [K,N] on the
+     *        GPU (fused dequant + transpose; one thread per weight row).
+     */
+    void dispatch_dequant_transpose(const uint8_t* raw_nk, QuantType quant,
+                                    float* out_kn, int64_t K, int64_t N) override;
+
     // ── Phase 2: Fused Elementwise (CPU fallback) ──────────────────────
     void dispatch_rms_norm(const float* x, float* y, int64_t hidden_dim, float eps = 1e-6f) override;
     void dispatch_rms_norm_with_weights(const float* x, const float* weights, float* y,
@@ -226,6 +251,11 @@ private:
 
     // Helper to get or compile a pipeline state
     void* get_or_create_pipeline(const std::string& kernel_name);
+
+    // D1: shared matmul launch; b_is_nk=true indexes B as [N,K] (weight-native
+    // layout) instead of [K,N]. Both public dispatch_matmul/_nk funnel here.
+    void dispatch_matmul(const float* A, const float* B, float* C,
+                         int64_t M, int64_t K, int64_t N, bool b_is_nk);
 
     // Compile a single-function kernel into pipeline_cache_; logs the MSL
     // compiler message to stderr on any failure (no throws).

@@ -216,6 +216,8 @@ static const char* MATMUL_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
 
+// D1: b_is_nk selects the B layout — 0: B is [K,N] (matmul), 1: B is [N,K]
+// (weight-native, rows = outputs) and C = A @ B^T. Same op order either way.
 kernel void matmul_kernel(
     device const float* A [[buffer(0)]],
     device const float* B [[buffer(1)]],
@@ -223,6 +225,7 @@ kernel void matmul_kernel(
     constant const int& M [[buffer(3)]],
     constant const int& K [[buffer(4)]],
     constant const int& N [[buffer(5)]],
+    constant const int& b_is_nk [[buffer(6)]],
     uint gid [[thread_position_in_grid]]
 ) {
     int row = gid / N;
@@ -232,7 +235,8 @@ kernel void matmul_kernel(
 
     float sum = 0.0f;
     for (int k = 0; k < K; ++k) {
-        sum += A[row * K + k] * B[k * N + col];
+        float b = b_is_nk ? B[col * K + k] : B[k * N + col];
+        sum += A[row * K + k] * b;
     }
     Out[row * N + col] = sum;
 }
@@ -1199,10 +1203,10 @@ constexpr size_t IQ_T_IQ1S    = IQ_T_IQ4NL   + sizeof(kvalues_iq4nl);  // 17560
 constexpr size_t IQ_TABLES_TOTAL = IQ_T_IQ1S + sizeof(iq1s_grid);      // 33944
 
 // f16_to_float is the same body embedded in the Phase 1-4 kernels (MSL cannot
-// include C++ headers, so each source carries its own copy). The grids unit
-// offsets are generated from the same constexprs the host memcpy uses, so the
-// C++ layout and the MSL indexing cannot drift apart.
-static std::string iq_prolog() {
+// include C++ headers, so each source carries its own copy). The D1
+// dequant+transpose kernels share this prolog (include + f16 helper) instead
+// of embedding it 13 times; iq_prolog appends the IQ grid #defines to it.
+static std::string dequant_prolog() {
     std::string s;
     s += "#include <metal_stdlib>\nusing namespace metal;\n\n";
     s += "static inline float f16_to_float(uint16_t h) {\n";
@@ -1220,6 +1224,11 @@ static std::string iq_prolog() {
     s += "    if (sign != 0u && !isnan(v)) v = -v;\n";
     s += "    return v;\n";
     s += "}\n\n";
+    return s;
+}
+
+static std::string iq_prolog() {
+    std::string s = dequant_prolog();
     s += "#define OFF_KMASK_U8   " + std::to_string(IQ_T_KMASK)    + "\n";
     s += "#define OFF_KSIGNS_U8  " + std::to_string(IQ_T_KSIGNS)   + "\n";
     s += "#define OFF_IQ2XXS_U64 " + std::to_string(IQ_T_IQ2XXS / 8) + "\n";
@@ -1537,6 +1546,723 @@ kernel void gemv_iq4xs_raw_kernel(
         }
     }
     Out[gid] = sum;
+}
+)METAL";
+
+// ============================================================================
+// D1: fused dequant + transpose kernels (M>1 GEMM path).
+//
+// WeightDispatcher::dispatch_gemm (M>1) needs an FP32 [K,N] view of a raw-only
+// quantized weight. Instead of CPU-dequantizing into a shared scratch + host-
+// transposing K*N floats per GEMM, one kernel does both on the GPU: one thread
+// per weight row n walks the raw blocks and stores Out[(b*qk+i)*N + n] = E,
+// where E is the dequant value from the matching gemv_*_raw kernel (1:1 copy —
+// bit-exact with CPU dequant_element; the GEMV kernel only ever multiplies E by
+// x[i], it never re-rounds it). The [K,N] output feeds matmul_kernel unchanged.
+//
+// Buffers: A (raw [N,K] weight bytes) [[0]], Out (K*N floats) [[1]], N [[2]],
+// K [[3]]; the IQ family additionally binds the shared lookup-tables buffer at
+// [[1]] (Out -> [[2]], N -> [[3]], K -> [[4]]), same tables as the IQ GEMV
+// kernels. One threadgroup-wide grid of N threads, 256 threads/threadgroup.
+// ============================================================================
+static const std::string DEQUANT_F16_HELPER = dequant_prolog();
+
+static const std::string DEQUANT_Q4_0_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q4_0_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 18;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 18;
+        uint16_t d16 = (uint16_t)blk[0] | ((uint16_t)blk[1] << 8);
+        float scale = f16_to_float(d16);
+        for (int i = 0; i < 32 && b * 32 + i < K; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t byte = blk[2 + idx];
+            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+            Out[(size_t)(b * 32 + i) * N + gid] = (float)(val - 8) * scale;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q8_0_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q8_0_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 34;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 34;
+        uint16_t d16 = (uint16_t)blk[0] | ((uint16_t)blk[1] << 8);
+        float scale = f16_to_float(d16);
+        for (int i = 0; i < 32 && b * 32 + i < K; ++i) {
+            Out[(size_t)(b * 32 + i) * N + gid] = (float)((int8_t)blk[2 + i]) * scale;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q4_1_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q4_1_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 20;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 20;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        for (int i = 0; i < 32 && b * 32 + i < K; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t byte = blk[4 + idx];
+            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+            Out[(size_t)(b * 32 + i) * N + gid] = ((float)val * scale + minv);
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q5_0_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q5_0_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 22;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 22;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        uint32_t qh = (uint32_t)blk[2] | ((uint32_t)blk[3] << 8)
+                    | ((uint32_t)blk[4] << 16) | ((uint32_t)blk[5] << 24);
+        for (int i = 0; i < 32 && b * 32 + i < K; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+            uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
+            int x0 = ((blk[6 + idx] & 0x0F) | xh0) - 16;
+            int x1 = ((blk[6 + idx] >> 4) | xh1) - 16;
+            int val = (i < 16) ? x0 : x1;
+            Out[(size_t)(b * 32 + i) * N + gid] = (float)val * scale;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q5_1_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q5_1_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 24;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 24;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        uint32_t qh = (uint32_t)blk[4] | ((uint32_t)blk[5] << 8)
+                    | ((uint32_t)blk[6] << 16) | ((uint32_t)blk[7] << 24);
+        for (int i = 0; i < 32 && b * 32 + i < K; ++i) {
+            int idx = (i < 16) ? i : i - 16;
+            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+            uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
+            int x0 = (blk[8 + idx] & 0x0F) | xh0;
+            int x1 = (blk[8 + idx] >> 4) | xh1;
+            int val = (i < 16) ? x0 : x1;
+            Out[(size_t)(b * 32 + i) * N + gid] = ((float)val * scale + minv);
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q8_1_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q8_1_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 36;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 36;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        constant const int8_t* qs = (constant const int8_t*)(blk + 4);
+        for (int i = 0; i < 32 && b * 32 + i < K; ++i) {
+            Out[(size_t)(b * 32 + i) * N + gid] = (float)qs[i] * scale;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q2_K_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q2_k_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 84;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 84;
+        constant const uint8_t* scales = blk;           // 0..15
+        constant const uint8_t* qs = blk + 16;         // 16..79
+        float d    = f16_to_float((uint16_t)blk[80] | ((uint16_t)blk[81] << 8));
+        float dmin = f16_to_float((uint16_t)blk[82] | ((uint16_t)blk[83] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int super = i / 128;
+            int pos   = i % 128;
+            int j     = pos / 32;
+            int hf    = (pos % 32) / 16;
+            int ll    = pos % 16;
+            uint8_t sc = scales[super * 8 + j * 2 + hf];
+            float dl = d * (float)(sc & 0xF);
+            float ml = dmin * (float)(sc >> 4);
+            int q2 = (qs[super * 32 + hf * 16 + ll] >> (j * 2)) & 3;
+            Out[(size_t)(b * 256 + i) * N + gid] = (dl * (float)q2 - ml);
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q3_K_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q3_k_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 110;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 110;
+        constant const uint8_t* hm = blk;             // 0..31
+        constant const uint8_t* qs = blk + 32;       // 32..95
+        constant const uint8_t* s12 = blk + 96;      // 96..107
+        float d = f16_to_float((uint16_t)blk[108] | ((uint16_t)blk[109] << 8));
+        uint32_t a0 = s12[0] | (s12[1] << 8) | (s12[2] << 16) | (s12[3] << 24);
+        uint32_t a1 = s12[4] | (s12[5] << 8) | (s12[6] << 16) | (s12[7] << 24);
+        uint32_t a2 = s12[8] | (s12[9] << 8) | (s12[10] << 16) | (s12[11] << 24);
+        uint32_t kmask1 = 0x03030303u, kmask2 = 0x0F0F0F0Fu;
+        uint32_t o0 = (a0 & kmask2) | (((a2 >> 0) & kmask1) << 4);
+        uint32_t o1 = (a1 & kmask2) | (((a2 >> 2) & kmask1) << 4);
+        uint32_t o2 = ((a0 >> 4) & kmask2) | (((a2 >> 4) & kmask1) << 4);
+        uint32_t o3 = ((a1 >> 4) & kmask2) | (((a2 >> 6) & kmask1) << 4);
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int super = i / 128;
+            int pos   = i % 128;
+            int j     = pos / 32;
+            int hf    = (pos % 32) / 16;
+            int ll    = pos % 16;
+            int sidx = super * 8 + j * 2 + hf;
+            uint32_t packed = (sidx < 4) ? o0 : (sidx < 8) ? o1 : (sidx < 12) ? o2 : o3;
+            uint8_t sval = (packed >> ((sidx % 4) * 8)) & 0x3Fu;
+            float dl = d * (float)((int)sval - 32);
+            int q2 = (qs[super * 32 + hf * 16 + ll] >> (j * 2)) & 3;
+            int hbit = (hm[hf * 16 + ll] >> (super * 4 + j)) & 1;
+            Out[(size_t)(b * 256 + i) * N + gid] = dl * (float)(q2 - (hbit ? 0 : 4));
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q4_K_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q4_k_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 144;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 144;
+        constant const uint8_t* scales = blk + 4;
+        constant const uint8_t* qs = blk + 16;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float dmin = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        float ds[8];
+        float dm[8];
+        for (int h = 0; h < 8; ++h) {
+            uint8_t sc, m;
+            if (h < 4) {
+                sc = scales[h] & 63;
+                m = scales[h + 4] & 63;
+            } else {
+                sc = (uint8_t)((scales[h + 4] & 0xF) | ((scales[h - 4] >> 6) << 4));
+                m = (uint8_t)((scales[h + 4] >> 4) | ((scales[h] >> 6) << 4));
+            }
+            ds[h] = d * (float)sc;
+            dm[h] = dmin * (float)m;
+        }
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int group = i / 64;
+            int sub = (i % 64) / 32;
+            int l = i % 32;
+            uint8_t q4 = sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF);
+            int h = group * 2 + sub;
+            Out[(size_t)(b * 256 + i) * N + gid] = ((float)q4 * ds[h] - dm[h]);
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q5_K_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q5_k_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 176;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 176;
+        constant const uint8_t* scales = blk + 4;
+        constant const uint8_t* qh = blk + 16;
+        constant const uint8_t* qs = blk + 48;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        float dmin = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
+        float ds[8];
+        float dm[8];
+        for (int h = 0; h < 8; ++h) {
+            uint8_t sc, m;
+            if (h < 4) {
+                sc = scales[h] & 63;
+                m = scales[h + 4] & 63;
+            } else {
+                sc = (uint8_t)((scales[h + 4] & 0xF) | ((scales[h - 4] >> 6) << 4));
+                m = (uint8_t)((scales[h + 4] >> 4) | ((scales[h] >> 6) << 4));
+            }
+            ds[h] = d * (float)sc;
+            dm[h] = dmin * (float)m;
+        }
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int group = i / 64;
+            int sub = (i % 64) / 32;
+            int l = i % 32;
+            uint8_t u = sub ? (2 << (2 * group)) : (1 << (2 * group));
+            uint8_t q5 = (sub ? (qs[group * 32 + l] >> 4) : (qs[group * 32 + l] & 0xF))
+                       + ((qh[l] & u) ? 16 : 0);
+            int h = group * 2 + sub;
+            Out[(size_t)(b * 256 + i) * N + gid] = ((float)q5 * ds[h] - dm[h]);
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_Q6_K_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q6_k_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 210;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 210;
+        constant const uint8_t* ql = blk;
+        constant const uint8_t* qh = blk + 128;
+        constant const int8_t* scales = (constant const int8_t*)(blk + 192);
+        float d = f16_to_float((uint16_t)blk[208] | ((uint16_t)blk[209] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int super = i / 128;
+            int pos = i % 128;
+            int group = pos / 32;
+            int l = pos % 32;
+            int is = l / 16;
+            uint8_t qlb = ql[super * 64 + l + ((group & 1) ? 32 : 0)];
+            uint8_t lo = (group < 2) ? (qlb & 0xF) : (qlb >> 4);
+            uint8_t hi = (qh[super * 32 + l] >> (group * 2)) & 3;
+            int q6 = (int)(lo | (hi << 4)) - 32;
+            Out[(size_t)(b * 256 + i) * N + gid] = d * (float)scales[super * 8 + group * 2 + is] * (float)q6;
+        }
+    }
+}
+)METAL";
+
+// No f16 helper: Q8_K's super-block scale is a plain f32.
+static const char* DEQUANT_Q8_K_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void dequant_transpose_q8_k_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 292;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 292;
+        uint32_t dbits = (uint32_t)blk[0] | ((uint32_t)blk[1] << 8)
+                       | ((uint32_t)blk[2] << 16) | ((uint32_t)blk[3] << 24);
+        float d = as_type<float>(dbits);
+        constant const int8_t* qs = (constant const int8_t*)(blk + 4);
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            Out[(size_t)(b * 256 + i) * N + gid] = d * (float)qs[i];
+        }
+    }
+}
+)METAL";
+
+// FP8 E5M2: 1:1 MSL port of CPU fp8_e5m2_to_float (quant_block.cpp) — the
+// bit-exact version (ldexp-based; inf/nan on exp==31), NOT the GEMV kernel's
+// pow()/±1e38 variant.
+static const char* DEQUANT_FP8_E5M2_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+static inline float fp8_e5m2_to_float(uint8_t b) {
+    uint32_t sign = (b >> 7) & 0x1u;
+    uint32_t exp = (b >> 2) & 0x1Fu;
+    uint32_t mant = b & 0x3u;
+    float v;
+    if (exp == 0u) {
+        v = (mant == 0u) ? ((sign != 0u) ? -0.0f : 0.0f) : ldexp((float)mant, -16);
+    } else if (exp == 31u) {
+        v = (mant != 0u) ? NAN : ((sign != 0u) ? -INFINITY : INFINITY);
+    } else {
+        v = ldexp(1.0f + (float)mant / 4.0f, (int)exp - 15);
+    }
+    if (sign != 0u && !isnan(v)) v = -v;
+    return v;
+}
+
+kernel void dequant_transpose_fp8_e5m2_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    constant const uint8_t* row = A + (size_t)gid * K;
+    for (int i = 0; i < K; ++i) {
+        Out[(size_t)i * N + gid] = fp8_e5m2_to_float(row[i]);
+    }
+}
+)METAL";
+
+// IQ family: same lookup-tables buffer (buffer(1)) as the IQ GEMV kernels;
+// Out/N/K shift to buffers (2)/(3)/(4).
+static const std::string DEQUANT_IQ2_XXS_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void dequant_transpose_iq2xxs_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const uint8_t* grids [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& N [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 66;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 66;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            int base = 2 + 8 * ib32;
+            uint32_t a1 = (uint32_t)blk[base + 4] | ((uint32_t)blk[base + 5] << 8)
+                        | ((uint32_t)blk[base + 6] << 16) | ((uint32_t)blk[base + 7] << 24);
+            float db = d * (0.5f + (float)(a1 >> 28)) * 0.25f;
+            uint8_t gv = (uint8_t)((g64[OFF_IQ2XXS_U64 + blk[base + l]] >> (8u * (uint)j)) & 0xFFu);
+            uint8_t signs = grids[OFF_KSIGNS_U8 + ((a1 >> (7 * l)) & 127)];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            Out[(size_t)(b * 256 + i) * N + gid] = db * (float)gv * sg;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_IQ2_XS_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void dequant_transpose_iq2xs_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const uint8_t* grids [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& N [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 74;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 74;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint8_t sc = blk[66 + ib32];
+            float db = d * (0.5f + (float)(l / 2 ? (sc >> 4) : (sc & 0xF))) * 0.25f;
+            uint16_t u = (uint16_t)(blk[2 + 8 * ib32 + 2 * l] | (blk[2 + 8 * ib32 + 2 * l + 1] << 8));
+            uint8_t gv = (uint8_t)((g64[OFF_IQ2XS_U64 + (u & 511)] >> (8u * (uint)j)) & 0xFFu);
+            uint8_t signs = grids[OFF_KSIGNS_U8 + (u >> 9)];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            Out[(size_t)(b * 256 + i) * N + gid] = db * (float)gv * sg;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_IQ2_S_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void dequant_transpose_iq2s_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const uint8_t* grids [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& N [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 82;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 82;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint8_t sc = blk[74 + ib32];
+            float dl = d * (0.5f + (float)(l / 2 ? (sc >> 4) : (sc & 0xF))) * 0.25f;
+            uint8_t qsb = blk[2 + 4 * ib32 + l];
+            uint8_t qhb = blk[66 + ib32];
+            uint16_t grid_idx = (uint16_t)(qsb | (((uint32_t)qhb << (8 - 2 * l)) & 0x300u));
+            uint8_t gv = grids[OFF_IQ2S_U64 * 8u + 8u * (uint)grid_idx + (uint)j];
+            uint8_t signs = blk[34 + 4 * ib32 + l];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            Out[(size_t)(b * 256 + i) * N + gid] = dl * (float)gv * sg;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_IQ3_XXS_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void dequant_transpose_iq3xxs_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const uint8_t* grids [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& N [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    constant const uint32_t* g32 = (constant const uint32_t*)grids;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 98;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 98;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint32_t aux = (uint32_t)blk[66 + 4 * ib32] | ((uint32_t)blk[67 + 4 * ib32] << 8)
+                          | ((uint32_t)blk[68 + 4 * ib32] << 16) | ((uint32_t)blk[69 + 4 * ib32] << 24);
+            float db = d * (0.5f + (float)(aux >> 28)) * 0.5f;
+            uint8_t sel = blk[2 + 8 * ib32 + 2 * l + (j >= 4 ? 1 : 0)];
+            uint8_t gv = (uint8_t)((g32[OFF_IQ3XXS_U32 + sel] >> (8u * (uint)(j & 3))) & 0xFFu);
+            uint8_t signs = grids[OFF_KSIGNS_U8 + ((aux >> (7 * l)) & 127)];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            Out[(size_t)(b * 256 + i) * N + gid] = db * (float)gv * sg;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_IQ3_S_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void dequant_transpose_iq3s_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const uint8_t* grids [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& N [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    constant const uint32_t* g32 = (constant const uint32_t*)grids;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 110;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 110;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int ib32 = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint8_t sc = blk[106 + ib32 / 2];
+            float db = d * (1.0f + 2.0f * (float)(ib32 % 2 ? (sc >> 4) : (sc & 0xF)));
+            uint8_t qh = blk[66 + ib32];
+            uint8_t qsb = blk[2 + 8 * ib32 + 2 * l + (j >= 4 ? 1 : 0)];
+            int shift = (j >= 4) ? (7 - 2 * l) : (8 - 2 * l);
+            uint16_t grid_idx = (uint16_t)(qsb | ((qh << shift) & 0x100));
+            uint8_t gv = (uint8_t)((g32[OFF_IQ3S_U32 + grid_idx] >> (8u * (uint)(j & 3))) & 0xFFu);
+            uint8_t signs = blk[74 + 4 * ib32 + l];
+            float sg = (signs & grids[OFF_KMASK_U8 + j]) ? -1.0f : 1.0f;
+            Out[(size_t)(b * 256 + i) * N + gid] = db * (float)gv * sg;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_IQ1_S_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void dequant_transpose_iq1s_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const uint8_t* grids [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& N [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 50;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 50;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int ib = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint16_t qh = (uint16_t)blk[34 + 2 * ib] | ((uint16_t)blk[35 + 2 * ib] << 8);
+            float dl = d * (2.0f * (float)((qh >> 12) & 7) + 1.0f);
+            float delta = (qh & 0x8000) ? -0.125f : 0.125f;
+            int idx = (int)blk[2 + 4 * ib + l] | (((qh >> (3 * l)) & 7) << 8);
+            int8_t gv = (int8_t)((g64[OFF_IQ1S_U64 + idx] >> (8u * (uint)j)) & 0xFFu);
+            Out[(size_t)(b * 256 + i) * N + gid] = dl * ((float)gv + delta);
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_IQ1_M_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void dequant_transpose_iq1m_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const uint8_t* grids [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& N [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    constant const uint64_t* g64 = (constant const uint64_t*)grids;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 56;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 56;
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int ib = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
+            uint16_t s0 = (uint16_t)blk[48] | ((uint16_t)blk[49] << 8);
+            uint16_t s1 = (uint16_t)blk[50] | ((uint16_t)blk[51] << 8);
+            uint16_t s2 = (uint16_t)blk[52] | ((uint16_t)blk[53] << 8);
+            uint16_t s3 = (uint16_t)blk[54] | ((uint16_t)blk[55] << 8);
+            uint16_t scale_u16 = (uint16_t)((s0 >> 12) | ((s1 >> 8) & 0xF0)
+                                           | ((s2 >> 4) & 0xF00) | (s3 & 0xF000));
+            float d = f16_to_float(scale_u16);
+            uint16_t scv = (uint16_t)blk[48 + 2 * (ib / 2)] | ((uint16_t)blk[49 + 2 * (ib / 2)] << 8);
+            uint8_t s6 = (scv >> (6 * (ib % 2) + (l >= 2 ? 3 : 0))) & 7;
+            float dl = d * (2.0f * (float)s6 + 1.0f);
+            uint8_t qhb = blk[32 + 2 * ib + (l >= 2 ? 1 : 0)];
+            int idx = (int)blk[4 * ib + l] | (((uint16_t)qhb << ((l % 2) ? 4 : 8)) & 0x700);
+            int8_t gv = (int8_t)((g64[OFF_IQ1S_U64 + idx] >> (8u * (uint)j)) & 0xFFu);
+            float delta = (qhb & ((l % 2) ? 0x80 : 0x08)) ? -0.125f : 0.125f;
+            Out[(size_t)(b * 256 + i) * N + gid] = dl * ((float)gv + delta);
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_IQ4_NL_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void dequant_transpose_iq4nl_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const uint8_t* grids [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& N [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 31) / 32;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 18;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 18;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 32 && b * 32 + i < K; ++i) {
+            int j = (i < 16) ? i : i - 16;
+            uint8_t q = blk[2 + j];
+            int idx = (i < 16) ? (q & 0xF) : (q >> 4);
+            float gv = (float)((int8_t)grids[OFF_IQ4NL_I8 + idx]);
+            Out[(size_t)(b * 32 + i) * N + gid] = d * gv;
+        }
+    }
+}
+)METAL";
+
+static const std::string DEQUANT_IQ4_XS_SHADER_SOURCE = IQ_PROLOG + R"METAL(
+kernel void dequant_transpose_iq4xs_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    constant const uint8_t* grids [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& N [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 255) / 256;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 136;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 136;
+        float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        uint16_t scales_h = (uint16_t)blk[2] | ((uint16_t)blk[3] << 8);
+        for (int i = 0; i < 256 && b * 256 + i < K; ++i) {
+            int ib = i / 32, pos = i % 32;
+            uint8_t sl = blk[4 + ib / 2];
+            int ls = ((sl >> (4 * (ib % 2))) & 0xF) | (((scales_h >> (2 * ib)) & 3) << 4);
+            float dl = d * (float)(ls - 32);
+            int j = pos < 16 ? pos : pos - 16;
+            uint8_t q = blk[8 + 16 * ib + j];
+            int idx = (pos < 16) ? (q & 0xF) : (q >> 4);
+            float gv = (float)((int8_t)grids[OFF_IQ4NL_I8 + idx]);
+            Out[(size_t)(b * 256 + i) * N + gid] = dl * gv;
+        }
+    }
 }
 )METAL";
 
@@ -1861,6 +2587,28 @@ void MetalBackend::initialize_hardware() {
         {GEMV_IQ1_M_SHADER_SOURCE.c_str(), "gemv_iq1m_raw_kernel", "gemv_iq1m"},
         {GEMV_IQ4_NL_SHADER_SOURCE.c_str(), "gemv_iq4nl_raw_kernel", "gemv_iq4nl"},
         {GEMV_IQ4_XS_SHADER_SOURCE.c_str(), "gemv_iq4xs_raw_kernel", "gemv_iq4xs"},
+        {DEQUANT_Q4_0_SHADER_SOURCE.c_str(), "dequant_transpose_q4_0_kernel", "dequant_q4_0"},
+        {DEQUANT_Q8_0_SHADER_SOURCE.c_str(), "dequant_transpose_q8_0_kernel", "dequant_q8_0"},
+        {DEQUANT_FP8_E5M2_SHADER_SOURCE, "dequant_transpose_fp8_e5m2_kernel", "dequant_fp8_e5m2"},
+        {DEQUANT_Q2_K_SHADER_SOURCE.c_str(), "dequant_transpose_q2_k_kernel", "dequant_q2_k"},
+        {DEQUANT_Q3_K_SHADER_SOURCE.c_str(), "dequant_transpose_q3_k_kernel", "dequant_q3_k"},
+        {DEQUANT_Q4_K_SHADER_SOURCE.c_str(), "dequant_transpose_q4_k_kernel", "dequant_q4_k"},
+        {DEQUANT_Q5_K_SHADER_SOURCE.c_str(), "dequant_transpose_q5_k_kernel", "dequant_q5_k"},
+        {DEQUANT_Q6_K_SHADER_SOURCE.c_str(), "dequant_transpose_q6_k_kernel", "dequant_q6_k"},
+        {DEQUANT_Q8_K_SHADER_SOURCE, "dequant_transpose_q8_k_kernel", "dequant_q8_k"},
+        {DEQUANT_Q4_1_SHADER_SOURCE.c_str(), "dequant_transpose_q4_1_kernel", "dequant_q4_1"},
+        {DEQUANT_Q5_0_SHADER_SOURCE.c_str(), "dequant_transpose_q5_0_kernel", "dequant_q5_0"},
+        {DEQUANT_Q5_1_SHADER_SOURCE.c_str(), "dequant_transpose_q5_1_kernel", "dequant_q5_1"},
+        {DEQUANT_Q8_1_SHADER_SOURCE.c_str(), "dequant_transpose_q8_1_kernel", "dequant_q8_1"},
+        {DEQUANT_IQ2_XXS_SHADER_SOURCE.c_str(), "dequant_transpose_iq2xxs_kernel", "dequant_iq2xxs"},
+        {DEQUANT_IQ2_XS_SHADER_SOURCE.c_str(), "dequant_transpose_iq2xs_kernel", "dequant_iq2xs"},
+        {DEQUANT_IQ2_S_SHADER_SOURCE.c_str(), "dequant_transpose_iq2s_kernel", "dequant_iq2s"},
+        {DEQUANT_IQ3_XXS_SHADER_SOURCE.c_str(), "dequant_transpose_iq3xxs_kernel", "dequant_iq3xxs"},
+        {DEQUANT_IQ3_S_SHADER_SOURCE.c_str(), "dequant_transpose_iq3s_kernel", "dequant_iq3s"},
+        {DEQUANT_IQ1_S_SHADER_SOURCE.c_str(), "dequant_transpose_iq1s_kernel", "dequant_iq1s"},
+        {DEQUANT_IQ1_M_SHADER_SOURCE.c_str(), "dequant_transpose_iq1m_kernel", "dequant_iq1m"},
+        {DEQUANT_IQ4_NL_SHADER_SOURCE.c_str(), "dequant_transpose_iq4nl_kernel", "dequant_iq4nl"},
+        {DEQUANT_IQ4_XS_SHADER_SOURCE.c_str(), "dequant_transpose_iq4xs_kernel", "dequant_iq4xs"},
     };
     for (const auto& k : kernels) {
         compile_pipeline(k.source, k.function_name, k.cache_key);
@@ -2459,6 +3207,16 @@ void MetalBackend::dispatch_fill(float value, float* data, int64_t n) {
 
 void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
                                     int64_t M, int64_t K, int64_t N) {
+    dispatch_matmul(A, B, C, M, K, N, /*b_is_nk=*/false);
+}
+
+void MetalBackend::dispatch_matmul_nk(const float* A, const float* B_nk, float* C,
+                                       int64_t M, int64_t K, int64_t N) {
+    dispatch_matmul(A, B_nk, C, M, K, N, /*b_is_nk=*/true);
+}
+
+void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
+                                    int64_t M, int64_t K, int64_t N, bool b_is_nk) {
     if (!command_queue_ || !allocator_) {
         std::cerr << "[MetalBackend] MatMul: Backend not initialized." << std::endl;
         return;
@@ -2503,9 +3261,11 @@ void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
     int m_int = (int)M;
     int k_int = (int)K;
     int n_int = (int)N;
+    int nk_int = b_is_nk ? 1 : 0;
     [encoder setBytes:&m_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&k_int length:sizeof(int) atIndex:4];
     [encoder setBytes:&n_int length:sizeof(int) atIndex:5];
+    [encoder setBytes:&nk_int length:sizeof(int) atIndex:6];
 
     MTLSize threadgroup_size = MTLSizeMake(1, 1, 1);
     MTLSize grid_size = MTLSizeMake(M * N, 1, 1);
@@ -3723,6 +4483,26 @@ void MetalBackend::dispatch_gemv_q8_1_raw(const uint8_t* A, const float* x, floa
 
 }
 
+// One shared lookup-tables buffer for all 9 IQ kernels (GEMV and D1
+// dequant+transpose): grids concatenated at the IQ_T_* offsets. Rebuilt each
+// call (34 KB memcpy into the vector); wrap_buffer wraps it zero-copy and the
+// dispatch waits before returning, so `tables` outlives the buffer.
+// ponytail: hoist to a retained MTLBuffer member if profiling shows this
+// per-call cost matters — buffer binding stays unchanged.
+static std::vector<uint8_t> build_iq_tables() {
+    std::vector<uint8_t> tables(IQ_TABLES_TOTAL);
+    std::memcpy(tables.data() + IQ_T_KMASK,   kmask_iq2xs,   sizeof(kmask_iq2xs));
+    std::memcpy(tables.data() + IQ_T_KSIGNS,  ksigns_iq2xs,  sizeof(ksigns_iq2xs));
+    std::memcpy(tables.data() + IQ_T_IQ2XXS,  iq2xxs_grid,   sizeof(iq2xxs_grid));
+    std::memcpy(tables.data() + IQ_T_IQ2XS,   iq2xs_grid,    sizeof(iq2xs_grid));
+    std::memcpy(tables.data() + IQ_T_IQ2S,    iq2s_grid,     sizeof(iq2s_grid));
+    std::memcpy(tables.data() + IQ_T_IQ3XXS,  iq3xxs_grid,   sizeof(iq3xxs_grid));
+    std::memcpy(tables.data() + IQ_T_IQ3S,    iq3s_grid,     sizeof(iq3s_grid));
+    std::memcpy(tables.data() + IQ_T_IQ4NL,   kvalues_iq4nl, sizeof(kvalues_iq4nl));
+    std::memcpy(tables.data() + IQ_T_IQ1S,    iq1s_grid,     sizeof(iq1s_grid));
+    return tables;
+}
+
 void MetalBackend::dispatch_gemv_iq_raw(const char* pipeline_name, QuantType quant,
                                         const uint8_t* A, const float* x, float* y,
                                         int64_t n_rows, int64_t n_cols) {
@@ -3763,21 +4543,8 @@ void MetalBackend::dispatch_gemv_iq_raw(const char* pipeline_name, QuantType qua
     id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
     id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
 
-    // One shared lookup-tables buffer for all 9 IQ kernels (buffer(3)). Rebuilt
-    // each call (34 KB memcpy into the vector); wrap_buffer wraps it zero-copy
-    // and the dispatch waits before returning, so `tables` outlives the buffer.
-    // ponytail: hoist to a retained MTLBuffer member if profiling shows this
-    // per-call cost matters — buffer(3) binding stays unchanged.
-    std::vector<uint8_t> tables(IQ_TABLES_TOTAL);
-    std::memcpy(tables.data() + IQ_T_KMASK,   kmask_iq2xs,   sizeof(kmask_iq2xs));
-    std::memcpy(tables.data() + IQ_T_KSIGNS,  ksigns_iq2xs,  sizeof(ksigns_iq2xs));
-    std::memcpy(tables.data() + IQ_T_IQ2XXS,  iq2xxs_grid,   sizeof(iq2xxs_grid));
-    std::memcpy(tables.data() + IQ_T_IQ2XS,   iq2xs_grid,    sizeof(iq2xs_grid));
-    std::memcpy(tables.data() + IQ_T_IQ2S,    iq2s_grid,     sizeof(iq2s_grid));
-    std::memcpy(tables.data() + IQ_T_IQ3XXS,  iq3xxs_grid,   sizeof(iq3xxs_grid));
-    std::memcpy(tables.data() + IQ_T_IQ3S,    iq3s_grid,     sizeof(iq3s_grid));
-    std::memcpy(tables.data() + IQ_T_IQ4NL,   kvalues_iq4nl, sizeof(kvalues_iq4nl));
-    std::memcpy(tables.data() + IQ_T_IQ1S,    iq1s_grid,     sizeof(iq1s_grid));
+    // One shared lookup-tables buffer for all 9 IQ kernels (buffer(3)).
+    std::vector<uint8_t> tables = build_iq_tables();
     id<MTLBuffer> grids_buffer = wrap_buffer(device, tables.data(), tables.size(), allocator_.get());
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
@@ -3934,6 +4701,146 @@ void MetalBackend::dispatch_gemv(QuantType quant, const uint8_t* A, const float*
     }
 }
 
+bool MetalBackend::supports_dequant_transpose(QuantType quant) const {
+    // Exactly the types with a raw-A GEMV kernel (the D1 fused dequant+
+    // transpose kernels share their dequant bodies). Everything else —
+    // including decodable-but-not-yet-ported types — stays on the
+    // dispatcher's CPU dequant + host-transpose path.
+    switch (quant) {
+        case QuantType::Q4_0:
+        case QuantType::Q8_0:
+        case QuantType::FP8_E5M2:
+        case QuantType::Q2_K:
+        case QuantType::Q3_K:
+        case QuantType::Q4_K:
+        case QuantType::Q5_K:
+        case QuantType::Q6_K:
+        case QuantType::Q8_K:
+        case QuantType::Q4_1:
+        case QuantType::Q5_0:
+        case QuantType::Q5_1:
+        case QuantType::Q8_1:
+        case QuantType::IQ2_XXS:
+        case QuantType::IQ2_XS:
+        case QuantType::IQ2_S:
+        case QuantType::IQ3_XXS:
+        case QuantType::IQ3_S:
+        case QuantType::IQ1_S:
+        case QuantType::IQ1_M:
+        case QuantType::IQ4_NL:
+        case QuantType::IQ4_XS:
+            return true;
+        default:
+            return false;
+    }
+}
+
+void MetalBackend::dispatch_dequant_transpose(const uint8_t* raw_nk, QuantType quant,
+                                              float* out_kn, int64_t K, int64_t N) {
+    // Pipeline name per type; nullptr = not covered (callers gate on
+    // supports_dequant_transpose, so this is a defensive stop, not a fallback).
+    const char* pipeline_name = nullptr;
+    bool is_iq = false;
+    switch (quant) {
+        case QuantType::Q4_0:    pipeline_name = "dequant_q4_0"; break;
+        case QuantType::Q8_0:    pipeline_name = "dequant_q8_0"; break;
+        case QuantType::FP8_E5M2: pipeline_name = "dequant_fp8_e5m2"; break;
+        case QuantType::Q2_K:    pipeline_name = "dequant_q2_k"; break;
+        case QuantType::Q3_K:    pipeline_name = "dequant_q3_k"; break;
+        case QuantType::Q4_K:    pipeline_name = "dequant_q4_k"; break;
+        case QuantType::Q5_K:    pipeline_name = "dequant_q5_k"; break;
+        case QuantType::Q6_K:    pipeline_name = "dequant_q6_k"; break;
+        case QuantType::Q8_K:    pipeline_name = "dequant_q8_k"; break;
+        case QuantType::Q4_1:    pipeline_name = "dequant_q4_1"; break;
+        case QuantType::Q5_0:    pipeline_name = "dequant_q5_0"; break;
+        case QuantType::Q5_1:    pipeline_name = "dequant_q5_1"; break;
+        case QuantType::Q8_1:    pipeline_name = "dequant_q8_1"; break;
+        case QuantType::IQ2_XXS: pipeline_name = "dequant_iq2xxs"; is_iq = true; break;
+        case QuantType::IQ2_XS:  pipeline_name = "dequant_iq2xs";  is_iq = true; break;
+        case QuantType::IQ2_S:   pipeline_name = "dequant_iq2s";   is_iq = true; break;
+        case QuantType::IQ3_XXS: pipeline_name = "dequant_iq3xxs"; is_iq = true; break;
+        case QuantType::IQ3_S:   pipeline_name = "dequant_iq3s";   is_iq = true; break;
+        case QuantType::IQ1_S:   pipeline_name = "dequant_iq1s";   is_iq = true; break;
+        case QuantType::IQ1_M:   pipeline_name = "dequant_iq1m";   is_iq = true; break;
+        case QuantType::IQ4_NL:  pipeline_name = "dequant_iq4nl";  is_iq = true; break;
+        case QuantType::IQ4_XS:  pipeline_name = "dequant_iq4xs";  is_iq = true; break;
+        default:
+            std::cerr << "[MetalBackend] dispatch_dequant_transpose: unsupported quant type "
+                      << static_cast<int>(quant) << std::endl;
+            return;
+    }
+
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] dequant+transpose: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline(pipeline_name);
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] dequant+transpose (" << pipeline_name << "): Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] dequant+transpose: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] dequant+transpose: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    QuantLayout L = quant_layout(quant);
+    size_t a_size = static_cast<size_t>(N) * static_cast<size_t>((K + L.qk - 1) / L.qk) * (size_t)L.block_bytes;
+    size_t out_size = static_cast<size_t>(K) * static_cast<size_t>(N) * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = wrap_buffer(device, raw_nk, a_size, allocator_.get());
+    id<MTLBuffer> out_buffer = wrap_buffer(device, out_kn, out_size, allocator_.get());
+
+    // IQ family: the shared lookup-tables buffer sits at [[1]], shifting
+    // Out/N/K to buffers (2)/(3)/(4). `tables` must outlive waitUntilCompleted
+    // below — wrap_buffer is a zero-copy reference to its memory.
+    std::vector<uint8_t> tables;
+    id<MTLBuffer> tables_buffer = nil;
+    if (is_iq) {
+        tables = build_iq_tables();
+        tables_buffer = wrap_buffer(device, tables.data(), tables.size(), allocator_.get());
+    }
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    if (is_iq) {
+        [encoder setBuffer:tables_buffer offset:0 atIndex:1];
+    }
+    [encoder setBuffer:out_buffer offset:0 atIndex:(is_iq ? 2 : 1)];
+
+    int n_int = (int)N;
+    int k_int = (int)K;
+    [encoder setBytes:&n_int length:sizeof(int) atIndex:(is_iq ? 3 : 2)];
+    [encoder setBytes:&k_int length:sizeof(int) atIndex:(is_iq ? 4 : 3)];
+
+    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(N), 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    [command_buffer waitUntilCompleted];
+
+    // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
+    if (out_buffer.contents != (const void*)out_kn)
+        std::memcpy(out_kn, (const float*)out_buffer.contents, out_size);
+}
+
 bool MetalBackend::is_available() {
     return MTLCreateSystemDefaultDevice() != nil;
 }
@@ -3958,6 +4865,10 @@ KernelCapability MetalBackend::capabilities() const {
     // Q8_0/Q4_0/FP8_E5M2, dequant+matmul fallback for everything decodable),
     // so the dispatcher can route single-token GEMV here.
     caps.gemv = true;
+    // D1: fused dequant+transpose kernels for the 22 GEMV-covered quant types,
+    // and the b_is_nk matmul path (native [N,K] weights need no host transpose).
+    caps.dequant_weight = true;
+    caps.matmul_nk = true;
     caps.flash_attention = true;
     caps.paged_attention = true;
     // FP8 and INT8 paged attention are stubs — not yet implemented

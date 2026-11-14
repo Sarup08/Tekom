@@ -39,6 +39,7 @@ public:
         caps.gemv_q8_0 = true;
         caps.gemv_fp8_e5m2 = true;
         caps.gemv = true;  // Phase 6.20: generic dispatch_gemv implemented
+        caps.matmul_nk = true;  // D1: host-transpose + matmul (behavior-identical)
         caps.flash_attention = true;   // naive O(N^2) CPU fallback
         caps.paged_attention = false;  // not implemented on CPU
         caps.paged_attention_fp8 = false;
@@ -74,6 +75,24 @@ public:
     void dispatch_matmul(const float* A, const float* B, float* C,
                          int64_t M, int64_t K, int64_t N) override {
         Backend::dispatch_matmul(A, B, C, M, K, N);
+    }
+
+    // D1: B stored [N,K] (rows = outputs). Host == device on CPU, so a
+    // host-side transpose into a temp followed by the standard matmul is
+    // behavior-identical to the pre-D1 dispatcher path (same kernel, same op
+    // order). No dequant_weight: the dispatcher's CPU dequant path IS the
+    // reference.
+    void dispatch_matmul_nk(const float* A, const float* B_nk, float* C,
+                            int64_t M, int64_t K, int64_t N) override {
+        const size_t k_sz = static_cast<size_t>(K);
+        const size_t n_sz = static_cast<size_t>(N);
+        std::vector<float> b_kn(k_sz * n_sz);
+        for (size_t k = 0; k < k_sz; ++k) {
+            for (size_t n = 0; n < n_sz; ++n) {
+                b_kn[k * n_sz + n] = B_nk[n * k_sz + k];
+            }
+        }
+        dispatch_matmul(A, b_kn.data(), C, M, K, N);
     }
 
     // ── Phase 2: Fused Elementwise Kernels ─────────────────────────────

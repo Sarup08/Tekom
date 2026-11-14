@@ -68,9 +68,9 @@ finer decomposition), so the scheduler runs the whole layer as one op.
    QKV projection: split archs run one batched `dispatch_gemm` per Q/K/V;
    fused archs (GPT-2) run one GEMM on `blk.<i>.attn_qkv`
    `[n_tokens, q_dim+2*kv_dim]` + the fused bias, then split each row into
-   the q/k/v buffers. (M==1 → native GEMV kernel on raw bytes, M>1 →
-   shared-scratch dequant + matmul — the same path for FP32-resident and
-   quantized weights.)
+   the q/k/v buffers. (M==1 → native GEMV kernel on raw bytes; M>1 → GPU
+   fused dequant+transpose for Metal-covered quants, `matmul_nk` for
+   FP32-resident weights, else CPU dequant + host transpose.)
 2. Reshape Q/K/V to attention layout (`embd_to_attention`): Q
    `[n_tokens, n_heads, head_dim]`, K/V `[n_tokens, n_kv_heads, head_dim]`.
    GQA: the K/V projection width is `n_kv_heads*head_dim`, not `n_embd` —
@@ -156,13 +156,20 @@ fix — no per-tensor FP32 copy of quantized weights):
   a quantized embedding is dequantized once at load — the one deliberate
   exception, ~4 GB for a 248k-vocab model).
 
-`dispatch_gemm` computes `y = x @ W^T` (W stored `[N, K]`, transposed to `[K, N]`
-for `dispatch_matmul`) and selects the kernel:
+`dispatch_gemm` computes `y = x @ W^T` (W stored `[N, K]`) and selects the kernel:
 - M == 1 with a matching GEMV kernel and raw device bytes: native per-quant
   GEMV on the raw bytes (decode hot path — no dequant);
-- otherwise: matmul on an FP32 view — `gpu_tensor` when present, else the raw
-  bytes dequantized into a **single shared scratch buffer** (lazily allocated,
-  grown as needed, freed in `unload_weights`).
+- M > 1, raw device bytes, and the backend supports fused dequant+transpose
+  for that quant type (Metal: the 22 types with a raw-A GEMV kernel): one GPU
+  pass writes the dequantized weight as `[K, N]` into the shared scratch buffer,
+  then `dispatch_matmul` — no CPU dequant, no host transpose;
+- M > 1 with an FP32-resident `gpu_tensor`: `dispatch_matmul_nk` when the
+  backend advertises `matmul_nk` (Metal, CPU) — B is read as `[N, K]` directly;
+  otherwise the host transposes into `transpose_scratch_` first;
+- everything else (CPU backend, or a decodable type without a fused kernel):
+  the raw bytes are CPU-dequantized into a **single shared scratch buffer**
+  (lazily allocated, grown as needed, freed in `unload_weights`), host-
+  transposed, then `dispatch_matmul`.
 
 `total_memory_bytes()` sums FP32 views + raw bytes + scratch (acceptance bound:
 ≤ 2.1× raw for a quantized model; enforced by `test_weight_memory`).
@@ -199,11 +206,13 @@ project_lm_head (dispatch_gemm) → logits
 
 ## Gaps / caveats
 
-- **M>1 (prefill) dequant runs on the host.** Raw-only quantized weights are
-  dequantized by a CPU loop (raw device bytes → shared scratch) before every M>1
-  GEMM, so prefill pays a full dequant of each quantized tensor per layer (the
-  ~1 GB LM head is the biggest one). Decode (M==1) never dequantizes. A per-quant
-  GEMM kernel would remove this.
+- **M>1 dequant for uncovered types still runs on the host.** The 22 Metal-GEMV
+  quant types dequant + transpose on the GPU in one pass
+  (`dispatch_dequant_transpose`, 2026-11-14 — Q4_K LM-head shape, N=151936
+  × K=4096: median 10,071 ms → 54.9 ms). The 8 decodable-but-unkernelled types
+  (Q1_0..Q6_0 legacy, FP8_E4M3, IQ8_S) and every non-Metal backend still pay a
+  CPU dequant (raw device bytes → shared scratch) + host transpose per M>1 GEMM.
+  Decode (M==1) never dequantizes.
 - **The embedding table stays FP32.** `token_embd` is the one quantized tensor that
   keeps an FP32 copy (row-gathered on every token; no quantized gather kernel) —
   ~4 GB for a 248k-vocab × 4096-dim model.
@@ -229,12 +238,14 @@ project_lm_head (dispatch_gemm) → logits
   is allocated once per `block_size`-token block and shared across its tokens.
 - **Full-KV tensor is rebuilt each attention.** Building the concatenated K/V scans
   the whole `ctx_size` position range each call — O(ctx_size) work per attention.
-- **GEMM transposes run on the host.** `dispatch_gemm` transposes `W` from `[N, K]`
-  to `dispatch_matmul`'s expected `[K, N]` layout in one reusable
-  `transpose_scratch_` buffer (sized to the largest K×N ever seen — for a 1B model
-  that is the ~800 MB LM head). A per-call local vector used to make malloc retain
-  every freed chunk (multi-GiB arena growth during a 1B prefill); the member buffer
-  bounds host retention. A fused transpose GEMM kernel would remove the copy entirely.
+- **GEMM transposes on the host (residual path).** FP32-resident weights on
+  `matmul_nk` backends (Metal, CPU) are read as `[N, K]` directly, and on Metal
+  the quantized path's transpose is fused into the dequant kernel — but CUDA and
+  the uncovered-type CPU path still host-transpose `W` to `[K, N]` in one
+  reusable `transpose_scratch_` buffer (sized to the largest K×N ever seen — for
+  a 1B model that is the ~800 MB LM head). A per-call local vector used to make
+  malloc retain every freed chunk (multi-GiB arena growth during a 1B prefill);
+  the member buffer bounds host retention.
 - **Executor init failure is fatal for a loaded model (A2).** If `TransformerExecutor`
   init throws while a real model is present (arch metadata or any tensor loaded),
   `llama_context` rethrows instead of continuing — the caller (the server start path)

@@ -855,6 +855,29 @@ TEST(dispatch_gemv_routing) {
     }
 }
 
+// D1: CpuBackend advertises matmul_nk and its [N,K] override is just a host
+// transpose feeding the same matmul — bit-identical to the old dispatcher path.
+TEST(cpu_matmul_nk_parity) {
+    CpuBackend backend;
+    CHECK(backend.capabilities().matmul_nk);
+
+    const int64_t M = 4, K = 37, N = 9;  // K not a multiple of anything
+    const size_t k_sz = static_cast<size_t>(K), n_sz = static_cast<size_t>(N);
+    std::vector<float> A(static_cast<size_t>(M) * k_sz), Bnk(n_sz * k_sz);
+    for (size_t i = 0; i < A.size(); ++i) A[i] = static_cast<float>((i % 13) - 6) * 0.1f;
+    for (size_t i = 0; i < Bnk.size(); ++i) Bnk[i] = static_cast<float>((i % 11) - 5) * 0.1f;
+
+    std::vector<float> Bkn(k_sz * n_sz);
+    for (int64_t k = 0; k < K; ++k)
+        for (int64_t n = 0; n < N; ++n)
+            Bkn[static_cast<size_t>(k) * n_sz + n] = Bnk[static_cast<size_t>(n) * k_sz + k];
+
+    std::vector<float> C_kn(static_cast<size_t>(M) * n_sz), C_nk(static_cast<size_t>(M) * n_sz);
+    backend.dispatch_matmul(A.data(), Bkn.data(), C_kn.data(), M, K, N);
+    backend.dispatch_matmul_nk(A.data(), Bnk.data(), C_nk.data(), M, K, N);
+    CHECK(C_kn == C_nk);  // same ops, same order: bit-exact
+}
+
 TEST(fp8_e5m2_subnormal) {
     CpuBackend backend;
 

@@ -142,6 +142,30 @@ for direct callers; `dispatch_gemv` uses the raw-A paths.
 Covered by `tests/runtime/test_metal_quant_gemv.cpp` (raw bytes of each layout vs
 the CPU `dequant_element` reference, float tolerance; auto-skips without Metal).
 
+## Quantized GEMM (M>1) dispatch — fused dequant + transpose
+
+`dispatch_dequant_transpose(raw_nk, quant, out_kn, K, N)` produces an FP32 `[K,N]`
+view of a raw-only quantized weight `[N,K]` in one GPU pass: one thread per weight
+row walks the raw blocks and stores `Out[(b*qk+i)*N + n] = E`, where `E` is the
+dequant value from the matching `gemv_*_raw` kernel (1:1 copy — bit-exact vs CPU
+`dequant_element`). The IQ family additionally binds the shared lookup-tables
+buffer (same tables, same offsets as the IQ GEMV kernels). `out_kn` is zero-copy
+wrapped like every other dispatch; the host vector that owns any table/scratch
+memory must outlive `waitUntilCompleted`.
+
+The 22 types with a raw-A GEMV kernel (Q4_0, Q8_0, FP8_E5M2, the six K
+super-blocks, Q4_1/Q5_0/Q5_1/Q8_1, and the 9 IQ types) advertise
+`supports_dequant_transpose(quant) == true`; everything else returns false so the
+`WeightDispatcher` keeps its CPU dequant + host-transpose path. `capabilities()`
+adds `dequant_weight = true` and `matmul_nk = true`. The latter backs
+`dispatch_matmul_nk(A, B_nk, C, M, K, N)`: `matmul_kernel` takes a `b_is_nk`
+constant and reads B as `[N,K]` directly, so FP32-resident weights no longer pay
+a host K×N transpose either.
+
+Covered by `metal_dequant_transpose_all_types` (all 22 types bit-exact vs
+`dequant_element` + host transpose), `metal_dequant_transpose_supports_caps`,
+and `metal_matmul_nk_parity` in `tests/runtime/test_metal_quant_gemv.cpp`.
+
 ## Kernels in the shader source
 
 Each shader is a `kernel void` entry point, indexed into Metal buffers
@@ -162,6 +186,7 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 | GEMV Q2_K / Q3_K / Q4_K / Q5_K / Q6_K / Q8_K raw-A | `gemv_q2_k_raw_kernel` / `gemv_q3_k_raw_kernel` / `gemv_q4_k_raw_kernel` / `gemv_q5_k_raw_kernel` / `gemv_q6_k_raw_kernel` / `gemv_q8_k_raw_kernel` |
 | GEMV Q4_1 / Q5_0 / Q5_1 / Q8_1 raw-A | `gemv_q4_1_raw_kernel` / `gemv_q5_0_raw_kernel` / `gemv_q5_1_raw_kernel` / `gemv_q8_1_raw_kernel` |
 | GEMV IQ (9 types) raw-A | `gemv_iq4xs_raw_kernel` / `gemv_iq4nl_raw_kernel` / `gemv_iq3s_raw_kernel` / `gemv_iq3xxs_raw_kernel` / `gemv_iq2xs_raw_kernel` / `gemv_iq2xxs_raw_kernel` / `gemv_iq2s_raw_kernel` / `gemv_iq1s_raw_kernel` / `gemv_iq1m_raw_kernel` |
+| Dequant+transpose (22 types, M>1) | `dequant_transpose_q4_0_kernel` / `..._q8_0` / `..._fp8_e5m2` / `..._q2_k` / `..._q3_k` / `..._q4_k` / `..._q5_k` / `..._q6_k` / `..._q8_k` / `..._q4_1` / `..._q5_0` / `..._q5_1` / `..._q8_1` / `..._iq2xxs` / `..._iq2xs` / `..._iq2s` / `..._iq3xxs` / `..._iq3s` / `..._iq1s` / `..._iq1m` / `..._iq4nl` / `..._iq4xs` |
 | FlashAttention-2 | `flash_attention_v2` |
 | Paged Attention | `paged_attention_v1` |
 | Fused RMS-Norm + GEMV | `fused_rms_norm_gemv` |

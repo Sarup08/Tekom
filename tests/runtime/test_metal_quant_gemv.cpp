@@ -730,6 +730,152 @@ TEST(metal_caps_gemv_advertised) {
     REQUIRE(caps.matmul);
 }
 
+// D1: fused dequant + transpose reference — per-element dequant_element into a
+// [K,N] buffer (the layout the fused Metal kernel writes). Same per-element
+// math and block order as the kernels, so a correct kernel is bit-exact.
+static std::vector<float> cpu_dequant_transpose_ref(QuantType q,
+                                                    const std::vector<uint8_t>& A,
+                                                    int K, int N) {
+    const QuantLayout L = quant_layout(q);
+    const size_t k_sz = static_cast<size_t>(K);
+    const size_t n_sz = static_cast<size_t>(N);
+    std::vector<float> out(k_sz * n_sz);
+    for (int n = 0; n < N; ++n) {
+        const size_t blocks = (k_sz + L.qk - 1) / L.qk;
+        const uint8_t* row = A.data() + static_cast<size_t>(n) * blocks * (size_t)L.block_bytes;
+        for (size_t b = 0; b < blocks; ++b) {
+            const uint8_t* blk = row + b * (size_t)L.block_bytes;
+            for (int i = 0; i < L.qk && (int)(b * (size_t)L.qk + i) < K; ++i) {
+                out[(b * (size_t)L.qk + i) * n_sz + n] = dequant_element(q, blk, i);
+            }
+        }
+    }
+    return out;
+}
+
+// D1: every Metal-GEMV quant type must dequant + transpose bit-exactly on the
+// GPU (the fused kernel is a 1:1 port of dequant_element — same f16 reads, same
+// float op order). K-family and IQ types use n_cols=300 (full + partial
+// 256-elem block); the rest use 100 (full + partial 32-elem block).
+TEST(metal_dequant_transpose_all_types) {
+    if (!MetalBackend::is_available()) {
+        std::cout << "  SKIP: Metal not available on this machine" << std::endl;
+        return;
+    }
+    struct Spec {
+        QuantType q;
+        const char* name;
+        std::vector<uint8_t> (*make)(int, int);
+        int n_cols;
+    };
+    const Spec specs[] = {
+        {QuantType::Q4_0, "Q4_0", make_q4_0, 100},
+        {QuantType::Q8_0, "Q8_0", make_q8_0, 100},
+        {QuantType::FP8_E5M2, "FP8_E5M2", make_fp8, 100},
+        {QuantType::Q4_1, "Q4_1", make_q4_1, 100},
+        {QuantType::Q5_0, "Q5_0", make_q5_0, 100},
+        {QuantType::Q5_1, "Q5_1", make_q5_1, 100},
+        {QuantType::Q8_1, "Q8_1", make_q8_1, 100},
+        {QuantType::Q2_K, "Q2_K", make_q2_k, 300},
+        {QuantType::Q3_K, "Q3_K", make_q3_k, 300},
+        {QuantType::Q4_K, "Q4_K", make_q4_k, 300},
+        {QuantType::Q5_K, "Q5_K", make_q5_k, 300},
+        {QuantType::Q6_K, "Q6_K", make_q6_k, 300},
+        {QuantType::Q8_K, "Q8_K", make_q8_k, 300},
+        {QuantType::IQ2_XXS, "IQ2_XXS", make_iq2xxs, 300},
+        {QuantType::IQ2_XS, "IQ2_XS", make_iq2xs, 300},
+        {QuantType::IQ2_S, "IQ2_S", make_iq2s, 300},
+        {QuantType::IQ3_XXS, "IQ3_XXS", make_iq3xxs, 300},
+        {QuantType::IQ3_S, "IQ3_S", make_iq3s, 300},
+        {QuantType::IQ1_S, "IQ1_S", make_iq1s, 300},
+        {QuantType::IQ1_M, "IQ1_M", make_iq1m, 300},
+        {QuantType::IQ4_NL, "IQ4_NL", make_iq4nl, 100},
+        {QuantType::IQ4_XS, "IQ4_XS", make_iq4xs, 300},
+    };
+    const int N = 4;
+    MetalBackend backend;
+    for (const Spec& s : specs) {
+        const int K = s.n_cols;
+        std::vector<uint8_t> A = s.make(N, K);
+        std::vector<float> out(static_cast<size_t>(K) * N, 0.0f);
+        backend.dispatch_dequant_transpose(A.data(), s.q, out.data(), K, N);
+
+        std::vector<float> ref = cpu_dequant_transpose_ref(s.q, A, K, N);
+        size_t mismatches = 0;
+        for (size_t i = 0; i < out.size(); ++i) {
+            if (out[i] != ref[i] || std::signbit(out[i]) != std::signbit(ref[i])) ++mismatches;
+        }
+        std::cout << "  " << s.name << ": " << (mismatches == 0 ? "BIT-EXACT" : "MISMATCH")
+                  << " (" << mismatches << "/" << out.size() << " differ)" << std::endl;
+        REQUIRE(mismatches == 0);
+    }
+}
+
+// D1: capability matrix — the 22 fused types advertise support; decodable
+// types without a fused kernel (and undecodable type bytes) do not, so the
+// dispatcher keeps their CPU dequant path instead of throwing.
+TEST(metal_dequant_transpose_supports_caps) {
+    if (!MetalBackend::is_available()) {
+        std::cout << "  SKIP: Metal not available on this machine" << std::endl;
+        return;
+    }
+    MetalBackend backend;
+    KernelCapability caps = backend.capabilities();
+    REQUIRE(caps.dequant_weight);
+    REQUIRE(caps.matmul_nk);
+
+    const QuantType covered[] = {
+        QuantType::Q4_0,   QuantType::Q8_0,  QuantType::FP8_E5M2, QuantType::Q4_1,
+        QuantType::Q5_0,   QuantType::Q5_1,  QuantType::Q8_1,     QuantType::Q2_K,
+        QuantType::Q3_K,   QuantType::Q4_K,  QuantType::Q5_K,     QuantType::Q6_K,
+        QuantType::Q8_K,   QuantType::IQ2_XXS, QuantType::IQ2_XS, QuantType::IQ2_S,
+        QuantType::IQ3_XXS, QuantType::IQ3_S,  QuantType::IQ1_S,  QuantType::IQ1_M,
+        QuantType::IQ4_NL, QuantType::IQ4_XS,
+    };
+    for (QuantType q : covered) {
+        REQUIRE(backend.supports_dequant_transpose(q));
+    }
+    REQUIRE(!backend.supports_dequant_transpose(QuantType::Q3_0));
+    REQUIRE(!backend.supports_dequant_transpose(QuantType::FP8_E4M3));
+    REQUIRE(!backend.supports_dequant_transpose(QuantType::IQ8_S));
+    REQUIRE(!backend.supports_dequant_transpose(static_cast<QuantType>(4)));  // undecodable
+}
+
+// D1: matmul with B resident as [N,K] must equal matmul with a host-transposed
+// [K,N] B — same kernel, same per-element op order, so bit-exact.
+TEST(metal_matmul_nk_parity) {
+    if (!MetalBackend::is_available()) {
+        std::cout << "  SKIP: Metal not available on this machine" << std::endl;
+        return;
+    }
+    const int M = 4, K = 100, N = 7;
+    const size_t k_sz = static_cast<size_t>(K), n_sz = static_cast<size_t>(N);
+    std::vector<float> A(static_cast<size_t>(M) * k_sz);
+    std::vector<float> Bnk(n_sz * k_sz);
+    for (size_t i = 0; i < A.size(); ++i) A[i] = (static_cast<float>(rng() % 21) - 10.0f) * 0.05f;
+    for (size_t i = 0; i < Bnk.size(); ++i)
+        Bnk[i] = (static_cast<float>(rng() % 21) - 10.0f) * 0.05f;
+
+    std::vector<float> Bkn(k_sz * n_sz);
+    for (int k = 0; k < K; ++k)
+        for (int n = 0; n < N; ++n)
+            Bkn[static_cast<size_t>(k) * n_sz + n] = Bnk[static_cast<size_t>(n) * k_sz + k];
+
+    MetalBackend backend;
+    std::vector<float> C_kn(static_cast<size_t>(M) * n_sz), C_nk(static_cast<size_t>(M) * n_sz);
+    backend.dispatch_matmul(A.data(), Bkn.data(), C_kn.data(), M, K, N);
+    backend.dispatch_matmul_nk(A.data(), Bnk.data(), C_nk.data(), M, K, N);
+
+    size_t mismatches = 0;
+    for (size_t i = 0; i < C_kn.size(); ++i) {
+        if (C_kn[i] != C_nk[i] || std::signbit(C_kn[i]) != std::signbit(C_nk[i])) ++mismatches;
+    }
+    double err = max_rel_err(C_nk, C_kn);
+    std::cout << "  matmul_nk parity: " << (mismatches == 0 ? "BIT-EXACT" : "MISMATCH")
+              << " (max rel err = " << err << ")" << std::endl;
+    REQUIRE(mismatches == 0);
+}
+
 #else  // !HAVE_METAL
 
 TEST(metal_quant_gemv) {

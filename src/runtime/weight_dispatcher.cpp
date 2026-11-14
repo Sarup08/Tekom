@@ -292,11 +292,41 @@ void WeightDispatcher::dispatch_gemm(
     }
 
     // M > 1 (or M == 1 without a GEMV kernel): matmul on an FP32 view of the
-    // weight. FP32-resident weights use gpu_tensor directly; raw-only
-    // quantized weights are dequantized into the shared scratch buffer first
-    // (one buffer per dispatcher, sized to the largest quantized tensor).
+    // weight.
+    const QuantType qt =
+        static_cast<QuantType>(static_cast<uint8_t>(qw.quant_type));
+
+    // Raw-only quantized weight + backend with a native dequant kernel (D1):
+    // fused GPU dequant + transpose writes the [K,N] view straight into the
+    // shared scratch — no CPU dequant, no host K*N transpose.
+    if (qw.raw_gpu_tensor &&
+        backend_->capabilities().dequant_weight &&
+        backend_->supports_dequant_transpose(qt)) {
+        ensure_scratch(static_cast<size_t>(N) * K * sizeof(float));
+        backend_->dispatch_dequant_transpose(
+            static_cast<const uint8_t*>(qw.raw_gpu_tensor->data_ptr()),
+            qt, static_cast<float*>(scratch_dequant_->data), K, N);
+        backend_->dispatch_matmul(
+            x, static_cast<const float*>(scratch_dequant_->data), y, M, K, N);
+        return;
+    }
+
+    // FP32-resident weights use gpu_tensor directly; raw-only quantized
+    // weights (CPU backend, or a type without a native dequant kernel) are
+    // dequantized into the shared scratch buffer first (one buffer per
+    // dispatcher, sized to the largest quantized tensor).
     const float* W;
     if (qw.gpu_tensor.device_type() != DeviceType::UNKNOWN) {
+        // FP32-resident: the weight is already [N,K] (rows = outputs).
+        // Backends with the b_is_nk matmul kernel (D1) read it directly —
+        // no host transpose; everyone else falls through to the host
+        // transpose below.
+        if (backend_->capabilities().matmul_nk) {
+            backend_->dispatch_matmul_nk(
+                x, static_cast<const float*>(qw.gpu_tensor.data_ptr()),
+                y, M, K, N);
+            return;
+        }
         W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
     } else if (qw.raw_gpu_tensor) {
         ensure_scratch(static_cast<size_t>(N) * K * sizeof(float));

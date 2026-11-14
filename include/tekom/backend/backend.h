@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <stdexcept>
 #include <vector>
 #include <memory>
 #include <cstring>
@@ -42,6 +43,16 @@ struct KernelCapability {
     // GPU backends as their kernels land.
     bool gemv = false;
 
+    // D1: native GPU dequant+transpose for raw quantized weights (the M>1
+    // GEMM path). Advertised by backends that ship per-type dequant kernels;
+    // per-type coverage is queried via supports_dequant_transpose().
+    bool dequant_weight = false;
+
+    // D1: dispatch_matmul with B stored [N,K] (no host K*N transpose). CPU
+    // (host==device) and Metal advertise it; memory-separated backends
+    // (CUDA) keep the host-transpose + dispatch_matmul path.
+    bool matmul_nk = false;
+
     // Phase 3: FlashAttention
     bool flash_attention = false;
 
@@ -69,6 +80,8 @@ struct KernelCapability {
         if (op_name == "gemv_q8_0") return gemv_q8_0;
         if (op_name == "gemv_fp8_e5m2") return gemv_fp8_e5m2;
         if (op_name == "gemv") return gemv;
+        if (op_name == "dequant_weight") return dequant_weight;
+        if (op_name == "matmul_nk") return matmul_nk;
         if (op_name == "flash_attention") return flash_attention;
         if (op_name == "paged_attention") return paged_attention;
         if (op_name == "paged_attention_fp8") return paged_attention_fp8;
@@ -93,6 +106,8 @@ struct KernelCapability {
         gemv_q8_0 = gemv_q8_0 || other.gemv_q8_0;
         gemv_fp8_e5m2 = gemv_fp8_e5m2 || other.gemv_fp8_e5m2;
         gemv = gemv || other.gemv;
+        dequant_weight = dequant_weight || other.dequant_weight;
+        matmul_nk = matmul_nk || other.matmul_nk;
         flash_attention = flash_attention || other.flash_attention;
         paged_attention = paged_attention || other.paged_attention;
         paged_attention_fp8 = paged_attention_fp8 || other.paged_attention_fp8;
@@ -364,6 +379,46 @@ public:
     virtual void dispatch_gemv(QuantType quant, const uint8_t* A,
                                const float* x, float* y,
                                int64_t n_rows, int64_t n_cols) = 0;
+
+    // ── D1: Quantized-Weight Dequant + Transpose (M>1 GEMM) ────────────
+
+    /**
+     * @brief True iff this backend has a native kernel that dequantizes a raw
+     *        [N,K] quantized weight into an FP32 [K,N] (transposed) buffer for
+     *        the given QuantType. Default: no native coverage.
+     */
+    virtual bool supports_dequant_transpose(QuantType /*quant*/) const {
+        return false;
+    }
+
+    /**
+     * @brief Dequantize a raw quantized weight into its transposed FP32 view.
+     *
+     * raw_nk holds N rows of K elements in the layout of `quant` (the exact
+     * bytes stored in the GGUF tensor, row-major [N,K]); out_kn receives K*N
+     * floats laid out [K,N] — out[k*N + n] = dequant(row n, col k) — so the
+     * result feeds dispatch_matmul directly. Only call for types where
+     * supports_dequant_transpose() is true.
+     */
+    virtual void dispatch_dequant_transpose(const uint8_t* raw_nk, QuantType quant,
+                                            float* out_kn, int64_t K, int64_t N) {
+        throw std::runtime_error("dispatch_dequant_transpose not supported by " +
+                                 backend_id());
+    }
+
+    /**
+     * @brief Matrix multiply with B stored [N,K] (rows = outputs):
+     *        C = A @ B^T, skipping the host K*N transpose.
+     *
+     * Advertised via capabilities().matmul_nk. The default throws so
+     * memory-separated backends (CUDA) keep the old host-transpose +
+     * dispatch_matmul path until they implement a native kernel.
+     */
+    virtual void dispatch_matmul_nk(const float* A, const float* B_nk, float* C,
+                                    int64_t M, int64_t K, int64_t N) {
+        throw std::runtime_error("dispatch_matmul_nk not supported by " +
+                                 backend_id());
+    }
 
     // ── Phase 3: FlashAttention Kernels ────────────────────────────────
 
