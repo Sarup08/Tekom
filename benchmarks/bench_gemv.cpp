@@ -14,9 +14,13 @@
 // with real weights. Portable: <chrono> only, no external deps.
 //
 // Build: make bench_gemv   (CMake target; binary -> build/benchmarks/bench_gemv)
+// D5: also benchmarks MetalBackend (HAVE_METAL) for before/after split-K numbers.
 
 #include "tekom/backend/cpu/cpu_backend.h"
 #include "tekom/core/quant_block.h"
+#ifdef HAVE_METAL
+#include "tekom/backend/metal/metal_backend.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -111,29 +115,42 @@ int main() {
                 "type", 0, 0, static_cast<long long>(n_cols));
     std::printf("-------  -----  -----  -------  ---------\n");
 
-    for (const Type& ty : types) {
-        const QuantLayout L = quant_layout(ty.q);
-        const int64_t blocks = (n_cols + L.qk - 1) / L.qk;
-        const size_t a_size = static_cast<size_t>(n_rows) *
-                              static_cast<size_t>(blocks) *
-                              static_cast<size_t>(L.block_bytes);
-        std::vector<uint8_t> A(a_size);
-        for (int64_t r = 0; r < n_rows; ++r) {
-            for (int64_t b = 0; b < blocks; ++b) {
-                fill_block(ty.q, A.data() +
-                    static_cast<size_t>(r * blocks + b) * static_cast<size_t>(L.block_bytes));
+    auto run_types = [&](IBackend& be) {
+        for (const Type& ty : types) {
+            const QuantLayout L = quant_layout(ty.q);
+            const int64_t blocks = (n_cols + L.qk - 1) / L.qk;
+            const size_t a_size = static_cast<size_t>(n_rows) *
+                                  static_cast<size_t>(blocks) *
+                                  static_cast<size_t>(L.block_bytes);
+            std::vector<uint8_t> A(a_size);
+            for (int64_t r = 0; r < n_rows; ++r) {
+                for (int64_t b = 0; b < blocks; ++b) {
+                    fill_block(ty.q, A.data() +
+                        static_cast<size_t>(r * blocks + b) * static_cast<size_t>(L.block_bytes));
+                }
             }
+            std::vector<float> y(static_cast<size_t>(n_rows));
+
+            const double ms = median_ms([&] {
+                be.dispatch_gemv(ty.q, A.data(), x.data(), y.data(), n_rows, n_cols);
+                checksum(y.data(), n_rows);
+            }, runs, warmup);
+
+            std::printf("%-6s  qk=%-5d bb=%-5d n=%-6lld  %.3f\n",
+                        ty.name, L.qk, L.block_bytes, static_cast<long long>(n_cols), ms);
         }
-        std::vector<float> y(static_cast<size_t>(n_rows));
+    };
+    run_types(backend);
 
-        const double ms = median_ms([&] {
-            backend.dispatch_gemv(ty.q, A.data(), x.data(), y.data(), n_rows, n_cols);
-            checksum(y.data(), n_rows);
-        }, runs, warmup);
-
-        std::printf("%-6s  qk=%-5d bb=%-5d n=%-6lld  %.3f\n",
-                    ty.name, L.qk, L.block_bytes, static_cast<long long>(n_cols), ms);
+#ifdef HAVE_METAL
+    if (MetalBackend::is_available()) {
+        std::printf("\n-- Metal --\n");
+        MetalBackend mbe;
+        run_types(mbe);
+    } else {
+        std::printf("\n-- Metal not available --\n");
     }
+#endif
     std::printf("(sink=%.4f)\n", static_cast<double>(g_sink));
     return 0;
 }

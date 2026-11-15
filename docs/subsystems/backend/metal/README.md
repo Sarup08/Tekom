@@ -131,13 +131,34 @@ dispatcher calls for single-token decode (`M==1`). It is a real type switch:
 | Q2_K / Q3_K / Q4_K / Q5_K / Q6_K / Q8_K | `gemv_q2_k_raw_kernel` etc. — 256-elem K super-blocks; Q2_K `{16 u8 scales; u8 qs; f16 d,dmin}`, Q3_K `{u8 hmask; u8 qs; 12B 6-bit scales; f16 d}`, Q4_K `{f16 d,dmin; scales; qs}`, Q5_K `{f16 d,dmin; scales; qh,qs}`, Q6_K `{ql; qh; i8 scales; f16 d}`, Q8_K `{f32 d; i8 qs[256]}`; 1:1 MSL port of the CPU K math (verified vs `dequant_element`) |
 | Q4_1 / Q5_0 / Q5_1 / Q8_1 | `gemv_q4_1_raw_kernel` etc. — 32-elem simple blocks (`{f16 d[,m]; [u32 qh] u8 qs[16]}` / `{f16 d; f16 s; i8 qs[32]}`); Q5_0/Q5_1 decode the u32 `qh` high bit + 5-bit value; 1:1 MSL port of the CPU `dequant_element` cases |
 | IQ4_XS / IQ4_NL / IQ3_S / IQ3_XXS / IQ2_XS / IQ2_XXS / IQ2_S / IQ1_S / IQ1_M | `gemv_iq4xs_raw_kernel` etc. — 256-elem IQ super-blocks (IQ4_NL is 32-elem); affine super-block scales + min, sign nibbles, and per-type value grids read from one shared lookup-tables buffer; 1:1 MSL port of the CPU `dequant_element` cases |
-| anything else decodable (`can_dequant`) | CPU `dequant_element` loop into a temp FP32 buffer + `dispatch_matmul` (N=1), with one warning per type |
+| anything else decodable (`can_dequant`) | CPU `dequant_element` loop into a cached FP32 buffer (per (A, quant, shape) — D5) + `dispatch_matmul` (N=1), with one warning per type |
 | not decodable | throws |
 
 `capabilities()` advertises `gemv = true`, so the `WeightDispatcher` routes
 single-token quantized GEMV here instead of falling back to FP32 matmul. The
 separate-scales `dispatch_gemv_q4_0`/`dispatch_gemv_q8_0` IBackend methods remain
 for direct callers; `dispatch_gemv` uses the raw-A paths.
+
+**Split-K layout (D5):** every dedicated raw-A kernel above runs one threadgroup
+of 32 threads per output row (grid = `n_rows × 32`) instead of one thread per
+row — decode shapes (n_rows ~1.5–4.6K for 1B–8B models) underutilized the GPU
+as one-thread-per-row. Threads stride the row: element-level for the 32-elem
+block / blockless kernels (fp8_e5m2, q4_0/q8_0 raw, q4_1, q5_0, q5_1, q8_1 —
+the cheap per-block scale is re-read per element), whole-256-elem-superblock-level
+for the K-quant and IQ kernels (the hoisted 6-bit scales / IQ grids stay hoisted
+per thread). Each thread's partial goes to threadgroup `partial[32]`; after a
+`threadgroup_barrier` one thread reduces the 32 partials and stores the row.
+The sum order changed, so results are tolerance-bound (pinned by
+`runtime_test_metal_quant_gemv`), not bit-exact. The 2 legacy separate-scales
+kernels (`gemv_q4_0_kernel` / `gemv_q8_0_kernel`, IBackend-level API, not on the
+`dispatch_gemv` path) remain one-thread-per-row.
+
+The dequant fallback's FP32 matrix is cached in `MetalBackend` keyed by
+(A pointer, quant, `n_rows`, `n_cols`) — dequantized once per matrix, not per
+call: weights are static (WeightDispatcher-owned, outliving all dispatches) and
+dispatches are synchronous (each ends in `waitUntilCompleted`), so the cache is
+unlocked by construction. Cost: one FP32 copy (4× the raw size) per
+fallback-type matrix, held for the backend's lifetime.
 
 Covered by `tests/runtime/test_metal_quant_gemv.cpp` (raw bytes of each layout vs
 the CPU `dequant_element` reference, float tolerance; auto-skips without Metal).
@@ -205,12 +226,20 @@ dequant fallback).
 
 - `dispatch_paged_attention_fp8` and `dispatch_paged_attention_int8` bodies are
   stubs that log "not yet implemented".
-- The `dispatch_gemv` dequant fallback additionally
-  allocates a full `n_rows × n_cols` FP32 temp per call — correct, but 4× the
-    weight's raw size.    The Q/K/simple-Q/IQ families (Q4_0/Q8_0, the six K
-    super-blocks Q2_K..Q8_K, Q4_1/Q5_0/Q5_1/Q8_1, and the 9 IQ types) now have
-    dedicated kernels; the dequant fallback remains only for the still-unkernelled
-    decodable types (F16/BF16, the tekom-internal Q1_0..Q6_0, FP8_E4M3, and IQ8_S).
+- The `dispatch_gemv` dequant fallback (F16/BF16, Q1_0/Q1_0_LEGACY, Q2_0/
+  Q2_0_LEGACY, Q2_1, Q3_0, Q3_1, Q6_0, IQ8_S, FP8_E4M3, MXFP4, NVFP4, TQ1_0,
+  TQ2_0, I8/I16/I32/I64, F64) holds a full `n_rows × n_cols` FP32 copy per
+  matrix — cached per (A, quant, shape) since D5 instead of a fresh temp per
+  call, so the 4× raw-size memory persists for the backend's lifetime. A
+  dedicated kernel (or a dequant-in-matmul pass) would remove it.
+- The 2 legacy separate-scales GEMV kernels (`gemv_q4_0_kernel` /
+  `gemv_q8_0_kernel`, served by `dispatch_gemv_q4_0`/`dispatch_gemv_q8_0`) are
+  still one-thread-per-row — D5's split-K restructure covered only the 22
+  raw-A kernels on the `dispatch_gemv` path.
+- `matmul_kernel` computes one output element per thread (grid M×N); at the
+  N=1 decode GEMV shape that degenerates to one thread per row streaming the
+  full K. Splitting K there needs an N==1-specialized variant (the same kernel
+  serves prefill) — follow-up.
 - `matmul_kernel` and the attention kernels are reference implementations; production
   would use `MPSMatrixMultiply` / MPS attention for performance.
 - `flash_attention_v2` consumes the executor's token-major layout directly

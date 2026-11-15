@@ -614,20 +614,30 @@ kernel void gemv_fp8_e5m2_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
-    constant const uint8_t* row = A + gid * n_cols;
+    constant const uint8_t* row = A + (size_t)row_idx * n_cols;
     float sum = 0.0f;
 
-    // Each thread processes the full row
-    for (int i = 0; i < n_cols; ++i) {
-        float fp32_val = fp8_e5m2_to_float(row[i]);
-        sum += fp32_val * x[i];
+    // D5: one 32-thread threadgroup per row; element-level split-K (no block
+    // structure to hoist).
+    for (int e = (int)tid; e < n_cols; e += (int)tpt) {
+        sum += fp8_e5m2_to_float(row[e]) * x[e];
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -663,24 +673,35 @@ kernel void gemv_q8_0_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 31) / 32;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 34;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 34;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: element-level split-K; the 34-byte block's f16 scale is cheap, so it
+    // is recomputed per element (no per-thread block hoisting).
+    for (int e = (int)tid; e < n_cols; e += (int)tpt) {
+        int b = e / 32, i = e % 32;
         constant const uint8_t* blk = row + b * 34;
         uint16_t d16 = (uint16_t)blk[0] | ((uint16_t)blk[1] << 8);
         float scale = f16_to_float(d16);
-        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
-            sum += (float)((int8_t)blk[2 + i]) * scale * x[b * 32 + i];
-        }
+        sum += (float)((int8_t)blk[2 + i]) * scale * x[e];
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -714,27 +735,38 @@ kernel void gemv_q4_0_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 31) / 32;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 18;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 18;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: element-level split-K; the 18-byte block's f16 scale is cheap, so it
+    // is recomputed per element (no per-thread block hoisting).
+    for (int e = (int)tid; e < n_cols; e += (int)tpt) {
+        int b = e / 32, i = e % 32;
         constant const uint8_t* blk = row + b * 18;
         uint16_t d16 = (uint16_t)blk[0] | ((uint16_t)blk[1] << 8);
         float scale = f16_to_float(d16);
-        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
-            int idx = (i < 16) ? i : i - 16;
-            uint8_t byte = blk[2 + idx];
-            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
-            sum += (float)(val - 8) * scale * x[b * 32 + i];
-        }
+        int idx = (i < 16) ? i : i - 16;
+        uint8_t byte = blk[2 + idx];
+        int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+        sum += (float)(val - 8) * scale * x[e];
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -769,15 +801,20 @@ kernel void gemv_q4_k_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 144;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 144;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — each thread owns whole 256-elem super-blocks,
+    // so the hoisted 6-bit scales stay hoisted.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 144;
         constant const uint8_t* scales = blk + 4;
         constant const uint8_t* qs = blk + 16;
@@ -807,7 +844,14 @@ kernel void gemv_q4_k_raw_kernel(
         }
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -840,15 +884,20 @@ kernel void gemv_q5_k_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 176;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 176;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — each thread owns whole 256-elem super-blocks,
+    // so the hoisted 6-bit scales stay hoisted.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 176;
         constant const uint8_t* scales = blk + 4;
         constant const uint8_t* qh = blk + 16;
@@ -881,7 +930,14 @@ kernel void gemv_q5_k_raw_kernel(
         }
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -915,15 +971,20 @@ kernel void gemv_q6_k_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 210;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 210;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread (only the
+    // f16 d is hoisted; the 16 i8 sub-scales are cheap byte reads).
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 210;
         constant const uint8_t* ql = blk;
         constant const uint8_t* qh = blk + 128;
@@ -943,7 +1004,14 @@ kernel void gemv_q6_k_raw_kernel(
         }
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -961,15 +1029,20 @@ kernel void gemv_q8_k_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 292;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 292;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread; the f32
+    // super-block scale d stays hoisted.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 292;
         uint32_t dbits = (uint32_t)blk[0] | ((uint32_t)blk[1] << 8)
                        | ((uint32_t)blk[2] << 16) | ((uint32_t)blk[3] << 24);
@@ -980,7 +1053,14 @@ kernel void gemv_q8_k_raw_kernel(
         }
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1014,15 +1094,20 @@ kernel void gemv_q2_k_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 84;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 84;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread; the f16
+    // d/dmin stay hoisted.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 84;
         constant const uint8_t* scales = blk;           // 0..15
         constant const uint8_t* qs = blk + 16;         // 16..79
@@ -1042,7 +1127,14 @@ kernel void gemv_q2_k_raw_kernel(
         }
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1076,15 +1168,20 @@ kernel void gemv_q3_k_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 110;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 110;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread; the
+    // 16-scale unpack stays per-block.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 110;
         constant const uint8_t* hm = blk;             // 0..31
         constant const uint8_t* qs = blk + 32;       // 32..95
@@ -1117,7 +1214,14 @@ kernel void gemv_q3_k_raw_kernel(
         }
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1151,27 +1255,38 @@ kernel void gemv_q4_1_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 31) / 32;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 20;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 20;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: element-level split-K; the two cheap f16 block scales are recomputed
+    // per element (no per-thread block hoisting).
+    for (int e = (int)tid; e < n_cols; e += (int)tpt) {
+        int b = e / 32, i = e % 32;
         constant const uint8_t* blk = row + b * 20;
         float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
-        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
-            int idx = (i < 16) ? i : i - 16;
-            uint8_t byte = blk[4 + idx];
-            int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
-            sum += ((float)val * scale + minv) * x[b * 32 + i];
-        }
+        int idx = (i < 16) ? i : i - 16;
+        uint8_t byte = blk[4 + idx];
+        int val = (i < 16) ? (byte & 0x0F) : (byte >> 4);
+        sum += ((float)val * scale + minv) * x[e];
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1201,31 +1316,42 @@ kernel void gemv_q5_0_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 31) / 32;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 22;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 22;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: element-level split-K; the f16 scale + u32 qh are cheap, so they are
+    // recomputed per element (no per-thread block hoisting).
+    for (int e = (int)tid; e < n_cols; e += (int)tpt) {
+        int b = e / 32, i = e % 32;
         constant const uint8_t* blk = row + b * 22;
         float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         uint32_t qh = (uint32_t)blk[2] | ((uint32_t)blk[3] << 8)
                     | ((uint32_t)blk[4] << 16) | ((uint32_t)blk[5] << 24);
-        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
-            int idx = (i < 16) ? i : i - 16;
-            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
-            uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
-            int x0 = ((blk[6 + idx] & 0x0F) | xh0) - 16;
-            int x1 = ((blk[6 + idx] >> 4) | xh1) - 16;
-            int val = (i < 16) ? x0 : x1;
-            sum += (float)val * scale * x[b * 32 + i];
-        }
+        int idx = (i < 16) ? i : i - 16;
+        uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+        uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
+        int x0 = ((blk[6 + idx] & 0x0F) | xh0) - 16;
+        int x1 = ((blk[6 + idx] >> 4) | xh1) - 16;
+        int val = (i < 16) ? x0 : x1;
+        sum += (float)val * scale * x[e];
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1255,32 +1381,43 @@ kernel void gemv_q5_1_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 31) / 32;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 24;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 24;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: element-level split-K; the two f16 scales + u32 qh are cheap, so they
+    // are recomputed per element (no per-thread block hoisting).
+    for (int e = (int)tid; e < n_cols; e += (int)tpt) {
+        int b = e / 32, i = e % 32;
         constant const uint8_t* blk = row + b * 24;
         float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         float minv  = f16_to_float((uint16_t)blk[2] | ((uint16_t)blk[3] << 8));
         uint32_t qh = (uint32_t)blk[4] | ((uint32_t)blk[5] << 8)
                     | ((uint32_t)blk[6] << 16) | ((uint32_t)blk[7] << 24);
-        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
-            int idx = (i < 16) ? i : i - 16;
-            uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
-            uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
-            int x0 = (blk[8 + idx] & 0x0F) | xh0;
-            int x1 = (blk[8 + idx] >> 4) | xh1;
-            int val = (i < 16) ? x0 : x1;
-            sum += ((float)val * scale + minv) * x[b * 32 + i];
-        }
+        int idx = (i < 16) ? i : i - 16;
+        uint8_t xh0 = ((qh >> idx) << 4) & 0x10;
+        uint8_t xh1 = ((qh >> (idx + 12)) & 0x10);
+        int x0 = (blk[8 + idx] & 0x0F) | xh0;
+        int x1 = (blk[8 + idx] >> 4) | xh1;
+        int val = (i < 16) ? x0 : x1;
+        sum += ((float)val * scale + minv) * x[e];
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1310,24 +1447,35 @@ kernel void gemv_q8_1_raw_kernel(
     device float* Out [[buffer(2)]],
     constant const int& n_rows [[buffer(3)]],
     constant const int& n_cols [[buffer(4)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
 
     int blocks = (n_cols + 31) / 32;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 36;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 36;
     float sum = 0.0f;
 
-    for (int b = 0; b < blocks; ++b) {
+    // D5: element-level split-K; the 36-byte block's f16 scale is cheap, so it
+    // is recomputed per element (no per-thread block hoisting).
+    for (int e = (int)tid; e < n_cols; e += (int)tpt) {
+        int b = e / 32, i = e % 32;
         constant const uint8_t* blk = row + b * 36;
         float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         constant const int8_t* qs = (constant const int8_t*)(blk + 4);
-        for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
-            sum += (float)qs[i] * scale * x[b * 32 + i];
-        }
+        sum += (float)qs[i] * scale * x[e];
     }
 
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1398,14 +1546,18 @@ kernel void gemv_iq2xxs_raw_kernel(
     constant const uint8_t* grids [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
     constant const uint64_t* g64 = (constant const uint64_t*)grids;
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 66;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 66;
     float sum = 0.0f;
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 66;
         float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
@@ -1420,7 +1572,14 @@ kernel void gemv_iq2xxs_raw_kernel(
             sum += db * (float)gv * sg * x[b * 256 + i];
         }
     }
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1432,14 +1591,18 @@ kernel void gemv_iq2xs_raw_kernel(
     constant const uint8_t* grids [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
     constant const uint64_t* g64 = (constant const uint64_t*)grids;
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 74;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 74;
     float sum = 0.0f;
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 74;
         float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
@@ -1453,7 +1616,14 @@ kernel void gemv_iq2xs_raw_kernel(
             sum += db * (float)gv * sg * x[b * 256 + i];
         }
     }
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1465,14 +1635,18 @@ kernel void gemv_iq2s_raw_kernel(
     constant const uint8_t* grids [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
     constant const uint64_t* g64 = (constant const uint64_t*)grids;
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 82;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 82;
     float sum = 0.0f;
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 82;
         float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
@@ -1488,7 +1662,14 @@ kernel void gemv_iq2s_raw_kernel(
             sum += dl * (float)gv * sg * x[b * 256 + i];
         }
     }
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1500,14 +1681,18 @@ kernel void gemv_iq3xxs_raw_kernel(
     constant const uint8_t* grids [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
     constant const uint32_t* g32 = (constant const uint32_t*)grids;
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 98;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 98;
     float sum = 0.0f;
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 98;
         float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
@@ -1522,7 +1707,14 @@ kernel void gemv_iq3xxs_raw_kernel(
             sum += db * (float)gv * sg * x[b * 256 + i];
         }
     }
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1534,14 +1726,18 @@ kernel void gemv_iq3s_raw_kernel(
     constant const uint8_t* grids [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
     constant const uint32_t* g32 = (constant const uint32_t*)grids;
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 110;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 110;
     float sum = 0.0f;
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 110;
         float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
@@ -1558,7 +1754,14 @@ kernel void gemv_iq3s_raw_kernel(
             sum += db * (float)gv * sg * x[b * 256 + i];
         }
     }
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1570,14 +1773,18 @@ kernel void gemv_iq1s_raw_kernel(
     constant const uint8_t* grids [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
     constant const uint64_t* g64 = (constant const uint64_t*)grids;
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 50;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 50;
     float sum = 0.0f;
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 50;
         float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
@@ -1590,7 +1797,14 @@ kernel void gemv_iq1s_raw_kernel(
             sum += dl * ((float)gv + delta) * x[b * 256 + i];
         }
     }
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1602,14 +1816,18 @@ kernel void gemv_iq1m_raw_kernel(
     constant const uint8_t* grids [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
     constant const uint64_t* g64 = (constant const uint64_t*)grids;
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 56;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 56;
     float sum = 0.0f;
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 56;
         for (int i = 0; i < 256 && b * 256 + i < n_cols; ++i) {
             int ib = i / 32, pos = i % 32, l = pos / 8, j = pos % 8;
@@ -1630,7 +1848,14 @@ kernel void gemv_iq1m_raw_kernel(
             sum += dl * ((float)gv + delta) * x[b * 256 + i];
         }
     }
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1642,13 +1867,18 @@ kernel void gemv_iq4nl_raw_kernel(
     constant const uint8_t* grids [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
     int blocks = (n_cols + 31) / 32;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 18;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 18;
     float sum = 0.0f;
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 32-elem block per thread; the f16 scale
+    // stays hoisted per block.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 18;
         float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         for (int i = 0; i < 32 && b * 32 + i < n_cols; ++i) {
@@ -1659,7 +1889,14 @@ kernel void gemv_iq4nl_raw_kernel(
             sum += d * gv * x[b * 32 + i];
         }
     }
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -1671,13 +1908,17 @@ kernel void gemv_iq4xs_raw_kernel(
     constant const uint8_t* grids [[buffer(3)]],
     constant const int& n_rows [[buffer(4)]],
     constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
 ) {
-    if (gid >= n_rows) return;
+    int row_idx = gid / (int)tpt;
+    if (row_idx >= n_rows) return;
     int blocks = (n_cols + 255) / 256;
-    constant const uint8_t* row = A + (size_t)gid * blocks * 136;
+    constant const uint8_t* row = A + (size_t)row_idx * blocks * 136;
     float sum = 0.0f;
-    for (int b = 0; b < blocks; ++b) {
+    // D5: block-level split-K — whole 256-elem super-block per thread.
+    for (int b = (int)tid; b < blocks; b += (int)tpt) {
         constant const uint8_t* blk = row + b * 136;
         float d = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
         uint16_t scales_h = (uint16_t)blk[2] | ((uint16_t)blk[3] << 8);
@@ -1693,7 +1934,14 @@ kernel void gemv_iq4xs_raw_kernel(
             sum += dl * gv * x[b * 256 + i];
         }
     }
-    Out[gid] = sum;
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row_idx] = s;
+    }
 }
 )METAL";
 
@@ -4016,8 +4264,8 @@ void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4079,8 +4327,8 @@ void MetalBackend::dispatch_gemv_q8_0_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4141,8 +4389,8 @@ void MetalBackend::dispatch_gemv_q4_0_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4203,8 +4451,8 @@ void MetalBackend::dispatch_gemv_q4_k_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4265,8 +4513,8 @@ void MetalBackend::dispatch_gemv_q5_k_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4327,8 +4575,8 @@ void MetalBackend::dispatch_gemv_q6_k_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4389,8 +4637,8 @@ void MetalBackend::dispatch_gemv_q8_k_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4451,8 +4699,8 @@ void MetalBackend::dispatch_gemv_q2_k_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4513,8 +4761,8 @@ void MetalBackend::dispatch_gemv_q3_k_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4575,8 +4823,8 @@ void MetalBackend::dispatch_gemv_q4_1_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4637,8 +4885,8 @@ void MetalBackend::dispatch_gemv_q5_0_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4699,8 +4947,8 @@ void MetalBackend::dispatch_gemv_q5_1_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4761,8 +5009,8 @@ void MetalBackend::dispatch_gemv_q8_1_raw(const uint8_t* A, const float* x, floa
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:4];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4850,8 +5098,8 @@ void MetalBackend::dispatch_gemv_iq_raw(const char* pipeline_name, QuantType qua
     [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:4];
     [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
 
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows) * 32, 1, 1);
 
     [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
 
@@ -4974,20 +5222,39 @@ void MetalBackend::dispatch_gemv(QuantType quant, const uint8_t* A, const float*
                 }
             }
 
+            // D5: weights are static — cache the dequant per (A, quant, shape)
+            // instead of re-dequantizing the full matrix on every decode step.
             QuantLayout L = quant_layout(quant);
-            std::vector<float> tmp(static_cast<size_t>(n_rows) * static_cast<size_t>(n_cols));
-            for (int64_t r = 0; r < n_rows; ++r) {
-                int64_t blocks = (n_cols + L.qk - 1) / L.qk;
-                const uint8_t* row = A + r * blocks * L.block_bytes;
-                for (int64_t b = 0; b < blocks; ++b) {
-                    const uint8_t* blk = row + b * L.block_bytes;
-                    for (int64_t i = 0; i < L.qk && b * L.qk + i < n_cols; ++i) {
-                        tmp[static_cast<size_t>(r * n_cols + b * L.qk + i)] =
-                            dequant_element(quant, blk, static_cast<int>(i));
-                    }
+            float* tmp = nullptr;
+            for (auto& entry : gemv_fallback_cache_) {
+                if (entry.a == A && entry.quant == quant &&
+                    entry.n_rows == n_rows && entry.n_cols == n_cols) {
+                    tmp = entry.data.data();
+                    break;
                 }
             }
-            dispatch_matmul(tmp.data(), x, y, n_rows, n_cols, 1);
+            if (!tmp) {
+                GemvFallbackEntry entry;
+                entry.a = A;
+                entry.quant = quant;
+                entry.n_rows = n_rows;
+                entry.n_cols = n_cols;
+                entry.data.resize(static_cast<size_t>(n_rows) * static_cast<size_t>(n_cols));
+                for (int64_t r = 0; r < n_rows; ++r) {
+                    int64_t blocks = (n_cols + L.qk - 1) / L.qk;
+                    const uint8_t* row = A + r * blocks * L.block_bytes;
+                    for (int64_t b = 0; b < blocks; ++b) {
+                        const uint8_t* blk = row + b * L.block_bytes;
+                        for (int64_t i = 0; i < L.qk && b * L.qk + i < n_cols; ++i) {
+                            entry.data[static_cast<size_t>(r * n_cols + b * L.qk + i)] =
+                                dequant_element(quant, blk, static_cast<int>(i));
+                        }
+                    }
+                }
+                gemv_fallback_cache_.push_back(std::move(entry));
+                tmp = gemv_fallback_cache_.back().data.data();
+            }
+            dispatch_matmul(tmp, x, y, n_rows, n_cols, 1);
             break;
         }
     }

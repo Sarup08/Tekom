@@ -4,6 +4,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 #include <mutex>
 
 #include "tekom/core/memory.h"
@@ -256,6 +257,21 @@ private:
     // (one warning per type, not per call).
     std::unordered_set<int> gemv_fallback_warned_;
     std::mutex gemv_fallback_warned_mutex_;
+
+    // D5: cached FP32 dequant of the fallback path's weight matrix. Weights
+    // are static (buffer owned by the WeightDispatcher, outliving dispatches),
+    // so (A, quant, n_rows, n_cols) identifies one matrix across all decode
+    // steps — dequant once, reuse per call. Bounded by the number of distinct
+    // fallback-type matrices in a model. Unlocked: dispatches are synchronous
+    // (waitUntilCompleted), so access is serialized.
+    struct GemvFallbackEntry {
+        const uint8_t* a = nullptr;
+        QuantType quant = QuantType::FP32;
+        int64_t n_rows = 0;
+        int64_t n_cols = 0;
+        std::vector<float> data;
+    };
+    std::vector<GemvFallbackEntry> gemv_fallback_cache_;
 
     // Pipeline cache for compiled shaders (opaque pointers)
     std::unordered_map<std::string, void*> pipeline_cache_;
