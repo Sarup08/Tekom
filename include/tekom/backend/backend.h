@@ -333,21 +333,22 @@ public:
     virtual void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) = 0;
 
     /**
-     * @brief YaRN Rotary Position Embeddings
-     * @param q Query tensor (batch * seq_len * heads * head_dim)
-     * @param k Key tensor (batch * seq_len * heads * head_dim)
-     * @param positions Token positions (seq_len elements)
-     * @param seq_len Sequence length
-     * @param head_dim Dimension per head
-     * @param base Frequency base for rotary embeddings
-     * @param scale Scaling factor for frequencies
-     * @param low_freq_factor Low frequency factor for YaRN
-     * @param high_freq_factor High frequency factor for YaRN
+     * @brief RoPE (standard, NTK-scaled, and YaRN) on Q/K in attention layout.
+     *
+     * q is [n_tokens, n_heads_q, head_dim], k is [n_tokens, n_heads_k, head_dim]
+     * (token-major; GQA: n_heads_k may be smaller, down to 1 for MQA). Consecutive
+     * dimension pairs (2d, 2d+1) of every head are rotated in-place by
+     * angle = positions[t] * freqs[d], with cos/sin scaled by mscale.
+     *
+     * `freqs` (head_dim/2 floats) and `mscale` are precomputed host-side from the
+     * model's RopeSpec (standard: freqs[d] = base^(-2d/head_dim) * scale,
+     * mscale = 1; YaRN: blended ext/interp frequency table + attn_factor
+     * magnitude scale), so backends only need cos/sin and the rotation.
      */
     virtual void dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
-                                    int64_t seq_len, int64_t head_dim,
-                                    float base, float scale,
-                                    float low_freq_factor, float high_freq_factor) = 0;
+                                    int64_t n_tokens, int64_t n_heads_q,
+                                    int64_t n_heads_k, int64_t head_dim,
+                                    const float* freqs, float mscale) = 0;
 
     // ── Phase 2: Quantized GEMV Kernels ────────────────────────────────
 

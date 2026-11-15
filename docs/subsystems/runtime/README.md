@@ -114,15 +114,22 @@ prefill top-1 logit −100.252 vs −100.250, p(262) 0.0845 vs 0.0846, and
 40-token greedy generation (chunked prefill + KV-cache decode) is
 token-identical to the reference (2026-11-12).
 
-### 3. RoPE — `apply_rope`
+### 3. RoPE — `apply_rope` / `dispatch_yarn_rope`
 
-RoPE is computed **on the host** (in-place per-head pair rotation using
-`std::cos`/`std::sin`), not offloaded as a GPU kernel. It validates dimensions
-(`head_dim` even, `positions.size() == n_tokens`, tensor sizes) before rotating Q
-and K. Frequency uses `rope_freq_base`/`rope_freq_scale` from config. Pairing
-convention: llama.cpp "normal RoPE" — consecutive dimension pairs `(2d, 2d+1)` —
-see the RoPE section of `docs/subsystems/model/README.md` for the MiniCPM5-1B
-evidence and the `rope_numerical` unit test that pins it.
+RoPE math is host-precomputed in `build_rope_freqs` (per-pair frequency table +
+magnitude scale from the layer's `RopeSpec` — standard/NTK/YaRN), then
+`execute_attention` dispatches `dispatch_yarn_rope` to the backend when it
+advertises `yarn_rope` (CPU, Metal) — Q and K are rotated in attention layout
+(`[n_tokens, n_heads, head_dim]` token-major) with separate Q/K launches for
+GQA. Backends without the capability (CUDA) fall back to the host `apply_rope`
+(in-place per-head pair rotation using `std::cos`/`std::sin`); the CPU dispatch
+is bit-identical to it. The host path validates dimensions (`head_dim` even,
+`positions.size() == n_tokens`, tensor sizes) before rotating Q and K. Frequency
+uses `rope_freq_base`/`rope_freq_scale` from config. Pairing convention: llama.cpp
+"normal RoPE" — consecutive dimension pairs `(2d, 2d+1)` — see the RoPE section
+of `docs/subsystems/model/README.md` for the MiniCPM5-1B evidence and the
+`rope_numerical` unit test that pins it. Backend dispatch is pinned by
+`runtime_test_rope_backend` (CPU bit-exact, Metal ≤1e-4).
 
 ### 4. Compute/transfer overlap — `LayerExecutionScheduler`
 

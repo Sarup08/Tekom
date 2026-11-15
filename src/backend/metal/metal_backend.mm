@@ -476,48 +476,40 @@ kernel void swiglu_kernel(
 }
 )METAL";
 
+// D4: RoPE in attention layout — one thread per (token, head, pair). The host
+// precomputes the per-pair frequency table + magnitude scale from the model's
+// RopeSpec (standard / NTK / YaRN), so the kernel only needs cos/sin and the
+// consecutive-pair rotation. Q and K are launched separately (GQA: different
+// head counts).
 static const char* YARN_ROPE_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
 
 kernel void yarn_rope_kernel(
-    device float* q [[buffer(0)]],
-    device float* k [[buffer(1)]],
-    constant const int32_t* positions [[buffer(2)]],
-    constant const int& seq_len [[buffer(3)]],
-    constant const int& head_dim [[buffer(4)]],
-    constant const float& base [[buffer(5)]],
-    constant const float& scale [[buffer(6)]],
-    constant const float& low_freq_factor [[buffer(7)]],
-    constant const float& high_freq_factor [[buffer(8)]],
+    device float* data [[buffer(0)]],
+    constant const int32_t* positions [[buffer(1)]],
+    constant const float* freqs [[buffer(2)]],
+    constant const int& n_tokens [[buffer(3)]],
+    constant const int& n_heads [[buffer(4)]],
+    constant const int& head_dim [[buffer(5)]],
+    constant const float& mscale [[buffer(6)]],
     uint gid [[thread_position_in_grid]]
 ) {
-    if (gid >= seq_len) return;
+    int n_pairs = head_dim / 2;
+    if (gid >= n_tokens * n_heads * n_pairs) return;
 
-    int32_t pos = positions[gid];
+    int d = gid % n_pairs;
+    int h = (gid / n_pairs) % n_heads;
+    int t = gid / (n_pairs * n_heads);
+    float angle = float(positions[t]) * freqs[d];
+    float c = cos(angle) * mscale;
+    float s = sin(angle) * mscale;
 
-    // Apply RoPE to each pair of dimensions
-    for (int d = 0; d < head_dim; d += 2) {
-        float dim_float = float(d);
-        float freq = pow(base, -2.0f * dim_float / float(head_dim)) * scale;
-        float angle = float(pos) * freq;
-        float cos_val = cos(angle);
-        float sin_val = sin(angle);
-
-        // Apply rotation to Q (independent of K)
-        int q_idx = gid * head_dim + d;
-        float q_val0 = q[q_idx];
-        float q_val1 = q[q_idx + 1];
-        q[q_idx] = q_val0 * cos_val - q_val1 * sin_val;
-        q[q_idx + 1] = q_val0 * sin_val + q_val1 * cos_val;
-
-        // Apply rotation to K (independent of Q)
-        int k_idx = gid * head_dim + d;
-        float k_val0 = k[k_idx];
-        float k_val1 = k[k_idx + 1];
-        k[k_idx] = k_val0 * cos_val - k_val1 * sin_val;
-        k[k_idx + 1] = k_val0 * sin_val + k_val1 * cos_val;
-    }
+    int idx = (t * n_heads + h) * head_dim + 2 * d;
+    float x0 = data[idx];
+    float x1 = data[idx + 1];
+    data[idx]     = x0 * c - x1 * s;
+    data[idx + 1] = x1 * c + x0 * s;
 }
 )METAL";
 
@@ -3767,11 +3759,11 @@ void MetalBackend::dispatch_swiglu(const float* x, const float* gate, float* y, 
 }
 
 void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
-                                       int64_t seq_len, int64_t head_dim,
-                                       float base, float scale,
-                                       float low_freq_factor, float high_freq_factor) {
+                                       int64_t n_tokens, int64_t n_heads_q,
+                                       int64_t n_heads_k, int64_t head_dim,
+                                       const float* freqs, float mscale) {
     if (!command_queue_ || !allocator_) {
-        std::cerr << "[MetalBackend] YaRN RoPE: Backend not initialized." << std::endl;
+        std::cerr << "[MetalBackend] RoPE: Backend not initialized." << std::endl;
         return;
     }
 
@@ -3781,63 +3773,66 @@ void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positio
 
     id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("yarn_rope");
     if (!pipeline) {
-        std::cerr << "[MetalBackend] YaRN RoPE: Pipeline creation failed." << std::endl;
+        std::cerr << "[MetalBackend] RoPE: Pipeline creation failed." << std::endl;
         return;
     }
 
     id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
     if (!command_buffer) {
-        std::cerr << "[MetalBackend] YaRN RoPE: Failed to create command buffer." << std::endl;
+        std::cerr << "[MetalBackend] RoPE: Failed to create command buffer." << std::endl;
         return;
     }
 
     id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
     if (!encoder) {
-        std::cerr << "[MetalBackend] YaRN RoPE: Failed to create compute encoder." << std::endl;
+        std::cerr << "[MetalBackend] RoPE: Failed to create compute encoder." << std::endl;
         return;
     }
 
-     size_t q_size = seq_len * head_dim * sizeof(float);
-     size_t k_size = seq_len * head_dim * sizeof(float);
-    size_t positions_size = seq_len * sizeof(int32_t);
-
+    const size_t positions_size = static_cast<size_t>(n_tokens) * sizeof(int32_t);
+    const size_t freqs_size = static_cast<size_t>(head_dim / 2) * sizeof(float);
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> q_buffer = wrap_buffer(device, q, q_size, allocator_.get());
-    id<MTLBuffer> k_buffer = wrap_buffer(device, k, k_size, allocator_.get());
     id<MTLBuffer> positions_buffer = wrap_buffer(device, positions, positions_size, allocator_.get());
+    id<MTLBuffer> freqs_buffer = wrap_buffer(device, freqs, freqs_size, allocator_.get());
 
-    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
-    [encoder setBuffer:q_buffer offset:0 atIndex:0];
-    [encoder setBuffer:k_buffer offset:0 atIndex:1];
-    [encoder setBuffer:positions_buffer offset:0 atIndex:2];
+    // One launch per tensor: Q ([n_tokens, n_heads_q, head_dim]) and K
+    // ([n_tokens, n_heads_k, head_dim]) have different head counts (GQA).
+    struct Launch { float* data; int64_t n_heads; id<MTLBuffer> buffer; size_t size; };
+    Launch launches[2] = {Launch{q, n_heads_q, nullptr, 0},
+                          Launch{k, n_heads_k, nullptr, 0}};
+    for (auto& L : launches) {
+        L.size = static_cast<size_t>(n_tokens) * static_cast<size_t>(L.n_heads) *
+                 static_cast<size_t>(head_dim) * sizeof(float);
+        L.buffer = wrap_buffer(device, L.data, L.size, allocator_.get());
 
-    int seq_len_int = (int)seq_len;
-    int head_dim_int = (int)head_dim;
-    float base_float = base;
-    float scale_float = scale;
-    float low_freq_float = low_freq_factor;
-    float high_freq_float = high_freq_factor;
-    [encoder setBytes:&seq_len_int length:sizeof(int) atIndex:3];
-    [encoder setBytes:&head_dim_int length:sizeof(int) atIndex:4];
-    [encoder setBytes:&base_float length:sizeof(float) atIndex:5];
-    [encoder setBytes:&scale_float length:sizeof(float) atIndex:6];
-    [encoder setBytes:&low_freq_float length:sizeof(float) atIndex:7];
-    [encoder setBytes:&high_freq_float length:sizeof(float) atIndex:8];
+        [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+        [encoder setBuffer:L.buffer offset:0 atIndex:0];
+        [encoder setBuffer:positions_buffer offset:0 atIndex:1];
+        [encoder setBuffer:freqs_buffer offset:0 atIndex:2];
 
-    int total_elems = seq_len * head_dim;
-    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
-    MTLSize grid_size = MTLSizeMake((total_elems + 63) / 64, 1, 1);
+        int n_tokens_int = (int)n_tokens;
+        int n_heads_int = (int)L.n_heads;
+        int head_dim_int = (int)head_dim;
+        float mscale_float = mscale;
+        [encoder setBytes:&n_tokens_int length:sizeof(int) atIndex:3];
+        [encoder setBytes:&n_heads_int length:sizeof(int) atIndex:4];
+        [encoder setBytes:&head_dim_int length:sizeof(int) atIndex:5];
+        [encoder setBytes:&mscale_float length:sizeof(float) atIndex:6];
 
-    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+        MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+        MTLSize grid_size = MTLSizeMake(n_tokens * L.n_heads * (head_dim / 2), 1, 1);  // Total threads
+        [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+    }
 
     [encoder endEncoding];
     [command_buffer commit];
     [command_buffer waitUntilCompleted];
 
-    // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (q_buffer.contents != (const void*)q) std::memcpy(q, (const float*)q_buffer.contents, q_size);
-    if (k_buffer.contents != (const void*)k) std::memcpy(k, (const float*)k_buffer.contents, k_size);
-
+    // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy,
+    // and only after the GPU has written through the buffer.
+    for (const auto& L : launches)
+        if (L.buffer.contents != (const void*)L.data)
+            std::memcpy(L.data, (const float*)L.buffer.contents, L.size);
 }
 
 void MetalBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,

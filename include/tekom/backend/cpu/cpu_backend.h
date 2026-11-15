@@ -109,30 +109,38 @@ public:
         Backend::dispatch_swiglu(x, gate, y, hidden_dim);
     }
     void dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
-                            int64_t seq_len, int64_t head_dim,
-                            float base, float scale,
-                            float low_freq_factor, float high_freq_factor) override {
-        // CPU RoPE fallback: rotate consecutive dimension pairs (q[2d],q[2d+1])
-        // and (k[2d],k[2d+1]) per token/head, matching the Metal shader.
-        for (int64_t i = 0; i < seq_len * head_dim; i += 2) {
-            int64_t pos_idx = i / head_dim;
-            int64_t dim_idx = i % head_dim;
-            int32_t pos = positions[pos_idx];
-            float dim_float = static_cast<float>(dim_idx);
-            float freq = std::pow(base, -2.0f * dim_float / head_dim);
-            if (freq < low_freq_factor) freq *= scale;
-            else if (freq > high_freq_factor) freq /= scale;
-            float angle = static_cast<float>(pos) * freq;
-            float cos_val = std::cos(angle);
-            float sin_val = std::sin(angle);
-            float q0 = q[i];
-            float q1 = q[i + 1];
-            float k0 = k[i];
-            float k1 = k[i + 1];
-            q[i]     = q0 * cos_val - q1 * sin_val;
-            q[i + 1] = q0 * sin_val + q1 * cos_val;
-            k[i]     = k0 * cos_val - k1 * sin_val;
-            k[i + 1] = k0 * sin_val + k1 * cos_val;
+                            int64_t n_tokens, int64_t n_heads_q,
+                            int64_t n_heads_k, int64_t head_dim,
+                            const float* freqs, float mscale) override {
+        // Reference RoPE — the same per-pair math the executor's host
+        // apply_rope uses (consecutive pairs, angle = pos*freqs[d], cos/sin
+        // scaled by mscale), so the CPU path is bit-identical to the host path.
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            const float pos = static_cast<float>(positions[t]);
+            for (int64_t h = 0; h < n_heads_q; ++h) {
+                float* q_head = q + (t * n_heads_q + h) * head_dim;
+                for (int64_t d = 0; d < head_dim / 2; ++d) {
+                    const float angle = pos * freqs[static_cast<size_t>(d)];
+                    const float cos_val = std::cos(angle) * mscale;
+                    const float sin_val = std::sin(angle) * mscale;
+                    const float q0 = q_head[2 * d];
+                    const float q1 = q_head[2 * d + 1];
+                    q_head[2 * d]     = q0 * cos_val - q1 * sin_val;
+                    q_head[2 * d + 1] = q1 * cos_val + q0 * sin_val;
+                }
+            }
+            for (int64_t h = 0; h < n_heads_k; ++h) {
+                float* k_head = k + (t * n_heads_k + h) * head_dim;
+                for (int64_t d = 0; d < head_dim / 2; ++d) {
+                    const float angle = pos * freqs[static_cast<size_t>(d)];
+                    const float cos_val = std::cos(angle) * mscale;
+                    const float sin_val = std::sin(angle) * mscale;
+                    const float k0 = k_head[2 * d];
+                    const float k1 = k_head[2 * d + 1];
+                    k_head[2 * d]     = k0 * cos_val - k1 * sin_val;
+                    k_head[2 * d + 1] = k1 * cos_val + k0 * sin_val;
+                }
+            }
         }
     }
 

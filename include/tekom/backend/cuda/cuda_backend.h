@@ -201,9 +201,9 @@ public:
                                          float eps = 1e-6f) override;
     void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) override;
     void dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
-                            int64_t seq_len, int64_t head_dim,
-                            float base, float scale,
-                            float low_freq_factor, float high_freq_factor) override;
+                            int64_t n_tokens, int64_t n_heads_q,
+                            int64_t n_heads_k, int64_t head_dim,
+                            const float* freqs, float mscale) override;
     void dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
                             const float* x, float* y,
                             int64_t n_rows, int64_t n_cols) override;

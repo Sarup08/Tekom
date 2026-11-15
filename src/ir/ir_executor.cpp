@@ -304,15 +304,18 @@ std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
                     int64_t head_dim = q.shape().dims[3];
                     float base = 10000.0f;
                     float scale = 1.0f;
-                    float low_freq = 0.1f;
-                    float high_freq = 10.0f;
                     // Create dummy positions tensor
                     std::vector<int32_t> positions(seq_len);
                     for (int64_t i = 0; i < seq_len; ++i) positions[i] = i;
                     std::vector<float> dummy_pos_mem(positions.begin(), positions.end());
+                    // Plain RoPE frequency table for the placeholder params.
+                    std::vector<float> freqs(head_dim / 2);
+                    for (int64_t d = 0; d < head_dim / 2; ++d)
+                        freqs[static_cast<size_t>(d)] = std::pow(base,
+                            -2.0f * d / static_cast<float>(head_dim)) * scale;
                     backend_->dispatch_yarn_rope(q_ptr, k_ptr, positions.data(),
-                                                seq_len, head_dim, base, scale,
-                                                low_freq, high_freq);
+                                                seq_len, 1, 1, head_dim,
+                                                freqs.data(), 1.0f);
                     tensors_[layer.output_names[0]] = q;  // RoPE modifies in-place
                 } else {
                     // CPU fallback (placeholder)

@@ -486,6 +486,68 @@ ExecutionPlan TransformerExecutor::build_gpu_layer_plan(
     return plan;
 }
 
+// Hoists the per-pair RoPE frequency table + magnitude scale out of the token
+// loop (the same values the host apply_rope used to compute inline — identical
+// float ops, bit-identical results). freqs[d] = rotation frequency for the
+// (2d, 2d+1) pair; mscale multiplies cos/sin (1.0 on the standard path, the
+// attn_factor magnitude on the YaRN path).
+//
+// Standard: freqs[d] = base^(-2d/head_dim) * scale (NTK-style global scale).
+// YaRN (arXiv:2309.00071), mirroring ggml's rope_yarn /
+// ggml_rope_yarn_corr_dims (reference: jquesnelle/yarn): per-pair the
+// frequency blends the freq_scale-interpolated frequency (high-dim region)
+// with the unscaled "extrapolation" frequency (low-dim region) through a
+// linear ramp between the corr_low and corr_high pair indices.
+static void build_rope_freqs(const RopeSpec& rope, int64_t head_dim,
+                             std::vector<float>& freqs, float& mscale)
+{
+    freqs.assign(static_cast<size_t>(head_dim / 2), 1.0f);
+    mscale = 1.0f;
+    const bool yarn = rope.scaling == RopeScaling::YaRN;
+    if (!yarn) {
+        for (int64_t d = 0; d < head_dim / 2; ++d) {
+            freqs[static_cast<size_t>(d)] = std::pow(rope.base,
+                -2.0f * d / static_cast<float>(head_dim)) * rope.scale;
+        }
+        return;
+    }
+    // ext_factor < 0 means unset (llama.cpp defaults it to 1.0 for yarn
+    // models); orig_ctx 0 means unset (llama.cpp defaults to 1024).
+    const float ext_factor =
+        rope.ext_factor < 0.0 ? 1.0f : static_cast<float>(rope.ext_factor);
+    const int32_t orig_ctx = rope.orig_ctx > 0 ? rope.orig_ctx : 1024;
+    // corr_dim(beta) = n_dims * log(n_ctx_orig / (beta * 2*pi)) / (2*log(base))
+    const double log_base = std::log(static_cast<double>(rope.base));
+    const auto corr_dim = [head_dim, orig_ctx, log_base](double beta) {
+        return static_cast<float>(
+            static_cast<double>(head_dim) *
+            std::log(static_cast<double>(orig_ctx) / (beta * 2.0 * M_PI)) /
+            (2.0 * log_base));
+    };
+    float corr_low = std::floor(corr_dim(rope.beta_fast));
+    float corr_high = std::ceil(corr_dim(rope.beta_slow));
+    corr_low = std::max(0.0f, corr_low);
+    corr_high = std::min(static_cast<float>(head_dim - 1), corr_high);
+    mscale = static_cast<float>(rope.attn_factor);
+    if (ext_factor != 0.0f) {
+        mscale *= 1.0f + 0.1f * std::log(1.0f / rope.scale);
+    }
+    for (int64_t d = 0; d < head_dim / 2; ++d) {
+        const float freq_extrap = std::pow(rope.base,
+            -2.0f * d / static_cast<float>(head_dim));
+        const float freq_interp = rope.scale * freq_extrap;
+        float freq = freq_interp;
+        if (ext_factor != 0.0f) {
+            const float y = (static_cast<float>(d) - corr_low) /
+                            std::max(0.001f, corr_high - corr_low);
+            const float ramp = 1.0f - std::min(1.0f, std::max(0.0f, y));
+            const float ramp_mix = ramp * ext_factor;
+            freq = freq_interp * (1.0f - ramp_mix) + freq_extrap * ramp_mix;
+        }
+        freqs[static_cast<size_t>(d)] = freq;
+    }
+}
+
 void TransformerExecutor::execute_attention(
     int32_t layer_idx,
     const Tensor& input,
@@ -643,9 +705,23 @@ void TransformerExecutor::execute_attention(
     // before RoPE, over each 64-dim head. No-op for archs without attn_q_norm /
     // attn_k_norm weights (the standard transformer path).
     apply_qk_norm(layer_idx, q_attn, k_attn, n_tokens);
-    // Step 3: Apply RoPE to Q and K in attention layout
+    // Step 3: Apply RoPE to Q and K in attention layout.
+    // D4: when the backend advertises the capability the rotation runs on
+    // the backend (Metal kernel; the CPU backend runs the reference loop);
+    // otherwise the host path below (NoPE archs are a no-op on both).
     const std::vector<int32_t>& positions = current_positions_;
-    apply_rope(q_attn, k_attn, positions, n_tokens, layer);
+    if (layer.rope.kind != RopeSpec::Kind::None &&
+        backend_->capabilities().yarn_rope) {
+        std::vector<float> freqs;
+        float mscale = 1.0f;
+        build_rope_freqs(layer.rope, head_dim, freqs, mscale);
+        backend_->dispatch_yarn_rope(static_cast<float*>(q_attn.data_ptr()),
+                                     static_cast<float*>(k_attn.data_ptr()),
+                                     positions.data(), n_tokens, n_heads,
+                                     n_kv_heads, head_dim, freqs.data(), mscale);
+    } else {
+        apply_rope(q_attn, k_attn, positions, n_tokens, layer);
+    }
     // Step 4: Store K/V in KV cache
     if (kv_cache_) {
         for (int64_t t = 0; t < n_tokens; ++t) {
@@ -1210,78 +1286,33 @@ void TransformerExecutor::apply_rope(
     // RoPE uses the convention llama.cpp applies to LLM_ARCH_LLAMA and
     // LLM_ARCH_MINICPM ("normal RoPE, operating on pairs of consecutive
     // head values"): dimension 2d pairs with 2d+1, rotated by angle =
-    // pos * base^(-2d/head_dim). This is NOT the HF-style rotate_half
-    // pairing (d, d+head_dim/2): with that pairing the pos-0 (single-key)
-    // row stays exact — a single-key softmax is RoPE-blind — while every
+    // pos * freqs[d]. This is NOT the HF-style rotate_half pairing
+    // (d, d+head_dim/2): with that pairing the pos-0 (single-key) row
+    // stays exact — a single-key softmax is RoPE-blind — while every
     // multi-key score is corrupted (on MiniCPM5-1B " Paris" dropped to
     // rank ~28k). Consecutive pairing matches llama.cpp v0.4.1 top-20
     // logprobs on all 5 prefill rows within 0.003 (verified 2026-11-02).
     float* q_data = static_cast<float*>(q.data_ptr());
     float* k_data = static_cast<float*>(k.data_ptr());
 
-    // YaRN (arXiv:2309.00071), mirroring ggml's rope_yarn /
-    // ggml_rope_yarn_corr_dims (reference: jquesnelle/yarn). The rotation
-    // magnitude (cos/sin) is scaled by mscale = attn_factor; per-pair the
-    // frequency blends the freq_scale-interpolated frequency (high-dim
-    // region) with the unscaled "extrapolation" frequency (low-dim region)
-    // through a linear ramp between corr_low and corr_high pair indices.
-    // Standard scaling keeps the plain path below (bit-identical).
-    // The per-pair frequency table is hoisted out of the token loop.
-    const bool yarn = layer.rope.scaling == RopeScaling::YaRN;
-    std::vector<float> yarn_freq(static_cast<size_t>(head_dim / 2));
-    float yarn_ms = 1.0f;  // magnitude scale (1.0 = standard path, unchanged)
-    if (yarn) {
-        // ext_factor < 0 means unset (llama.cpp defaults it to 1.0 for yarn
-        // models); orig_ctx 0 means unset (llama.cpp defaults to 1024).
-        const float ext_factor =
-            layer.rope.ext_factor < 0.0 ? 1.0f : static_cast<float>(layer.rope.ext_factor);
-        const int32_t orig_ctx = layer.rope.orig_ctx > 0 ? layer.rope.orig_ctx : 1024;
-        // corr_dim(beta) = n_dims * log(n_ctx_orig / (beta * 2*pi)) / (2*log(base))
-        const double log_base = std::log(static_cast<double>(layer.rope.base));
-        const auto corr_dim = [head_dim, orig_ctx, log_base](double beta) {
-            return static_cast<float>(
-                static_cast<double>(head_dim) *
-                std::log(static_cast<double>(orig_ctx) / (beta * 2.0 * M_PI)) /
-                (2.0 * log_base));
-        };
-        float corr_low = std::floor(corr_dim(layer.rope.beta_fast));
-        float corr_high = std::ceil(corr_dim(layer.rope.beta_slow));
-        corr_low = std::max(0.0f, corr_low);
-        corr_high = std::min(static_cast<float>(head_dim - 1), corr_high);
-        yarn_ms = static_cast<float>(layer.rope.attn_factor);
-        if (ext_factor != 0.0f) {
-            yarn_ms *= 1.0f + 0.1f * std::log(1.0f / layer.rope.scale);
-        }
-        for (int64_t d = 0; d < head_dim / 2; ++d) {
-            const float freq_extrap = std::pow(layer.rope.base,
-                -2.0f * d / static_cast<float>(head_dim));
-            const float freq_interp = layer.rope.scale * freq_extrap;
-            float freq = freq_interp;
-            if (ext_factor != 0.0f) {
-                const float y = (static_cast<float>(d) - corr_low) /
-                                std::max(0.001f, corr_high - corr_low);
-                const float ramp = 1.0f - std::min(1.0f, std::max(0.0f, y));
-                const float ramp_mix = ramp * ext_factor;
-                freq = freq_interp * (1.0f - ramp_mix) + freq_extrap * ramp_mix;
-            }
-            yarn_freq[static_cast<size_t>(d)] = freq;
-        }
-    }
+    // Per-pair frequency table + magnitude scale (standard / NTK / YaRN —
+    // see build_rope_freqs). Host fallback for backends that don't
+    // advertise the yarn_rope capability; the CPU backend dispatch runs
+    // this exact loop.
+    std::vector<float> freqs;
+    float mscale = 1.0f;
+    build_rope_freqs(layer.rope, head_dim, freqs, mscale);
 
     for (int64_t t = 0; t < n_tokens; ++t) {
-        int32_t pos = positions[t];
+        const float pos = static_cast<float>(positions[t]);
 
         // Apply to Q heads
         for (int64_t h = 0; h < n_heads_q; ++h) {
             float* q_head = q_data + (t * n_heads_q + h) * head_dim;
             for (int64_t d = 0; d < head_dim / 2; ++d) {
-                const float freq = yarn ? yarn_freq[static_cast<size_t>(d)]
-                                        : std::pow(layer.rope.base,
-                                              -2.0f * d / static_cast<float>(head_dim)) *
-                                              layer.rope.scale;
-                float angle = static_cast<float>(pos) * freq;
-                float cos_val = std::cos(angle) * yarn_ms;
-                float sin_val = std::sin(angle) * yarn_ms;
+                const float angle = pos * freqs[static_cast<size_t>(d)];
+                const float cos_val = std::cos(angle) * mscale;
+                const float sin_val = std::sin(angle) * mscale;
 
                 float q0 = q_head[2 * d];
                 float q1 = q_head[2 * d + 1];
@@ -1294,13 +1325,9 @@ void TransformerExecutor::apply_rope(
         for (int64_t h = 0; h < n_heads_k; ++h) {
             float* k_head = k_data + (t * n_heads_k + h) * head_dim;
             for (int64_t d = 0; d < head_dim / 2; ++d) {
-                const float freq = yarn ? yarn_freq[static_cast<size_t>(d)]
-                                        : std::pow(layer.rope.base,
-                                              -2.0f * d / static_cast<float>(head_dim)) *
-                                              layer.rope.scale;
-                float angle = static_cast<float>(pos) * freq;
-                float cos_val = std::cos(angle) * yarn_ms;
-                float sin_val = std::sin(angle) * yarn_ms;
+                const float angle = pos * freqs[static_cast<size_t>(d)];
+                const float cos_val = std::cos(angle) * mscale;
+                const float sin_val = std::sin(angle) * mscale;
 
                 float k0 = k_head[2 * d];
                 float k1 = k_head[2 * d + 1];

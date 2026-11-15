@@ -161,7 +161,8 @@ KernelCapability CudaBackend::capabilities() const {
     caps.matmul = true;
     caps.rms_norm = true;
     caps.swiglu = true;
-    caps.yarn_rope = true;
+    // yarn_rope: not advertised — the old CUDA kernel was layout-wrong and
+    // unverified; the executor's host RoPE path is used instead (D4).
     caps.gemv_q4_0 = true;
     caps.gemv_q8_0 = true;
     caps.gemv_fp8_e5m2 = true;
@@ -484,12 +485,15 @@ void CudaBackend::dispatch_swiglu(const float* x, const float* gate, float* y, i
     swiglu_cuda(x, gate, y, hidden_dim, stream_->get());
 }
 
-void CudaBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
-                                     int64_t seq_len, int64_t head_dim,
-                                     float base, float scale,
-                                     float low_freq_factor, float high_freq_factor) {
-    yarn_rope_cuda(q, k, positions, seq_len, head_dim, base, scale,
-                   low_freq_factor, high_freq_factor, stream_->get());
+void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*,
+                                     int64_t, int64_t, int64_t, int64_t,
+                                     const float*, float) {
+    // D4: the CUDA RoPE kernel never matched the reference layout (flat
+    // single-head indexing, q rotated against k) and is unverified — the
+    // capability is not advertised, so the executor's host RoPE path runs
+    // instead. Throw if a caller bypasses the capability check.
+    throw std::runtime_error("[CudaBackend] dispatch_yarn_rope not implemented "
+                             "(capability not advertised — host RoPE is used)");
 }
 
 void CudaBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
@@ -566,7 +570,7 @@ void CudaBackend::dispatch_fill(float, float*, int64_t) {}
 void CudaBackend::dispatch_matmul(const float*, const float*, float*, int64_t, int64_t, int64_t) {}
 void CudaBackend::dispatch_rms_norm(const float*, float*, int64_t, float) {}
 void CudaBackend::dispatch_swiglu(const float*, const float*, float*, int64_t) {}
-void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*, int64_t, int64_t, float, float, float, float) {}
+void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*, int64_t, int64_t, int64_t, int64_t, const float*, float) {}
 void CudaBackend::dispatch_gemv_q4_0(const uint8_t*, const float*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv_q8_0(const int8_t*, const float*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t*, const float*, float*, int64_t, int64_t) {}

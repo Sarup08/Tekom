@@ -103,23 +103,30 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 ### RoPE
 
 - **Convention: llama.cpp "normal RoPE"** — consecutive dimension pairs `(2d, 2d+1)`, both rotated by `position * base^(-2d/head_dim)` (llama.cpp's `LLM_ARCH_LLAMA` / `LLM_ARCH_MINICPM`: "normal RoPE, operating on pairs of consecutive head values"). This is NOT the HF-style `rotate_half` pairing (`d` with `d + head_dim/2`): that pairing kept MiniCPM5-1B's single-key (pos-0) row exact — a single-key softmax is RoPE-blind — while corrupting every multi-key score (" Paris" rank ~28k). The consecutive-pair convention matches llama.cpp v0.4.1 top-20 logprobs on all 5 prefill rows within 0.003 (verified 2026-11-02; pinned by the `rope_numerical` unit test). The Metal flash-attention layout fix below was also required for coherent e2e output.
-- RoPE lives in the executor (`TransformerExecutor::apply_rope`, applied to Q/K in
-attention layout inside `execute_attention`): `inv_freq = base^(-2d/head_dim)`,
-rotating consecutive pairs per the convention above. Keys stored in the shared
-KV cache are already rotated at write time, so no separate cache-rotation pass
-exists on `llama_context` (the former `apply_rope_to_cached_keys` rotated a
-second, unread view and was removed). The KV view holds the true `head_dim`
-(derived from the O projection at context setup — `n_embd/n_head` is wrong where
-`n_head*head_dim != n_embd`, e.g. MiniCPM5: 16×128=2048 ≠ 1536).
-- **YaRN** is implemented in the executor's `apply_rope` (host loop, same
-  consecutive-pair rotation): when the layer's `RopeSpec::scaling == YaRN`, each
+- RoPE lives in the executor (`execute_attention` step 3): `build_rope_freqs`
+precomputes the per-pair frequency table + magnitude scale on the host from the
+layer's `RopeSpec` (one table per layer, no per-token pow), then the backend
+`dispatch_yarn_rope` rotates Q/K in attention layout (`[n_tokens, n_heads,
+head_dim]` token-major; Q and K launched separately for GQA) using the
+consecutive-pair convention above. Backends that advertise `yarn_rope` (CPU,
+Metal) run the kernel; others (CUDA) fall back to the host `apply_rope`, which
+is the reference loop (the CPU dispatch is bit-identical to it). Keys stored in
+the shared KV cache are already rotated at write time, so no separate
+cache-rotation pass exists on `llama_context` (the former
+`apply_rope_to_cached_keys` rotated a second, unread view and was removed). The
+KV view holds the true `head_dim` (derived from the O projection at context
+setup — `n_embd/n_head` is wrong where `n_head*head_dim != n_embd`, e.g.
+MiniCPM5: 16×128=2048 ≠ 1536).
+- **YaRN** is implemented in the executor's host `build_rope_freqs` table
+  builder (consumed by both the host `apply_rope` fallback and the backend
+  `dispatch_yarn_rope` kernels; same consecutive-pair rotation): when the layer's `RopeSpec::scaling == YaRN`, each
   pair's frequency blends the interpolated (`freq_scale`·base^(-2d/head_dim)) and
   unscaled extrapolation frequencies through a linear ramp between `corr_low` /
   `corr_high` (from `beta_fast`/`beta_slow`/`orig_ctx`), and cos/sin are scaled by
   `mscale = attn_factor·(1 + 0.1·ln(1/scale))` — the llama.cpp `rope_yarn`
   reference. Params come from GGUF `rope_scaling.*` via the builder; standard
   scaling is bit-identical to pre-YaRN (pinned by `rope_yarn_numerical`).
-- The llama path never calls the backend `dispatch_yarn_rope` kernels — those belong to the IR executor path (`src/ir/ir_executor.cpp`) and are pinned only by their own tests.
+- Backend dispatch is pinned by `runtime_test_rope_backend` (CPU bit-exact vs an independently re-derived reference; Metal ≤1e-4 across standard/NTK/YaRN/GQA/MQA/single-token-decode configs). A MiniCPM5-1B 40-token-greedy real-model A/B is the remaining e2e oracle (pre-change baseline captured; the post-change run is pending a shell-allowlist entry — see .plan.md D4 step 11). The IR executor path (`src/ir/ir_executor.cpp`) also calls `dispatch_yarn_rope` with placeholder params.
 - **No RoPE archs**: the builder sets `rope.kind = None` for GPT-2 and `apply_rope` early-returns; position comes from the learned `position_embeddings` table instead.
 
 ## llama_sampler — token sampling
@@ -160,8 +167,8 @@ second, unread view and was removed). The KV view holds the true `head_dim`
 - **Placeholder logits are demo/degenerate-only (A2)**: `forward_pass`/`decode` return all-zero logits only when the executor is unavailable. Since A2, a loaded model whose executor fails to initialize throws at context construction (fail-loud), so a broken real model no longer silently "works" and `complete()` can no longer sample uniform pseudo-output from a failed load — only a no-content (n_layer 0, no tensors) context still degrades to placeholder logits.
 - **Grammar is not enforced on the scheduler `DECODE` path**: `llama_scheduler::process_decode` builds a fresh `llama_sampler` per step, so a grammar's match state cannot persist there. The server routes everything through `ctx_->complete()` (which carries one sampler for the whole request), so all live server traffic is constrained correctly; the scheduler `DECODE` path is not driven by the loop in practice anyway (see below).
 - **GBNF token elements unsupported**: `<[id]>` / `<name>` grammar elements (token-id based, from llama.cpp's grammar parser) throw at parse time — tekom's GBNF core is text-based. Lazy grammar triggers (`root` variants that switch mid-generation) and prompt prefilling of user grammars are also not implemented (user grammars are not prefilled, matching the reference).
-- **RoPE math**: YaRN is now applied by the executor's host `apply_rope` from the graph's `RopeSpec` (see the YaRN bullet in the RoPE section; pinned by `rope_yarn_numerical`, standard scaling bit-identical to pre-YaRN). What remains: the backend `dispatch_yarn_rope` kernels (IR path only) implement a simplified YaRN, not the reference implementation, and are verified only by their own tests, not against a real llama-family model.
-- **CUDA `yarn_rope_kernel` does not implement standard RoPE** (cuda_kernels.cu): it cross-rotates Q and K element-wise (`q[i] = q*c - k*s`) and uses `base^(-dim/head_dim)` for every dimension. It is only reachable via the IR path on CUDA, which is untested on the dev machine — treat as broken until verified.
+- **RoPE math** (resolved by D4, 2026-11-15): the executor's host `build_rope_freqs` builds the per-pair freqs + mscale table from the graph's `RopeSpec` (standard/NTK/YaRN; pinned by `rope_yarn_numerical`, standard scaling bit-identical to pre-YaRN) and the backends only do cos/sin + rotation. The CPU `dispatch_yarn_rope` is bit-identical to the host loop; the Metal kernel is verified to 1e-4 by `runtime_test_rope_backend`, and the llama path runs it whenever the backend advertises `yarn_rope` (the MiniCPM5-1B 40-token-greedy real-model A/B post-change run is pending — pre-change baseline captured).
+- **CUDA RoPE**: the old `yarn_rope_kernel` (cross-rotated Q and K element-wise, `base^(-dim/head_dim)` per dimension) was broken and was removed (D4). CUDA no longer advertises the `yarn_rope` capability and its `dispatch_yarn_rope` throws — the executor's host `apply_rope` fallback is used instead.
 - **Metal flash-attention layout (fixed 2026-11-01)**: `flash_attention_v2` indexed head-major `[b, H, seq, dim]` while the executor builds token-major `[b, seq, H, dim]` buffers — coincident only at `seq_q==1 && seq_k==1`, so prefill and multi-token decode were wrong on Metal (MiniCPM5-1B multi-token output needed both this fix and the consecutive-pair RoPE convention above). The kernel now mirrors the CPU reference (token-major) with the causal mask on logical positions, and the contract is pinned by `flash_attention_token_major_contract` in `tests/core/test_transformer_executor.cpp` (numeric CPU parity).
 - **Scheduler is CPU-only and single-threaded-IO**: `scheduler_loop` calls `ctx_->complete` synchronously in `step()`; the `PREFILL`/`DECODE` interleaving in the class doc comment ("dual-batch interleaving", "async CPU-GPU double-buffering") is **not** implemented — `step()` runs COMPLETE synchronously and PREFILL/DECODE paths aren't driven by the loop in practice.
 - **`schedule_step()` declared, not defined** in `llama_scheduler.h` — referenced in the header but never implemented.

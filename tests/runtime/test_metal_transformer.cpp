@@ -237,7 +237,9 @@ static void test_operator_rope(IBackend* backend, const char* backend_name) {
     for (size_t t = 0; t < seq_len; ++t) {
         int32_t pos = positions[t];
         for (size_t d = 0; d < head_dim; d += 2) {
-            float freq = std::pow(base, -2.0f * static_cast<float>(d) / static_cast<float>(head_dim)) * scale;
+            // Pair index j = d/2: freq = base^(-2j/hd) = base^(-d/hd) — the
+            // per-pair convention the executor's apply_rope uses.
+            float freq = std::pow(base, -static_cast<float>(d) / static_cast<float>(head_dim)) * scale;
             float angle = static_cast<float>(pos) * freq;
             float cos_val = std::cos(angle);
             float sin_val = std::sin(angle);
@@ -250,8 +252,11 @@ static void test_operator_rope(IBackend* backend, const char* backend_name) {
         }
     }
 
-    // Backend dispatch
-    backend->dispatch_yarn_rope(q.data(), k.data(), positions.data(), seq_len, head_dim, base, scale, 1.0f, 1.0f);
+    // Backend dispatch (host-precomputed per-pair frequency table + mscale)
+    std::vector<float> freqs(head_dim / 2);
+    for (size_t d = 0; d < head_dim / 2; ++d)
+        freqs[d] = std::pow(base, -2.0f * static_cast<float>(d) / static_cast<float>(head_dim)) * scale;
+    backend->dispatch_yarn_rope(q.data(), k.data(), positions.data(), seq_len, 1, 1, head_dim, freqs.data(), 1.0f);
     std::memcpy(out_q.data(), q.data(), seq_len * head_dim * sizeof(float));
     std::memcpy(out_k.data(), k.data(), seq_len * head_dim * sizeof(float));
 

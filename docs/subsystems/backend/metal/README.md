@@ -177,7 +177,7 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 | RMS norm | `rms_norm_kernel` |
 | RMS norm + weights | `rms_norm_with_weights_kernel` |
 | SiLU / SwiGLU | `swiglu_kernel` |
-| YaRN RoPE | `yarn_rope_kernel` |
+| RoPE (standard/NTK/YaRN — host-precomputed freqs + mscale) | `yarn_rope_kernel` |
 | GEMV (4-bit, separate scales) | `gemv_q4_0_kernel` |
 | GEMV (int8, separate scales) | `gemv_q8_0_kernel` |
 | GEMV (FP8 E5M2) | `gemv_fp8_e5m2_kernel` |

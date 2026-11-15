@@ -55,28 +55,6 @@ void rms_norm_with_weights_cuda(const float* x, const float* weights, float* y,
 void swiglu_cuda(const float* x, const float* gate, float* y, int64_t hidden_dim, cudaStream_t stream);
 
 /**
- * @brief YaRN Rotary Position Embeddings kernel.
- *
- * Applies rotary position embeddings to Q/K tensors with YaRN scaling.
- *
- * @param q Query tensor (batch * seq_len * heads * head_dim)
- * @param k Key tensor (batch * seq_len * heads * head_dim)
- * @param positions Token positions (seq_len elements)
- * @param seq_len Sequence length
- * @param head_dim Dimension per head
- * @param base Frequency base
- * @param scale Scaling factor
- * @param low_freq_factor Low frequency factor for YaRN
- * @param high_freq_factor High frequency factor for YaRN
- * @param stream CUDA stream for async execution
- */
-void yarn_rope_cuda(float* q, float* k, const int32_t* positions,
-                    int64_t seq_len, int64_t head_dim,
-                    float base, float scale,
-                    float low_freq_factor, float high_freq_factor,
-                    cudaStream_t stream);
-
-/**
  * @brief Quantized GEMV with Q4_0 format (4-bit nibbles).
  *
  * Matrix is packed as nibbles: [a0|a1] [a2|a3] ...

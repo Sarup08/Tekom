@@ -95,65 +95,6 @@ void swiglu_cuda(const float* x, const float* gate, float* y, int64_t hidden_dim
 }
 
 // ============================================================================
-// yarn_rope_cuda — YaRN Rotary Position Embeddings
-// ============================================================================
-__global__ void yarn_rope_kernel(float* __restrict__ q, float* __restrict__ k,
-                                 const int32_t* __restrict__ positions,
-                                 int64_t seq_len, int64_t head_dim,
-                                 float base, float scale,
-                                 float low_freq_factor, float high_freq_factor) {
-    // Each thread handles one element in the head
-    const int64_t elem_idx = blockIdx.x * blockDim.x + threadIdx.x;
-    const int64_t total_elems = seq_len * head_dim;
-
-    if (elem_idx >= total_elems) return;
-
-    const int64_t pos_idx = elem_idx / head_dim;
-    const int64_t dim_idx = elem_idx % head_dim;
-
-    int32_t pos = positions[pos_idx];
-
-    // Compute frequency with YaRN scaling
-    float dim_float = static_cast<float>(dim_idx);
-    float freq = powf(base, -dim_float / head_dim);
-
-    // YaRN low/high frequency pass
-    if (freq < low_freq_factor) {
-        freq = freq * scale;
-    } else if (freq > high_freq_factor) {
-        freq = freq / scale;
-    }
-
-    float angle = pos * freq;
-    float cos_val = cosf(angle);
-    float sin_val = sinf(angle);
-
-    // Apply rotation to Q and K
-    // Q and K are interleaved: [q0, k0, q1, k1, ...]
-    const int64_t qk_idx = elem_idx * 2;
-    float q_val = q[qk_idx];
-    float k_val = k[qk_idx];
-
-    q[qk_idx] = q_val * cos_val - k_val * sin_val;
-    k[qk_idx] = k_val * cos_val + q_val * sin_val;
-}
-
-void yarn_rope_cuda(float* q, float* k, const int32_t* positions,
-                    int64_t seq_len, int64_t head_dim,
-                    float base, float scale,
-                    float low_freq_factor, float high_freq_factor,
-                    cudaStream_t stream) {
-    if (seq_len == 0 || head_dim == 0) return;
-
-    const int block_size = 256;
-    const int64_t total_elems = seq_len * head_dim;
-    const int grid_size = (total_elems + block_size - 1) / block_size;
-
-    yarn_rope_kernel<<<grid_size, block_size, 0, stream>>>(
-        q, k, positions, seq_len, head_dim, base, scale, low_freq_factor, high_freq_factor);
-}
-
-// ============================================================================
 // gemv_q4_0_cuda — Quantized GEMV with Q4_0 (4-bit nibbles)
 // ============================================================================
 __global__ void gemv_q4_0_kernel(const uint8_t* __restrict__ A, const float* __restrict__ scales,

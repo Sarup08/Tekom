@@ -87,8 +87,8 @@ CudaBackend::dispatch_*        # cuda_backend.cpp
 Dispatch falls into two styles:
 
 - **Delegate-only** — the wrapper is a one-liner that forwards to a kernel launch
-  function, e.g. `dispatch_rms_norm`, `dispatch_swiglu`, `dispatch_yarn_rope`,
-  `dispatch_gemv_*`, `dispatch_fused_*`.
+  function, e.g. `dispatch_rms_norm`, `dispatch_swiglu`, `dispatch_gemv_*`,
+  `dispatch_fused_*`. (`dispatch_yarn_rope` is no longer a delegate: see below.)
 - **Custom grid launch** — elementwise ops (`dispatch_add` / `dispatch_mul` /
   `dispatch_fill`) and `dispatch_matmul` define their kernels inline as CUDA
   lambda `__global__` functions (CUDA 7.0+) and compute their own grid/threads.

@@ -298,6 +298,7 @@ tekom/
 │   │   ├── test_quantization.cpp      # quantization test
 │   │   ├── test_rms_norm_with_weights.cpp # RMSNorm (with weights) test
 │   │   ├── test_rope_asan.cpp         # RoPE under ASan
+│   │   ├── test_rope_backend.cpp      # backend dispatch_yarn_rope vs reference (CPU bit-exact, Metal ≤1e-4)
 │   │   ├── test_transformer_executor.cpp # transformer executor test
 │   │   └── test_weight_memory.cpp     # weight memory test
 │   ├── server/
