@@ -520,7 +520,7 @@ token IDs (uint32_t)
 
 - **The BPE pre-tokenizer is a hand-rolled equivalent of the LLAMA3 regex**, not a
   regex engine. It was validated against Python's `regex` module on the 5896-case
-  `regex_cases.inc` oracle fuzz (Qwen / Cyber-Tiel / GPT-2 patterns); a behavioral
+  `regex_cases.json` oracle fuzz (Qwen / Cyber-Tiel / GPT-2 patterns); a behavioral
   difference would show up there first.
 - **Three MiniCPM merges have results outside the vocab** (LaTeX escapes
   `\\n`, `\\nu`, `\\neq`). They are ranked and can fire: the legacy/embedded
@@ -582,7 +582,7 @@ token IDs (uint32_t)
   (`[]`/`[^]`), and other group extensions throw; the
   supported set (incl. lazy quantifiers, unscoped flags, `\P{...}`, and
   empty-brace quantifiers `a{}`/`a{,}` accepted as `a{0}`/`a{0,}`, matching
-  Python) is pinned by the 5896-case `regex_cases.inc` oracle fuzz
+  Python) is pinned by the 5896-case `regex_cases.json` oracle fuzz
   (Qwen / Cyber-Tiel / GPT-2 patterns).
 - **The ByteLevel decoder's `add_prefix_space` is ignored** on decode
   (oracle-verified); the Metaspace decoder applies its prepend scheme instead

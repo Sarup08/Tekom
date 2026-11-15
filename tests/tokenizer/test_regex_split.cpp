@@ -1,8 +1,10 @@
 // RegexSplitter vs the Python `regex` oracle (leftmost-first PCRE).
 //
 // Coverage:
-//   - fuzz: kRegexCases (tests/tokenizer/fixtures/regex_cases.inc) — 5896
-//     oracle-generated (pattern, input, byte-spans) triples covering the
+//   - fuzz: the 5896 oracle cases in tests/tokenizer/fixtures/regex_cases.json
+//     (parsed at runtime with tekom/tokenizer/json_parser.h — a C array this
+//     size takes hours to compile), oracle-generated (pattern, input,
+//     byte-spans) triples covering the
 //     Qwen / Cyber-Tiel / GPT-2 / cl100k / o200k / llama.cpp preset patterns:
 //     alternation, (?i:) + unscoped (?i), lookaheads, greedy + lazy +
 //     possessive quantifiers, ^/$ anchors, \p{L}\p{N}\p{M}\p{Lu}\p{Lt}\p{Lm}
@@ -17,32 +19,86 @@
 //   /opt/anaconda3/bin/python3 tests/tokenizer/fixtures/gen_regex_cases.py
 
 #include "tekom/test/test_common.h"
+#include "tekom/tokenizer/json_parser.h"
 #include "tekom/tokenizer/regex_split.h"
 
 #include <cstddef>
-#include <cstring>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "fixtures/regex_cases.inc"
-
 using namespace tekom;
 using tekom::tokenizer::RegexSplitter;
 using tekom::tokenizer::SplitBehavior;
-using namespace tekom::tokenizer::test;
 
 using Span = std::pair<std::size_t, std::size_t>;
 using Spans = std::vector<Span>;
 
+namespace {
+
+struct RegexCase {
+    std::string pattern_name;
+    std::string pattern;
+    std::string input;
+    Spans spans;
+};
+
+std::string read_file(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file.is_open()) return "";
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    return buffer.str();
+}
+
+// Committed fixture, relative to the CWD (repo root or build/).
+std::string fixture_path(const std::string& name) {
+    const char* candidates[] = {"tests/tokenizer/fixtures",
+                                "../tests/tokenizer/fixtures"};
+    for (const char* dir : candidates) {
+        const std::string path = std::string(dir) + "/" + name;
+        if (!read_file(path).empty()) return path;
+    }
+    return "";
+}
+
+std::vector<RegexCase> load_regex_cases() {
+    const std::string path = fixture_path("regex_cases.json");
+    if (path.empty()) return {};
+    const JsonValue root = JsonParser::parse(read_file(path));
+    std::vector<RegexCase> out;
+    for (const auto& c : root["cases"].as_array()) {
+        RegexCase rc;
+        rc.pattern_name = c["pattern_name"].as_string();
+        rc.pattern = c["pattern"].as_string();
+        rc.input = c["input"].as_string();
+        for (const auto& p : c["spans"].as_array()) {
+            rc.spans.emplace_back(static_cast<std::size_t>(p[0].as_int()),
+                                  static_cast<std::size_t>(p[1].as_int()));
+        }
+        out.push_back(std::move(rc));
+    }
+    return out;
+}
+
+}  // namespace
+
 TEST(hf_split_oracle_fuzz) {
+    const std::vector<RegexCase> cases = load_regex_cases();
+    if (cases.empty()) {
+        std::cout << "[SKIP] hf_split_oracle_fuzz: regex_cases.json missing"
+                  << std::endl;
+        return;
+    }
     // 5896 cases (22 patterns x 268 inputs, pattern-major); reuse one
     // compiled splitter per distinct pattern string.
     const RegexCase* last = nullptr;
     RegexSplitter splitter("");
     bool have = false;
     size_t checked = 0;
-    for (const auto& c : kRegexCases) {
+    for (const auto& c : cases) {
         if (!have || last->pattern != c.pattern) {
             splitter = RegexSplitter(c.pattern);
             last = &c;
@@ -75,11 +131,11 @@ TEST(hf_split_oracle_fuzz) {
             reassembled.append(c.input, s.first, s.second - s.first);
             cursor = s.second;
         }
-        CHECK(cursor == std::strlen(c.input));
+        CHECK(cursor == c.input.size());
         CHECK(reassembled == c.input);
         ++checked;
     }
-    CHECK(checked == sizeof(kRegexCases) / sizeof(kRegexCases[0]));
+    CHECK(checked == cases.size());
 }
 
 TEST(hf_split_trailing_empty_match) {

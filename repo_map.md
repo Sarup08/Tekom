@@ -273,9 +273,9 @@ tekom/
 │   │   ├── test_unigram.cpp           # unigram tokenizer test
 │   │   ├── test_wordpiece_json_fixes.cpp # T1.1 UNK code-point advance + T1.2 surrogate pairs
 │   │   └── fixtures/                  # 68 files: oracle corpora, synthetic tokenizers, gen_*.py generators
-│   │       ├── gen_regex_cases.py     # regex oracle fuzz generator (regex_cases.inc)
+│   │       ├── gen_regex_cases.py     # regex oracle fuzz generator (regex_cases.json)
 │   │       ├── gen_hf_corpus.py       # HF corpus generator (tokenizers 0.22.2 oracle)
-│   │       ├── regex_cases.inc        # 5896 (pattern, input, spans) triples
+│   │       ├── regex_cases.json       # 5896 (pattern, input, spans) triples, runtime-parsed
 │   │       ├── hf_qwen3.8-27b_corpus.json # 195 encode/decode cases
 │   │       └── hf_cyber-tiel_corpus.json  # 195 encode/decode cases
 │   ├── runtime/

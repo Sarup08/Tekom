@@ -145,7 +145,7 @@ bool lit_match(const Node* n, uint32_t cp) {
 // repetition to the child's first match, which can diverge from full PCRE
 // backtracking on deep paths (e.g. `(a|ab)+c`). The HF pre-tokenizer
 // patterns (Qwen / Cyber-Tiel / GPT-2) quantify character classes only,
-// where this is exact; the committed regex_cases.inc fuzz guards that.
+// where this is exact; the committed regex_cases.json fuzz guards that.
 // Upgrade to a full backtracking VM if a quantified-alternation pattern
 // ever needs to be supported.
 //
