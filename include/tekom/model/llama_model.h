@@ -400,6 +400,10 @@ private:
 
     void parse_gguf();
     void parse_safetensors();
+    // B5: fold the config's LoRA adapter (config_.lora_path) into the loaded
+    // weights — W' = W + s·(BᵀAᵀ) in FP32 on weight_data_, re-quantizing
+    // raw_data for non-F32 targets. Called at the end of load().
+    void apply_lora();
     // Reads model dimensions from GGUF-style string metadata. Every lookup tries
     // the architecture-prefixed key first (e.g. "lfm2.block_count"), then the
     // bare key ("block_count"), and a small set of llama.cpp / HuggingFace

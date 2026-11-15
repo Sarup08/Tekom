@@ -3,11 +3,13 @@
 #include "tekom/ir/safetensors_parser.h"
 #include "tekom/ir/model_loader.h"
 #include "tekom/tokenizer/tokenizer.h"
+#include "tekom/core/quant_block.h"
 #include <fstream>
 #include <iostream>
 #include <algorithm>
 #include <cstring>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 
 namespace tekom {
@@ -47,6 +49,9 @@ void llama_model::load() {
             weight_data_[layer.name] = std::move(layer.weight_data);
         }
     }
+
+    // B5: apply the configured LoRA adapter (if any) to the loaded weights.
+    if (!config_.lora_path.empty()) apply_lora();
 }
 
 void llama_model::parse_gguf() {
@@ -126,6 +131,194 @@ void llama_model::parse_safetensors() {
         tensor_names_.push_back(layer.name);
         weight_data_[layer.name] = std::move(layer.weight_data);
     }
+}
+
+// Types quantize_block can re-encode (its documented support list, minus FP32
+// which needs no re-encoding). Anything else (Q4_K, IQ*, TQ*, MX/NVFP4, ...)
+// is rejected below rather than silently left stale.
+static bool lora_requantizable(QuantType q) {
+    return q == QuantType::F16 || q == QuantType::BF16 || q == QuantType::Q4_0 ||
+           q == QuantType::Q4_1 || q == QuantType::Q5_0 || q == QuantType::Q5_1 ||
+           q == QuantType::Q8_0;
+}
+
+void llama_model::apply_lora() {
+    const std::string& path = config_.lora_path;
+
+    auto meta = GgufParser::get_metadata(path);
+    if (meta.count("adapter.type") && meta.at("adapter.type") != "lora") {
+        throw std::runtime_error("LoRA: " + path +
+            " is not a LoRA adapter (adapter.type != \"lora\")");
+    }
+    // adapter.lora.alpha is an optional f32 (metadata arrives as a string);
+    // 0 = absent.
+    float alpha = 0.0f;
+    if (meta.count("adapter.lora.alpha")) {
+        try {
+            alpha = std::stof(meta.at("adapter.lora.alpha"));
+        } catch (...) {
+            throw std::runtime_error("LoRA: malformed adapter.lora.alpha in " + path);
+        }
+    }
+
+    auto graph = GgufParser::parse(path);
+
+    // Pair <base>.lora_a / <base>.lora_b tensors (llama.cpp adapter
+    // convention; the base name is the adapter tensor name minus the suffix).
+    struct LoRAPair { std::optional<size_t> a, b; };
+    std::map<std::string, LoRAPair> pairs;
+    for (size_t i = 0; i < graph.layers.size(); ++i) {
+        const std::string& name = graph.layers[i].name;
+        bool is_a = name.size() > 7 && name.compare(name.size() - 7, 7, ".lora_a") == 0;
+        bool is_b = name.size() > 7 && name.compare(name.size() - 7, 7, ".lora_b") == 0;
+        if (!is_a && !is_b) continue;
+        LoRAPair& p = pairs[name.substr(0, name.size() - 7)];
+        std::optional<size_t>* slot = is_a ? &p.a : &p.b;
+        if (slot->has_value()) {
+            throw std::runtime_error("LoRA: duplicate " +
+                std::string(is_a ? ".lora_a" : ".lora_b") + " tensor for " +
+                name.substr(0, name.size() - 7));
+        }
+        *slot = i;
+    }
+    if (pairs.empty()) {
+        throw std::runtime_error("LoRA: " + path + " contains no .lora_a/.lora_b tensors");
+    }
+
+    const float adapter_scale =
+        config_.lora_scales.count(path) ? config_.lora_scales.at(path) : 1.0f;
+    size_t applied = 0;
+    for (auto& [base, p] : pairs) {
+        if (!p.a || !p.b) {
+            throw std::runtime_error("LoRA: adapter tensor pair for " + base + " is incomplete (" +
+                (p.a ? "missing .lora_b" : "missing .lora_a") + ")");
+        }
+        const auto& a = graph.layers[*p.a];
+        const auto& b = graph.layers[*p.b];
+        if (a.weight_data.empty() || b.weight_data.empty()) {
+            throw std::runtime_error("LoRA: adapter tensor for " + base +
+                " uses a quantization type this parser cannot dequantize");
+        }
+        auto wit = weight_data_.find(base);
+        if (wit == weight_data_.end()) {
+            throw std::runtime_error("LoRA: adapter targets unknown base tensor " + base);
+        }
+        auto iit = tensor_infos_.find(base);
+        if (iit == tensor_infos_.end()) {
+            throw std::runtime_error("LoRA: base tensor " + base + " has no recorded shape");
+        }
+        const std::vector<int64_t>& wshape = iit->second.shape;
+        if (wshape.size() != 2 || a.weight_shape.size() != 2 || b.weight_shape.size() != 2) {
+            throw std::runtime_error("LoRA: " + base + " and its adapter tensors must be 2-D");
+        }
+        // GGUF shapes are innermost-first: the base weight [inner, outer] is
+        // row-major [outer, inner] = [R, C].
+        const int64_t R = wshape[1];
+        const int64_t C = wshape[0];
+        if (R <= 0 || C <= 0) {
+            throw std::runtime_error("LoRA: " + base + " has invalid dimensions");
+        }
+        const size_t nelem = static_cast<size_t>(R) * static_cast<size_t>(C);
+
+        // Quantized tensors are stored raw-only (no FP32 copy — the
+        // 4x-FP32-memory fix), so dequantize on demand before folding.
+        const QuantType qt0 =
+            static_cast<QuantType>(static_cast<uint8_t>(iit->second.quant));
+        if (wit->second.empty() && !iit->second.raw_data.empty()) {
+            if (!can_dequant(qt0)) {
+                throw std::runtime_error("LoRA: cannot dequantize " + base + " (quant type " +
+                    std::to_string(static_cast<int>(qt0)) + ")");
+            }
+            const QuantLayout L0 = quant_layout(qt0);
+            if (L0.qk <= 0 || nelem % static_cast<size_t>(L0.qk) != 0) {
+                throw std::runtime_error("LoRA: " + base +
+                    " element count is not a multiple of its quant block size");
+            }
+            wit->second.resize(nelem);
+            for (size_t blk = 0; blk < nelem / static_cast<size_t>(L0.qk); ++blk) {
+                for (int i = 0; i < L0.qk; ++i) {
+                    wit->second[blk * static_cast<size_t>(L0.qk) + static_cast<size_t>(i)] =
+                        dequant_element(qt0,
+                                        iit->second.raw_data.data() +
+                                            blk * static_cast<size_t>(L0.block_bytes),
+                                        i);
+                }
+            }
+        }
+        if (wit->second.size() != nelem) {
+            throw std::runtime_error("LoRA: " + base + " weight size does not match its shape");
+        }
+        // Rank = the innermost dim of A (A's GGUF shape is [r, ...] in both
+        // orientations); it is the OTHER dim of B, so the rank check is part
+        // of the orientation match below.
+        const int64_t r = a.weight_shape[0];
+        if (r <= 0) {
+            throw std::runtime_error("LoRA: invalid rank in the " + base + " adapter pair");
+        }
+
+        // s = per-adapter scale, times alpha/rank when the adapter carries an
+        // alpha (llama.cpp llama_adapter_lora::get_scale).
+        float s = adapter_scale;
+        if (alpha != 0.0f) s *= alpha / static_cast<float>(r);
+
+        // A/B are row-major [shape[1], shape[0]]:
+        //   linear target: A [in, r] (GGUF [r, C]), B [out, r] (GGUF [R, r])
+        //   embedding:     A [n_vocab, r] (GGUF [r, R]), B [n_embd, r] (GGUF [r, C])
+        const float* A = a.weight_data.data();
+        const float* B = b.weight_data.data();
+        float* W = wit->second.data();
+        const bool linear = a.weight_shape[1] == C && b.weight_shape[0] == R &&
+                            b.weight_shape[1] == r;
+        const bool emb = a.weight_shape[1] == R && b.weight_shape[0] == r &&
+                         b.weight_shape[1] == C;
+        if (linear) {
+            // W'[o][i] += s * sum_j B[j][o] * A[i][j]  (= s * (B^T A^T) in
+            // row-major, matching llama.cpp's W@x + s * B@(A@x)).
+            for (int64_t o = 0; o < R; ++o)
+                for (int64_t i = 0; i < C; ++i) {
+                    float acc = 0.0f;
+                    for (int64_t j = 0; j < r; ++j) acc += B[j * R + o] * A[i * r + j];
+                    W[o * C + i] += s * acc;
+                }
+        } else if (emb) {
+            // E'[t][e] += s * sum_j A[t][j] * B[e][j]
+            for (int64_t t = 0; t < R; ++t)
+                for (int64_t e = 0; e < C; ++e) {
+                    float acc = 0.0f;
+                    for (int64_t j = 0; j < r; ++j) acc += A[t * r + j] * B[e * r + j];
+                    W[t * C + e] += s * acc;
+                }
+        } else {
+            throw std::runtime_error("LoRA: adapter shapes for " + base +
+                " do not match the base tensor dimensions");
+        }
+
+        // The device keeps non-F32 tensors as raw quantized bytes only (the
+        // 4x-FP32-memory fix), so the folded FP32 must be re-quantized or the
+        // update never reaches the kernels.
+        if (qt0 != QuantType::FP32) {
+            if (!lora_requantizable(qt0)) {
+                throw std::runtime_error("LoRA: cannot re-quantize " + base + " (quant type " +
+                    std::to_string(static_cast<int>(qt0)) +
+                    " has no re-encoder; supported: F16/BF16/Q4_0/Q4_1/Q5_0/Q5_1/Q8_0)");
+            }
+            const QuantLayout L = quant_layout(qt0);
+            if (L.qk <= 0 || nelem % static_cast<size_t>(L.qk) != 0) {
+                throw std::runtime_error("LoRA: " + base +
+                    " element count is not a multiple of its quant block size");
+            }
+            std::vector<uint8_t> raw(nelem / static_cast<size_t>(L.qk) *
+                                     static_cast<size_t>(L.block_bytes));
+            for (size_t blk = 0; blk < nelem / static_cast<size_t>(L.qk); ++blk) {
+                quantize_block(qt0, W + blk * static_cast<size_t>(L.qk),
+                               raw.data() + blk * static_cast<size_t>(L.block_bytes));
+            }
+            iit->second.raw_data = std::move(raw);
+        }
+        ++applied;
+    }
+    std::cout << "[llama_model] LoRA: applied " << applied << " target(s) from " << path
+              << " (scale=" << adapter_scale << ", alpha=" << alpha << ")\n";
 }
 
 void llama_model::extract_metadata(const std::map<std::string, std::string>& meta) {

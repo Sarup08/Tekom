@@ -33,6 +33,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
   │   else → ModelLoader::load (format auto-detect)               │
   │   GGUF: float → FP32 weight_data_; quantized → raw_data only  │
   │   safetensors: FP32 weight_data_ (no quant support)           │
+  │   lora_path set → apply_lora() (fold adapter into the weights)│
   └──────────────────────────────────────────────────────────────┘
                                           │  shared_ptr
                                           ▼
@@ -78,6 +79,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 - Storage: `weight_data_` (name → `vector<float>`) and `tensor_infos_` (name → shape/quant). Accessors: `get_weight`, `get_weight_data`, `get_tensor_info`, `tensor_names`.
 - **Testing hooks** (no file I/O): `inject_weights`, `set_weight_data`, `set_tensor_quant`, `set_meta` populate weights/quant/meta, and `set_tokenizer` installs a tokenizer directly (used by the inference-loop EOS test) — the WeightDispatcher tests use the former group.
 - `load_tokenizer()` finds a tokenizer file alongside the model (`ModelLoader::find_tokenizer_file`) and loads it via `Tokenizer::from_file`; records `tokenizer_vocab_size_`.
+- **LoRA adapters (B5)**: when `config_.lora_path` is set (server flags `--lora` / `--lora-scaled`), `load()` ends with `apply_lora()`, which folds the adapter GGUF into the loaded weights. Adapter tensors are named `<base>.lora_a` / `<base>.lora_b` (llama.cpp adapter convention, with `general.type = "adapter"`, `adapter.type = "lora"`, optional `adapter.lora.alpha`); each pair adds `s · (BᵀAᵀ)` to the base weight in FP32 — `W@x + s·B(Ax)`, the llama.cpp graph semantics — with the transposed arrangement for embedding targets. `s = lora_scales[path]` (default 1.0) × `alpha/rank` when alpha is non-zero. Quantized base tensors are dequantized on demand, folded, then **re-quantized back into `raw_data`** (the device keeps quantized weights as raw bytes only) via the `quant_layout`/`quantize_block` reference types (F16/BF16/Q4_0/Q4_1/Q5_0/Q5_1/Q8_0); other quant types throw. Fail-loud: unknown base tensor, unpaired A/B, rank/shape mismatch, non-LoRA adapter type. Pinned by `model_test_lora` (hand-computed linear + embedding folds, scale, alpha-absent, error paths, Q8_0 re-quantization round-trip).
 
 ## llama_context — inference context
 
@@ -152,6 +154,7 @@ second, unread view and was removed). The KV view holds the true `head_dim`
 
 ## Gaps / caveats
 
+- **LoRA re-quantization is reference-types-only**: `apply_lora()` re-encodes folded quantized targets with `quantize_block` (F16/BF16/Q4_0/Q4_1/Q5_0/Q5_1/Q8_0); a target in any other GGUF quant (Q4_K, IQ*, TQ*, MX/NVFP4, …) throws at load rather than leaving the device's raw bytes stale. Even on supported types the fold pays one extra quantize/dequantize round on the base (the dequantized values are re-quantized), adding quantization-step-level noise to those weights.
 - **Per-block GQA / SSM arrays are scalarized**: LFM2.5's `attention.head_count_kv` is a per-block array `[0,0,8,0,0,8,…]` (10 SSM-only blocks + 6 attention blocks). `extract_metadata` takes the max (8) so the KV cache is sized for the largest block; SSM-only blocks will produce degraded output (the executor has no SSM sublayer). This is a known architectural limitation, not a parser bug.
 - **Per-arch name renames are data, and the list is small**: `ModelGraph::name_map` (filled by the builder; applied by the dispatcher after the `.weight` strip, with block-relative suffix matching for `blk.<i>.*` tensors) currently holds the base rule `tok_embeddings` → `token_embd` plus the GPT-2 spellings (`position_embd` → `position_embeddings`, norm biases `X.bias` → `X_b`). A GGUF whose embedding tensor uses any other name (e.g. the `qwen35`-arch files) loads every other weight but the executor throws `Token embedding weights not loaded` — add a `name_map` entry in the builder for that arch.
 - **Placeholder logits are demo/degenerate-only (A2)**: `forward_pass`/`decode` return all-zero logits only when the executor is unavailable. Since A2, a loaded model whose executor fails to initialize throws at context construction (fail-loud), so a broken real model no longer silently "works" and `complete()` can no longer sample uniform pseudo-output from a failed load — only a no-content (n_layer 0, no tensors) context still degrades to placeholder logits.

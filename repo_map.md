@@ -250,6 +250,7 @@ tekom/
 │   ├── model/
 │   │   ├── test_gbnf_grammar.cpp      # GBNF parser/engine + constrained sampling
 │   │   ├── test_inference_e2e.cpp     # end-to-end inference test
+│   │   ├── test_lora.cpp              # B5: LoRA adapter folding (linear/emb targets, scale, re-quant) vs hand-computed
 │   │   ├── test_model_metadata.cpp    # model metadata test
 │   │   └── test_sampling.cpp          # sampling test
 │   ├── tokenizer/
