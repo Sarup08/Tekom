@@ -117,7 +117,7 @@ add_library(tekom_model STATIC
     src/model/llama_context.cpp
     src/model/model_graph_builder.cpp
 )
-target_link_libraries(tekom_model PRIVATE tekom_ir tekom_backend tekom_core)
+target_link_libraries(tekom_model PRIVATE tekom_ir tekom_backend tekom_core tekom_grammar)
 
 # ============================================================
 # Tokenizer Library
@@ -138,6 +138,14 @@ add_library(tekom_tokenizer STATIC
     src/tokenizer/tokenizer.cpp
 )
 target_link_libraries(tekom_tokenizer PRIVATE tekom_core)
+
+# ============================================================
+# Grammar Library (GBNF constrained decoding)
+# ============================================================
+add_library(tekom_grammar STATIC
+    src/grammar/gbnf.cpp
+)
+target_link_libraries(tekom_grammar PRIVATE tekom_tokenizer)
 
 # ============================================================
 # Runtime Library
@@ -205,6 +213,7 @@ add_library(tekom STATIC
     src/runtime/metal_layer_scheduler.mm
     src/runtime/metal_layer_scheduler_factory.mm
     src/runtime/weight_dispatcher.cpp
+    src/grammar/gbnf.cpp
     src/server/server.cpp
     src/server/web_ui.cpp
     src/server/main_server.cpp

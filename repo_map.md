@@ -65,6 +65,8 @@ tekom/
 │   │   │       └── README.md
 │   │   ├── core/
 │   │   │   └── README.md
+│   │   ├── grammar/
+│   │   │   └── README.md
 │   │   ├── ir/
 │   │   │   └── README.md
 │   │   ├── model/
@@ -131,6 +133,8 @@ tekom/
 │       │   ├── safetensors_parser.h   # safetensors file parser
 │       │   ├── onnx_parser.h          # ONNX file parser
 │       │   └── hf_cache_resolver.h    # HuggingFace cache path resolver
+│       ├── grammar/
+│       │   └── gbnf.h                 # GBNF grammar parser + NFA matcher (constrained decoding)
 │       ├── model/
 │       │   ├── llama_model.h          # LlamaModel: arch/quant enums, weight load
 │       │   ├── llama_context.h        # sampling state (llama_token_data/params)
@@ -190,6 +194,8 @@ tekom/
 │   │   ├── model_loader.cpp           # model loader impl
 │   │   ├── onnx_parser.cpp            # ONNX parser impl
 │   │   └── safetensors_parser.cpp     # safetensors parser impl
+│   ├── grammar/
+│   │   └── gbnf.cpp                   # GBNF parser + pushdown-stack matcher
 │   ├── model/
 │   │   ├── llama_context.cpp          # sampling context impl
 │   │   └── llama_model.cpp            # model load + arch handling
@@ -242,6 +248,7 @@ tekom/
 │   │   ├── test_gguf_stderr.cpp       # GGUF stderr behavior
 │   │   └── test_json_parser.cpp       # JSON parser test
 │   ├── model/
+│   │   ├── test_gbnf_grammar.cpp      # GBNF parser/engine + constrained sampling
 │   │   ├── test_inference_e2e.cpp     # end-to-end inference test
 │   │   ├── test_model_metadata.cpp    # model metadata test
 │   │   └── test_sampling.cpp          # sampling test

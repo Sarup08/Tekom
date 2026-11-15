@@ -361,8 +361,8 @@ void llama_batch::clear() {
 
 // ─── llama_sampler ─────────────────────────────────────────────────────
 
-llama_sampler::llama_sampler(const llama_sampling_params& params)
-    : params_(params), rng_(params_.temperature > 0 ? 42 : 0) {
+llama_sampler::llama_sampler(const llama_sampling_params& params, const ITokenizer* tok)
+    : params_(params), rng_(params_.temperature > 0 ? 42 : 0), tokenizer_(tok) {
 }
 
 llama_sampler::~llama_sampler() {
@@ -473,17 +473,47 @@ void llama_sampler::apply_temperature() {
 
 void llama_sampler::apply_grammar() {
     if (params_.grammar.empty()) return;
-    if (!grammar_.initialized) {
+    if (!grammar_) {
         build_grammar();
     }
+    if (token_text_.empty()) {
+        // ITokenizer has no single-token id->text API; build the full-vocab
+        // table once per request (decode({id}) is one vocab lookup each).
+        token_text_.resize(static_cast<size_t>(n_vocab_));
+        for (int32_t i = 0; i < n_vocab_; ++i) {
+            token_text_[static_cast<size_t>(i)] =
+                tokenizer_->decode({static_cast<uint32_t>(i)});
+        }
+    }
 
-    // For each candidate, check if it's allowed by the grammar
+    // EoG (end-of-generation) = token 0 and the tokenizer's eos (complete()'s
+    // stop condition). Reference semantics: EoG is allowed only once the
+    // grammar is complete; non-EoG tokens with empty text (control tokens)
+    // are never allowed.
+    const bool done = grammar_->complete(grammar_state_);
+    const uint32_t eos = static_cast<uint32_t>(tokenizer_->eos_token_id());
+    bool any_allowed = false;
     for (auto& c : candidates_) {
-        bool allowed = true;
-        mask_grammar(c.id, allowed);
+        const bool eog = (c.id == 0) || (c.id == eos);
+        bool allowed;
+        if (eog) {
+            allowed = done;
+        } else if (token_text_[c.id].empty()) {
+            allowed = false;
+        } else {
+            allowed = grammar_->accepts(grammar_state_, token_text_[c.id]);
+        }
         if (!allowed) {
             c.logit = -INFINITY;
+        } else {
+            any_allowed = true;
         }
+    }
+    // Fail loud instead of softmax-over-all-(-INFINITY) -> NaN.
+    if (!any_allowed) {
+        throw std::runtime_error(
+            "grammar: no token allowed at the current state "
+            "(grammar unsatisfiable for this vocabulary?)");
     }
 }
 
@@ -504,45 +534,67 @@ void llama_sampler::softmax() {
 }
 
 uint32_t llama_sampler::sample() {
+    // Grammar first: it defines the feasible token set; top_k/top_p/min_p
+    // mask into -INFINITY and would otherwise be able to cut the only
+    // grammar-allowed token (all-(-INFINITY) softmax -> NaN). No-op reorder
+    // when no grammar is set (apply_grammar early-returns).
+    apply_grammar();
     apply_top_k();
     apply_top_p();
     apply_min_p();
     apply_temperature();
-    apply_grammar();
     softmax();
 
-    // Sample from the distribution
+    // Sample from the distribution. Zero-probability (masked, -INFINITY
+    // logit) candidates are skipped: at r == 0 the cumulative test
+    // `r <= cumulative` would otherwise pick the first masked token, which
+    // would violate a grammar constraint (B4).
     float r = static_cast<float>(rng_next()) / static_cast<float>(UINT64_MAX);
     float cumulative = 0.0f;
-
+    uint32_t chosen = UINT32_MAX;
     for (auto& c : candidates_) {
+        if (c.p <= 0.0f) continue;
         cumulative += c.p;
         if (r <= cumulative) {
-            return c.id;
+            chosen = c.id;
+            break;
         }
     }
+    if (chosen == UINT32_MAX) {
+        // Fallback: first live candidate (rounding can leave the cumulative
+        // just under 1.0); the last resort is the historical one.
+        for (auto& c : candidates_) {
+            if (c.p > 0.0f) {
+                chosen = c.id;
+                break;
+            }
+        }
+        if (chosen == UINT32_MAX) chosen = candidates_.back().id;
+    }
 
-    // Fallback: return last token
-    return candidates_.back().id;
+    // Commit the grammar state on pick: the chosen token's text is a valid
+    // continuation by construction (apply_grammar masked the rest), so the
+    // advance here always yields a non-empty state.
+    if (grammar_) {
+        grammar_state_ = grammar_->advance(grammar_state_, token_text_[chosen]);
+    }
+    return chosen;
 }
 
 void llama_sampler::reset() {
     candidates_.clear();
     prev_tokens_.clear();
-    grammar_.stack.clear();
-    grammar_.pos = 0;
-    grammar_.initialized = false;
+    grammar_state_ = {};
+    grammar_.reset();
+    token_text_.clear();
 }
 
 void llama_sampler::accept(uint32_t token_id) {
     prev_tokens_.push_back(token_id);
     int32_t n_prev = static_cast<int32_t>(prev_tokens_.size());
 
-    // Apply grammar state transition
-    if (grammar_.initialized && !params_.grammar.empty()) {
-        grammar_.stack.push_back(token_id);
-        grammar_.pos++;
-    }
+    // The grammar state is committed in sample() on pick; accept() only
+    // carries the repetition-penalty history.
 
     // Apply repetition penalty
     if (params_.penalty_repeat > 1.0f && params_.penalty_range > 0) {
@@ -564,23 +616,17 @@ void llama_sampler::accept(uint32_t token_id) {
 }
 
 void llama_sampler::build_grammar() {
-    // Simplified GBNF parser — builds a basic state machine
-    // Full implementation would parse the complete GBNF grammar spec
-    grammar_.initialized = true;
-    grammar_.stack.clear();
-    grammar_.pos = 0;
-
-    // Default: allow all tokens (no constraint active)
-    // A full implementation would parse rules like:
-    //   root ::= object
-    //   object ::= "{" whitespace pair ("," whitespace pair)* "}"
-    // and build a finite automaton for token-level validation
-}
-
-void llama_sampler::mask_grammar(uint32_t token_id, bool& allowed) {
-    // Simplified: in a full implementation, this would check the token
-    // against the current state of the GBNF grammar automaton
-    allowed = true; // Default: all tokens allowed
+    if (tokenizer_ == nullptr) {
+        throw std::runtime_error(
+            "grammar: a tokenizer is required for constrained decoding "
+            "(llama_sampler was constructed without one)");
+    }
+    try {
+        grammar_ = std::make_unique<gbnf::grammar>(gbnf::grammar::parse(params_.grammar));
+    } catch (const gbnf::error& e) {
+        throw std::runtime_error(std::string("grammar: parse error: ") + e.what());
+    }
+    grammar_state_ = grammar_->initial();
 }
 
 uint64_t llama_sampler::rng_next() {
@@ -845,7 +891,9 @@ std::vector<uint32_t> llama_context::complete(
     Tensor logits = encode(prompt_batch);
 
     // Autoregressive decode
-    llama_sampler sampler(params);
+    // The tokenizer drives grammar-constrained decoding (token texts + the
+    // EoG set); null for a model without one.
+    llama_sampler sampler(params, model_->tokenizer());
     int32_t n_vocab = model_->n_vocab();
     if (n_vocab <= 0) n_vocab = 32000; // Default vocab size for demo mode
 

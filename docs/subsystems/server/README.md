@@ -108,7 +108,7 @@ POST /v1/chat/completions
   parse_chat_request()            (also parse_anthropic_request for /v1/messages)
     └─ build prompt_text from messages ("role: content\n")
   tokenize(prompt_text)           (real tokenizer if model loaded; else identity/demo)
-  build llama_sampling_params    (temperature/top_p/top_k/min_p/grammar)
+  build llama_sampling_params    (temperature/top_p/top_k/min_p/grammar — GBNF, enforced by the sampler)
   if ctx_: ctx_->complete(prompt_tokens, max_tokens, sampling)
   else:    synthetic tokens from std::mt19937(42)   (demo mode)
   tokens_to_text(generated)     (real decode if model loaded; else identity/demo)

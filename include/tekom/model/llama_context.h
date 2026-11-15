@@ -10,6 +10,8 @@
 #include "tekom/core/memory.h"
 
 #include "tekom/model/llama_model.h"
+#include "tekom/tokenizer/tokenizer_base.h"
+#include "tekom/grammar/gbnf.h"
 
 namespace tekom {
 
@@ -70,7 +72,15 @@ struct llama_sampling_ctx {
  */
 class llama_sampler {
 public:
-    explicit llama_sampler(const llama_sampling_params& params = {});
+    /**
+     * @brief Construct a sampler.
+     * @param params Sampling parameters (including an optional GBNF `grammar`).
+     * @param tok Tokenizer for grammar-constrained decoding: its token texts
+     *        drive the mask and its `eos_token_id()` the end-of-generation set.
+     *        May be null when no grammar is set.
+     */
+    explicit llama_sampler(const llama_sampling_params& params = {},
+                           const ITokenizer* tok = nullptr);
     ~llama_sampler();
 
     /**
@@ -102,6 +112,11 @@ public:
 
     /**
      * @brief Apply GBNF grammar constraints (mask invalid tokens).
+     *
+     * Runs first in `sample()`: the grammar defines the feasible token set and
+     * the other filters operate within it (the reference chain order). EoG
+     * tokens (0 and the tokenizer's eos) are allowed only once the grammar is
+     * complete. Throws if no token is allowed at the current state.
      */
     void apply_grammar();
 
@@ -143,17 +158,15 @@ private:
     uint64_t rng_;
     int32_t n_vocab_ = 0;
 
-    // GBNF grammar state machine
-    struct grammar_state {
-        std::vector<std::vector<std::pair<std::string, std::vector<uint32_t>>>> rules;
-        std::vector<uint32_t> stack;
-        size_t pos = 0;
-        bool initialized = false;
-    };
-    grammar_state grammar_;
+    // GBNF constrained decoding (B4): the parsed grammar, its current match
+    // state, and the per-request full-vocab token-text table — ITokenizer has
+    // no single-token id->text API, so the table is built once on first use.
+    const ITokenizer* tokenizer_ = nullptr;
+    std::unique_ptr<gbnf::grammar> grammar_;
+    gbnf::grammar::state grammar_state_;
+    std::vector<std::string> token_text_;
 
     void build_grammar();
-    void mask_grammar(uint32_t token_id, bool& allowed);
     uint64_t rng_next();
 };
 
