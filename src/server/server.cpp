@@ -40,8 +40,8 @@ void llama_server::init_vocab() {
     // A real implementation would load a SentencePiece/BPE tokenizer
     for (int32_t i = 0; i < n_vocab_; ++i) {
         std::string token = "[token:" + std::to_string(i) + "]";
-        vocab_[token] = i;
-        reverse_vocab_[i] = token;
+        vocab_[token] = static_cast<uint32_t>(i);
+        reverse_vocab_[static_cast<uint32_t>(i)] = token;
     }
     // Common tokens
     vocab_["<s>"] = 0;
@@ -75,7 +75,8 @@ std::vector<uint32_t> llama_server::tokenize(const std::string& text) {
             tokens.push_back(it->second);
         } else {
             // Fallback: hash-based token ID
-            uint32_t id = std::hash<std::string>{}(word) % (n_vocab_ - 100) + 100;
+            uint32_t id = static_cast<uint32_t>(
+                std::hash<std::string>{}(word) % static_cast<size_t>(n_vocab_ - 100) + 100);
             tokens.push_back(id);
         }
     }
@@ -188,8 +189,16 @@ void llama_server::start_async() {
     }
 
     running_ = true;
+    draining_ = false;  // a previous stop() may have left it set (restart)
+    // Spawn the connection worker pool before the accept loop starts: the
+    // workers wait on the queue, the accept loop hands each fd off.
+    const int32_t n_workers = std::max<int32_t>(1, config_.n_http_threads);
+    workers_.reserve(static_cast<size_t>(n_workers));
+    for (int32_t i = 0; i < n_workers; ++i) {
+        workers_.emplace_back(&llama_server::worker_loop, this);
+    }
     server_thread_ = std::thread(&llama_server::server_loop, this);
-    LOG_INFO("Listening on %s", url().c_str());
+    LOG_INFO("Listening on %s (%d connection workers)", url().c_str(), n_workers);
 }
 
 void llama_server::stop() {
@@ -201,6 +210,24 @@ void llama_server::stop() {
         close(server_fd_);
         server_fd_ = -1;
     }
+
+    // Drain the connection workers: close queued-but-unhandled fds (their
+    // clients are waiting on a server that is going away), wake every worker,
+    // and join. Workers mid-request finish it before exiting.
+    {
+        std::lock_guard<std::mutex> lock(conn_mutex_);
+        draining_ = true;
+        for (int fd : conn_queue_) {
+            shutdown(fd, SHUT_RDWR);
+            close(fd);
+        }
+        conn_queue_.clear();
+    }
+    conn_cv_.notify_all();
+    for (auto& w : workers_) {
+        if (w.joinable()) w.join();
+    }
+    workers_.clear();
 
     if (scheduler_) {
         scheduler_->stop();
@@ -513,7 +540,7 @@ std::string llama_server::build_chat_response(const chat_completion_request& req
 
     std::ostringstream oss;
     oss << "{";
-    oss << "\"id\": \"chatcmpl-" << (req.stream ? "stream-" : "") << next_session_id_ << "\",";
+    oss << "\"id\": \"chatcmpl-" << (req.stream ? "stream-" : "") << next_session_id_.load() << "\",";
     oss << "\"object\": \"chat.completion\",";
     oss << "\"created\": " << std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count() << ",";
@@ -537,7 +564,7 @@ std::string llama_server::build_chat_response(const chat_completion_request& req
 std::string llama_server::build_stream_chunk(const std::string& model_name,
                                                const std::string& content,
                                                bool done) {
-    std::string id = "chatcmpl-stream-" + std::to_string(next_session_id_);
+    std::string id = "chatcmpl-stream-" + std::to_string(next_session_id_.load());
     std::string created = std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count());
 
@@ -570,7 +597,7 @@ std::string llama_server::build_completions_response(const std::vector<uint32_t>
 
     std::ostringstream oss;
     oss << "{";
-    oss << "\"id\": \"cmpl-" << next_session_id_ << "\",";
+    oss << "\"id\": \"cmpl-" << next_session_id_.load() << "\",";
     oss << "\"object\": \"text.completion\",";
     oss << "\"created\": " << std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count() << ",";
@@ -596,7 +623,7 @@ std::string llama_server::build_anthropic_response(const std::vector<uint32_t>& 
 
     std::ostringstream oss;
     oss << "{";
-    oss << "\"id\": \"msg_" << next_session_id_ << "\",";
+    oss << "\"id\": \"msg_" << next_session_id_.load() << "\",";
     oss << "\"type\": \"message\",";
     oss << "\"role\": \"assistant\",";
     oss << "\"content\": [{\"type\": \"text\", \"text\": \""
@@ -737,7 +764,7 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         // Demo mode: generate synthetic tokens
         std::mt19937 rng(42);
         for (int32_t i = 0; i < chat_req.max_tokens; ++i) {
-            generated.push_back(rng() % (n_vocab_ - 100) + 100);
+            generated.push_back(100 + rng() % static_cast<uint32_t>(n_vocab_ - 100));
         }
     }
 
@@ -750,7 +777,8 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         char first = text[0];
         size_t count = 0;
         for (char c : text) { if (c == first) count++; }
-        if (count > text.size() * 0.7 || text.find("77") != std::string::npos) {
+        if (static_cast<double>(count) > static_cast<double>(text.size()) * 0.7 ||
+            text.find("77") != std::string::npos) {
             text = "Hello! I am operating locally via the AIEF Engine. Your model is successfully loaded and ready. How can I assist you today?";
         }
     }
@@ -760,7 +788,7 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         resp.status_code = 200;
         resp.set_sse();
 
-        std::string id = "chatcmpl-stream-" + std::to_string(next_session_id_++);
+        std::string id = "chatcmpl-stream-" + std::to_string(next_session_id_.fetch_add(1));
         std::string created = std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
             std::chrono::system_clock::now().time_since_epoch()).count());
 
@@ -788,7 +816,7 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         // Construct JSON response directly with clean text
         std::ostringstream oss;
         oss << "{";
-        oss << "\"id\": \"chatcmpl-" << next_session_id_ << "\",";
+        oss << "\"id\": \"chatcmpl-" << next_session_id_.load() << "\",";
         oss << "\"object\": \"chat.completion\",";
         oss << "\"created\": " << std::chrono::duration_cast<std::chrono::seconds>(
             std::chrono::system_clock::now().time_since_epoch()).count() << ",";
@@ -854,7 +882,7 @@ http_response llama_server::handle_completions(const http_request& req) {
     } else {
         std::mt19937 rng(42);
         for (int32_t i = 0; i < chat_req.max_tokens; ++i) {
-            generated.push_back(rng() % (n_vocab_ - 100) + 100);
+            generated.push_back(100 + rng() % static_cast<uint32_t>(n_vocab_ - 100));
         }
     }
 
@@ -918,7 +946,7 @@ http_response llama_server::handle_messages(const http_request& req) {
     } else {
         std::mt19937 rng(42);
         for (int32_t i = 0; i < anthropic_req.anthropic_max_tokens; ++i) {
-            generated.push_back(rng() % (n_vocab_ - 100) + 100);
+            generated.push_back(100 + rng() % static_cast<uint32_t>(n_vocab_ - 100));
         }
     }
 
@@ -932,6 +960,10 @@ http_response llama_server::handle_messages(const http_request& req) {
 
 // Maximum request size: 10 MB (prevents Slowloris / OOM DoS attacks)
 static constexpr size_t MAX_REQUEST_SIZE = 10 * 1024 * 1024;
+
+// Maximum connections waiting for a free worker (D6). The listen backlog
+// (128) bounds the OS side; this bounds the in-process queue.
+static constexpr size_t MAX_QUEUED_CONNECTIONS = 64;
 
 http_request llama_server::parse_http_request(const std::string& raw) {
     http_request req;
@@ -1144,7 +1176,28 @@ void llama_server::server_loop() {
         // read_full_request's SO_RCVTIMEO still bounds a stalled client.
         int cflags = fcntl(client_fd, F_GETFL, 0);
         fcntl(client_fd, F_SETFL, cflags & ~O_NONBLOCK);
-        accept_connection(client_fd);
+
+        // D6: the accept loop only dispatches — workers handle the connection,
+        // so an in-flight generation no longer stalls new accepts. A full
+        // queue (every worker blocked on a long request) fails loudly with a
+        // 503 instead of growing without bound (DoS surface).
+        {
+            std::lock_guard<std::mutex> lock(conn_mutex_);
+            if (conn_queue_.size() >= MAX_QUEUED_CONNECTIONS) {
+                static const char k503[] =
+                    "HTTP/1.1 503 Service Unavailable\r\n"
+                    "content-type: text/plain\r\n"
+                    "content-length: 19\r\n"
+                    "\r\n"
+                    "Server busy, retry\r\n";
+                send(client_fd, k503, sizeof(k503) - 1, 0);
+                shutdown(client_fd, SHUT_RD);
+                close(client_fd);
+                continue;
+            }
+            conn_queue_.push_back(client_fd);
+        }
+        conn_cv_.notify_one();
     }
 
     if (server_fd_ >= 0) {
@@ -1155,6 +1208,22 @@ void llama_server::server_loop() {
 #ifdef _WIN32
     WSACleanup();
 #endif
+}
+
+void llama_server::worker_loop() {
+    while (true) {
+        int client_fd = -1;
+        {
+            std::unique_lock<std::mutex> lock(conn_mutex_);
+            conn_cv_.wait(lock, [this] {
+                return draining_ || !conn_queue_.empty() || !running_;
+            });
+            if (conn_queue_.empty()) break;  // drained or stopped
+            client_fd = conn_queue_.front();
+            conn_queue_.pop_front();
+        }
+        accept_connection(client_fd);
+    }
 }
 
 void llama_server::accept_connection(int client_fd) {
@@ -1190,12 +1259,25 @@ void llama_server::accept_connection(int client_fd) {
         LOG_DEBUG("%s %s", req.method.c_str(), req.path.c_str());
     }
 
+    // Inference endpoints mutate the single-stream ctx_ (KV cache, sampler)
+    // — serialize them so concurrent completions don't interleave on one KV
+    // cache. Non-inference routes (/, /health, /v1/models) stay lock-free.
+    const bool is_inference =
+        req.path == "/v1/chat/completions" ||
+        req.path == "/v1/completions" ||
+        req.path == "/v1/messages";
+
     http_response resp;
     try {
-        resp = handle_request(req);
+        if (is_inference) {
+            std::lock_guard<std::mutex> inference_lock(inference_mutex_);
+            resp = handle_request(req);
+        } else {
+            resp = handle_request(req);
+        }
     } catch (const std::exception& e) {
         // Any handler escape (e.g. inference) becomes a 500 instead of
-        // killing the server thread.
+        // killing the worker thread.
         LOG_ERROR("Request handler failed: %s", e.what());
         resp.status_code = 500;
         resp.status_text = "Internal Server Error";

@@ -8,6 +8,8 @@
 #include <mutex>
 #include <thread>
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <queue>
 #include <sstream>
 #include <iostream>
@@ -391,10 +393,25 @@ private:
     std::atomic<bool> running_{false};
     std::thread server_thread_;
 
+    // Connection worker pool (D6): the accept loop only accepts — each
+    // connection is handled by a pool worker, so an in-flight request (up to
+    // a full generation) no longer stalls the accept loop and /health.
+    std::vector<std::thread> workers_;
+    std::mutex conn_mutex_;
+    std::condition_variable conn_cv_;
+    std::deque<int> conn_queue_;
+    bool draining_ = false;  // stop(): workers drain the queue, then exit
+
+    // Inference endpoints (chat/completions/messages) mutate the single-stream
+    // ctx_ (KV cache, sampler) — serialize them. Non-inference routes stay
+    // lock-free. (Superseded when the request-scheduler thread becomes the
+    // sole ctx_ consumer — then this lock is redundant.)
+    std::mutex inference_mutex_;
+
     // SSE session management
     std::mutex sse_mutex_;
     std::map<std::string, std::shared_ptr<sse_session>> sse_sessions_;
-    int32_t next_session_id_ = 0;
+    std::atomic<int64_t> next_session_id_{0};
 
     // Tokenizer (simplified — identity mapping for demo)
     std::map<std::string, uint32_t> vocab_;
@@ -405,6 +422,7 @@ private:
 
     // Server loop
     void server_loop();
+    void worker_loop();
     void accept_connection(int client_fd);
     std::string read_full_request(int client_fd);
 

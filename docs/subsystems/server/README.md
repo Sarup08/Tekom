@@ -56,15 +56,15 @@ Embedded HTTP server exposing an OpenAI/Anthropic-compatible API on top of the r
 ### Request lifecycle
 
 1. `start_async()` loads the model (`llama_model::load()`), then `llama_model::load_tokenizer()` (so the server's `tokenize()`/`detokenize()` route through the real tokenizer), creates `llama_context` and `llama_scheduler`, then launches `server_loop()` on a dedicated thread. A vocab-size warning is emitted if the tokenizer vocab differs from `n_vocab`.
-2. `server_loop()` sets up a non-blocking `AF_INET`/SOCK_STREAM socket (`SO_REUSEADDR`, `listen(128)`), then loops `accept()`ing connections.
-3. `accept_connection()` → `read_full_request()` → `parse_http_request()`.
+2. `server_loop()` sets up a non-blocking `AF_INET`/SOCK_STREAM socket (`SO_REUSEADDR`, `listen(128)`), then loops `accept()`ing connections and enqueues each fd on a bounded queue (`MAX_QUEUED_CONNECTIONS` = 64 — a full queue answers `503` and closes, so a request flood can't grow the in-process queue without bound).
+3. A worker pool (`n_http_threads` workers, default 4) picks each fd: `accept_connection()` → `read_full_request()` → `parse_http_request()`. Inference endpoints (`/v1/chat/completions`, `/v1/completions`, `/v1/messages`) run under `inference_mutex_` (the `ctx_` is single-stream); every other route is lock-free, so `/health` responds promptly while a generation is in flight (D6).
 4. `handle_request()` → auth check → route → one of the `handle_*` methods → `resp.to_raw()` → `send()`.
 
 ### Networking (hand-rolled, no library)
 
 - **`read_full_request()`** — loops `recv()` until headers (`\r\n\r\n`) and a `Content-Length`-bounded body are present. Enforces `MAX_REQUEST_SIZE` both up front (a `Content-Length` over the cap is rejected as 413 before the body is read) and on the buffered size. Each `recv()` has a `SO_RCVTIMEO` deadline and the whole request a wall-clock deadline, so a stalled or drip-feeding client can't wedge the single-threaded accept loop. Negative `Content-Length` is rejected (it used to cast to `SIZE_MAX`). Any throw from the read/handler path becomes a 413/500 response instead of escaping the server thread.
 - **`parse_http_request()`** — splits request line → `method` + `path` (ignores HTTP version), parses header lines on `:`, extracts body after the header terminator.
-- Single-threaded accept loop: connections are handled synchronously in `accept_connection()`; `n_http_threads` and `parallel` config fields exist but are **not wired** into the current accept/generation path (`parallel` only sizes a `llama_scheduler` that the server never starts).
+- **Concurrent connections (D6):** the accept loop only accepts — each connection is handled by one of the `n_http_threads` pool workers (default 4) from the bounded queue; `stop()` closes queued fds, wakes the workers, and joins them (a worker mid-request finishes first). `parallel` sizes the `llama_scheduler` (request slots) — it is not started by the server yet (D6 follow-up).
 
 ### Routing
 
@@ -136,7 +136,7 @@ If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, gene
 
 ## Gaps / caveats
 
-- **No concurrency**: `n_http_threads` is unused and `parallel` only sizes a `llama_scheduler` the server never starts; the single accept loop handles requests synchronously.
+- **Inference is serialized, not batched**: concurrent completions queue on `inference_mutex_` (one generation at a time — the KV cache is single-stream); continuous batching is the D6 follow-up.
 - **Health check is trivial**: `/health` returns `200 "OK"` regardless of model/inference state.
 - **Real tokenizer now integrated**: `tokenize()`/`detokenize()` route through the model's `Tokenizer` when a model is loaded; the identity/hash tokenizer is retained only as a demo-mode fallback (no model). Remaining follow-ups: vocab-size mismatch is warned (not reconciled), and `llama_context::complete()` still hardcodes EOS as token 0.
 - **No timeout enforcement**: `timeout_seconds` is parsed but never applied to in-flight requests.
