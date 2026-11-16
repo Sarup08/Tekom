@@ -452,6 +452,9 @@ private:
 
     // Current positions for RoPE (set by prefill/decode, read by execute_attention)
     std::vector<int32_t> current_positions_;
+    // Current per-token KV slots (== batch seq_ids; D6 continuous batching).
+    // execute_attention stores K/V per slot and groups attention per slot.
+    std::vector<int32_t> current_seq_ids_;
 
     // ── Layer Execution ────────────────────────────────────────────────
 

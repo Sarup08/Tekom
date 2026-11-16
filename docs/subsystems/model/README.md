@@ -10,11 +10,11 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 | `src/model/llama_model.cpp` | GGUF / safetensors / format-detector loading, metadata extraction, architecture detection, tokenizer loading |
 | `include/tekom/model/llama_context.h` | `llama_context`, `llama_kv_cache_view`, `llama_batch`, `llama_sampler`, `llama_sampling_params`, `llama_token_data`, `llama_seq_stats` |
 | `src/model/llama_context.cpp` | All three classes above — KV cache, forward pass, sampling, RoPE, **and** `llama_scheduler` |
-| `include/tekom/model/llama_scheduler.h` | `llama_scheduler` interface, `llama_request`, `request_type`, `prefill_state` |
+| `include/tekom/model/llama_scheduler.h` | `llama_scheduler` interface, `llama_request`, `request_type` |
 | `include/tekom/model/model_graph.h` | `ModelGraph` + spec types (`EmbedSpec`, `LayerSpec`, `AttentionSpec`, `FFNSpec`, `RopeSpec`, `NormSpec`, `HeadSpec`) — the typed layer stack the executor runs as |
 | `include/tekom/model/model_graph_builder.h` + `src/model/model_graph_builder.cpp` | `build_model_graph()` — builds a `ModelGraph` from GGUF metadata + tensor presence (QK-norm, attention gate, shortconv, head_dim, YaRN params) |
 
-> Note: `llama_scheduler` is **declared** in `llama_scheduler.h` but **implemented** in `llama_context.cpp` (lines 946–1104). There is no separate `llama_scheduler.cpp`.
+> Note: `llama_scheduler` is **declared** in `llama_scheduler.h` but **implemented** in `llama_context.cpp` (lines 1049–1310). There is no separate `llama_scheduler.cpp`.
 
 ## Build
 
@@ -63,7 +63,9 @@ Model loading, the KV cache + inference context, token sampling, and the batched
                                           │  shared_ptr
                                           ▼
   llama_scheduler ── submit()/start()/step()/stop()
-   queue → active (≤ n_parallel slots) → process_prefill/process_decode/COMPLETE
+   queue → admit (≤ n_parallel KV slots, priority) → prefill into slot
+   → sample per request → ONE batched decode (one token per slot)
+   → EOS/n_predict: callback + free slot
    scheduler_loop thread: step() every 1 ms
 ```
 
@@ -141,23 +143,26 @@ MiniCPM5: 16×128=2048 ≠ 1536).
 - `accept()` — pushes token to history and applies repetition penalty (`penalty_repeat`, `penalty_range`) by rescaling matching logits. (The grammar state is committed in `sample()`, so `accept()` no longer touches it.)
 - PRNG: `rng_next()` is a xorshift64; seeded from `temperature > 0 ? 42 : 0`.
 
-## llama_scheduler — batched inference
+## llama_scheduler — continuous batching
 
-`llama_scheduler` (declared `llama_scheduler.h`, implemented in `llama_context.cpp`):
-- `request_type`: `PREFILL`, `DECODE`, `COMPLETE`.
+`llama_scheduler` (declared `llama_scheduler.h`, implemented in `llama_context.cpp`) runs true continuous batching (D6, P3): up to `n_parallel` requests in flight, each with its own KV-cache slot, sampled and decoded together in ONE pass per step.
+- `request_type`: `PREFILL`, `DECODE`, `COMPLETE`. Only `COMPLETE` is driven by the server; `step()` treats every admitted request uniformly (prompt → prefill → autoregressive decode) — the type is kept for API compatibility.
 - `submit()` queues a `llama_request` and returns `false` (without queueing) once the scheduler is stopped; `start()` launches a `scheduler_loop()` worker thread (`step()` every 1 ms); `is_running()` reports the loop state; `stop()` joins the thread, then drains any remaining queued requests through their `error_callback` (so promise-based waiters — e.g. the server's HTTP workers — never hang on a shutdown).
-- `step()` — admits queued → active up to `n_parallel_` slots, priority-ordered (`llama_request::priority` desc, FIFO among ties; the queue is a `std::priority_queue`), then dispatches:
-  - `PREFILL` → `process_prefill()` (chunked `ctx_->encode()`; TTFT tracked).
-  - `DECODE` → `process_decode()` (single-token `ctx_->decode()` + `sampler.sample()`; ITL tracked).
-  - `COMPLETE` → `ctx_->complete()` directly, then fires the request callback. The server's inference endpoints submit `COMPLETE` requests and block on a promise-backed callback — the scheduler thread is the sole `ctx_` consumer (D6).
+- `step()` —
+  1. **Admit** queued → active up to `min(n_parallel_, kv_slots)`, priority-ordered (`llama_request::priority` desc, FIFO among ties; the queue is a `std::priority_queue`). Each request gets its own KV slot (its `seq_id` if in range, else the first free slot) and a persistent `llama_sampler` (penalty/grammar state survives across steps). Its prompt is prefilled into the slot's KV rows via `ctx_->encode()` (TTFT tracked). A prompt that doesn't fit the KV pool settles that request via `error_callback` ("KV cache full …") and the loop survives.
+  2. **Sample + one batched decode**: each active request samples one token (EOS / `n_predict` ends it), and all pending tokens go through a SINGLE `ctx_->decode()` call — one row per request, at its own position and slot. The executor stores K/V per (slot, pos) and groups attention per slot, so concurrent sequences never attend across each other.
+  3. **Finish**: completed requests fire their callback with the generated tokens and free their KV slot (`clear_slot`); a failed decode step error-settles the pending requests the same way.
+- The server's inference endpoints submit requests and block on a promise-backed callback — the scheduler thread is the sole `ctx_` consumer (D6).
 - Tracks avg TTFT/ITL; `handle_sigint()` is a stub (prints a message, does nothing).
+- **KV slots** (`llama_kv_cache_view`): per-slot block tables over one shared on-demand physical block pool. The pool preallocates ONE slot's worth (the historical single-stream footprint) and grows to `n_slots × blocks-per-slot` on demand; exhaustion returns -1 and the executor throws (fail-loud). `llama_context(model, ctx_size, n_slots)` sizes it — the server passes `config.parallel`.
+- Pinned by `model_test_continuous_batching`: two concurrent requests at temp 0 are token-identical to the same two runs serial (Metal + CPU); slots stay isolated across sequential reuse; exhaustion fails loud without killing the loop.
 
 ## Integration
 
 - **Server** (`server/README.md`): `llama_server` owns `llama_model` + `llama_context` + `llama_scheduler`; inference handlers submit `COMPLETE` requests to the scheduler (started at model load) and block on promise-backed callbacks — the scheduler thread is the sole `ctx_` consumer.
 - **Runtime** (`runtime/README.md`): `TransformerExecutor` (created inside `llama_context`) is the actual compute; `WeightDispatcher` applies the graph's `name_map` (GGUF names → executor names).
 - **Grammar** (`grammar/README.md`): `tekom::gbnf::grammar` — the GBNF parser + NFA matcher behind `apply_grammar()` (B4).
-- **Tests**: `model_test_sampling` (sampling), `model_test_gbnf_grammar` (GBNF parser/engine + constrained sampling), `model_test_model_metadata` (loading), `model_test_inference_e2e` (context), `test_real_model` (integration, manual).
+- **Tests**: `model_test_sampling` (sampling), `model_test_gbnf_grammar` (GBNF parser/engine + constrained sampling), `model_test_model_metadata` (loading), `model_test_inference_e2e` (context), `model_test_continuous_batching` (D6-P3: batched-vs-serial token identity, slot isolation, exhaustion), `test_real_model` (integration, manual).
 
 ## Gaps / caveats
 
@@ -165,13 +170,12 @@ MiniCPM5: 16×128=2048 ≠ 1536).
 - **Per-block GQA / SSM arrays are scalarized**: LFM2.5's `attention.head_count_kv` is a per-block array `[0,0,8,0,0,8,…]` (10 SSM-only blocks + 6 attention blocks). `extract_metadata` takes the max (8) so the KV cache is sized for the largest block; SSM-only blocks will produce degraded output (the executor has no SSM sublayer). This is a known architectural limitation, not a parser bug.
 - **Per-arch name renames are data, and the list is small**: `ModelGraph::name_map` (filled by the builder; applied by the dispatcher after the `.weight` strip, with block-relative suffix matching for `blk.<i>.*` tensors) currently holds the base rule `tok_embeddings` → `token_embd` plus the GPT-2 spellings (`position_embd` → `position_embeddings`, norm biases `X.bias` → `X_b`). A GGUF whose embedding tensor uses any other name (e.g. the `qwen35`-arch files) loads every other weight but the executor throws `Token embedding weights not loaded` — add a `name_map` entry in the builder for that arch.
 - **Placeholder logits are demo/degenerate-only (A2)**: `forward_pass`/`decode` return all-zero logits only when the executor is unavailable. Since A2, a loaded model whose executor fails to initialize throws at context construction (fail-loud), so a broken real model no longer silently "works" and `complete()` can no longer sample uniform pseudo-output from a failed load — only a no-content (n_layer 0, no tensors) context still degrades to placeholder logits.
-- **Grammar is not enforced on the scheduler `DECODE` path**: `llama_scheduler::process_decode` builds a fresh `llama_sampler` per step, so a grammar's match state cannot persist there. The server routes everything through the scheduler's `COMPLETE` path (each request runs `ctx_->complete()`, which carries one sampler for the whole request), so all live server traffic is constrained correctly; the scheduler `DECODE` path is not driven by the loop in practice anyway (see below).
+- **Grammar state persists on the scheduler path** (resolved by D6-P3): each admitted request carries ONE `llama_sampler` for its whole lifetime (admission → completion), so repetition-penalty and GBNF grammar state survive across decode steps — the old per-step fresh sampler (and its state loss) is gone.
 - **GBNF token elements unsupported**: `<[id]>` / `<name>` grammar elements (token-id based, from llama.cpp's grammar parser) throw at parse time — tekom's GBNF core is text-based. Lazy grammar triggers (`root` variants that switch mid-generation) and prompt prefilling of user grammars are also not implemented (user grammars are not prefilled, matching the reference).
 - **RoPE math** (resolved by D4, 2026-11-15): the executor's host `build_rope_freqs` builds the per-pair freqs + mscale table from the graph's `RopeSpec` (standard/NTK/YaRN; pinned by `rope_yarn_numerical`, standard scaling bit-identical to pre-YaRN) and the backends only do cos/sin + rotation. The CPU `dispatch_yarn_rope` is bit-identical to the host loop; the Metal kernel is verified to 1e-4 by `runtime_test_rope_backend`, and the llama path runs it whenever the backend advertises `yarn_rope` (the MiniCPM5-1B-Q8_0 40-token-greedy real-model A/B is token-identical pre- and post-change — top-8 logits agree to ≤6e-5, both binaries memory-watched).
 - **CUDA RoPE**: the old `yarn_rope_kernel` (cross-rotated Q and K element-wise, `base^(-dim/head_dim)` per dimension) was broken and was removed (D4). CUDA no longer advertises the `yarn_rope` capability and its `dispatch_yarn_rope` throws — the executor's host `apply_rope` fallback is used instead.
 - **Metal flash-attention layout (fixed 2026-11-01)**: `flash_attention_v2` indexed head-major `[b, H, seq, dim]` while the executor builds token-major `[b, seq, H, dim]` buffers — coincident only at `seq_q==1 && seq_k==1`, so prefill and multi-token decode were wrong on Metal (MiniCPM5-1B multi-token output needed both this fix and the consecutive-pair RoPE convention above). The kernel now mirrors the CPU reference (token-major) with the causal mask on logical positions, and the contract is pinned by `flash_attention_token_major_contract` in `tests/core/test_transformer_executor.cpp` (numeric CPU parity).
-- **Scheduler is CPU-only and one-request-at-a-time**: `scheduler_loop` runs admitted requests sequentially — `step()` calls `ctx_->complete()` synchronously per `COMPLETE` request, so up to `n_parallel_` requests are admitted but executed one at a time (the KV cache is single-stream). The `PREFILL`/`DECODE` interleaving in the class doc comment ("dual-batch interleaving", "async CPU-GPU double-buffering") is **not** implemented — only the `COMPLETE` path is driven by the loop (by the server, D6); `PREFILL`/`DECODE` are not. True continuous batching (multiple requests in one pass) is the D6(P3) follow-up.
-- **`schedule_step()` declared, not defined** in `llama_scheduler.h` — referenced in the header but never implemented.
+- **Continuous batching is per-slot-group, not a varlen kernel** (D6-P3): `execute_attention` groups the batch's tokens by slot and runs the EXISTING single-stream flash-attention dispatch once per group (staging that slot's KV rows). One group — every single-stream prefill/decode — takes the byte-identical direct path; multi-slot groups gather/scatter Q and output around staging. `ponytail` ceiling: `B × KV` staging memcpys per layer for `B` concurrent slots. Upgrade path: one varlen flash-attention kernel (per-query slot/length descriptors) — not needed until `B` is large enough to matter.
+- **KV pool is shared, not per-slot-reserved**: the `n_slots × blocks-per-slot` pool is one on-demand pool, so a single long sequence can grow past its own nominal block budget as long as the pool has headroom (a sibling request that is not yet active leaves blocks free). Exhaustion still fails loud ("KV cache full"). Per-slot hard caps would be the upgrade if that over-commit is ever a problem.
 - **`handle_sigint` does nothing** beyond printing a message.
 - **`llama_scheduler` impl lives in `llama_context.cpp`**, which is unusual and makes the two files tightly coupled.
-- **No continuous-batching prefill**: `process_prefill` runs the whole prompt in one `encode()` call and marks complete immediately; the `prefill_states_` chunking (`chunk_idx`) is set up but not iterated across `step()` calls.

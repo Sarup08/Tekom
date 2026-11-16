@@ -198,12 +198,16 @@ class llama_kv_cache_view {
 public:
     llama_kv_cache_view(int32_t n_layer = 1, int32_t n_head_kv = 1,
                         int32_t head_dim = 128, int32_t max_tokens = 4096,
-                        int32_t block_size = 16);
+                        int32_t block_size = 16, int32_t n_slots = 1);
     ~llama_kv_cache_view();
 
     /**
-     * @brief Allocate a new KV cache block.
-     * @return Block index, or -1 if cache is full
+     * @brief Allocate a new KV cache block from the shared pool.
+     *
+     * The pool starts preallocated with one slot's worth of blocks and grows
+     * on demand up to n_slots * ceil(max_tokens/block_size) (D6 continuous
+     * batching); growth is bounded and exhaustion returns -1.
+     * @return Block index, or -1 if the pool is exhausted
      */
     int32_t alloc_block();
 
@@ -222,30 +226,40 @@ public:
      */
     void dec_ref(int32_t block_idx);
 
-    /**
-     * @brief Store one token's keys (FP32, [n_head_kv][head_dim]) at this
-     *        layer, quantized to the cache type.
-     */
-    void store_key(int32_t token_idx, int32_t layer, const float* src);
+    // ── Slot-aware access (D6 continuous batching) ──────────────────────
+    // Each slot is an independent sequence with its own block table; all
+    // physical blocks come from one shared on-demand pool. The overloads
+    // WITHOUT a `slot` argument are slot 0 — the historical single-stream
+    // API (bit-identical behavior).
 
     /**
-     * @brief Store one token's values (FP32, [n_head_kv][head_dim]) at this
-     *        layer, quantized to the cache type.
+     * @brief Store one token's keys (FP32, [n_head_kv][head_dim]) at this
+     *        layer in `slot`, quantized to the cache type.
      */
-    void store_value(int32_t token_idx, int32_t layer, const float* src);
+    void store_key(int32_t slot, int32_t token_idx, int32_t layer, const float* src);
+    void store_key(int32_t token_idx, int32_t layer, const float* src) {
+        store_key(0, token_idx, layer, src);
+    }
+
+    void store_value(int32_t slot, int32_t token_idx, int32_t layer, const float* src);
+    void store_value(int32_t token_idx, int32_t layer, const float* src) {
+        store_value(0, token_idx, layer, src);
+    }
 
     /**
      * @brief Load one token's keys (cache type -> FP32, [n_head_kv][head_dim]).
      * @return false (dst untouched) if the token has no cache entry, e.g. a
      *         sparse prefix position — mirroring the old null key_ptr behavior.
      */
-    bool load_key(int32_t token_idx, int32_t layer, float* dst) const;
+    bool load_key(int32_t slot, int32_t token_idx, int32_t layer, float* dst) const;
+    bool load_key(int32_t token_idx, int32_t layer, float* dst) const {
+        return load_key(0, token_idx, layer, dst);
+    }
 
-    /**
-     * @brief Load one token's values (cache type -> FP32, [n_head_kv][head_dim]).
-     * @return false (dst untouched) if the token has no cache entry.
-     */
-    bool load_value(int32_t token_idx, int32_t layer, float* dst) const;
+    bool load_value(int32_t slot, int32_t token_idx, int32_t layer, float* dst) const;
+    bool load_value(int32_t token_idx, int32_t layer, float* dst) const {
+        return load_value(0, token_idx, layer, dst);
+    }
 
     /**
      * @brief Pointer to one token's cached keys in CACHE-TYPE storage
@@ -256,36 +270,36 @@ public:
      * The quantized-KV attention path (D3) copies these rows into one compact
      * staging buffer so the attention kernel can dequant on the fly.
      */
-    const uint8_t* raw_key_row(int32_t token_idx, int32_t layer) const;
+    const uint8_t* raw_key_row(int32_t slot, int32_t token_idx, int32_t layer) const;
+    const uint8_t* raw_key_row(int32_t token_idx, int32_t layer) const {
+        return raw_key_row(0, token_idx, layer);
+    }
 
-    /**
-     * @brief Pointer to one token's cached values in CACHE-TYPE storage.
-     * @return nullptr if the token has no cache entry.
-     */
-    const uint8_t* raw_value_row(int32_t token_idx, int32_t layer) const;
+    const uint8_t* raw_value_row(int32_t slot, int32_t token_idx, int32_t layer) const;
+    const uint8_t* raw_value_row(int32_t token_idx, int32_t layer) const {
+        return raw_value_row(0, token_idx, layer);
+    }
 
-    /**
-     * @brief Get the block table entry for a token index.
-     */
-    int32_t block_table_entry(int32_t token_idx) const;
+    int32_t block_table_entry(int32_t slot, int32_t token_idx) const;
+    int32_t block_table_entry(int32_t token_idx) const {
+        return block_table_entry(0, token_idx);
+    }
 
-    /**
-     * @brief Set block table entry for a token index.
-     */
+    void set_block_table_entry(int32_t slot, int32_t token_idx, int32_t block_idx);
     void set_block_table_entry(int32_t token_idx, int32_t block_idx) {
-        if (token_idx >= 0 && token_idx < static_cast<int32_t>(block_table_.size())) {
-            block_table_[token_idx] = block_idx;
-        }
+        set_block_table_entry(0, token_idx, block_idx);
+    }
+
+    void set_block_offset(int32_t slot, int32_t token_idx, int32_t offset);
+    void set_block_offset(int32_t token_idx, int32_t offset) {
+        set_block_offset(0, token_idx, offset);
     }
 
     /**
-     * @brief Set block offset for a token index.
+     * @brief Free every block `slot` owns and clear its block table/offsets.
+     *        Called when a sequence finishes (frees its KV for other slots).
      */
-    void set_block_offset(int32_t token_idx, int32_t offset) {
-        if (token_idx >= 0 && token_idx < static_cast<int32_t>(block_offsets_.size())) {
-            block_offsets_[token_idx] = offset;
-        }
-    }
+    void clear_slot(int32_t slot);
 
     /**
      * @brief Get number of free blocks.
@@ -293,9 +307,14 @@ public:
     int32_t free_blocks() const { return static_cast<int32_t>(free_list_.size()); }
 
     /**
-     * @brief Get total number of blocks.
+     * @brief Get per-slot capacity in blocks.
      */
     int32_t total_blocks() const { return total_blocks_; }
+
+    /**
+     * @brief Get the number of slots (independent sequences).
+     */
+    int32_t n_slots() const { return n_slots_; }
 
     /**
      * @brief Get block size (tokens per block).
@@ -303,7 +322,7 @@ public:
     int32_t block_size() const { return block_size_; }
 
     /**
-     * @brief Get total capacity in tokens.
+     * @brief Get per-slot capacity in tokens.
      */
     int32_t capacity_tokens() const { return total_blocks_ * block_size_; }
 
@@ -318,7 +337,7 @@ public:
     size_t memory_used_bytes() const;
 
     /**
-     * @brief Get total memory allocated in bytes.
+     * @brief Get total memory of the pool (all slots at capacity).
      */
     size_t memory_total_bytes() const;
 
@@ -376,23 +395,27 @@ private:
     int32_t n_head_kv_;
     int32_t head_dim_;
     int32_t block_size_;
-    int32_t total_blocks_;
+    int32_t n_slots_;
+    int32_t total_blocks_; // blocks per slot
+    int32_t pool_cap_;     // n_slots_ * total_blocks_ — max physical blocks
     std::string cache_type_name_;
     QuantType cache_quant_type_;
 
-    std::vector<std::shared_ptr<llama_kv_block>> blocks_;
+    std::vector<std::shared_ptr<llama_kv_block>> blocks_; // shared pool (on demand)
     std::vector<int32_t> free_list_;
-    std::vector<int32_t> block_table_; // token_idx -> block index
-    std::vector<int32_t> block_offsets_; // token_idx -> offset within block
+    std::vector<std::vector<int32_t>> block_table_; // [slot][pos] -> block index
+    std::vector<std::vector<int32_t>> block_offsets_; // [slot][pos] -> offset in block
 
     int32_t next_block_idx_ = 0;
 
     // Bytes of one physical block of key (or value): block_size tokens
     size_t kv_bytes_per_block() const;
     // Bounds check shared by store_*/load_*
-    bool kv_ptr_in_range(int32_t token_idx, int32_t layer) const;
+    bool kv_ptr_in_range(int32_t slot, int32_t token_idx, int32_t layer) const;
     // Byte offset of (offset-within-block, layer) inside one block's data
     size_t kv_block_base(int32_t offset, int32_t layer) const;
+    // Append one zeroed, freed block to the pool and its free list
+    void push_free_block();
 };
 
 /**
@@ -436,7 +459,10 @@ struct llama_seq_stats {
  */
 class llama_context {
 public:
-    llama_context(std::shared_ptr<llama_model> model, int32_t ctx_size);
+    // n_slots sizes the paged KV cache for continuous batching (D6): one
+    // block table per concurrent sequence. 1 (default) = single-stream.
+    llama_context(std::shared_ptr<llama_model> model, int32_t ctx_size,
+                  int32_t n_slots = 1);
     ~llama_context();
 
     /**

@@ -38,32 +38,44 @@ static QuantType kv_cache_type_from_name(const std::string& name) {
 
 llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
                                           int32_t head_dim, int32_t max_tokens,
-                                          int32_t block_size)
+                                          int32_t block_size, int32_t n_slots)
     : n_layer_(n_layer), n_head_kv_(n_head_kv), head_dim_(head_dim),
-      block_size_(block_size), cache_type_name_("f32"), cache_quant_type_(QuantType::FP32) {
+      block_size_(block_size), n_slots_(1), total_blocks_(0), pool_cap_(0),
+      cache_type_name_("f32"), cache_quant_type_(QuantType::FP32) {
     if (n_layer <= 0) n_layer = 1;
     if (n_head_kv <= 0) n_head_kv = 1;
     if (head_dim <= 0) head_dim = 128;
     if (max_tokens <= 0) max_tokens = 4096;
     if (block_size <= 0) block_size = 16;
+    if (n_slots <= 0) n_slots = 1;
+    n_slots_ = n_slots;
     total_blocks_ = (max_tokens + block_size - 1) / block_size;
+    pool_cap_ = n_slots_ * total_blocks_;
 
-    size_t kv_per_block = kv_bytes_per_block();
+    block_table_.assign(static_cast<size_t>(n_slots_),
+                        std::vector<int32_t>(static_cast<size_t>(max_tokens), -1));
+    block_offsets_.assign(static_cast<size_t>(n_slots_),
+                          std::vector<int32_t>(static_cast<size_t>(max_tokens), 0));
 
-    blocks_.resize(static_cast<size_t>(total_blocks_));
-    block_table_.resize(static_cast<size_t>(max_tokens), -1);
-    block_offsets_.resize(static_cast<size_t>(max_tokens), 0);
-
-    for (size_t i = 0; i < static_cast<size_t>(total_blocks_); ++i) {
-        blocks_[i] = std::make_shared<llama_kv_block>();
-        blocks_[i]->key.assign(kv_per_block, 0);
-        blocks_[i]->value.assign(kv_per_block, 0);
-        // Start in the free pool: mark freed so used_blocks() counts them as
-        // available. alloc_block() clears the flag when a block is assigned.
-        blocks_[i]->freed = true;
-        blocks_[i]->ref_count = 0;
-        free_list_.push_back(static_cast<int32_t>(i));
+    // Preallocate ONE slot's worth of blocks — the historical footprint.
+    // Extra slots draw from the shared pool on demand (push_free_block in
+    // alloc_block), bounded by pool_cap_.
+    for (int32_t i = 0; i < total_blocks_; ++i) {
+        push_free_block();
     }
+}
+
+void llama_kv_cache_view::push_free_block() {
+    size_t per_block = kv_bytes_per_block();
+    auto block = std::make_shared<llama_kv_block>();
+    block->key.assign(per_block, 0);
+    block->value.assign(per_block, 0);
+    // Start in the free pool: mark freed so used_blocks() counts it as
+    // available. alloc_block() clears the flag when a block is assigned.
+    block->freed = true;
+    block->ref_count = 0;
+    blocks_.push_back(std::move(block));
+    free_list_.push_back(static_cast<int32_t>(blocks_.size() - 1));
 }
 
 llama_kv_cache_view::~llama_kv_cache_view() {
@@ -100,7 +112,10 @@ size_t llama_kv_cache_view::kv_block_base(int32_t offset, int32_t layer) const {
 
 int32_t llama_kv_cache_view::alloc_block() {
     if (free_list_.empty()) {
-        return -1;
+        if (static_cast<int32_t>(blocks_.size()) >= pool_cap_) {
+            return -1;  // pool exhausted (every slot at capacity) — caller throws
+        }
+        push_free_block();  // bounded on-demand pool growth (D6)
     }
     int32_t block_idx = free_list_.back();
     free_list_.pop_back();
@@ -142,13 +157,31 @@ void llama_kv_cache_view::dec_ref(int32_t block_idx) {
     }
 }
 
-// Shared bounds check for store_*/load_*: token and layer must be in
+// Shared bounds check for store_*/load_*: slot, token and layer must be in
 // range and the token's block must be a valid, non-negative index.
-bool llama_kv_cache_view::kv_ptr_in_range(int32_t token_idx, int32_t layer) const {
-    if (token_idx < 0 || token_idx >= static_cast<int32_t>(block_table_.size())) return false;
+bool llama_kv_cache_view::kv_ptr_in_range(int32_t slot, int32_t token_idx, int32_t layer) const {
+    if (slot < 0 || slot >= n_slots_) return false;
+    const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    if (token_idx < 0 || token_idx >= static_cast<int32_t>(table.size())) return false;
     if (layer < 0 || layer >= n_layer_) return false;
-    int32_t block_idx = block_table_[token_idx];
-    return block_idx >= 0 && block_idx < total_blocks_;
+    int32_t block_idx = table[static_cast<size_t>(token_idx)];
+    return block_idx >= 0 && block_idx < static_cast<int32_t>(blocks_.size());
+}
+
+void llama_kv_cache_view::set_block_table_entry(int32_t slot, int32_t token_idx, int32_t block_idx) {
+    if (slot < 0 || slot >= n_slots_) return;
+    std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    if (token_idx >= 0 && token_idx < static_cast<int32_t>(table.size())) {
+        table[static_cast<size_t>(token_idx)] = block_idx;
+    }
+}
+
+void llama_kv_cache_view::set_block_offset(int32_t slot, int32_t token_idx, int32_t offset) {
+    if (slot < 0 || slot >= n_slots_) return;
+    std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
+    if (token_idx >= 0 && token_idx < static_cast<int32_t>(offsets.size())) {
+        offsets[static_cast<size_t>(token_idx)] = offset;
+    }
 }
 
 void llama_kv_cache_view::set_cache_type(const std::string& type) {
@@ -166,14 +199,16 @@ void llama_kv_cache_view::set_cache_type(const std::string& type) {
     }
 }
 
-void llama_kv_cache_view::store_key(int32_t token_idx, int32_t layer, const float* src) {
-    if (!kv_ptr_in_range(token_idx, layer)) {
-        throw std::runtime_error("store_key: out of range (token=" + std::to_string(token_idx) +
-            ", layer=" + std::to_string(layer) + ")");
+void llama_kv_cache_view::store_key(int32_t slot, int32_t token_idx, int32_t layer, const float* src) {
+    if (!kv_ptr_in_range(slot, token_idx, layer)) {
+        throw std::runtime_error("store_key: out of range (slot=" + std::to_string(slot) +
+            ", token=" + std::to_string(token_idx) + ", layer=" + std::to_string(layer) + ")");
     }
+    const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
     QuantLayout layout = quant_layout(cache_quant_type_);
-    uint8_t* dst = blocks_[block_table_[token_idx]]->key.data() +
-                   kv_block_base(block_offsets_[token_idx], layer);
+    uint8_t* dst = blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->key.data() +
+                   kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
         for (int64_t i = 0; i < n; ++i) {
@@ -189,14 +224,16 @@ void llama_kv_cache_view::store_key(int32_t token_idx, int32_t layer, const floa
     }
 }
 
-void llama_kv_cache_view::store_value(int32_t token_idx, int32_t layer, const float* src) {
-    if (!kv_ptr_in_range(token_idx, layer)) {
-        throw std::runtime_error("store_value: out of range (token=" + std::to_string(token_idx) +
-            ", layer=" + std::to_string(layer) + ")");
+void llama_kv_cache_view::store_value(int32_t slot, int32_t token_idx, int32_t layer, const float* src) {
+    if (!kv_ptr_in_range(slot, token_idx, layer)) {
+        throw std::runtime_error("store_value: out of range (slot=" + std::to_string(slot) +
+            ", token=" + std::to_string(token_idx) + ", layer=" + std::to_string(layer) + ")");
     }
+    const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
     QuantLayout layout = quant_layout(cache_quant_type_);
-    uint8_t* dst = blocks_[block_table_[token_idx]]->value.data() +
-                   kv_block_base(block_offsets_[token_idx], layer);
+    uint8_t* dst = blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->value.data() +
+                   kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
         for (int64_t i = 0; i < n; ++i) {
@@ -212,11 +249,13 @@ void llama_kv_cache_view::store_value(int32_t token_idx, int32_t layer, const fl
     }
 }
 
-bool llama_kv_cache_view::load_key(int32_t token_idx, int32_t layer, float* dst) const {
-    if (!kv_ptr_in_range(token_idx, layer)) return false;  // sparse prefix: no entry
+bool llama_kv_cache_view::load_key(int32_t slot, int32_t token_idx, int32_t layer, float* dst) const {
+    if (!kv_ptr_in_range(slot, token_idx, layer)) return false;  // sparse prefix: no entry
+    const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
     QuantLayout layout = quant_layout(cache_quant_type_);
-    const uint8_t* src = blocks_[block_table_[token_idx]]->key.data() +
-                         kv_block_base(block_offsets_[token_idx], layer);
+    const uint8_t* src = blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->key.data() +
+                         kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
         for (int64_t i = 0; i < n; ++i) {
@@ -232,11 +271,13 @@ bool llama_kv_cache_view::load_key(int32_t token_idx, int32_t layer, float* dst)
     return true;
 }
 
-bool llama_kv_cache_view::load_value(int32_t token_idx, int32_t layer, float* dst) const {
-    if (!kv_ptr_in_range(token_idx, layer)) return false;  // sparse prefix: no entry
+bool llama_kv_cache_view::load_value(int32_t slot, int32_t token_idx, int32_t layer, float* dst) const {
+    if (!kv_ptr_in_range(slot, token_idx, layer)) return false;  // sparse prefix: no entry
+    const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
     QuantLayout layout = quant_layout(cache_quant_type_);
-    const uint8_t* src = blocks_[block_table_[token_idx]]->value.data() +
-                         kv_block_base(block_offsets_[token_idx], layer);
+    const uint8_t* src = blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->value.data() +
+                         kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
         for (int64_t i = 0; i < n; ++i) {
@@ -252,26 +293,48 @@ bool llama_kv_cache_view::load_value(int32_t token_idx, int32_t layer, float* ds
     return true;
 }
 
-const uint8_t* llama_kv_cache_view::raw_key_row(int32_t token_idx, int32_t layer) const {
-    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;  // sparse prefix: no entry
-    return blocks_[block_table_[token_idx]]->key.data() +
-           kv_block_base(block_offsets_[token_idx], layer);
+const uint8_t* llama_kv_cache_view::raw_key_row(int32_t slot, int32_t token_idx, int32_t layer) const {
+    if (!kv_ptr_in_range(slot, token_idx, layer)) return nullptr;  // sparse prefix: no entry
+    const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
+    return blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->key.data() +
+           kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
 }
 
-const uint8_t* llama_kv_cache_view::raw_value_row(int32_t token_idx, int32_t layer) const {
-    if (!kv_ptr_in_range(token_idx, layer)) return nullptr;  // sparse prefix: no entry
-    return blocks_[block_table_[token_idx]]->value.data() +
-           kv_block_base(block_offsets_[token_idx], layer);
+const uint8_t* llama_kv_cache_view::raw_value_row(int32_t slot, int32_t token_idx, int32_t layer) const {
+    if (!kv_ptr_in_range(slot, token_idx, layer)) return nullptr;  // sparse prefix: no entry
+    const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
+    return blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->value.data() +
+           kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
 }
 
-int32_t llama_kv_cache_view::block_table_entry(int32_t token_idx) const {
-    if (token_idx < 0 || token_idx >= static_cast<int32_t>(block_table_.size())) return -1;
-    return block_table_[token_idx];
+int32_t llama_kv_cache_view::block_table_entry(int32_t slot, int32_t token_idx) const {
+    if (slot < 0 || slot >= n_slots_) return -1;
+    const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    if (token_idx < 0 || token_idx >= static_cast<int32_t>(table.size())) return -1;
+    return table[static_cast<size_t>(token_idx)];
+}
+
+void llama_kv_cache_view::clear_slot(int32_t slot) {
+    if (slot < 0 || slot >= n_slots_) return;
+    std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    // Free each distinct block the slot owns (v1: no cross-slot sharing —
+    // the scheduler assigns one block table per sequence). A block already
+    // freed earlier in this pass is skipped via its freed flag.
+    for (size_t t = 0; t < table.size(); ++t) {
+        int32_t b = table[t];
+        table[t] = -1;
+        if (b < 0 || blocks_[static_cast<size_t>(b)]->freed) continue;
+        free_block(b);
+    }
+    std::fill(block_offsets_[static_cast<size_t>(slot)].begin(),
+              block_offsets_[static_cast<size_t>(slot)].end(), 0);
 }
 
 int32_t llama_kv_cache_view::used_blocks() const {
     int32_t count = 0;
-    for (int32_t i = 0; i < total_blocks_; ++i) {
+    for (size_t i = 0; i < blocks_.size(); ++i) {
         if (!blocks_[i]->freed) count++;
     }
     return count;
@@ -282,7 +345,7 @@ size_t llama_kv_cache_view::memory_used_bytes() const {
 }
 
 size_t llama_kv_cache_view::memory_total_bytes() const {
-    return static_cast<size_t>(total_blocks_) * 2 * kv_bytes_per_block();
+    return static_cast<size_t>(pool_cap_) * 2 * kv_bytes_per_block();
 }
 
 void llama_kv_cache_view::clear() {
@@ -293,44 +356,51 @@ void llama_kv_cache_view::clear() {
         block->ref_count = 1;
     }
     free_list_.clear();
-    for (int32_t i = 0; i < total_blocks_; ++i) {
-        free_list_.push_back(i);
+    for (size_t i = 0; i < blocks_.size(); ++i) {
+        free_list_.push_back(static_cast<int32_t>(i));
     }
-    std::fill(block_table_.begin(), block_table_.end(), -1);
-    std::fill(block_offsets_.begin(), block_offsets_.end(), 0);
+    for (auto& table : block_table_) {
+        std::fill(table.begin(), table.end(), -1);
+    }
+    for (auto& offsets : block_offsets_) {
+        std::fill(offsets.begin(), offsets.end(), 0);
+    }
     next_block_idx_ = 0;
 }
 
 bool llama_kv_cache_view::defrag(float threshold) {
     // Simple defragmentation: move all used blocks to the front. Tokens map to
-    // blocks via block_table_, so every move must remap the tokens that point
-    // at the source slot (they now live at the destination slot).
-    std::vector<int32_t> remap(static_cast<size_t>(total_blocks_), -1);
+    // blocks via the per-slot block tables, so every move must remap the tokens
+    // that point at the source block (they now live at the destination block).
+    int32_t n_blocks = static_cast<int32_t>(blocks_.size());
+    std::vector<int32_t> remap(static_cast<size_t>(n_blocks), -1);
     int32_t write_pos = 0;
-    for (int32_t read_pos = 0; read_pos < total_blocks_; ++read_pos) {
-        if (!blocks_[read_pos]->freed) {
+    for (int32_t read_pos = 0; read_pos < n_blocks; ++read_pos) {
+        if (!blocks_[static_cast<size_t>(read_pos)]->freed) {
             if (write_pos != read_pos) {
-                blocks_[write_pos] = blocks_[read_pos];
-                blocks_[write_pos]->freed = false;
+                blocks_[static_cast<size_t>(write_pos)] = blocks_[static_cast<size_t>(read_pos)];
+                blocks_[static_cast<size_t>(write_pos)]->freed = false;
                 // Re-size the vacated slot: a later alloc + store writes
                 // kv_bytes_per_block() bytes into it (empty storage would
                 // overflow the vector).
-                blocks_[read_pos] = std::make_shared<llama_kv_block>();
-                blocks_[read_pos]->key.assign(kv_bytes_per_block(), 0);
-                blocks_[read_pos]->value.assign(kv_bytes_per_block(), 0);
-                blocks_[read_pos]->freed = true;
-                remap[read_pos] = write_pos;
+                blocks_[static_cast<size_t>(read_pos)] = std::make_shared<llama_kv_block>();
+                blocks_[static_cast<size_t>(read_pos)]->key.assign(kv_bytes_per_block(), 0);
+                blocks_[static_cast<size_t>(read_pos)]->value.assign(kv_bytes_per_block(), 0);
+                blocks_[static_cast<size_t>(read_pos)]->freed = true;
+                remap[static_cast<size_t>(read_pos)] = write_pos;
             }
             write_pos++;
         }
     }
-    for (int32_t t = 0; t < static_cast<int32_t>(block_table_.size()); ++t) {
-        if (block_table_[t] >= 0 && remap[block_table_[t]] != -1) {
-            block_table_[t] = remap[block_table_[t]];
+    for (auto& table : block_table_) {
+        for (size_t t = 0; t < table.size(); ++t) {
+            if (table[t] >= 0 && remap[static_cast<size_t>(table[t])] != -1) {
+                table[t] = remap[static_cast<size_t>(table[t])];
+            }
         }
     }
     free_list_.clear();
-    for (int32_t i = write_pos; i < total_blocks_; ++i) {
+    for (int32_t i = write_pos; i < n_blocks; ++i) {
         free_list_.push_back(i);
     }
     return true;
@@ -644,7 +714,7 @@ uint64_t llama_sampler::rng_next() {
 
 // ─── llama_context ─────────────────────────────────────────────────────
 
-llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_size)
+llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_size, int32_t n_slots)
     : model_(model), ctx_size_(ctx_size)
 {
     // ── Initialize the TransformerExecutor for real inference ──
@@ -661,11 +731,13 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
 
         // The context owns the paged KV cache; the executor attaches to it
         // below (one view / block table / allocation for the whole request).
+        // n_slots sizes the paged cache for continuous batching (D6): one
+        // block table per concurrent sequence, one shared on-demand pool.
         kv_cache_ = std::make_unique<llama_kv_cache_view>(
             static_cast<int32_t>(graph.layers.size()) * graph.loop_factor,
             graph.layers.empty() ? 0 : graph.layers[0].attn.n_head_kv,
             graph.layers.empty() ? 0 : graph.layers[0].attn.head_dim,
-            ctx_size);
+            ctx_size, 16, n_slots);
 
         // The cache type is real storage, not a label: apply whatever the
         // model config asks for (default "f32" = FP32-resident, the historical
@@ -752,8 +824,11 @@ Tensor llama_context::decode(const llama_batch& batch) {
         throw std::runtime_error("decode: empty batch");
     }
 
-    int32_t pos = batch.positions[0];
-    int32_t seq_id = batch.seq_ids[0];
+    // D6 continuous batching: the batch may hold one token PER active slot
+    // (each at its own position / seq_id). The executor runs them in ONE
+    // forward pass; execute_attention groups the tokens by slot so no
+    // sequence attends across another's KV rows.
+    int32_t seq_id = (batch.seq_ids.size() > 0) ? batch.seq_ids[0] : 0;
 
     // Real inference via TransformerExecutor:
     //   Embedding lookup → Transformer layers → Final RMSNorm → LM head → Logits
@@ -763,14 +838,12 @@ Tensor llama_context::decode(const llama_batch& batch) {
     // second RoPE pass here.
     Tensor logits;
     if (executor_) {
-        llama_batch decode_batch = llama_batch::init(1, 1);
-        decode_batch.add_token(batch.tokens[0], pos, seq_id, true);
-        logits = executor_->decode(decode_batch);
+        logits = executor_->decode(batch);
     } else {
         // Fallback: placeholder logits if executor is unavailable
         int32_t n_vocab = model_->n_vocab();
         if (n_vocab <= 0) n_vocab = 32000;
-        Shape logits_shape = {1, n_vocab};
+        Shape logits_shape = {batch.n_tokens, n_vocab};
         auto allocator = std::make_shared<CpuMemoryAllocator>();
         auto buffer = std::make_shared<Buffer>(
             std::malloc(logits_shape.size() * sizeof(float)),
@@ -781,7 +854,8 @@ Tensor llama_context::decode(const llama_batch& batch) {
         logits = Tensor(logits_shape, DType::FLOAT32, buffer);
     }
 
-    // Update sequence stats
+    // Update sequence stats (batched decode: stats are per-seq scalars,
+    // recorded for the first seq in the batch)
     if (seq_stats_.find(seq_id) == seq_stats_.end()) {
         llama_seq_stats stats;
         stats.t_start = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -1020,51 +1094,174 @@ void llama_scheduler::stop() {
 
 void llama_scheduler::step() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!ctx_) return;
 
-    // Move queued requests into active (up to n_parallel)
-    while (!queue_.empty() && static_cast<int32_t>(active_.size()) < n_parallel_) {
-        active_.push_back(std::move(queue_.top()));
+    int32_t n_vocab = ctx_->model()->n_vocab();
+    if (n_vocab <= 0) n_vocab = 32000;
+    const int32_t n_slots = ctx_->kv_cache().n_slots();
+    const int32_t max_active = std::min(n_parallel_, n_slots);
+    const ITokenizer* eos_tok = ctx_->model()->tokenizer();
+    const uint32_t eos = eos_tok ? static_cast<uint32_t>(eos_tok->eos_token_id()) : 0u;
+
+    // Admit queued requests (priority order) while a KV slot is free.
+    // Each admitted request gets its own slot and a persistent sampler;
+    // its prompt is prefilled into the slot's KV rows right now.
+    while (!queue_.empty() && static_cast<int32_t>(active_.size()) < max_active) {
+        auto req = std::move(queue_.top());
         queue_.pop();
+
+        // Caller-pinned slot (seq_id) wins if in range, else first free.
+        int32_t slot = (req.seq_id >= 0 && req.seq_id < n_slots)
+                           ? req.seq_id
+                           : first_free_slot();
+        if (slot < 0 || slot_in_use(slot)) {
+            // Fail loudly — never strand a promise-backed waiter.
+            if (req.error_callback) {
+                req.error_callback(slot < 0 ? "no free KV slot"
+                                            : "KV slot " + std::to_string(slot) + " is in use");
+            } else if (req.callback) {
+                req.callback({});
+            }
+            continue;
+        }
+        if (req.prompt_tokens.empty()) {
+            if (req.error_callback) {
+                req.error_callback("empty prompt");
+            } else if (req.callback) {
+                req.callback({});
+            }
+            continue;
+        }
+
+        active_seq aseq;
+        aseq.req = std::move(req);
+        aseq.slot = slot;
+        aseq.pos = static_cast<int32_t>(aseq.req.prompt_tokens.size());
+
+        Tensor logits;
+        try {
+            auto t_start = std::chrono::steady_clock::now();
+            llama_batch batch = llama_batch::init(aseq.pos, 1);
+            for (size_t i = 0; i < aseq.req.prompt_tokens.size(); ++i) {
+                batch.add_token(aseq.req.prompt_tokens[i], static_cast<int32_t>(i), slot,
+                                i + 1 == aseq.req.prompt_tokens.size());
+            }
+            logits = ctx_->encode(batch);
+            aseq.prefill_end = std::chrono::steady_clock::now();
+            total_ttft_ms_ += std::chrono::duration_cast<std::chrono::microseconds>(
+                                  aseq.prefill_end - t_start).count() / 1000.0;
+            n_ttft_samples_++;
+        } catch (const std::exception& e) {
+            // A request that doesn't fit (prompt beyond the KV pool) fails
+            // loud per request — and the loop survives. The slot may hold
+            // partially-written rows from the failed prefill; clear it so the
+            // next occupant starts from an empty table.
+            ctx_->kv_cache().clear_slot(slot);
+            if (aseq.req.error_callback) {
+                aseq.req.error_callback(std::string("prefill failed: ") + e.what());
+            } else if (aseq.req.callback) {
+                aseq.req.callback({});
+            }
+            continue;
+        }
+
+        aseq.sampler = std::make_unique<llama_sampler>(aseq.req.sampling, eos_tok);
+        // Logits are [n_tokens, n_vocab]; the last token was the only one
+        // flagged for logits, and the next token is predicted from the last
+        // row (see complete()).
+        const float* last_row = static_cast<const float*>(logits.data_ptr()) +
+                                static_cast<int64_t>(aseq.pos - 1) * n_vocab;
+        aseq.sampler->init(last_row, n_vocab);
+        active_.push_back(std::move(aseq));
     }
 
-    // Process active requests
-    auto it = active_.begin();
-    while (it != active_.end()) {
-        if (it->type == request_type::PREFILL) {
-            process_prefill(*it);
-            if (it->completed) {
-                it = active_.erase(it);
-            } else {
-                ++it;
+    // Sample one token per active request, then run ALL pending tokens
+    // through ONE batched decode: the executor stores K/V per (slot, pos)
+    // and groups attention per slot, so the rows stay independent.
+    struct pending {
+        size_t idx;
+        uint32_t token;
+    };
+    std::vector<pending> decode_batch;
+    for (size_t i = 0; i < active_.size(); ++i) {
+        active_seq& a = active_[i];
+        if (a.finished) continue;
+        if (a.n_generated >= a.req.n_predict) {
+            a.finished = true;
+            continue;
+        }
+        uint32_t tok = a.sampler->sample();
+        a.generated.push_back(tok);
+        a.n_generated++;
+        if (tok == 0 || tok == eos) {
+            a.finished = true;
+            continue;
+        }
+        decode_batch.push_back({i, tok});
+    }
+    if (!decode_batch.empty()) {
+        llama_batch batch = llama_batch::init(static_cast<int32_t>(decode_batch.size()), 1);
+        for (const auto& p : decode_batch) {
+            batch.add_token(p.token, active_[p.idx].pos, active_[p.idx].slot, true);
+            active_[p.idx].pos++;
+        }
+        bool decoded = false;
+        Tensor logits;
+        try {
+            logits = ctx_->decode(batch);
+            decoded = true;
+        } catch (const std::exception& e) {
+            // A failed batched decode (e.g., a sequence outgrew the KV pool)
+            // leaves the pending slots with partially-written rows. The rows
+            // are interleaved in one pass, so salvage is per-batch, not
+            // per-request: error-settle the pending requests and clear their
+            // slots; requests that sampled nothing this step stay active.
+            for (const auto& p : decode_batch) {
+                active_[p.idx].finished = true;
+                active_[p.idx].error = e.what();
+                ctx_->kv_cache().clear_slot(active_[p.idx].slot);
             }
-        } else if (it->type == request_type::DECODE) {
-            process_decode(*it);
-            if (it->completed) {
-                auto t_now = std::chrono::steady_clock::now();
-                auto dt = std::chrono::duration_cast<std::chrono::microseconds>(
-                    t_now - it->submitted_at).count() / 1000.0;
-                total_itl_ms_ += dt;
-                n_itl_samples_++;
-                it = active_.erase(it);
-            } else {
-                ++it;
+        }
+        if (decoded) {
+            const float* rows = static_cast<const float*>(logits.data_ptr());
+            for (size_t j = 0; j < decode_batch.size(); ++j) {
+                // init then accept — same order as complete(): init resets
+                // the candidate state for the fresh logits, accept feeds the
+                // sampled token into the penalty/grammar state for the NEXT
+                // step.
+                active_[decode_batch[j].idx].sampler->init(
+                    rows + static_cast<int64_t>(j) * n_vocab, n_vocab);
+                active_[decode_batch[j].idx].sampler->accept(decode_batch[j].token);
             }
-        } else {
-            // COMPLETE: run full sequence
-            int32_t seq_id = ctx_->n_sequences();
-            it->seq_id = seq_id;
-
-            auto result = ctx_->complete(it->prompt_tokens, it->n_predict, it->sampling);
-            it->completed = true;
-            if (it->callback) {
-                it->callback(result);
-            }
-            it = active_.erase(it);
         }
     }
 
-    // Move completed to list
-    completed_.clear();
+    // Finish completed requests: callback, then free their KV slot.
+    auto it = active_.begin();
+    while (it != active_.end()) {
+        if (!it->finished) {
+            ++it;
+            continue;
+        }
+        auto t_end = std::chrono::steady_clock::now();
+        if (it->n_generated > 0) {
+            double ms = std::chrono::duration_cast<std::chrono::microseconds>(
+                            t_end - it->prefill_end).count() / 1000.0;
+            total_itl_ms_ += ms / static_cast<double>(it->n_generated);
+            n_itl_samples_++;
+        }
+        if (!it->error.empty()) {
+            if (it->req.error_callback) {
+                it->req.error_callback(it->error);
+            } else if (it->req.callback) {
+                it->req.callback(it->generated);  // don't strand a waiter
+            }
+        } else if (it->req.callback) {
+            it->req.callback(it->generated);
+        }
+        ctx_->kv_cache().clear_slot(it->slot);
+        it = active_.erase(it);
+    }
 }
 
 void llama_scheduler::scheduler_loop() {
@@ -1074,54 +1271,19 @@ void llama_scheduler::scheduler_loop() {
     }
 }
 
-void llama_scheduler::process_prefill(llama_request& req) {
-    if (prefill_states_.find(req.seq_id) == prefill_states_.end()) {
-        prefill_state state;
-        state.tokens = req.prompt_tokens;
-        state.chunk_idx = 0;
-        static constexpr int32_t CHUNK_SIZE = 512;
-        state.n_chunks = (static_cast<int32_t>(req.prompt_tokens.size()) + CHUNK_SIZE - 1) / CHUNK_SIZE;
-        prefill_states_[req.seq_id] = state;
-
-        auto t_start = std::chrono::steady_clock::now();
-
-        // Run chunked prefill
-        llama_batch batch = llama_batch::init(static_cast<int32_t>(req.prompt_tokens.size()), 1);
-        for (size_t i = 0; i < req.prompt_tokens.size(); ++i) {
-            batch.add_token(req.prompt_tokens[i], static_cast<int32_t>(i), req.seq_id, true);
-        }
-        ctx_->encode(batch);
-
-        auto t_end = std::chrono::steady_clock::now();
-        auto dt = std::chrono::duration_cast<std::chrono::microseconds>(t_end - t_start).count() / 1000.0;
-        total_ttft_ms_ += dt;
-        n_ttft_samples_++;
-
-        req.completed = true;
+bool llama_scheduler::slot_in_use(int32_t slot) const {
+    for (const auto& a : active_) {
+        if (a.slot == slot) return true;
     }
+    return false;
 }
 
-void llama_scheduler::process_decode(llama_request& req) {
-    llama_sampler sampler(req.sampling);
-    int32_t n_vocab = ctx_->model()->n_vocab();
-    if (n_vocab <= 0) n_vocab = 32000;
-
-    // Build decode batch for the next token in the sequence.
-    // The position is prompt_length + number of previously generated tokens.
-    llama_batch batch = llama_batch::init(1, 1);
-    int32_t pos = static_cast<int32_t>(req.prompt_tokens.size() + req.sampling.prev_tokens.size());
-    uint32_t token = req.sampling.prev_tokens.empty() ? 0 : req.sampling.prev_tokens.back();
-    batch.add_token(token, pos, req.seq_id, true);
-
-    // Decode produces real logits from the TransformerExecutor (via llama_context).
-    Tensor result = ctx_->decode(batch);
-    sampler.init(static_cast<float*>(result.data_ptr()), n_vocab);
-    uint32_t next = sampler.sample();
-
-    req.sampling.prev_tokens.push_back(next);
-    if (static_cast<int32_t>(req.sampling.prev_tokens.size()) >= req.n_predict) {
-        req.completed = true;
+int32_t llama_scheduler::first_free_slot() const {
+    int32_t n_slots = ctx_ ? ctx_->kv_cache().n_slots() : 0;
+    for (int32_t s = 0; s < n_slots; ++s) {
+        if (!slot_in_use(s)) return s;
     }
+    return -1;
 }
 
 int32_t llama_scheduler::active_requests() const {

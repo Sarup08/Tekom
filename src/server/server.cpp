@@ -122,7 +122,7 @@ std::string llama_server::tokens_to_text(const std::vector<uint32_t>& tokens) {
 void llama_server::set_model(std::shared_ptr<llama_model> model) {
     model_ = std::move(model);
     if (model_) {
-        ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size);
+        ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size, config_.parallel);
         if (scheduler_) scheduler_->stop();  // a previous model may have one
         scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
         if (running_) scheduler_->start();
@@ -173,7 +173,7 @@ void llama_server::start_async() {
                      model_->tokenizer_vocab_size(), model_->n_vocab());
         }
 
-        ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size);
+        ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size, config_.parallel);
         if (scheduler_) scheduler_->stop();  // a previous start may have one
         scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
         scheduler_->start();  // D6: the scheduler thread is the sole ctx_ consumer

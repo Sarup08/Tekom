@@ -125,11 +125,16 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     }
 
     current_positions_ = batch.positions;
+    current_seq_ids_ = batch.seq_ids;
+    if (static_cast<int32_t>(current_seq_ids_.size()) != batch.n_tokens) {
+        current_seq_ids_.assign(static_cast<size_t>(batch.n_tokens), 0);  // legacy batch: single stream
+    }
     Tensor hidden_states = embeddings;
     for (int32_t layer_idx = 0; layer_idx < n_layers(); ++layer_idx) {
         execute_layer(layer_idx, hidden_states, hidden_states);
     }
     current_positions_.clear();
+    current_seq_ids_.clear();
 
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
@@ -139,35 +144,35 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
 }
 
 Tensor TransformerExecutor::decode(const llama_batch& batch) {
-    if (batch.n_tokens != 1) throw std::runtime_error("Decode requires exactly 1 token");
+    // D6: batched decode — one token per active slot (each at its own
+    // position / seq_id) in ONE forward pass. n_tokens==1 is the single-stream
+    // case; the pipeline below is n_tokens-oriented throughout.
+    if (batch.n_tokens == 0) throw std::runtime_error("Decode batch is empty");
 
-    LOG_DEBUG("Decode: token %d at position %d", batch.tokens[0], batch.positions[0]);
+    LOG_DEBUG("Decode: %d tokens", batch.n_tokens);
 
-    Tensor embeddings = allocate_scratch({1, graph_.embed.n_embd});
+    Tensor embeddings = allocate_scratch({batch.n_tokens, graph_.embed.n_embd});
     lookup_token_embeddings(batch.tokens, embeddings);
     if (graph_.embed.add_positional_embeddings) {
         add_positional_embeddings(embeddings, batch.positions);
     }
 
-    LOG_DEBUG("Decode: about to execute layers");
-
     current_positions_ = batch.positions;
+    current_seq_ids_ = batch.seq_ids;
+    if (static_cast<int32_t>(current_seq_ids_.size()) != batch.n_tokens) {
+        current_seq_ids_.assign(static_cast<size_t>(batch.n_tokens), 0);  // legacy batch: single stream
+    }
     Tensor hidden_states = embeddings;
     for (int32_t layer_idx = 0; layer_idx < n_layers(); ++layer_idx) {
-        LOG_DEBUG("Decode: executing layer %d", layer_idx);
-        try {
-            execute_layer(layer_idx, hidden_states, hidden_states);
-        } catch (const std::exception& e) {
-            LOG_ERROR("ERROR in layer %d: %s", layer_idx, e.what());
-            throw;
-        }
+        execute_layer(layer_idx, hidden_states, hidden_states);
     }
     current_positions_.clear();
+    current_seq_ids_.clear();
 
     apply_final_rms_norm(hidden_states);
     Tensor logits = project_lm_head(hidden_states);
 
-    LOG_DEBUG("Decode complete. Logits: [1, %d]", graph_.embed.n_vocab);
+    LOG_DEBUG("Decode complete. Logits: [%d, %d]", batch.n_tokens, graph_.embed.n_vocab);
     return logits;
 }
 
@@ -722,46 +727,74 @@ void TransformerExecutor::execute_attention(
     } else {
         apply_rope(q_attn, k_attn, positions, n_tokens, layer);
     }
-    // Step 4: Store K/V in KV cache
+    // Token t's slot: its seq_id from the batch (0 = the historical
+    // single-stream path; out-of-range falls back to 0, matching the
+    // prefill/decode seq_ids fallback).
+    auto batch_slot = [this](size_t t) -> int32_t {
+        return t < current_seq_ids_.size() ? current_seq_ids_[t] : 0;
+    };
+    if (kv_cache_) {
+        int32_t n_slots_view = kv_cache_->n_slots();
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            if (batch_slot(static_cast<size_t>(t)) >= n_slots_view) {
+                throw std::runtime_error("Batch seq_id out of range: " +
+                    std::to_string(batch_slot(static_cast<size_t>(t))) +
+                    " (KV cache has " + std::to_string(n_slots_view) + " slots)");
+            }
+        }
+    }
+    // Step 4: Store K/V in KV cache (per slot — D6 continuous batching).
+    // Each token's KV goes to the block table of ITS slot (seq_id), so
+    // concurrent sequences never share cached rows.
     if (kv_cache_) {
         for (int64_t t = 0; t < n_tokens; ++t) {
-            int32_t pos = positions[t];
+            int32_t slot = batch_slot(static_cast<size_t>(t));
+            int32_t pos = positions[static_cast<size_t>(t)];
             int32_t first_in_block = (pos / kv_cache_->block_size()) * kv_cache_->block_size();
 
             // Allocate the physical block when entering a new 16-token block;
-            // share it across all tokens in that block.
-            if (kv_cache_->block_table_entry(first_in_block) < 0) {
+            // share it across all tokens in that block (of this slot).
+            if (kv_cache_->block_table_entry(slot, first_in_block) < 0) {
                 int32_t new_block = kv_cache_->alloc_block();
                 if (new_block < 0) {
-                    throw std::runtime_error("KV cache full: cannot allocate block for position " + std::to_string(pos));
+                    throw std::runtime_error("KV cache full: cannot allocate block for slot " +
+                        std::to_string(slot) + " position " + std::to_string(pos));
                 }
-                kv_cache_->set_block_table_entry(first_in_block, new_block);
-                kv_cache_->set_block_offset(first_in_block, 0);
+                kv_cache_->set_block_table_entry(slot, first_in_block, new_block);
+                kv_cache_->set_block_offset(slot, first_in_block, 0);
             }
-            if (kv_cache_->block_table_entry(pos) < 0) {
-                kv_cache_->set_block_table_entry(pos, kv_cache_->block_table_entry(first_in_block));
-                kv_cache_->set_block_offset(pos, pos % kv_cache_->block_size());
+            if (kv_cache_->block_table_entry(slot, pos) < 0) {
+                kv_cache_->set_block_table_entry(slot, pos, kv_cache_->block_table_entry(slot, first_in_block));
+                kv_cache_->set_block_offset(slot, pos, pos % kv_cache_->block_size());
             }
 
-            // Write K and V for this token into THIS layer's cache slot,
+            // Write K and V for this token into THIS layer's cache row,
             // quantized to the cache type. execute_attention runs once per
-            // layer, so only layer_idx's slot is valid here. (The old code
+            // layer, so only layer_idx's rows are valid here. (The old code
             // looped over all layers and wrote this layer's K/V into every
-            // slot; after a layer sweep every slot held the last layer's
+            // layer; after a layer sweep every layer held the last layer's
             // K/V, so during decode each layer attended to the wrong layer's
             // cached K/V -> incoherent output.)
             // K/V are in attention layout: [n_tokens, n_kv_heads, head_dim]
             const float* k_row = static_cast<const float*>(k_attn.data_ptr()) + t * n_kv_heads * head_dim;
             const float* v_row = static_cast<const float*>(v_attn.data_ptr()) + t * n_kv_heads * head_dim;
-            kv_cache_->store_key(pos, layer_idx, k_row);
-            kv_cache_->store_value(pos, layer_idx, v_row);
+            kv_cache_->store_key(slot, pos, layer_idx, k_row);
+            kv_cache_->store_value(slot, pos, layer_idx, v_row);
         }
     }
     // Step 5: FlashAttention
-    // Build full KV cache tensor by concatenating cached K/V with current K/V.
-    // This is needed because flash attention expects all K/V in a single contiguous tensor.
-    int64_t seq_k = n_tokens;
-    std::vector<int32_t> all_positions;
+    // D6 continuous batching: group the batch's tokens by slot and run the
+    // EXISTING single-stream dispatch once per group. Each group stages only
+    // its own slot's KV rows (cached prefix + the group's current tokens), so
+    // no sequence attends across another's. The kernel's causal mask is
+    // position-based and takes its query positions from the TRAILING
+    // seq_q entries of the positions array — the group's current tokens are
+    // exactly those, in batch order. One group (every single-stream
+    // prefill/decode) takes the byte-identical path: no staging copies, the
+    // same one dispatch as before.
+    // ponytail: B x KV staging memcpys per layer for B concurrent slots.
+    // Upgrade path: one varlen flash-attention kernel (per-query slot/length
+    // descriptors) — not needed until B is large enough to matter.
     Tensor attn_output_reshaped = allocate_scratch({n_tokens, n_heads * head_dim});
 
     // Flash attention kernels accumulate (+=), so the caller must hand them a
@@ -772,126 +805,180 @@ void TransformerExecutor::execute_attention(
     backend_->dispatch_fill(0.0f, attn_out_ptr, n_tokens * n_heads * head_dim);
 
     if (kv_cache_) {
-        // Count how many tokens have KV cache entries (scan bound).
-        for (int64_t t = 0; t < ctx_size_; ++t) {
-            if (kv_cache_->block_table_entry(static_cast<int32_t>(t)) >= 0) {
-                seq_k = t + 1;
-            }
-        }
-        if (seq_k > ctx_size_) seq_k = ctx_size_;
-
-        // Build the row list for the full K/V tensor: every position that has
-        // a cached entry (the prefix, in position order), then the current
-        // chunk's positions in token order. Positions with NO entry are
-        // skipped — a cache whose first entry starts at a non-zero position
-        // has no phantom prefix to attend to (the old contiguous-range build
-        // read uninitialized rows there). Current positions are marked so
-        // they appear exactly once.
-        std::vector<uint8_t> is_current(static_cast<size_t>(seq_k), 0);
+        // slot -> batch token indices (in batch order)
+        int32_t n_slots = kv_cache_->n_slots();
+        std::vector<std::vector<int64_t>> tokens_by_slot(static_cast<size_t>(n_slots));
         for (int64_t t = 0; t < n_tokens; ++t) {
-            int32_t p = positions[static_cast<size_t>(t)];
-            if (p >= 0 && p < seq_k) is_current[static_cast<size_t>(p)] = 1;
+            tokens_by_slot[static_cast<size_t>(batch_slot(static_cast<size_t>(t)))].push_back(t);
         }
-        all_positions.reserve(static_cast<size_t>(seq_k) + static_cast<size_t>(n_tokens));
-        for (int64_t t = 0; t < seq_k; ++t) {
-            if (kv_cache_->block_table_entry(static_cast<int32_t>(t)) >= 0 &&
-                !is_current[static_cast<size_t>(t)]) {
-                all_positions.push_back(static_cast<int32_t>(t));
-            }
+        int32_t n_groups = 0;
+        for (int32_t s = 0; s < n_slots; ++s) {
+            if (!tokens_by_slot[static_cast<size_t>(s)].empty()) n_groups++;
         }
-        for (int64_t t = 0; t < n_tokens; ++t) {
-            all_positions.push_back(positions[static_cast<size_t>(t)]);
+
+        const size_t q_row_bytes = static_cast<size_t>(n_heads * head_dim) * sizeof(float);
+        const size_t q_row_elems = static_cast<size_t>(n_heads) * static_cast<size_t>(head_dim);
+        // Multi-slot groups need contiguous Q/output staging (their rows are
+        // interleaved in the batch buffers); a single group uses them directly.
+        Tensor q_stage;
+        Tensor out_stage;
+        if (n_groups > 1) {
+            q_stage = allocate_scratch({n_tokens * n_heads * head_dim});
+            out_stage = allocate_scratch({n_tokens * n_heads * head_dim});
         }
-        seq_k = static_cast<int64_t>(all_positions.size());
 
-        if (backend_->capabilities().flash_attention_quant) {
-            // D3: keep K/V in cache-type storage through the attention
-            // kernel. Stage ONE compact raw buffer — [seq_k, n_kv_heads,
-            // head_dim] in the cache-type encoding — one memcpy per row from
-            // the paged blocks, and let the backend kernel dequant on the
-            // fly. Bit-exact with the FP32-build path below (same dequant
-            // values, same op order), and for quantized cache types the
-            // staging buffer is up to 7x smaller (q4_0: 0.5625 B/elem vs
-            // 4 B/elem) and the row gather is memcpy instead of a
-            // per-element dequant loop.
-            const size_t row_bytes = kv_cache_->kv_bytes_per_token_layer();
-            Tensor k_raw = allocate_scratch({seq_k * static_cast<int64_t>(row_bytes)}, DType::UINT8);
-            Tensor v_raw = allocate_scratch({seq_k * static_cast<int64_t>(row_bytes)}, DType::UINT8);
-            uint8_t* k_raw_ptr = static_cast<uint8_t*>(k_raw.data_ptr());
-            uint8_t* v_raw_ptr = static_cast<uint8_t*>(v_raw.data_ptr());
-            for (int64_t i = 0; i < seq_k; ++i) {
-                int32_t pos = all_positions[static_cast<size_t>(i)];
-                const uint8_t* kr = kv_cache_->raw_key_row(pos, layer_idx);
-                const uint8_t* vr = kv_cache_->raw_value_row(pos, layer_idx);
-                if (!kr || !vr) {
-                    throw std::runtime_error("KV cache readback failed: position " +
-                        std::to_string(pos) + " has no entry (layer " +
-                        std::to_string(layer_idx) + ", seq_k=" + std::to_string(seq_k) + ")");
-                }
-                memcpy(k_raw_ptr + static_cast<size_t>(i) * row_bytes, kr, row_bytes);
-                memcpy(v_raw_ptr + static_cast<size_t>(i) * row_bytes, vr, row_bytes);
-            }
-            backend_->dispatch_flash_attention_quant(
-                static_cast<const float*>(q_attn.data_ptr()),
-                k_raw_ptr, v_raw_ptr,
-                static_cast<float*>(attn_output_reshaped.data_ptr()),
-                kv_cache_->cache_quant_type(),
-                1, n_heads, n_kv_heads,
-                n_tokens, seq_k, head_dim,
-                attention_scale(layer_idx), true,
-                all_positions.data());
-        } else {
-            // Backends without a quantized-KV kernel (CUDA) keep the old
-            // path: build full FP32 K/V tensors by reading from the KV
-            // cache.
-            int64_t full_kv_elems = seq_k * n_kv_heads * head_dim;
-            Tensor k_full = allocate_scratch({full_kv_elems});
-            Tensor v_full = allocate_scratch({full_kv_elems});
+        for (int32_t slot = 0; slot < n_slots; ++slot) {
+            const std::vector<int64_t>& tok = tokens_by_slot[static_cast<size_t>(slot)];
+            if (tok.empty()) continue;
+            int64_t n_s = static_cast<int64_t>(tok.size());
 
-            float* k_full_ptr = static_cast<float*>(k_full.data_ptr());
-            float* v_full_ptr = static_cast<float*>(v_full.data_ptr());
-
-            // Dequantize cached K/V for all rows into the FP32 tensors the
-            // flash-attention kernels consume. Every row — prefix and current —
-            // is read back from the cache, where step 4 just quantized the current
-            // chunk, so the cache type is what prefill attends with (D3
-            // turbo-quant): f32 is bit-identical to the old FP32 append,
-            // f16/bf16/int8/int4 put the quantization error in the prefill math.
-            // A failed readback throws — every row above was verified to have an
-            // entry, and silently attending to an uninitialized row would corrupt
-            // the output.
-            for (int64_t i = 0; i < seq_k; ++i) {
-                int32_t pos = all_positions[static_cast<size_t>(i)];
-                float* k_row = k_full_ptr + i * n_kv_heads * head_dim;
-                float* v_row = v_full_ptr + i * n_kv_heads * head_dim;
-                if (!kv_cache_->load_key(pos, layer_idx, k_row) ||
-                    !kv_cache_->load_value(pos, layer_idx, v_row)) {
-                    throw std::runtime_error("KV cache readback failed: position " +
-                        std::to_string(pos) + " has no entry (layer " +
-                        std::to_string(layer_idx) + ", seq_k=" + std::to_string(seq_k) + ")");
+            // This slot's cached scan bound: highest position with an entry.
+            int64_t seq_k_s = n_s;
+            for (int64_t p = 0; p < ctx_size_; ++p) {
+                if (kv_cache_->block_table_entry(slot, static_cast<int32_t>(p)) >= 0) {
+                    seq_k_s = p + 1;
                 }
             }
+            if (seq_k_s > ctx_size_) seq_k_s = ctx_size_;
 
-            // Dispatch flash attention with full KV cache and positions
-            backend_->dispatch_flash_attention(
-                static_cast<const float*>(q_attn.data_ptr()),
-                static_cast<const float*>(k_full.data_ptr()),
-                static_cast<const float*>(v_full.data_ptr()),
-                static_cast<float*>(attn_output_reshaped.data_ptr()),
-                1, n_heads, n_kv_heads,
-                n_tokens, seq_k, head_dim,
-                attention_scale(layer_idx), true,
-                all_positions.data());
+            // Row list for this slot's KV tensor: every cached position with
+            // an entry (the prefix, in position order), then this slot's
+            // current positions in batch order. Positions with NO entry are
+            // skipped — a cache whose first entry starts at a non-zero
+            // position has no phantom prefix to attend to. Current positions
+            // are marked so they appear exactly once.
+            std::vector<uint8_t> is_current(static_cast<size_t>(seq_k_s), 0);
+            for (int64_t i = 0; i < n_s; ++i) {
+                int32_t p = positions[static_cast<size_t>(tok[static_cast<size_t>(i)])];
+                if (p >= 0 && p < seq_k_s) is_current[static_cast<size_t>(p)] = 1;
+            }
+            std::vector<int32_t> all_positions_s;
+            all_positions_s.reserve(static_cast<size_t>(seq_k_s) + static_cast<size_t>(n_s));
+            for (int64_t p = 0; p < seq_k_s; ++p) {
+                if (kv_cache_->block_table_entry(slot, static_cast<int32_t>(p)) >= 0 &&
+                    !is_current[static_cast<size_t>(p)]) {
+                    all_positions_s.push_back(static_cast<int32_t>(p));
+                }
+            }
+            for (int64_t i = 0; i < n_s; ++i) {
+                all_positions_s.push_back(positions[static_cast<size_t>(tok[static_cast<size_t>(i)])]);
+            }
+            int64_t seq_k_group = static_cast<int64_t>(all_positions_s.size());
+
+            // Q/output for this group: the full buffers when it is the only
+            // group (single-stream path), else gather/scatter around staging.
+            float* q_group;
+            float* out_group;
+            bool scatter = false;
+            if (n_groups == 1) {
+                q_group = static_cast<float*>(q_attn.data_ptr());
+                out_group = attn_out_ptr;
+            } else {
+                float* qs = static_cast<float*>(q_stage.data_ptr());
+                for (int64_t i = 0; i < n_s; ++i) {
+                    std::memcpy(qs + static_cast<size_t>(i) * q_row_elems,
+                                static_cast<const float*>(q_attn.data_ptr()) +
+                                    static_cast<size_t>(tok[static_cast<size_t>(i)]) * q_row_elems,
+                                q_row_bytes);
+                }
+                q_group = qs;
+                out_group = static_cast<float*>(out_stage.data_ptr());
+                scatter = true;
+            }
+
+            if (backend_->capabilities().flash_attention_quant) {
+                // D3: keep K/V in cache-type storage through the attention
+                // kernel. Stage ONE compact raw buffer — [seq_k, n_kv_heads,
+                // head_dim] in the cache-type encoding — one memcpy per row
+                // from the paged blocks, and let the backend kernel dequant
+                // on the fly. Bit-exact with the FP32-build path below (same
+                // dequant values, same op order), and for quantized cache
+                // types the staging buffer is up to 7x smaller (q4_0:
+                // 0.5625 B/elem vs 4 B/elem).
+                const size_t row_bytes = kv_cache_->kv_bytes_per_token_layer();
+                Tensor k_raw = allocate_scratch({seq_k_group * static_cast<int64_t>(row_bytes)}, DType::UINT8);
+                Tensor v_raw = allocate_scratch({seq_k_group * static_cast<int64_t>(row_bytes)}, DType::UINT8);
+                uint8_t* k_raw_ptr = static_cast<uint8_t*>(k_raw.data_ptr());
+                uint8_t* v_raw_ptr = static_cast<uint8_t*>(v_raw.data_ptr());
+                for (int64_t i = 0; i < seq_k_group; ++i) {
+                    int32_t p = all_positions_s[static_cast<size_t>(i)];
+                    const uint8_t* kr = kv_cache_->raw_key_row(slot, p, layer_idx);
+                    const uint8_t* vr = kv_cache_->raw_value_row(slot, p, layer_idx);
+                    if (!kr || !vr) {
+                        throw std::runtime_error("KV cache readback failed: slot " +
+                            std::to_string(slot) + " position " +
+                            std::to_string(p) + " has no entry (layer " +
+                            std::to_string(layer_idx) + ", seq_k=" + std::to_string(seq_k_group) + ")");
+                    }
+                    memcpy(k_raw_ptr + static_cast<size_t>(i) * row_bytes, kr, row_bytes);
+                    memcpy(v_raw_ptr + static_cast<size_t>(i) * row_bytes, vr, row_bytes);
+                }
+                backend_->dispatch_flash_attention_quant(
+                    q_group,
+                    k_raw_ptr, v_raw_ptr,
+                    out_group,
+                    kv_cache_->cache_quant_type(),
+                    1, n_heads, n_kv_heads,
+                    n_s, seq_k_group, head_dim,
+                    attention_scale(layer_idx), true,
+                    all_positions_s.data());
+            } else {
+                // Backends without a quantized-KV kernel (CUDA) keep the old
+                // path: build full FP32 K/V tensors by reading from the KV
+                // cache.
+                int64_t full_kv_elems = seq_k_group * n_kv_heads * head_dim;
+                Tensor k_full = allocate_scratch({full_kv_elems});
+                Tensor v_full = allocate_scratch({full_kv_elems});
+
+                float* k_full_ptr = static_cast<float*>(k_full.data_ptr());
+                float* v_full_ptr = static_cast<float*>(v_full.data_ptr());
+
+                // Dequantize cached K/V for all rows into the FP32 tensors
+                // the flash-attention kernels consume. Every row — prefix and
+                // current — is read back from the cache, where step 4 just
+                // quantized the current chunk, so the cache type is what
+                // prefill attends with (D3 turbo-quant). A failed readback
+                // throws — every row above was verified to have an entry.
+                for (int64_t i = 0; i < seq_k_group; ++i) {
+                    int32_t p = all_positions_s[static_cast<size_t>(i)];
+                    float* k_row = k_full_ptr + i * n_kv_heads * head_dim;
+                    float* v_row = v_full_ptr + i * n_kv_heads * head_dim;
+                    if (!kv_cache_->load_key(slot, p, layer_idx, k_row) ||
+                        !kv_cache_->load_value(slot, p, layer_idx, v_row)) {
+                        throw std::runtime_error("KV cache readback failed: slot " +
+                            std::to_string(slot) + " position " +
+                            std::to_string(p) + " has no entry (layer " +
+                            std::to_string(layer_idx) + ", seq_k=" + std::to_string(seq_k_group) + ")");
+                    }
+                }
+
+                backend_->dispatch_flash_attention(
+                    q_group,
+                    static_cast<const float*>(k_full.data_ptr()),
+                    static_cast<const float*>(v_full.data_ptr()),
+                    out_group,
+                    1, n_heads, n_kv_heads,
+                    n_s, seq_k_group, head_dim,
+                    attention_scale(layer_idx), true,
+                    all_positions_s.data());
+            }
+            if (scatter) {
+                for (int64_t i = 0; i < n_s; ++i) {
+                    std::memcpy(attn_out_ptr + static_cast<size_t>(tok[static_cast<size_t>(i)]) * q_row_elems,
+                                out_group + static_cast<size_t>(i) * q_row_elems,
+                                q_row_bytes);
+                }
+            }
         }
     } else {
-        // No KV cache: use current K/V directly
+        // No KV cache (demo mode): use current K/V directly.
         backend_->dispatch_flash_attention(
             static_cast<const float*>(q_attn.data_ptr()),
             static_cast<const float*>(k_attn.data_ptr()),
             static_cast<const float*>(v_attn.data_ptr()),
             static_cast<float*>(attn_output_reshaped.data_ptr()),
             1, n_heads, n_kv_heads,
-            n_tokens, seq_k, head_dim,
+            n_tokens, n_tokens, head_dim,
             attention_scale(layer_idx), true);
     }
     // Step 6: Reshape attention output to [n_tokens, q_dim] (the projection

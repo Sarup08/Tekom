@@ -2,7 +2,6 @@
 #include <vector>
 #include <cstdint>
 #include <string>
-#include <map>
 #include <memory>
 #include <functional>
 #include <mutex>
@@ -45,17 +44,18 @@ struct llama_request {
 };
 
 /**
- * @brief Chunked prefill scheduler with in-flight batching.
+ * @brief Continuous-batching request scheduler.
  *
- * Implements the dual-batch interleaving strategy:
- *   - Slices long prompts into PREFILL_CHUNK_SIZE token chunks
- *   - Interleaves prefill computation with decode steps
- *   - Maintains low TTFT and flat ITL across concurrent requests
- *
- * Also manages:
- *   - Async CPU-GPU pipeline double-buffering
- *   - Concurrent request slots (continuous batching)
- *   - Emergency VRAM purge on SIGINT
+ * One background loop (`step()` per tick):
+ *   - admits queued requests up to n_parallel (priority order), giving each
+ *     its own KV-cache slot and a persistent `llama_sampler` (penalty/grammar
+ *     state survives across steps);
+ *   - samples one token per active request and runs ALL of them through ONE
+ *     batched `ctx_->decode()` call (one token per active request, at its own
+ *     position and slot) — the executor stores K/V per (slot, pos) and groups
+ *     attention per slot, so concurrent sequences never mix;
+ *   - finishes requests at EOS / n_predict: callback with the generated
+ *     tokens, then frees the request's KV slot.
  */
 class llama_scheduler {
 public:
@@ -128,8 +128,23 @@ private:
         }
     };
     std::priority_queue<llama_request, std::vector<llama_request>, RequestOrder> queue_;
-    std::vector<llama_request> active_;
-    std::vector<llama_request> completed_;
+
+    // One entry per admitted request. Slot/position/sampler persist across
+    // steps so each sequence's KV rows and sampling state are its own.
+    struct active_seq {
+        llama_request req;
+        int32_t slot = 0;
+        int32_t pos = 0;
+        int32_t n_generated = 0;
+        std::vector<uint32_t> generated;
+        std::unique_ptr<llama_sampler> sampler;
+        std::chrono::steady_clock::time_point prefill_end;
+        bool finished = false;
+        // Non-empty when the request failed (settle via error_callback
+        // instead of callback).
+        std::string error;
+    };
+    std::vector<active_seq> active_;
 
     std::mutex mutex_;
     std::condition_variable cv_;
@@ -142,18 +157,9 @@ private:
     int32_t n_ttft_samples_ = 0;
     int32_t n_itl_samples_ = 0;
 
-    // Prefill chunking state per active request
-    struct prefill_state {
-        int32_t chunk_idx = 0;
-        int32_t n_chunks = 0;
-        std::vector<uint32_t> tokens;
-    };
-    std::map<int32_t, prefill_state> prefill_states_;
-
     void scheduler_loop();
-    void process_prefill(llama_request& req);
-    void process_decode(llama_request& req);
-    void schedule_step();
+    bool slot_in_use(int32_t slot) const;
+    int32_t first_free_slot() const;
 };
 
 } // namespace tekom

@@ -76,13 +76,26 @@ finer decomposition), so the scheduler runs the whole layer as one op.
    GQA: the K/V projection width is `n_kv_heads*head_dim`, not `n_embd` —
    passing `n_embd` over-reads the weight and OOB-dequantizes (F10 fix).
 3. RoPE on Q and K (see `apply_rope` below).
-4. Write K/V into the paged KV cache (allocates cache blocks via the block table).
-5. Read every KV row back from the paged cache as raw rows
-    (`raw_key_row`/`raw_value_row` — cached prefix + the current chunk) into one
-    compact staging buffer and dispatch `dispatch_flash_attention_quant` on
-    backends that advertise the `flash_attention_quant` capability (CPU: dequant
-    staging + the FP32 kernel; Metal: `flash_attention_quant` dequants in-kernel —
-    no FP32 K/V build). Backends without the cap (CUDA) keep the old
+4. Write K/V into the paged KV cache (allocates cache blocks via the block
+    table) — per (slot, pos): each token is stored into the block table of ITS
+    slot (the batch's `seq_id`; 0 = the historical single-stream path), so
+    concurrent sequences never share cached rows (D6-P3).
+5. Group the batch's tokens by slot and run the existing single-stream
+    dispatch once per group (D6-P3 continuous batching): each group stages
+    only its own slot's KV rows (that slot's cached prefix + the group's
+    current tokens, in batch order, via
+    `raw_key_row`/`raw_value_row` — or `load_key`/`load_value` on the
+    dequant-to-FP32 build) and dispatches with the group's positions. The
+    causal mask is position-based and the kernel takes its query positions
+    from the TRAILING `seq_q` entries of the group's position list — exactly
+    the group's current tokens. One group — every single-stream
+    prefill/decode — passes the full Q/output buffers to the dispatch with
+    no staging (byte-identical to the pre-P3 path); multi-group batches
+    gather/scatter Q and output rows around per-group staging.
+    Backends that advertise the `flash_attention_quant` capability run
+    `dispatch_flash_attention_quant` on the raw rows (CPU: dequant staging +
+    the FP32 kernel; Metal: `flash_attention_quant` dequants in-kernel — no
+    FP32 K/V build). Backends without the cap (CUDA) keep the old
     dequant-to-FP32 build + `dispatch_flash_attention`. The flash-attention output buffer is **zeroed before
     dispatch** (`execute_attention` / `compute_attention`) because the CPU flash kernel
     accumulates `+=` into scratch that `std::malloc` does not zero-initialize; the Metal

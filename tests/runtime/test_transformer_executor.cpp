@@ -690,17 +690,16 @@ TEST(test_dimension_validation) {
         CHECK(false);
     }
 
-    // Decode with wrong token count should fail
-    llama_batch bad_batch = llama_batch::init(2, 1);
-    bad_batch.add_token(10, 0, 0, true);
-    bad_batch.add_token(20, 1, 0, true);
-
+    // D6: multi-token decode is legal (continuous batching — one token per
+    // active slot in one pass). The invalid input is an empty batch.
+    llama_batch empty_batch = llama_batch::init(0, 1);
+    bool empty_threw = false;
     try {
-        executor.decode(bad_batch);
-        CHECK(false);
+        executor.decode(empty_batch);
     } catch (const std::runtime_error& e) {
-        CHECK(e.what() != nullptr && e.what()[0] != '\0');
+        empty_threw = e.what() != nullptr && e.what()[0] != '\0';
     }
+    CHECK(empty_threw);
 
     executor.reset_kv_cache();
     executor.unload_weights();
