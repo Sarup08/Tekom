@@ -50,11 +50,11 @@ llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
 
     size_t kv_per_block = kv_bytes_per_block();
 
-    blocks_.resize(total_blocks_);
-    block_table_.resize(max_tokens, -1);
-    block_offsets_.resize(max_tokens, 0);
+    blocks_.resize(static_cast<size_t>(total_blocks_));
+    block_table_.resize(static_cast<size_t>(max_tokens), -1);
+    block_offsets_.resize(static_cast<size_t>(max_tokens), 0);
 
-    for (int32_t i = 0; i < total_blocks_; ++i) {
+    for (size_t i = 0; i < static_cast<size_t>(total_blocks_); ++i) {
         blocks_[i] = std::make_shared<llama_kv_block>();
         blocks_[i]->key.assign(kv_per_block, 0);
         blocks_[i]->value.assign(kv_per_block, 0);
@@ -62,7 +62,7 @@ llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
         // available. alloc_block() clears the flag when a block is assigned.
         blocks_[i]->freed = true;
         blocks_[i]->ref_count = 0;
-        free_list_.push_back(i);
+        free_list_.push_back(static_cast<int32_t>(i));
     }
 }
 
@@ -76,7 +76,8 @@ size_t llama_kv_cache_view::kv_bytes_per_token_layer() const {
         throw std::runtime_error("KV cache type " + cache_type_name_ + " has no known layout");
     }
     if (layout.qk == 1) {
-        return static_cast<size_t>(n_head_kv_) * head_dim_ * layout.block_bytes;
+        return static_cast<size_t>(n_head_kv_) * static_cast<size_t>(head_dim_) *
+               static_cast<size_t>(layout.block_bytes);
     }
     // Block types (qk=32): each head_dim row is head_dim/qk blocks
     if (head_dim_ % layout.qk != 0) {
@@ -84,15 +85,17 @@ size_t llama_kv_cache_view::kv_bytes_per_token_layer() const {
             " requires head_dim divisible by " + std::to_string(layout.qk) +
             ", got " + std::to_string(head_dim_));
     }
-    return static_cast<size_t>(n_head_kv_) * (head_dim_ / layout.qk) * layout.block_bytes;
+    return static_cast<size_t>(n_head_kv_) * static_cast<size_t>(head_dim_ / layout.qk) *
+           static_cast<size_t>(layout.block_bytes);
 }
 
 size_t llama_kv_cache_view::kv_bytes_per_block() const {
-    return static_cast<size_t>(block_size_) * n_layer_ * kv_bytes_per_token_layer();
+    return static_cast<size_t>(block_size_) * static_cast<size_t>(n_layer_) * kv_bytes_per_token_layer();
 }
 
 size_t llama_kv_cache_view::kv_block_base(int32_t offset, int32_t layer) const {
-    return (static_cast<size_t>(offset) * n_layer_ + layer) * kv_bytes_per_token_layer();
+    return (static_cast<size_t>(offset) * static_cast<size_t>(n_layer_) + static_cast<size_t>(layer)) *
+           kv_bytes_per_token_layer();
 }
 
 int32_t llama_kv_cache_view::alloc_block() {
@@ -102,36 +105,38 @@ int32_t llama_kv_cache_view::alloc_block() {
     int32_t block_idx = free_list_.back();
     free_list_.pop_back();
 
-    blocks_[block_idx]->freed = false;
-    blocks_[block_idx]->ref_count = 1;
+    blocks_[static_cast<size_t>(block_idx)]->freed = false;
+    blocks_[static_cast<size_t>(block_idx)]->ref_count = 1;
     return block_idx;
 }
 
 void llama_kv_cache_view::free_block(int32_t block_idx) {
     if (block_idx < 0 || block_idx >= total_blocks_) return;
-    if (blocks_[block_idx]->ref_count <= 0) return;
+    if (blocks_[static_cast<size_t>(block_idx)]->ref_count <= 0) return;
 
-    if (blocks_[block_idx]->ref_count == 1) {
+    if (blocks_[static_cast<size_t>(block_idx)]->ref_count == 1) {
         // Zero out the block data
-        std::fill(blocks_[block_idx]->key.begin(), blocks_[block_idx]->key.end(), 0.0f);
-        std::fill(blocks_[block_idx]->value.begin(), blocks_[block_idx]->value.end(), 0.0f);
-        blocks_[block_idx]->freed = true;
+        std::fill(blocks_[static_cast<size_t>(block_idx)]->key.begin(),
+                  blocks_[static_cast<size_t>(block_idx)]->key.end(), 0.0f);
+        std::fill(blocks_[static_cast<size_t>(block_idx)]->value.begin(),
+                  blocks_[static_cast<size_t>(block_idx)]->value.end(), 0.0f);
+        blocks_[static_cast<size_t>(block_idx)]->freed = true;
         free_list_.push_back(block_idx);
     } else {
-        blocks_[block_idx]->ref_count--;
+        blocks_[static_cast<size_t>(block_idx)]->ref_count--;
     }
 }
 
 void llama_kv_cache_view::inc_ref(int32_t block_idx) {
     if (block_idx >= 0 && block_idx < total_blocks_) {
-        blocks_[block_idx]->ref_count++;
+        blocks_[static_cast<size_t>(block_idx)]->ref_count++;
     }
 }
 
 void llama_kv_cache_view::dec_ref(int32_t block_idx) {
     if (block_idx >= 0 && block_idx < total_blocks_) {
-        blocks_[block_idx]->ref_count--;
-        if (blocks_[block_idx]->ref_count <= 0) {
+        blocks_[static_cast<size_t>(block_idx)]->ref_count--;
+        if (blocks_[static_cast<size_t>(block_idx)]->ref_count <= 0) {
             free_block(block_idx);
         }
     }
@@ -977,11 +982,13 @@ llama_scheduler::~llama_scheduler() {
     stop();
 }
 
-void llama_scheduler::submit(llama_request req) {
+bool llama_scheduler::submit(llama_request req) {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!running_) return false;  // stopped: reject, don't strand the waiter
     req.submitted_at = std::chrono::steady_clock::now();
     queue_.push(std::move(req));
     cv_.notify_one();
+    return true;
 }
 
 void llama_scheduler::start() {
@@ -997,6 +1004,18 @@ void llama_scheduler::stop() {
     if (worker_thread_.joinable()) {
         worker_thread_.join();
     }
+    // D6: requests queued but never admitted must not strand their waiters
+    // (promise-based HTTP workers would block forever on a stopped loop) —
+    // settle them with the error callback. In-flight (active) requests
+    // already completed inside the joined thread's last step.
+    std::lock_guard<std::mutex> lock(mutex_);
+    while (!queue_.empty()) {
+        auto req = std::move(queue_.top());
+        queue_.pop();
+        if (req.error_callback) {
+            req.error_callback("server shutting down");
+        }
+    }
 }
 
 void llama_scheduler::step() {
@@ -1004,7 +1023,7 @@ void llama_scheduler::step() {
 
     // Move queued requests into active (up to n_parallel)
     while (!queue_.empty() && static_cast<int32_t>(active_.size()) < n_parallel_) {
-        active_.push_back(std::move(queue_.front()));
+        active_.push_back(std::move(queue_.top()));
         queue_.pop();
     }
 

@@ -11,6 +11,7 @@
 #include <condition_variable>
 #include <deque>
 #include <queue>
+#include <future>
 #include <sstream>
 #include <iostream>
 #include <cstring>
@@ -402,11 +403,9 @@ private:
     std::deque<int> conn_queue_;
     bool draining_ = false;  // stop(): workers drain the queue, then exit
 
-    // Inference endpoints (chat/completions/messages) mutate the single-stream
-    // ctx_ (KV cache, sampler) — serialize them. Non-inference routes stay
-    // lock-free. (Superseded when the request-scheduler thread becomes the
-    // sole ctx_ consumer — then this lock is redundant.)
-    std::mutex inference_mutex_;
+    // D6: set by stop() before the scheduler drains. New inference requests
+    // see it and 500 instead of queueing behind a shutdown.
+    std::atomic<bool> shutting_down_{false};
 
     // SSE session management
     std::mutex sse_mutex_;
@@ -425,6 +424,13 @@ private:
     void worker_loop();
     void accept_connection(int client_fd);
     std::string read_full_request(int client_fd);
+
+    // Inference entry for the handlers: demo tokens when no model, direct
+    // ctx_->complete() when the scheduler is not running, otherwise submit
+    // to the scheduler and block on its callback (promise-backed).
+    std::vector<uint32_t> run_inference(const std::vector<uint32_t>& prompt_tokens,
+                                        int32_t max_tokens,
+                                        const llama_sampling_params& sampling);
 
     // Route handlers
     http_response handle_root(const http_request& req);

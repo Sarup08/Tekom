@@ -123,7 +123,9 @@ void llama_server::set_model(std::shared_ptr<llama_model> model) {
     model_ = std::move(model);
     if (model_) {
         ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size);
+        if (scheduler_) scheduler_->stop();  // a previous model may have one
         scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
+        if (running_) scheduler_->start();
     }
 }
 
@@ -172,7 +174,9 @@ void llama_server::start_async() {
         }
 
         ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size);
+        if (scheduler_) scheduler_->stop();  // a previous start may have one
         scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
+        scheduler_->start();  // D6: the scheduler thread is the sole ctx_ consumer
 
         LOG_INFO("Model loaded: %s", config_.model_path.c_str());
         LOG_INFO("Architecture: %s", model_->meta().architecture.c_str());
@@ -204,6 +208,7 @@ void llama_server::start_async() {
 void llama_server::stop() {
     if (!running_) return;
     running_ = false;
+    shutting_down_ = true;  // new inference requests 500 instead of queueing
 
     if (server_fd_ >= 0) {
         shutdown(server_fd_, SHUT_RDWR);
@@ -211,9 +216,8 @@ void llama_server::stop() {
         server_fd_ = -1;
     }
 
-    // Drain the connection workers: close queued-but-unhandled fds (their
-    // clients are waiting on a server that is going away), wake every worker,
-    // and join. Workers mid-request finish it before exiting.
+    // Close queued-but-unhandled fds (their clients are waiting on a server
+    // that is going away) and wake the workers.
     {
         std::lock_guard<std::mutex> lock(conn_mutex_);
         draining_ = true;
@@ -224,14 +228,18 @@ void llama_server::stop() {
         conn_queue_.clear();
     }
     conn_cv_.notify_all();
+
+    // Stop the scheduler BEFORE joining the workers: in-flight requests
+    // finish inside its loop, queued ones are error-settled by its drain —
+    // so no worker can block forever on a completion future.
+    if (scheduler_) {
+        scheduler_->stop();
+    }
+
     for (auto& w : workers_) {
         if (w.joinable()) w.join();
     }
     workers_.clear();
-
-    if (scheduler_) {
-        scheduler_->stop();
-    }
 
     if (server_thread_.joinable()) {
         server_thread_.join();
@@ -750,22 +758,14 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
     sampling.min_p = chat_req.min_p;
     sampling.grammar = chat_req.grammar;
 
-    // Generate
+    // Generate (demo mode, direct, or scheduler — see run_inference)
     std::vector<uint32_t> generated;
-    if (ctx_) {
-        try {
-            generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
-        } catch (const std::exception& e) {
-            resp.status_code = 500;
-            resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
-            return resp;
-        }
-    } else {
-        // Demo mode: generate synthetic tokens
-        std::mt19937 rng(42);
-        for (int32_t i = 0; i < chat_req.max_tokens; ++i) {
-            generated.push_back(100 + rng() % static_cast<uint32_t>(n_vocab_ - 100));
-        }
+    try {
+        generated = run_inference(prompt_tokens, chat_req.max_tokens, sampling);
+    } catch (const std::exception& e) {
+        resp.status_code = 500;
+        resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
+        return resp;
     }
 
     std::string model_name = model_ ? model_->meta().name : "mlx-engine-model";
@@ -871,19 +871,12 @@ http_response llama_server::handle_completions(const http_request& req) {
     sampling.top_p = chat_req.top_p;
 
     std::vector<uint32_t> generated;
-    if (ctx_) {
-        try {
-            generated = ctx_->complete(prompt_tokens, chat_req.max_tokens, sampling);
-        } catch (const std::exception& e) {
-            resp.status_code = 500;
-            resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
-            return resp;
-        }
-    } else {
-        std::mt19937 rng(42);
-        for (int32_t i = 0; i < chat_req.max_tokens; ++i) {
-            generated.push_back(100 + rng() % static_cast<uint32_t>(n_vocab_ - 100));
-        }
+    try {
+        generated = run_inference(prompt_tokens, chat_req.max_tokens, sampling);
+    } catch (const std::exception& e) {
+        resp.status_code = 500;
+        resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
+        return resp;
     }
 
     std::string model_name = model_ ? model_->meta().name : "mlx-engine-model";
@@ -935,19 +928,12 @@ http_response llama_server::handle_messages(const http_request& req) {
     sampling.top_k = anthropic_req.top_k;
 
     std::vector<uint32_t> generated;
-    if (ctx_) {
-        try {
-            generated = ctx_->complete(prompt_tokens, anthropic_req.anthropic_max_tokens, sampling);
-        } catch (const std::exception& e) {
-            resp.status_code = 500;
-            resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
-            return resp;
-        }
-    } else {
-        std::mt19937 rng(42);
-        for (int32_t i = 0; i < anthropic_req.anthropic_max_tokens; ++i) {
-            generated.push_back(100 + rng() % static_cast<uint32_t>(n_vocab_ - 100));
-        }
+    try {
+        generated = run_inference(prompt_tokens, anthropic_req.anthropic_max_tokens, sampling);
+    } catch (const std::exception& e) {
+        resp.status_code = 500;
+        resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
+        return resp;
     }
 
     std::string model_name = model_ ? model_->meta().name : "claude-sonnet";
@@ -1226,6 +1212,52 @@ void llama_server::worker_loop() {
     }
 }
 
+std::vector<uint32_t> llama_server::run_inference(const std::vector<uint32_t>& prompt_tokens,
+                                                  int32_t max_tokens,
+                                                  const llama_sampling_params& sampling) {
+    if (!ctx_) {
+        // Demo mode: synthetic tokens (unchanged from P1 behavior)
+        std::mt19937 rng(42);
+        std::vector<uint32_t> generated;
+        for (int32_t i = 0; i < max_tokens; ++i) {
+            generated.push_back(100 + rng() % static_cast<uint32_t>(n_vocab_ - 100));
+        }
+        return generated;
+    }
+    if (shutting_down_) {
+        throw std::runtime_error("server shutting down");
+    }
+    // Direct path: no scheduler, or one that is not running (set_model before
+    // start). Nothing else uses ctx_ in that configuration.
+    if (!scheduler_ || !scheduler_->is_running()) {
+        return ctx_->complete(prompt_tokens, max_tokens, sampling);
+    }
+
+    // Scheduler path: submit and block this worker on the completion future.
+    // The scheduler thread is the sole ctx_ consumer — no lock needed. Both
+    // the success callback and the shutdown-drain error callback settle the
+    // same promise; the first one wins, the second is dropped.
+    auto promise = std::make_shared<std::promise<std::vector<uint32_t>>>();
+    std::future<std::vector<uint32_t>> fut = promise->get_future();
+    llama_request req;
+    req.type = request_type::COMPLETE;
+    req.prompt_tokens = prompt_tokens;
+    req.sampling = sampling;
+    req.n_predict = max_tokens;
+    req.callback = [promise](const std::vector<uint32_t>& tokens) {
+        try { promise->set_value(tokens); } catch (const std::future_error&) {}
+    };
+    req.error_callback = [promise](const std::string& message) {
+        try {
+            promise->set_exception(std::make_exception_ptr(std::runtime_error(message)));
+        } catch (const std::future_error&) {}
+    };
+    if (!scheduler_->submit(std::move(req))) {
+        throw std::runtime_error("server shutting down");
+    }
+    return fut.get();
+}
+
 void llama_server::accept_connection(int client_fd) {
     std::string raw;
     try {
@@ -1259,22 +1291,11 @@ void llama_server::accept_connection(int client_fd) {
         LOG_DEBUG("%s %s", req.method.c_str(), req.path.c_str());
     }
 
-    // Inference endpoints mutate the single-stream ctx_ (KV cache, sampler)
-    // — serialize them so concurrent completions don't interleave on one KV
-    // cache. Non-inference routes (/, /health, /v1/models) stay lock-free.
-    const bool is_inference =
-        req.path == "/v1/chat/completions" ||
-        req.path == "/v1/completions" ||
-        req.path == "/v1/messages";
-
+    // No per-route lock: the scheduler thread is the sole ctx_ consumer
+    // (run_inference), so concurrent inference endpoints just queue there.
     http_response resp;
     try {
-        if (is_inference) {
-            std::lock_guard<std::mutex> inference_lock(inference_mutex_);
-            resp = handle_request(req);
-        } else {
-            resp = handle_request(req);
-        }
+        resp = handle_request(req);
     } catch (const std::exception& e) {
         // Any handler escape (e.g. inference) becomes a 500 instead of
         // killing the worker thread.

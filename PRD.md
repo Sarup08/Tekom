@@ -94,7 +94,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 | 22 | **Web UI** | `WebUI` class serves a Tailwind-styled chat interface at `GET /`. |
 | 23 | **Observability** | In-memory `Metrics` (counters, gauges, histograms) with Prometheus and JSON export; `TraceCollector` for span-based tracing; GPU profiling (layer/kernel latency, memory bandwidth, VRAM usage). |
 | 24 | **Logging** | Structured `LogLevel` (OFF/ERROR/WARN/INFO/DEBUG) with `LOG_INFO`, `LOG_ERROR`, etc. macros. |
-| 25 | **Continuous Batching** | `ContinuousBatchScheduler` for batch inference with priority queuing. |
+| 25 | **Continuous Batching** | Request scheduling via `llama_scheduler` (priority-ordered admission up to `parallel` slots; the server submits every inference request to it, D6). `ContinuousBatchScheduler` (`core/batching.h`) is the standalone generic priority batch queue (submit/process/collect) — tested, not in the engine's inference path. |
 
 ---
 
@@ -935,7 +935,7 @@ Sampling:
 ### 8.3 Items Requiring Review
 
 - **R-1:** The relationship between `IRGraph`/`IRExecutor` and the `TransformerExecutor`/`llama_context` pipeline: the IR layer is used during GGUF/safetensors parsing, but the forward pass now goes through `TransformerExecutor` with `WeightDispatcher` for quantization-aware weight access. The IR executor is not yet used in the main inference path.
-- **R-2:** The `batching.cpp` source file compiles `ContinuousBatchScheduler` but its integration with `llama_scheduler` is not fully verified.
+- **R-2 (resolved):** The server now wires `llama_scheduler` end-to-end (D6): inference handlers submit `llama_request`s and block on promise-backed callbacks; `submit()` rejects after `stop()`; `stop()` drains the queue via `error_callback` so no HTTP worker hangs; admission is priority-ordered (`llama_request::priority`, FIFO among ties). `ContinuousBatchScheduler` (`batching.cpp`) remains a standalone generic priority batch queue — its `collect()` deadlock (condition variable never notified on completion) is fixed and covered by `core_test_batching`.
 - **R-3:** The `log.cpp` source file is compiled but `log.h` appears self-contained. The purpose of `log.cpp` is unclear.
 - **R-4:** The `gpu_backend.cpp` source file exists but its API surface is limited. It serves as a thin wrapper around backend-specific implementations.
 - **R-5:** The `kernel_tuner.cpp` source is compiled but has no header. Its purpose and API are unknown.
@@ -964,7 +964,7 @@ Sampling:
 3. **FlashAttention status** (resolved): Implemented for both CUDA (`flash_attn_v2_kernel` + split-K for long sequences) and Metal (`flash_attention_v2` shader). Verified by `runtime_test_metal_transformer` (transformer prefill/decode vs CPU reference across CPU + Metal + CUDA backends). Split-K at `seq_k > 2048` is a fixed heuristic.
 4. **PagedAttention kernels** (resolved): Metal has a native paged-attention kernel (`paged_attention_v1` shader, `caps.paged_attention=true`); the CPU backend reports `paged_attention=false` (the KV-cache manager is CPU-side C++ and attention gathers through the view); CUDA implements `paged_attention_v1_cuda` but it is unverified (no CUDA device in this environment). Block size defaults to 16 tokens and is configurable via the `llama_kv_cache_view` constructor.
 5. **MemoryPlanner integration**: Is the `MemoryPlanner` integrated into the `TransformerExecutor` inference loop, or is it still a standalone utility?
-6. **ContinuousBatchScheduler**: Is `ContinuousBatchScheduler` used alongside `llama_scheduler`, or is it a separate experimental path?
+6. **ContinuousBatchScheduler** (resolved, D6): separate role, not an experimental path — `llama_scheduler` is the engine's request scheduler (server-wired; priority admission, TTFT/ITL stats), while `ContinuousBatchScheduler` is a standalone generic priority batch queue over user-supplied compute functions (used by `core_test_batching`). True continuous batching (multiple requests in one forward pass) is a follow-up to the D6 umbrella.
 7. **Async execution**: What is the current test coverage for `AsyncHandle` and async prefill/decode? Are there known issues with stream synchronization?
 8. **LoRA inference** (resolved): Implemented at load time — `llama_model::load()` ends with `apply_lora()`, which folds the adapter GGUF into the base weights (`W' = W + s·(BᵀAᵀ)`, `s = lora_scales[path]` × `alpha/rank`; quantized targets re-quantized, reference types only; see FR-9.3 and the 8.1 table). Verified against hand-computed expectations on synthetic GGUFs (`model_test_lora`, 8 tests); a real-model adapter run is a future smoke item under the acceptance-criteria #7 oracle.
 

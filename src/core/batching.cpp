@@ -17,11 +17,15 @@ void ContinuousBatchScheduler::submit(InferenceRequest request) {
 std::vector<Tensor> ContinuousBatchScheduler::collect(int timeout_ms) {
     std::vector<Tensor> results;
 
+    // Wait only while nothing is completed (D6 deadlock fix): cv_ is notified
+    // both on submit and on execute_batch completion; a bare wait() would
+    // block forever once the notifications ran out.
     std::unique_lock<std::mutex> lock(mutex_);
     if (timeout_ms > 0) {
-        cv_.wait_for(lock, std::chrono::milliseconds(timeout_ms));
+        cv_.wait_for(lock, std::chrono::milliseconds(timeout_ms),
+                     [this] { return !completed_.empty(); });
     } else {
-        cv_.wait(lock);
+        cv_.wait(lock, [this] { return !completed_.empty(); });
     }
 
     // Move completed requests to results
@@ -56,7 +60,7 @@ void ContinuousBatchScheduler::execute_batch() {
     // Take up to max_batch_size from pending
     int batch_size = std::min(static_cast<int>(pending_.size()), max_batch_size_);
     for (int i = 0; i < batch_size; ++i) {
-        running_.push_back(std::move(pending_[i]));
+        running_.push_back(std::move(pending_[static_cast<size_t>(i)]));
     }
     pending_.erase(pending_.begin(), pending_.begin() + batch_size);
 
@@ -67,13 +71,15 @@ void ContinuousBatchScheduler::execute_batch() {
         auto end = std::chrono::steady_clock::now();
 
         auto wait_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-        total_wait_time_ms_ += wait_ms;
+        total_wait_time_ms_ += static_cast<double>(wait_ms);
 
         req.result = result;
         req.completed = true;
         completed_.push_back(std::move(req));
     }
     running_.clear();
+
+    cv_.notify_all();  // wake collect() waiters (predicate re-checks completed_)
 }
 
 void ContinuousBatchScheduler::sort_pending() {

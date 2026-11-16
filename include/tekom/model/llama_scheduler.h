@@ -34,7 +34,12 @@ struct llama_request {
     int32_t n_predict = 1;
     bool stream = false;
     int32_t seq_id = -1;
+    // Admission priority (D6): higher runs first; FIFO among equal priority.
+    int32_t priority = 0;
     std::function<void(const std::vector<uint32_t>&)> callback;
+    // Invoked instead of callback when the request is never run (shutdown
+    // drain) — keeps promise-based waiters from hanging on a stopped server.
+    std::function<void(const std::string&)> error_callback;
     std::chrono::steady_clock::time_point submitted_at;
     bool completed = false;
 };
@@ -60,13 +65,20 @@ public:
 
     /**
      * @brief Submit a request for inference.
+     * @return false if the scheduler is stopped (the request is NOT queued —
+     *         its callback/error_callback must handle the rejection).
      */
-    void submit(llama_request req);
+    bool submit(llama_request req);
 
     /**
      * @brief Start the scheduler loop (runs in background thread).
      */
     void start();
+
+    /**
+     * @brief Whether the scheduler loop is running.
+     */
+    bool is_running() const { return running_; }
 
     /**
      * @brief Stop the scheduler loop.
@@ -107,7 +119,15 @@ private:
     std::shared_ptr<llama_context> ctx_;
     int32_t n_parallel_;
 
-    std::queue<llama_request> queue_;
+    // D6: priority admission — highest priority first, FIFO among ties
+    // (submitted_at is set in submit() before the push).
+    struct RequestOrder {
+        bool operator()(const llama_request& a, const llama_request& b) const {
+            if (a.priority != b.priority) return a.priority < b.priority;
+            return a.submitted_at > b.submitted_at;
+        }
+    };
+    std::priority_queue<llama_request, std::vector<llama_request>, RequestOrder> queue_;
     std::vector<llama_request> active_;
     std::vector<llama_request> completed_;
 

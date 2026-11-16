@@ -83,11 +83,15 @@ Results are wrapped in a `QuantizedTensor` (`Tensor` + `QuantParams`) since
 
 ### 4. `ContinuousBatchScheduler`
 
-A priority queue of `InferenceRequest`s. `submit()` enqueues a request (with a
-`priority` and a `std::function<Tensor()>` compute body); `process()`/`execute_batch`
+A priority queue of `InferenceRequest`s — a standalone generic batch utility, not
+in the engine's inference path (the engine's request scheduler is `llama_scheduler`,
+see `model/README.md`). `submit()` enqueues a request (with a `priority` and a
+`std::function<Tensor()>` compute body); `process()`/`execute_batch`
 sorts pending requests by priority, takes up to `max_batch_size`, runs each body,
-and moves results to `completed_`; `collect()` waits (optionally with a timeout)
-and returns completed results. It also averages per-request wait time.
+and moves results to `completed_`; `collect()` waits on a predicate (optionally with
+a timeout) until results complete — `execute_batch` notifies on completion as well
+as `submit` (D6 deadlock fix) — and returns completed results. It also averages
+per-request wait time. Covered by `core_test_batching`.
 
 ### 5. Observability (`observability.mm`)
 
@@ -233,9 +237,8 @@ quantize_tensor(w, INT8, allocator)     # → QuantizedTensor
 
 ## Integration
 
-Core types are consumed across the engine: the runtime and model layers allocate
-scratch and staging through `MemoryPlanner`, use `GradientTape` for training-style
-passes, pass weights through `quantize_tensor` before dispatch, drive batching
-through `ContinuousBatchScheduler`, and profile every dispatch through
-`GPUProfiler`. It sits below the backend-facing layers and has no knowledge of any
-single GPU.
+Core types are consumed across the engine: the runtime and model layers pass
+weights through `quantize_tensor` before dispatch and profile dispatches through
+`GPUProfiler`. `MemoryPlanner` and `ContinuousBatchScheduler` are standalone
+utilities (wired into no engine path yet). It sits below the backend-facing layers
+and has no knowledge of any single GPU.
