@@ -139,6 +139,11 @@ public:
     /**
      * @brief Reuse a buffer for a new tensor whose lifetime doesn't
      *        overlap with the current owner.
+     *
+     * Note: scans `buffer_slots_`, which no method populates, so this
+     * always returns nullptr. Lifetime-based reuse is available through
+     * `compute_schedule()` instead. Pinned (as dead) by
+     * `runtime_test_memory_planner`.
      * @param tensor_name Name of the new tensor.
      * @param nbytes Size in bytes.
      * @return Pointer to a reusable buffer, or nullptr if none available.

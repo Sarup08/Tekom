@@ -70,14 +70,18 @@ MemoryPlanner::MemoryPlanner(std::shared_ptr<IMemoryAllocator> allocator,
 void* MemoryPlanner::allocate_scratch(ScratchType type, size_t size_bytes) {
     std::lock_guard<std::mutex> lock(mutex_);
 
-    // Check if we already have a scratch buffer of this type
+    // Reuse the pool buffer only when it is free AND large enough — the
+    // constructor's pre-allocation is a size hint, not a guarantee. (The old
+    // check ignored size_bytes and would hand back an undersized buffer.)
     auto it = scratch_pool_.find(type);
-    if (it != scratch_pool_.end() && !it->second.in_use) {
+    if (it != scratch_pool_.end() && !it->second.in_use &&
+        it->second.size_bytes >= size_bytes) {
         it->second.in_use = true;
         return it->second.buffer->data;
     }
 
-    // Allocate a new scratch buffer
+    // Otherwise allocate the requested size; replacing the pool entry frees
+    // the previous (smaller or in-use) buffer via its Buffer deleter.
     void* ptr = allocator_->allocate(size_bytes);
     if (!ptr) return nullptr;
 

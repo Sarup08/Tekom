@@ -196,7 +196,14 @@ quantize_tensor(w, INT8, allocator)     # → QuantizedTensor
 - `GradientTape` is FP32-only and supports only a handful of ops; it is not a full
   autodiff engine.
 - `MemoryPlanner` scratch sizes are hardcoded defaults (4/16 MiB); production would
-  size them per model.
+  size them per model. **It stays standalone** (D6-P4 decision, PRD R-8): the pool is
+  type-keyed and pre-allocated before any model loads, while the executor's scratch is
+  transient per layer — wiring it in would pay a fixed 24/96 MiB cost without reducing
+  peak memory. `allocate_scratch(type, size)` now **grows** the pool entry when the
+  request exceeds the pre-allocated buffer (it previously returned the undersized pool
+  buffer, ignoring `size`) — pinned by `memory_planner_scratch_grows_on_oversize` in
+  `tests/runtime/test_memory_planner.cpp`. `try_reuse_buffer` remains a documented dead
+  path (`buffer_slots_` is never populated; always nullptr).
 - INT4 packing is a non-standard, self-consistent layout: one scale byte plus the
   32 nibbles packed two-per-byte (16 data bytes) per 32-element block = 17 bytes;
   quantize and dequantize agree on the layout. The 1-byte scale caps the block

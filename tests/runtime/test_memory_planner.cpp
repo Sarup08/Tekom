@@ -40,9 +40,10 @@ TEST(memory_planner_scratch) {
     CHECK(rope != nullptr);
 
     // The scratch pool is pre-allocated with conservative per-type defaults in
-    // the constructor; allocate_scratch() returns that fixed buffer and ignores
-    // the requested size. The pool buffer is therefore at least as large as the
-    // request (over-provisioned), which is safe for later reuse.
+    // the constructor; a request that fits the pool buffer reuses it (the pool
+    // is over-provisioned relative to these small requests). A request that
+    // exceeds the pool buffer grows the entry instead (see
+    // memory_planner_scratch_grows_on_oversize).
     CHECK(planner.scratch_size(ScratchType::GEMV) >= 1024);
     CHECK(planner.scratch_size(ScratchType::FLASH_ATTENTION) >= 4096);
     CHECK(planner.scratch_size(ScratchType::ROPE) >= 2048);
@@ -65,6 +66,29 @@ TEST(memory_planner_scratch) {
 
     planner.free_scratch(flash);
     planner.free_scratch(rope);
+}
+
+TEST(memory_planner_scratch_grows_on_oversize) {
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    MemoryPlanner planner(allocator, DeviceType::CPU);
+
+    // ROPE's pool buffer is pre-allocated at a conservative default. Request
+    // a size well beyond it: the planner must NOT hand back the undersized
+    // pool buffer (regression: the old check ignored size_bytes) — it
+    // allocates a fresh, big-enough buffer and grows the pool entry.
+    const size_t small = planner.scratch_size(ScratchType::ROPE);
+    REQUIRE(small > 0);
+    const size_t want = small * 4;
+
+    void* a = planner.allocate_scratch(ScratchType::ROPE, want);
+    REQUIRE(a != nullptr);
+    CHECK(planner.scratch_size(ScratchType::ROPE) >= want);
+    planner.free_scratch(a);
+
+    // A subsequent request within the grown buffer reuses it.
+    void* b = planner.allocate_scratch(ScratchType::ROPE, want);
+    CHECK(b == a);
+    planner.free_scratch(b);
 }
 
 TEST(memory_planner_lifetime_reuse) {
