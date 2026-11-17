@@ -229,6 +229,7 @@ tekom/
 │
 ├── tests/
 │   ├── core/
+│   │   ├── test_batching.cpp          # ContinuousBatchScheduler: priority order/results, collect wakes on completion
 │   │   ├── test_bool.cpp              # bool dtype test
 │   │   ├── test_gguf_parser.cpp       # GGUF parser test
 │   │   ├── test_gguf_stderr.cpp       # GGUF stderr behavior
@@ -248,6 +249,7 @@ tekom/
 │   │   ├── test_gguf_stderr.cpp       # GGUF stderr behavior
 │   │   └── test_json_parser.cpp       # JSON parser test
 │   ├── model/
+│   │   ├── test_continuous_batching.cpp # D6-P3: two concurrent temp-0 runs == serial, slot isolation, exhaustion
 │   │   ├── test_gbnf_grammar.cpp      # GBNF parser/engine + constrained sampling
 │   │   ├── test_inference_e2e.cpp     # end-to-end inference test
 │   │   ├── test_lora.cpp              # B5: LoRA adapter folding (linear/emb targets, scale, re-quant) vs hand-computed
@@ -302,6 +304,7 @@ tekom/
 │   │   ├── test_transformer_executor.cpp # transformer executor test
 │   │   └── test_weight_memory.cpp     # weight memory test
 │   ├── server/
+│   │   ├── test_concurrency.cpp       # D6-P1: /health <2s while a request is stalled; parallel completions; restart
 │   │   └── test_server_tokenizer.cpp  # server tokenizer test
 │   ├── integration/
 │   │   └── test_real_model.cpp        # real-model test (multi-GB GGUF; not a CTest gate)
