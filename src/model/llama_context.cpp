@@ -410,10 +410,10 @@ bool llama_kv_cache_view::defrag(float threshold) {
 
 llama_batch llama_batch::init(int32_t n_tokens_max, int32_t n_seq_max) {
     llama_batch batch;
-    batch.tokens.reserve(n_tokens_max);
-    batch.positions.reserve(n_tokens_max);
-    batch.seq_ids.reserve(n_tokens_max);
-    batch.logits.reserve(n_tokens_max);
+    batch.tokens.reserve(static_cast<size_t>(n_tokens_max));
+    batch.positions.reserve(static_cast<size_t>(n_tokens_max));
+    batch.seq_ids.reserve(static_cast<size_t>(n_tokens_max));
+    batch.logits.reserve(static_cast<size_t>(n_tokens_max));
     batch.n_tokens = 0;
     return batch;
 }
@@ -436,8 +436,21 @@ void llama_batch::clear() {
 
 // ─── llama_sampler ─────────────────────────────────────────────────────
 
+// 0 = auto: draw from the OS RNG so concurrent requests get UNCORRELATED
+// sequences (the old fixed seed 42 made every stochastic sampler in the
+// process start from the same state). An explicit seed makes a request's
+// sampling reproducible (tests, debugging). xorshift64 has a fixed point at
+// 0 — never seed with zero.
+static uint64_t sampler_rng_seed(uint32_t seed) {
+    if (seed != 0) return seed;
+    std::random_device rd;
+    uint64_t s = 0;
+    for (int i = 0; i < 8; ++i) s = (s << 8) | static_cast<uint64_t>(rd());
+    return s ? s : 0x9E3779B97F4A7C15ULL;
+}
+
 llama_sampler::llama_sampler(const llama_sampling_params& params, const ITokenizer* tok)
-    : params_(params), rng_(params_.temperature > 0 ? 42 : 0), tokenizer_(tok) {
+    : params_(params), rng_(sampler_rng_seed(params_.seed)), tokenizer_(tok) {
 }
 
 llama_sampler::~llama_sampler() {
@@ -445,9 +458,9 @@ llama_sampler::~llama_sampler() {
 
 void llama_sampler::init(const float* logits, int32_t n_vocab) {
     n_vocab_ = n_vocab;
-    candidates_.resize(n_vocab);
-    for (int32_t i = 0; i < n_vocab; ++i) {
-        candidates_[i].id = i;
+    candidates_.resize(static_cast<size_t>(n_vocab));
+    for (size_t i = 0; i < static_cast<size_t>(n_vocab); ++i) {
+        candidates_[i].id = static_cast<uint32_t>(i);
         candidates_[i].logit = logits[i];
         candidates_[i].p = 0.0f;
     }
@@ -465,13 +478,13 @@ void llama_sampler::apply_top_k() {
             return a.logit > b.logit;
         });
 
-    float kth_logit = candidates_[k - 1].logit;
+    float kth_logit = candidates_[static_cast<size_t>(k - 1)].logit;
 
     // Zero out everything below the k-th
-    for (int32_t i = k; i < n_vocab_; ++i) {
+    for (size_t i = static_cast<size_t>(k); i < static_cast<size_t>(n_vocab_); ++i) {
         candidates_[i].logit = -INFINITY;
     }
-    candidates_.resize(n_vocab_);
+    candidates_.resize(static_cast<size_t>(n_vocab_));
 }
 
 void llama_sampler::apply_top_p() {
@@ -491,9 +504,9 @@ void llama_sampler::apply_top_p() {
     }
 
     float cumulative = 0.0f;
-    int32_t cutoff_idx = static_cast<int32_t>(candidates_.size());
+    size_t cutoff_idx = candidates_.size();
 
-    for (int32_t i = 0; i < n_vocab_; ++i) {
+    for (size_t i = 0; i < candidates_.size(); ++i) {
         float p = std::exp(candidates_[i].logit - max_logit) / sum_exp;
         cumulative += p;
         if (cumulative > params_.top_p) {
@@ -503,7 +516,7 @@ void llama_sampler::apply_top_p() {
     }
 
     // Zero out tokens beyond cutoff
-    for (int32_t i = cutoff_idx; i < n_vocab_; ++i) {
+    for (size_t i = cutoff_idx; i < candidates_.size(); ++i) {
         candidates_[i].logit = -INFINITY;
     }
 }
@@ -513,27 +526,19 @@ void llama_sampler::apply_min_p() {
 
     // Find max logit
     float max_logit = -INFINITY;
-    for (auto& c : candidates_) {
+    for (const auto& c : candidates_) {
         if (c.logit > max_logit) max_logit = c.logit;
     }
 
-    // Compute max probability
-    float max_exp = std::exp(max_logit - max_logit); // = 1.0
-    float sum_exp = 0.0f;
+    // Keep tokens with p_i >= min_p * p_max. After the max-logit shift,
+    // p_i = exp(logit_i - max)/sum_exp and p_max = 1/sum_exp, so sum_exp
+    // cancels: keep iff exp(logit_i - max) >= min_p.
+    // MASK ONLY — the old version compacted survivors to the front, leaving
+    // a survivor's original slot live and double-counting it in the final
+    // softmax (C2).
     for (auto& c : candidates_) {
-        sum_exp += std::exp(c.logit - max_logit);
-    }
-    float min_prob = params_.min_p * max_exp / sum_exp;
-
-    // Filter by min probability threshold
-    int32_t write = 0;
-    for (int32_t i = 0; i < n_vocab_; ++i) {
-        float p = std::exp(candidates_[i].logit - max_logit) / sum_exp;
-        if (p >= min_prob) {
-            if (write != i) candidates_[write] = candidates_[i];
-            write++;
-        } else {
-            candidates_[i].logit = -INFINITY;
+        if (std::exp(c.logit - max_logit) < params_.min_p) {
+            c.logit = -INFINITY;
         }
     }
 }
@@ -614,37 +619,59 @@ uint32_t llama_sampler::sample() {
     // grammar-allowed token (all-(-INFINITY) softmax -> NaN). No-op reorder
     // when no grammar is set (apply_grammar early-returns).
     apply_grammar();
+    // Reference chain order (llama.cpp): temperature, then top_k, top_p,
+    // min_p. top_k is invariant to the order (positive scaling preserves
+    // ranking); top_p/min_p cutoffs are taken over the temperature-scaled
+    // softmax (the old order filtered on the unscaled distribution).
+    apply_temperature();
     apply_top_k();
     apply_top_p();
     apply_min_p();
-    apply_temperature();
-    softmax();
 
-    // Sample from the distribution. Zero-probability (masked, -INFINITY
-    // logit) candidates are skipped: at r == 0 the cumulative test
-    // `r <= cumulative` would otherwise pick the first masked token, which
-    // would violate a grammar constraint (B4).
-    float r = static_cast<float>(rng_next()) / static_cast<float>(UINT64_MAX);
-    float cumulative = 0.0f;
-    uint32_t chosen = UINT32_MAX;
-    for (auto& c : candidates_) {
-        if (c.p <= 0.0f) continue;
-        cumulative += c.p;
-        if (r <= cumulative) {
-            chosen = c.id;
-            break;
+    uint32_t chosen;
+    if (params_.temperature <= 0.0f) {
+        // Greedy (temperature 0): argmax of the filtered logits — the
+        // documented convention. Explicit argmax also removes any dependence
+        // on candidate order: the old code fell through to a random draw
+        // (r ~ 0) that landed on the FIRST live entry — token 0 when no
+        // sorting filter had run (C2). Filters can never mask the argmax, so
+        // they need no special-casing here.
+        size_t best = 0;
+        for (size_t i = 1; i < candidates_.size(); ++i) {
+            if (candidates_[i].logit > candidates_[best].logit) best = i;
         }
-    }
-    if (chosen == UINT32_MAX) {
-        // Fallback: first live candidate (rounding can leave the cumulative
-        // just under 1.0); the last resort is the historical one.
+        chosen = candidates_[best].id;
+    } else {
+        softmax();
+
+        // Sample from the distribution. Zero-probability (masked, -INFINITY
+        // logit) candidates are skipped: at r == 0 the cumulative test
+        // `r <= cumulative` would otherwise pick the first masked token,
+        // which would violate a grammar constraint (B4).
+        // Uniform draw in [0,1) from the top 24 bits (float precision).
+        const float r = std::ldexp(static_cast<float>(rng_next() >> 40), -24);
+        float cumulative = 0.0f;
+        chosen = UINT32_MAX;
         for (auto& c : candidates_) {
-            if (c.p > 0.0f) {
+            if (c.p <= 0.0f) continue;
+            cumulative += c.p;
+            if (r <= cumulative) {
                 chosen = c.id;
                 break;
             }
         }
-        if (chosen == UINT32_MAX) chosen = candidates_.back().id;
+        if (chosen == UINT32_MAX) {
+            // Fallback: first live candidate (rounding can leave the
+            // cumulative just under 1.0); the last resort is the historical
+            // one.
+            for (auto& c : candidates_) {
+                if (c.p > 0.0f) {
+                    chosen = c.id;
+                    break;
+                }
+            }
+            if (chosen == UINT32_MAX) chosen = candidates_.back().id;
+        }
     }
 
     // Commit the grammar state on pick: the chosen token's text is a valid
@@ -675,7 +702,7 @@ void llama_sampler::accept(uint32_t token_id) {
     if (params_.penalty_repeat > 1.0f && params_.penalty_range > 0) {
         int32_t start = std::max(0, n_prev - params_.penalty_range);
         for (int32_t i = start; i < n_prev; ++i) {
-            if (prev_tokens_[i] == token_id) {
+            if (prev_tokens_[static_cast<size_t>(i)] == token_id) {
                 for (auto& c : candidates_) {
                     if (c.id == token_id) {
                         if (c.logit > 0) {
@@ -705,11 +732,15 @@ void llama_sampler::build_grammar() {
 }
 
 uint64_t llama_sampler::rng_next() {
-    // Simple xorshift64 PRNG
+    // xorshift64 state advance + splitmix64-style finalizer, FULL 64 bits —
+    // the caller maps to [0,1). The old version returned (product >> 33)
+    // (31 bits) which sample() divided by UINT64_MAX, so every draw was
+    // < 1.2e-10 and "stochastic" sampling secretly always picked the first
+    // live candidate (C2).
     rng_ ^= rng_ >> 12;
     rng_ ^= rng_ << 25;
     rng_ ^= rng_ >> 27;
-    return (rng_ * 0x2545F4914F6CDD1D) >> 33;
+    return rng_ * 0x2545F4914F6CDD1DULL;
 }
 
 // ─── llama_context ─────────────────────────────────────────────────────
@@ -845,12 +876,10 @@ Tensor llama_context::decode(const llama_batch& batch) {
         if (n_vocab <= 0) n_vocab = 32000;
         Shape logits_shape = {batch.n_tokens, n_vocab};
         auto allocator = std::make_shared<CpuMemoryAllocator>();
-        auto buffer = std::make_shared<Buffer>(
-            std::malloc(logits_shape.size() * sizeof(float)),
-            logits_shape.size() * sizeof(float),
-            "cpu:0", allocator);
+        const size_t nbytes = static_cast<size_t>(logits_shape.size()) * sizeof(float);
+        auto buffer = std::make_shared<Buffer>(std::malloc(nbytes), nbytes, "cpu:0", allocator);
         float* log = static_cast<float*>(buffer->data);
-        std::memset(log, 0, logits_shape.size() * sizeof(float));
+        std::memset(log, 0, nbytes);
         logits = Tensor(logits_shape, DType::FLOAT32, buffer);
     }
 
@@ -901,7 +930,8 @@ Tensor llama_context::chunked_prefill(const llama_batch& batch) {
         // Create chunk batch
         llama_batch chunk = llama_batch::init(chunk_len, 1);
         for (int32_t i = start; i < end; ++i) {
-            chunk.add_token(batch.tokens[i], batch.positions[i], seq_id, (i == end - 1));
+            chunk.add_token(batch.tokens[static_cast<size_t>(i)],
+                            batch.positions[static_cast<size_t>(i)], seq_id, (i == end - 1));
         }
 
         // Forward pass for this chunk. The executor handles KV-cache block
@@ -935,13 +965,11 @@ Tensor llama_context::forward_pass(const llama_batch& batch, int32_t /*position*
 
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     Shape logits_shape = {batch.n_tokens, n_vocab};
-    auto buffer = std::make_shared<Buffer>(
-        std::malloc(logits_shape.size() * sizeof(float)),
-        logits_shape.size() * sizeof(float),
-        "cpu:0", allocator);
+    const size_t nbytes = static_cast<size_t>(logits_shape.size()) * sizeof(float);
+    auto buffer = std::make_shared<Buffer>(std::malloc(nbytes), nbytes, "cpu:0", allocator);
 
     float* logits = static_cast<float*>(buffer->data);
-    std::memset(logits, 0, logits_shape.size() * sizeof(float));
+    std::memset(logits, 0, nbytes);
 
     return Tensor(logits_shape, DType::FLOAT32, buffer);
 }
@@ -1009,7 +1037,9 @@ std::vector<uint32_t> llama_context::complete(
 
         // Decode this token at its position; init the next sampler pass.
         llama_batch decode_batch = llama_batch::init(1, 1);
-        decode_batch.add_token(next_token, static_cast<int32_t>(prompt_tokens.size() + i), 0, true);
+        decode_batch.add_token(next_token,
+                               static_cast<int32_t>(prompt_tokens.size() + static_cast<size_t>(i)),
+                               0, true);
 
         Tensor decode_logits = decode(decode_batch);
         sampler.init(last_logits_row(decode_logits), n_vocab);
@@ -1148,8 +1178,11 @@ void llama_scheduler::step() {
             }
             logits = ctx_->encode(batch);
             aseq.prefill_end = std::chrono::steady_clock::now();
-            total_ttft_ms_ += std::chrono::duration_cast<std::chrono::microseconds>(
-                                  aseq.prefill_end - t_start).count() / 1000.0;
+            total_ttft_ms_ += static_cast<double>(
+                                  std::chrono::duration_cast<std::chrono::microseconds>(
+                                      aseq.prefill_end - t_start)
+                                      .count()) /
+                              1000.0;
             n_ttft_samples_++;
         } catch (const std::exception& e) {
             // A request that doesn't fit (prompt beyond the KV pool) fails
@@ -1245,8 +1278,11 @@ void llama_scheduler::step() {
         }
         auto t_end = std::chrono::steady_clock::now();
         if (it->n_generated > 0) {
-            double ms = std::chrono::duration_cast<std::chrono::microseconds>(
-                            t_end - it->prefill_end).count() / 1000.0;
+            double ms = static_cast<double>(
+                            std::chrono::duration_cast<std::chrono::microseconds>(
+                                t_end - it->prefill_end)
+                                .count()) /
+                        1000.0;
             total_itl_ms_ += ms / static_cast<double>(it->n_generated);
             n_itl_samples_++;
         }

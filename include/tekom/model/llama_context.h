@@ -46,6 +46,10 @@ struct llama_sampling_params {
     std::string grammar; // GBNF grammar string for constrained decoding
     std::vector<uint32_t> penalize_nl_token_id = {198}; // newline token
     std::vector<uint32_t> prev_tokens; // Generated token history for scheduling
+    // PRNG seed for stochastic sampling. 0 (default) = auto: drawn from the
+    // OS RNG per sampler, so concurrent requests are uncorrelated. A nonzero
+    // seed makes the request's sampling reproducible (tests, debugging).
+    uint32_t seed = 0;
 };
 
 /**
@@ -66,9 +70,13 @@ struct llama_sampling_ctx {
 /**
  * @brief Sampler with temperature, top-p, top-k, min-p, and GBNF grammar.
  *
- * Corresponds to the reference implementation's llama_sampler. Applies sampling strategies
- * to logits to select the next token. Supports constrained decoding via
- * GBNF grammar state machines.
+ * Corresponds to the reference implementation's llama_sampler. `sample()`
+ * applies the reference chain order: grammar (mask) -> temperature -> top_k
+ * -> top_p -> min_p -> softmax. temperature <= 0 is greedy (argmax of the
+ * filtered logits). The stochastic draw is a 24-bit uniform in [0,1) from a
+ * per-instance xorshift64 (seed from `llama_sampling_params::seed`, 0 = OS
+ * RNG), so concurrent requests are uncorrelated and a fixed seed is
+ * reproducible. Supports constrained decoding via GBNF grammar state machines.
  */
 class llama_sampler {
 public:
@@ -114,9 +122,10 @@ public:
      * @brief Apply GBNF grammar constraints (mask invalid tokens).
      *
      * Runs first in `sample()`: the grammar defines the feasible token set and
-     * the other filters operate within it (the reference chain order). EoG
-     * tokens (0 and the tokenizer's eos) are allowed only once the grammar is
-     * complete. Throws if no token is allowed at the current state.
+     * the other filters (temperature -> top_k -> top_p -> min_p, the reference
+     * chain order) operate within it. EoG tokens (0 and the tokenizer's eos)
+     * are allowed only once the grammar is complete. Throws if no token is
+     * allowed at the current state.
      */
     void apply_grammar();
 
