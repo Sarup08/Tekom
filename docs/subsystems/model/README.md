@@ -21,6 +21,7 @@ Model loading, the KV cache + inference context, token sampling, and the batched
 - Library target: `tekom_model` (STATIC) — links `tekom_ir`, `tekom_backend`, `tekom_core`.
 - Tests (each links `tekom`): `model_test_sampling` — exercises the `llama_sampler`; `model_test_model_metadata` — GGUF metadata loading; `model_test_inference_e2e` — `llama_context::complete` loop on a synthetic model.
 - `test_real_model` is a file-based integration test skipped in CTest (needs a GGUF file arg).
+- `model_test_real_gguf_smoke` (C1, the real-model keystone): loads MiniCPM5-1B-Q8_0 (or `$TEKOM_REAL_MODEL`) on CPU and — when Metal is available — Metal, prefills a fixed prompt, decodes 16 greedy tokens. Checks: prefill logits finite + non-uniform; the CPU's first 16 tokens equal the pinned **true-greedy** prefix; CPU↔Metal prefill max ABSOLUTE diff ≤ 1e-3 (measured 6.5e-5 — Q8 dequant is bit-exact, the residual is FP32 add-order) with the first 8 tokens identical (argmax knife-edges beyond that are float noise, not bugs; a kernel bug diverges in the first 1–2 tokens). CPU is bit-reproducible across runs; Metal is reproducible to ~1e-5 but not bit-identical run-to-run, so the exact match count past the stable prefix varies (11–16 observed) — the ≤1e-3 prefill-diff check is the real parity gate, the token prefix is the cheap early-divergence tripwire. Skips (passes) when the model file is absent. The prefix is sampled from the LAST prefill row — the older D6 A/B oracle pinned the row-0 sequence (`5 7 242 …`, "1. A black hole is …"), an artifact of sampling prefill row 0 (the bug documented at `llama_context.cpp:984-989`); it remains a valid bit-identity check between versions, but this true-greedy prefix supersedes it as the output baseline.
 
 ## Architecture
 
@@ -162,7 +163,7 @@ MiniCPM5: 16×128=2048 ≠ 1536).
 - **Server** (`server/README.md`): `llama_server` owns `llama_model` + `llama_context` + `llama_scheduler`; inference handlers submit `COMPLETE` requests to the scheduler (started at model load) and block on promise-backed callbacks — the scheduler thread is the sole `ctx_` consumer.
 - **Runtime** (`runtime/README.md`): `TransformerExecutor` (created inside `llama_context`) is the actual compute; `WeightDispatcher` applies the graph's `name_map` (GGUF names → executor names).
 - **Grammar** (`grammar/README.md`): `tekom::gbnf::grammar` — the GBNF parser + NFA matcher behind `apply_grammar()` (B4).
-- **Tests**: `model_test_sampling` (sampling), `model_test_gbnf_grammar` (GBNF parser/engine + constrained sampling), `model_test_model_metadata` (loading), `model_test_inference_e2e` (context), `model_test_continuous_batching` (D6-P3: batched-vs-serial token identity, slot isolation, exhaustion), `test_real_model` (integration, manual).
+- **Tests**: `model_test_sampling` (sampling), `model_test_gbnf_grammar` (GBNF parser/engine + constrained sampling), `model_test_model_metadata` (loading), `model_test_inference_e2e` (context), `model_test_continuous_batching` (D6-P3: batched-vs-serial token identity, slot isolation, exhaustion), `model_test_real_gguf_smoke` (C1: real-GGUF smoke — pinned true-greedy prefix, CPU↔Metal parity), `test_real_model` (integration, manual).
 
 ## Gaps / caveats
 

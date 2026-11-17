@@ -254,6 +254,7 @@ tekom/
 │   │   ├── test_inference_e2e.cpp     # end-to-end inference test
 │   │   ├── test_lora.cpp              # B5: LoRA adapter folding (linear/emb targets, scale, re-quant) vs hand-computed
 │   │   ├── test_model_metadata.cpp    # model metadata test
+ │   │   ├── test_real_gguf_smoke.cpp   # C1: real-GGUF smoke (finite/non-uniform logits, pinned prefix, CPU<->Metal parity; skips without model)
 │   │   └── test_sampling.cpp          # sampling test
 │   ├── tokenizer/
 │   │   ├── test_b4_flags.cpp          # B4: added-token boundary flags (single_word/lstrip/rstrip) vs oracle corpus
