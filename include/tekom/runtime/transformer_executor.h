@@ -553,6 +553,18 @@ public:
      */
     static float gelu(float x);
 
+    /**
+     * @brief Build the GPU execution plan for one transformer layer: a
+     *        single op whose launch runs the full attention/FFN pipeline
+     *        through backend dispatches. Public so the plan contract is
+     *        unit-testable (see gpu_layer_plan_is_single_op in
+     *        tests/runtime/test_memory_planner.cpp).
+     */
+    ExecutionPlan build_gpu_layer_plan(
+        int32_t layer_idx,
+        const Tensor& input,
+        Tensor& output);
+
 private:
     /**
      * @brief Compute attention scores and output.
@@ -588,18 +600,6 @@ private:
     void attention_to_embd(
         const float* in, float* out,
         int64_t n_tokens, int64_t n_heads, int64_t head_dim, int64_t stride);
-
-    /**
-     * @brief Build a GPU execution plan for one transformer layer.
-     * @param layer_idx Layer index
-     * @param input Input tensor
-     * @param output Output tensor
-     * @return ExecutionPlan ready to be submitted
-     */
-    ExecutionPlan build_gpu_layer_plan(
-        int32_t layer_idx,
-        const Tensor& input,
-        Tensor& output);
 
     // ── Helper Methods ─────────────────────────────────────────────────
 

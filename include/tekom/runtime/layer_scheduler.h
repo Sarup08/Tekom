@@ -127,55 +127,51 @@ private:
 
 /**
  * @brief Configuration for the LayerExecutionScheduler.
+ *
+ * Only `num_streams` (the CUDA scheduler sizes its streams from it) and
+ * `double_buffer_scratch` (the CUDA standalone plan toggles scratch
+ * bookkeeping with it) are read today; the overlap knobs are reserved —
+ * a layer's ops are a serial data chain, so there is nothing to overlap
+ * (see the class doc).
  */
 struct LayerSchedulerConfig {
     /**
-     * @brief Number of parallel streams/queues to use.
-     *
-     * More streams allow greater overlap between compute and transfer,
-     * but consume more GPU resources. Typical values:
-     *   - 1: No overlap (synchronous fallback)
-     *   - 2: Double buffering (one for compute, one for transfer)
-     *   - 3+: Full overlap (compute, transfer, and preparation)
-     *
-     * The scheduler will use min(num_streams, hardware_concurrency) in practice.
+     * @brief Number of parallel streams/queues (read by the CUDA scheduler).
      */
     int32_t num_streams = 2;
 
     /**
      * @brief Enable double buffering for input tensors.
      *
-     * When true, the scheduler maintains two copies of each input tensor
-     * and alternates between them across layers. This allows the next
-     * layer's input transfer to overlap with the current layer's compute.
+     * Reserved — no scheduler implements input double buffering.
      */
     bool double_buffer_inputs = true;
 
     /**
      * @brief Enable double buffering for output/scratch tensors.
+     *
+     * Read by the CUDA scheduler's standalone plan only.
      */
     bool double_buffer_scratch = true;
 
     /**
      * @brief Maximum number of in-flight operations per stream.
      *
-     * When a stream has this many operations queued, the scheduler waits
-     * for the oldest to complete before submitting more. Prevents unbounded
-     * memory growth from async launches.
+     * Reserved — not enforced by any scheduler today.
      */
     int32_t max_in_flight = 4;
 
     /**
      * @brief Enable overlap between attention and FFN sub-layers.
      *
-     * When true, the scheduler attempts to start the next layer's attention
-     * while the current layer's FFN is still computing (if dependencies allow).
-     * Requires sufficient streams.
+     * Reserved — illegal: the FFN consumes the attention output.
      */
     bool overlap_attention_ffn = false;
 
     /**
      * @brief Enable overlap between layer-to-layer transfers and compute.
+     *
+     * Reserved — no scheduler implements transfer overlap.
      */
     bool overlap_layer_transfer = true;
 
@@ -188,27 +184,22 @@ struct LayerSchedulerConfig {
 };
 
 /**
- * @brief LayerExecutionScheduler — overlaps compute and memory movement
- *        across transformer layers to maximize GPU occupancy.
+ * @brief LayerExecutionScheduler — runs the executor's per-layer execution
+ *        plans on the backend.
  *
- * Responsibilities:
- *   1. Build execution plans for each transformer layer
- *   2. Assign operations to GPU streams/queues
- *   3. Track dependencies between operations and synchronize at boundaries
- *   4. Manage double-buffered scratch memory for overlap
- *   5. Provide both synchronous and asynchronous execution modes
+ * What it actually does (D6-P5):
+ *   - TransformerExecutor builds a single-op plan per layer
+ *     (build_gpu_layer_plan; the op's launch runs the full attention/FFN
+ *     pipeline through backend dispatches) and submits it via execute().
+ *   - The scheduler runs the plan's ops in order. GPU submission batching
+ *     (one device sync per island of consecutive dispatches) lives in the
+ *     backend's gpu scopes (IBackend::begin_gpu_scope/end_gpu_scope), not
+ *     here.
+ *   - There is NO multi-stream overlap: a layer's ops form a serial data
+ *     chain (norm → attention → residual → norm → FFN → residual), so
+ *     overlapping them would be illegal, not just slow.
  *
- * Architecture:
- *   - The scheduler is backend-agnostic at the interface level.
- *   - Backend-specific implementations (CudaLayerScheduler, MetalLayerScheduler)
- *     handle stream/queue management and event synchronization.
- *   - The TransformerExecutor creates a scheduler, builds plans, and submits them.
- *
- * Usage:
- *   1. Create scheduler with config and backend
- *   2. Call build_plan() to construct an ExecutionPlan for a layer
- *   3. Call submit() to launch the plan (async) or execute() (sync)
- *   4. Call wait() to block until all operations complete
+ * build_plan() is a standalone hook the engine does not use (see its doc).
  *
  * Thread safety:
  *   - The scheduler is NOT thread-safe. All calls must come from the same thread.
@@ -232,28 +223,29 @@ public:
     // ── Plan Construction ──────────────────────────────────────────────
 
     /**
-     * @brief Build an execution plan for a single transformer layer.
+     * @brief Standalone layer plan — NOT used by the engine.
      *
-     * The plan includes:
-     *   - RMSNorm of input
-     *   - Attention computation
-     *   - Residual add (input + attention output)
-     *   - RMSNorm of residual output
-     *   - FFN computation
-     *   - Residual add (normed_output + FFN output)
-     *
-     * Operations are assigned to streams to maximize overlap while
-     * respecting data dependencies.
+     * The engine never calls this: TransformerExecutor builds its own
+     * single-op plan per layer (build_gpu_layer_plan, whose launch runs the
+     * real attention/FFN pipeline through the backend) and submits it via
+     * execute(). This hook exists for standalone tooling and tests; the
+     * default returns an empty plan. Subclasses that need a standalone plan
+     * provide one — but a plan's ops must run real compute, never a
+     * placeholder pass-through of inputs.
      *
      * @param layer_idx Index of the transformer layer
      * @param input Input tensor [batch, seq_len, n_embd]
      * @param output Output tensor (same shape as input, reused across layers)
-     * @return ExecutionPlan ready to be submitted
+     * @return ExecutionPlan ready to be submitted (default: empty)
      */
     virtual ExecutionPlan build_plan(
         int32_t layer_idx,
         const Tensor& input,
-        Tensor& output) = 0;
+        Tensor& output)
+    {
+        (void)layer_idx; (void)input; (void)output;
+        return ExecutionPlan{};
+    }
 
     /**
      * @brief Submit an execution plan for asynchronous execution.
@@ -320,8 +312,8 @@ protected:
     /**
      * @brief Allocate a scratch tensor for intermediate computations.
      *
-     * The scheduler owns these tensors and reuses them across layers
-     * when double buffering is enabled.
+     * A fresh tensor per call (no reuse); provided for standalone plan
+     * builders. The engine's scratch lives with the executor.
      */
     Tensor allocate_scratch(const Shape& shape, DType dtype = DType::FLOAT32);
 

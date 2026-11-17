@@ -13,7 +13,7 @@ active `IBackend` (CUDA, Metal, or the CPU fallback). It is what
 | `include/tekom/runtime/transformer_executor.h` + `src/runtime/transformer_executor.cpp` | `TransformerExecutor` — the forward-pass orchestrator. |
 | `include/tekom/runtime/layer_scheduler.h` + `src/runtime/layer_scheduler.cpp` | `LayerExecutionScheduler` interface, `ExecutionPlan`/`LayerOp`, `create_layer_scheduler()` factory. |
 | `include/tekom/runtime/cuda_layer_scheduler.h` | `CudaLayerScheduler` (CUDA streams + events). |
-| `include/tekom/runtime/metal_layer_scheduler.h` + `src/runtime/metal_layer_scheduler.mm` | `MetalLayerScheduler` (Metal command queues). |
+| `include/tekom/runtime/metal_layer_scheduler.h` + `src/runtime/metal_layer_scheduler.mm` | `MetalLayerScheduler` (synchronous in-order runner on the backend's queue). |
 | `src/runtime/metal_layer_scheduler_factory.mm` | Metal scheduler construction. |
 | `include/tekom/runtime/weight_dispatcher.h` + `src/runtime/weight_dispatcher.cpp` | `WeightDispatcher` — quantization-aware weight management. |
 
@@ -59,6 +59,16 @@ execute_layer(layer_idx, input, output):
 `build_gpu_layer_plan` wraps `execute_attention` (or `execute_shortconv` for LFM2
 hybrid shortconv blocks) + `execute_ffn` in a **single** `LayerOp.launch` lambda (no
 finer decomposition), so the scheduler runs the whole layer as one op.
+
+Inside `execute_attention`/`execute_ffn`, consecutive GPU dispatches with no host
+read of an in-scope output in between ("GPU islands": QKV projections, fill +
+flash attention, O-projection + residual add, qk-norm loop, gate + up, swiglu
+loop, down-projection + residual add) are wrapped in
+`IBackend::begin_gpu_scope()`/`end_gpu_scope()`. On Metal each scope ends with a
+single device sync instead of one per dispatch (~13 syncs → ~7 per decode
+layer, a measured ~20% decode speedup); on CPU/CUDA the calls are no-ops and
+the paths stay bit-identical. See the gpu-scopes section of
+`docs/subsystems/backend/metal/README.md`.
 
 **`execute_attention`** (8-step pipeline):
 1. Stage norm over the layer input, computed ONCE and scaled by the learned
@@ -155,13 +165,21 @@ A backend-agnostic interface plus two implementations:
 - `CudaLayerScheduler` — RAII `CudaStream`/`CudaEvent` wrappers; assigns ops to
   streams by dependency, double-buffered scratch, per-stream in-flight tracking
   (the `max_in_flight` knob is not yet enforced).
-- `MetalLayerScheduler` — one `id<MTLCommandQueue>` per stream, round-robin
-  assignment, double-buffered scratch.
+- `MetalLayerScheduler` — synchronous in-order runner: it executes the plan's
+  ops in order on the backend's own single command queue. A layer's ops form
+  a serial data chain, so there is nothing to overlap at this level; the
+  device-sync batching happens inside the Metal backend's gpu scopes (see
+  `docs/subsystems/backend/metal/README.md`).
 - `create_layer_scheduler()` factory — returns the right subclass or a CPU fallback.
 
-`LayerSchedulerConfig` exposes the knobs: `num_streams`, `double_buffer_inputs`,
-`double_buffer_scratch`, `max_in_flight`, `overlap_attention_ffn`,
-`overlap_layer_transfer`.
+`LayerSchedulerConfig` still carries its historical knobs, but only
+`num_streams` (CUDA stream count) and `double_buffer_scratch` (the CUDA
+standalone plan's scratch bookkeeping) are read — the overlap knobs are
+reserved and not enforced: a layer's ops are a serial chain, so they could
+not overlap. The base `build_plan` is a documented default returning an empty
+plan (the engine builds its own per-layer plan,
+`TransformerExecutor::build_gpu_layer_plan`, and never calls a scheduler's
+`build_plan`).
 
 ### 5. Quantization-aware weights — `WeightDispatcher`
 

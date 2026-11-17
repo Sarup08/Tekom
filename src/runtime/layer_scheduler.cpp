@@ -83,102 +83,12 @@ std::unique_ptr<LayerExecutionScheduler> create_layer_scheduler(
     struct CpuFallbackScheduler : public LayerExecutionScheduler {
         using LayerExecutionScheduler::LayerExecutionScheduler;
 
-        ExecutionPlan build_plan(
-            int32_t layer_idx,
-            const Tensor& input,
-            Tensor& output) override
-        {
-            // For CPU, we just build a simple sequential plan.
-            // The TransformerExecutor will execute it directly.
-            ExecutionPlan plan;
-
-            const int64_t hidden_dim = config_.n_embd;
-            const int64_t n_elements = input.num_elements();
-
-            // Step 1: RMSNorm
-            Tensor normed_input = allocate_scratch(input.shape());
-            record_scratch_memory(normed_input.nbytes());
-            LayerOp rms1_op;
-            rms1_op.id = 0;
-            rms1_op.name = "layer" + std::to_string(layer_idx) + ".rmsnorm1";
-            // Capture tensors by shared_ptr (value) to avoid dangling references
-            rms1_op.launch = [this, input, normed_input, hidden_dim]() {
-                auto* x = static_cast<float*>(const_cast<void*>(input.data_ptr()));
-                auto* y = static_cast<float*>(const_cast<void*>(normed_input.data_ptr()));
-                backend_->dispatch_rms_norm(x, y, hidden_dim);
-            };
-            OpId rms1_id = plan.add_op(std::move(rms1_op));
-
-            // Step 2: Attention (placeholder)
-            Tensor attn_output = allocate_scratch(input.shape());
-            record_scratch_memory(attn_output.nbytes());
-            LayerOp attn_op;
-            attn_op.id = 1;
-            attn_op.name = "layer" + std::to_string(layer_idx) + ".attention";
-            attn_op.launch = [normed_input, attn_output]() {
-                auto* q = static_cast<const float*>(const_cast<void*>(normed_input.data_ptr()));
-                auto* out = static_cast<float*>(const_cast<void*>(attn_output.data_ptr()));
-                std::memcpy(out, q, attn_output.nbytes());
-            };
-            OpId attn_id = plan.add_op(std::move(attn_op));
-            plan.add_dependency(rms1_id, attn_id);
-
-            // Step 3: Add residual
-            LayerOp add1_op;
-            add1_op.id = 2;
-            add1_op.name = "layer" + std::to_string(layer_idx) + ".add1";
-            add1_op.launch = [this, input, attn_output, output, n_elements]() {
-                auto* a = static_cast<const float*>(const_cast<void*>(input.data_ptr()));
-                auto* b = static_cast<const float*>(const_cast<void*>(attn_output.data_ptr()));
-                auto* c = static_cast<float*>(const_cast<void*>(output.data_ptr()));
-                backend_->dispatch_add(a, b, c, n_elements);
-            };
-            OpId add1_id = plan.add_op(std::move(add1_op));
-            plan.add_dependency(attn_id, add1_id);
-
-            // Step 4: RMSNorm
-            Tensor normed_output = allocate_scratch(output.shape());
-            record_scratch_memory(normed_output.nbytes());
-            LayerOp rms2_op;
-            rms2_op.id = 3;
-            rms2_op.name = "layer" + std::to_string(layer_idx) + ".rmsnorm2";
-            rms2_op.launch = [this, output, normed_output, hidden_dim]() {
-                auto* x = static_cast<const float*>(const_cast<void*>(output.data_ptr()));
-                auto* y = static_cast<float*>(const_cast<void*>(normed_output.data_ptr()));
-                backend_->dispatch_rms_norm(x, y, hidden_dim);
-            };
-            OpId rms2_id = plan.add_op(std::move(rms2_op));
-            plan.add_dependency(add1_id, rms2_id);
-
-            // Step 5: FFN (placeholder)
-            Tensor ffn_output = allocate_scratch(output.shape());
-            record_scratch_memory(ffn_output.nbytes());
-            LayerOp ffn_op;
-            ffn_op.id = 4;
-            ffn_op.name = "layer" + std::to_string(layer_idx) + ".ffn";
-            ffn_op.launch = [normed_output, ffn_output]() {
-                auto* x = static_cast<const float*>(const_cast<void*>(normed_output.data_ptr()));
-                auto* y = static_cast<float*>(const_cast<void*>(ffn_output.data_ptr()));
-                std::memcpy(y, x, ffn_output.nbytes());
-            };
-            OpId ffn_id = plan.add_op(std::move(ffn_op));
-            plan.add_dependency(rms2_id, ffn_id);
-
-            // Step 6: Add residual
-            LayerOp add2_op;
-            add2_op.id = 5;
-            add2_op.name = "layer" + std::to_string(layer_idx) + ".add2";
-            add2_op.launch = [this, output, ffn_output, n_elements]() {
-                auto* a = static_cast<const float*>(const_cast<void*>(output.data_ptr()));
-                auto* b = static_cast<const float*>(const_cast<void*>(ffn_output.data_ptr()));
-                auto* c = static_cast<float*>(const_cast<void*>(output.data_ptr()));
-                backend_->dispatch_add(a, b, c, n_elements);
-            };
-            OpId add2_id = plan.add_op(std::move(add2_op));
-            plan.add_dependency(ffn_id, add2_id);
-
-            return plan;
-        }
+        // No build_plan override: the engine builds its own per-layer plan
+        // (TransformerExecutor::build_gpu_layer_plan), and the base default
+        // returns an empty plan for standalone callers. The old override
+        // here contained placeholder memcpy "attention"/"FFN" ops — a
+        // correctness landmine, since executing the plan would pass the
+        // inputs straight through as the layer outputs.
 
         bool submit(ExecutionPlan& plan) override {
             execute(plan);

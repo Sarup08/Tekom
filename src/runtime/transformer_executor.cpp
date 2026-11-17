@@ -672,8 +672,10 @@ void TransformerExecutor::execute_attention(
         const int64_t row = q_dim + 2 * kv_dim;
         Tensor qkv = allocate_scratch({n_tokens, row});
         float* qkv_ptr = static_cast<float*>(qkv.data_ptr());
+        backend_->begin_gpu_scope();
         weight_dispatcher_->dispatch_gemm(prefix + "attn_qkv", normed_ptr, qkv_ptr,
                                           n_tokens, n_embd, row);
+        backend_->end_gpu_scope();
         const float* qkv_b = weight_bias_data(prefix + "attn_qkv.bias");
         for (int64_t t = 0; t < n_tokens; ++t) {
             float* r = qkv_ptr + t * row;
@@ -688,12 +690,16 @@ void TransformerExecutor::execute_attention(
     } else {
         // dispatch_gemm routes M==1 to the native GEMV kernel on raw bytes and
         // M>1 to dequant+matmul, and works for both FP32-resident and
-        // quantized projection weights.
+        // quantized projection weights. The three projections are a GPU island
+        // (no host read of an in-scope output in between), so they share one
+        // device sync — no-op on backends without scope batching.
+        backend_->begin_gpu_scope();
         for (const QkvProj& p : projs) {
             int64_t out_dim = (p.name == std::string("attn_q")) ? q_dim : kv_dim;
             weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
                                               n_tokens, n_embd, out_dim);
         }
+        backend_->end_gpu_scope();
     }
     // Step 2: Reshape Q/K/V to attention layout [n_tokens, n_heads, head_dim]
     int64_t q_attn_elems = n_tokens * n_heads * head_dim;
@@ -802,7 +808,6 @@ void TransformerExecutor::execute_attention(
     // CPU kernel relies on this being zero, and allocate_scratch returns fresh
     // (std::malloc) memory that is not zero-initialized.
     float* attn_out_ptr = static_cast<float*>(attn_output_reshaped.data_ptr());
-    backend_->dispatch_fill(0.0f, attn_out_ptr, n_tokens * n_heads * head_dim);
 
     if (kv_cache_) {
         // slot -> batch token indices (in batch order)
@@ -815,6 +820,13 @@ void TransformerExecutor::execute_attention(
         for (int32_t s = 0; s < n_slots; ++s) {
             if (!tokens_by_slot[static_cast<size_t>(s)].empty()) n_groups++;
         }
+        // Single group: the fill and the attention dispatch form a GPU island
+        // (one device sync) — the KV staging between them touches only
+        // host-resident cache rows and fresh scratch. Multi-group runs stay
+        // unscoped: their per-group KV scratch is freed and re-allocated inside
+        // the loop, and a pending in-scope kernel could still be reading it.
+        if (n_groups <= 1) backend_->begin_gpu_scope();
+        backend_->dispatch_fill(0.0f, attn_out_ptr, n_tokens * n_heads * head_dim);
 
         const size_t q_row_bytes = static_cast<size_t>(n_heads * head_dim) * sizeof(float);
         const size_t q_row_elems = static_cast<size_t>(n_heads) * static_cast<size_t>(head_dim);
@@ -827,6 +839,12 @@ void TransformerExecutor::execute_attention(
             out_stage = allocate_scratch({n_tokens * n_heads * head_dim});
         }
 
+        // Per-group row lists live PAST the loop: in a single-group gpu scope
+        // the flash-attention kernel is still pending when the loop ends, and
+        // it reads all_positions_s (the per-position causal mask) at execution
+        // time — a loop-local vector would be freed under it.
+        std::vector<uint8_t> is_current;
+        std::vector<int32_t> all_positions_s;
         for (int32_t slot = 0; slot < n_slots; ++slot) {
             const std::vector<int64_t>& tok = tokens_by_slot[static_cast<size_t>(slot)];
             if (tok.empty()) continue;
@@ -847,12 +865,12 @@ void TransformerExecutor::execute_attention(
             // skipped — a cache whose first entry starts at a non-zero
             // position has no phantom prefix to attend to. Current positions
             // are marked so they appear exactly once.
-            std::vector<uint8_t> is_current(static_cast<size_t>(seq_k_s), 0);
+            is_current.assign(static_cast<size_t>(seq_k_s), 0);
             for (int64_t i = 0; i < n_s; ++i) {
                 int32_t p = positions[static_cast<size_t>(tok[static_cast<size_t>(i)])];
                 if (p >= 0 && p < seq_k_s) is_current[static_cast<size_t>(p)] = 1;
             }
-            std::vector<int32_t> all_positions_s;
+            all_positions_s.clear();
             all_positions_s.reserve(static_cast<size_t>(seq_k_s) + static_cast<size_t>(n_s));
             for (int64_t p = 0; p < seq_k_s; ++p) {
                 if (kv_cache_->block_table_entry(slot, static_cast<int32_t>(p)) >= 0 &&
@@ -970,8 +988,12 @@ void TransformerExecutor::execute_attention(
                 }
             }
         }
+        if (n_groups <= 1) backend_->end_gpu_scope();
     } else {
-        // No KV cache (demo mode): use current K/V directly.
+        // No KV cache (demo mode): use current K/V directly. The output still
+        // needs the zero fill (fresh scratch is not zero-initialized and the
+        // flash kernels rely on it) — it just isn't part of a gpu island here.
+        backend_->dispatch_fill(0.0f, attn_out_ptr, n_tokens * n_heads * head_dim);
         backend_->dispatch_flash_attention(
             static_cast<const float*>(q_attn.data_ptr()),
             static_cast<const float*>(k_attn.data_ptr()),
@@ -1014,19 +1036,26 @@ void TransformerExecutor::execute_attention(
     Tensor attn_proj = allocate_scratch({n_tokens, n_embd});
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());
     float* proj_ptr = static_cast<float*>(attn_proj.data_ptr());
-    weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
     // GPT-2's O projection has a bias (h = ln1 + o @ W_o + b_o); the QKV and
     // FFN biases are added at their sites, this one was missing, shifting the
     // attention residual of every layer by a constant vector.
-    if (const float* o_b = weight_bias_data(prefix + "attn_output.bias")) {
-        for (int64_t t = 0; t < n_tokens; ++t)
-            for (int64_t i = 0; i < n_embd; ++i) proj_ptr[t * n_embd + i] += o_b[i];
-    }
-
-    // Step 8: Residual add
+    const float* o_b = weight_bias_data(prefix + "attn_output.bias");
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
     float* output_ptr = static_cast<float*>(output.data_ptr());
-    backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
+    if (o_b) {
+        // The host bias add breaks the GPU island: the projection and the
+        // residual add sync separately.
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+        for (int64_t t = 0; t < n_tokens; ++t)
+            for (int64_t i = 0; i < n_embd; ++i) proj_ptr[t * n_embd + i] += o_b[i];
+    } else {
+        // No O bias: the projection and the residual add are consecutive GPU
+        // dispatches — one device sync for both (no-op on CPU/CUDA).
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+        backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
+        backend_->end_gpu_scope();
+    }
 
     LOG_DEBUG("Attention layer %d complete", layer_idx);
 }
@@ -1100,10 +1129,14 @@ void TransformerExecutor::execute_ffn(
         Tensor up_out = allocate_scratch({n_tokens, n_ff});
         float* gate_ptr = static_cast<float*>(gate_out.data_ptr());
         float* up_ptr = static_cast<float*>(up_out.data_ptr());
+        // GPU island: gate and up are consecutive projections with no host
+        // read in between — one device sync for both (no-op on CPU/CUDA).
+        backend_->begin_gpu_scope();
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate", normed_ptr, gate_ptr,
                                           n_tokens, n_embd, n_ff);
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr,
                                           n_tokens, n_embd, n_ff);
+        backend_->end_gpu_scope();
         LOG_DEBUG("FFN: SwiGLU");
         // dispatch_swiglu is a single-row elementwise op over hidden_dim floats
         // (see IBackend::dispatch_swiglu and the reference impl), so a 2D
@@ -1111,28 +1144,37 @@ void TransformerExecutor::execute_ffn(
         // buffer as one flat vector silently computes only the first row and
         // leaves the rest of `ffn_hidden` uninitialized — which is why 1-token
         // runs looked correct while any multi-token prefill diverged.
+        // The row loop is one GPU island: n_tokens dispatches, one device sync.
+        backend_->begin_gpu_scope();
         for (int64_t t = 0; t < n_tokens; ++t) {
             backend_->dispatch_swiglu(gate_ptr + t * n_ff, up_ptr + t * n_ff,
                                       hidden_ptr + t * n_ff, n_ff);
         }
+        backend_->end_gpu_scope();
     }
 
     LOG_DEBUG("FFN: down_proj");
     Tensor ffn_output = allocate_scratch({n_tokens, n_embd});
     float* down_ptr = static_cast<float*>(ffn_output.data_ptr());
-    weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr,
-                                      n_tokens, n_ff, n_embd);
-    if (use_gelu) {
-        if (const float* down_b = weight_bias_data(prefix + "ffn_down.bias")) {
-            for (int64_t t = 0; t < n_tokens; ++t)
-                for (int64_t i = 0; i < n_embd; ++i) down_ptr[t * n_embd + i] += down_b[i];
-        }
-    }
-
-    LOG_DEBUG("FFN: residual add");
+    // GELU (GPT-2) adds the down bias on the host, which breaks the GPU
+    // island; SwiGLU has no down bias.
+    const float* down_b = use_gelu ? weight_bias_data(prefix + "ffn_down.bias") : nullptr;
     const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
     float* output_ptr = static_cast<float*>(output.data_ptr());
-    backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
+    if (down_b) {
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr,
+                                          n_tokens, n_ff, n_embd);
+        for (int64_t t = 0; t < n_tokens; ++t)
+            for (int64_t i = 0; i < n_embd; ++i) down_ptr[t * n_embd + i] += down_b[i];
+    } else {
+        // Down projection and residual add are consecutive GPU dispatches —
+        // one device sync for both (no-op on CPU/CUDA).
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr,
+                                          n_tokens, n_ff, n_embd);
+        backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
+        backend_->end_gpu_scope();
+    }
 
     LOG_DEBUG("FFN layer %d complete", layer_idx);
 }
@@ -1159,6 +1201,10 @@ void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k,
 
     int64_t n_heads_q = layer.attn.n_head;
     int64_t n_heads_kv = layer.attn.n_head_kv;
+    // One GPU island: every per-head norm is a consecutive dispatch with no
+    // host read in between — n_tokens*(n_heads_q + n_heads_kv) dispatches,
+    // one device sync (no-op on CPU/CUDA).
+    backend_->begin_gpu_scope();
     for (int64_t t = 0; t < n_tokens; ++t) {
         for (int64_t h = 0; h < n_heads_q; ++h) {
             float* head = qd + (t * n_heads_q + h) * head_dim;
@@ -1169,6 +1215,7 @@ void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k,
             backend_->dispatch_rms_norm_with_weights(head, kw, head, 1, head_dim);
         }
     }
+    backend_->end_gpu_scope();
 }
 
 const float* TransformerExecutor::weight_bias_data(const std::string& name) {

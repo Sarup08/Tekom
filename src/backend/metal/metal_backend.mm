@@ -2890,12 +2890,37 @@ MetalBackend::~MetalBackend() {
         (void)p;  // released at end of iteration
     }
     pipeline_cache_.clear();
+
+    // Defensive: a scope left open at destruction would leak its command
+    // buffers' retained refs. The executor always closes scopes before the
+    // backend goes away, so this only ever waits for an unmatched begin.
+    end_gpu_scope();
 }
 
 IMemoryAllocator* MetalBackend::allocator() {
     // nullptr when no Metal device was found — callers fall back to a host
     // allocator in that case.
     return allocator_.get();
+}
+
+// In-scope noCopy wrap cache, keyed by (host ptr, length), per thread.
+// While a gpu scope is open, creating a fresh noCopy mapping of an address
+// whose in-scope command buffer is still in flight can observe stale
+// contents on this OS — the driver snapshots the memory at wrap time instead
+// of mapping it live. Repro: two deferred buffers on one in-order queue,
+// the second wrapping the first's output address reads the pre-write value
+// ~500/500; reusing the existing MTLBuffer object (or draining the queue
+// first) is always correct. So inside a scope every (ptr, len) is wrapped
+// exactly once and the mapping is reused. begin_gpu_scope clears the cache;
+// end_gpu_scope waits for all committed buffers and then releases it. GPU
+// submission is single-threaded per process in practice; thread_local keeps
+// a hypothetical second backend on another thread from sharing the cache.
+// ponytail: linear scan over the vector — a scope wraps at most a few dozen
+// distinct buffers, so this is a few comparisons per dispatch.
+struct ScopeWrap { const void* ptr; size_t len; void* buffer; };
+static std::vector<ScopeWrap>& scope_wraps() {
+    static thread_local std::vector<ScopeWrap> wraps;
+    return wraps;
 }
 
 // Wrap a CPU pointer as an MTLBuffer for a dispatch. Fast path: ptr is the
@@ -2907,28 +2932,42 @@ IMemoryAllocator* MetalBackend::allocator() {
 // that buffer's contents() differs from ptr, so dispatches memcpy the output
 // back only in that case. All dispatches wait until completion before
 // returning, so the transient buffers this hands out never outlive their
-// caller's memory.
+// caller's memory — except inside a gpu scope (in_scope), where the noCopy
+// buffer is additionally cached until end_gpu_scope (see scope_wraps);
+// the scope caller contract already requires the memory to outlive the scope.
+// The copy fallback is never cached: it snapshots host memory at wrap time,
+// which for an in-scope input is only correct after the producing dispatch
+// has drained; all in-practice scratch is malloc-aligned, so this path is
+// effectively out-of-scope.
 // ponytail: exact-base lookup only — a sub-range pointer into an allocator-
 // owned buffer would take the noCopy path and alias the parent buffer. No
 // dispatch passes sub-ranges today; add offset-aware lookup if one does.
 static id<MTLBuffer> wrap_buffer(id<MTLDevice> device, const void* ptr, size_t len,
-                                 MetalMemoryAllocator* allocator) {
+                                 MetalMemoryAllocator* allocator, bool in_scope) {
     if (allocator) {
         id<MTLBuffer> owned = allocator->find_buffer(ptr);
         if (owned) return owned;
     }
     if (ptr && (reinterpret_cast<uintptr_t>(ptr) % 16) == 0) {
+        if (in_scope) {
+            for (const ScopeWrap& w : scope_wraps()) {
+                if (w.ptr == ptr && w.len == len) return (__bridge id<MTLBuffer>)w.buffer;
+            }
+        }
         // No-op deallocator: the buffer is transient (the dispatch waits for
-        // completion before returning) and the memory is owned by the caller.
+        // completion before returning, or the gpu scope releases it) and the
+        // memory is owned by the caller.
         void (^no_op_deallocator)(void*, NSUInteger) = ^(void* p, NSUInteger l) {
             (void)p; (void)l;
         };
         // Non-const: the GPU may write through the buffer (outputs land in
         // the caller's memory — that is the point of the zero-copy path).
-        return [device newBufferWithBytesNoCopy:const_cast<void*>(ptr)
-                                         length:len
-                                      options:MTLResourceStorageModeShared
-                                    deallocator:no_op_deallocator];
+        id<MTLBuffer> buffer = [device newBufferWithBytesNoCopy:const_cast<void*>(ptr)
+                                                       length:len
+                                                     options:MTLResourceStorageModeShared
+                                                   deallocator:no_op_deallocator];
+        if (in_scope) scope_wraps().push_back({ptr, len, (__bridge_retained void*)buffer});
+        return buffer;
     }
     // Misaligned foreign pointer: a noCopy buffer is not allowed, so copy.
     // Callers detect this via contents() != ptr and memcpy outputs back.
@@ -3137,10 +3176,10 @@ void MetalBackend::dispatch_flash_attention(
      size_t out_size = M * n_heads * head_dim * sizeof(float);
 
       id<MTLDevice> device = command_queue_->device();
-      id<MTLBuffer> q_buffer = wrap_buffer(device, q, q_size, allocator_.get());
-      id<MTLBuffer> k_buffer = wrap_buffer(device, k, k_size, allocator_.get());
-      id<MTLBuffer> v_buffer = wrap_buffer(device, v, v_size, allocator_.get());
-      id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get());
+      id<MTLBuffer> q_buffer = wrap_buffer(device, q, q_size, allocator_.get(), scope_active_);
+      id<MTLBuffer> k_buffer = wrap_buffer(device, k, k_size, allocator_.get(), scope_active_);
+      id<MTLBuffer> v_buffer = wrap_buffer(device, v, v_size, allocator_.get(), scope_active_);
+      id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get(), scope_active_);
 
     // Set pipeline and encode
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
@@ -3174,7 +3213,7 @@ void MetalBackend::dispatch_flash_attention(
     id<MTLBuffer> pos_buffer = nullptr;
     if (positions) {
         size_t pos_size = (size_t)N * sizeof(int32_t);
-        pos_buffer = wrap_buffer(device, positions, pos_size, allocator_.get());
+        pos_buffer = wrap_buffer(device, positions, pos_size, allocator_.get(), scope_active_);
         [encoder setBuffer:pos_buffer offset:0 atIndex:13];
     } else {
         [encoder setBuffer:nullptr offset:0 atIndex:13];
@@ -3189,11 +3228,18 @@ void MetalBackend::dispatch_flash_attention(
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): the kernel wrote the caller's buffer directly;
     // only the misaligned copy-fallback (contents() != out) needs a memcpy.
-     if (out_buffer.contents != (const void*)out) memcpy(out, (const float*)out_buffer.contents, out_size);
+     if (out_buffer.contents != (const void*)out) {
+         if (scope_active_) [command_buffer waitUntilCompleted];
+         memcpy(out, (const float*)out_buffer.contents, out_size);
+     }
 }
 
 // Map a KV cache type to the flash_attention_quant kernel's kv_code;
@@ -3269,10 +3315,10 @@ void MetalBackend::dispatch_flash_attention_quant(
     size_t out_size = q_size;
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> q_buffer = wrap_buffer(device, q, q_size, allocator_.get());
-    id<MTLBuffer> k_buffer = wrap_buffer(device, k_raw, k_size, allocator_.get());
-    id<MTLBuffer> v_buffer = wrap_buffer(device, v_raw, v_size, allocator_.get());
-    id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get());
+    id<MTLBuffer> q_buffer = wrap_buffer(device, q, q_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> k_buffer = wrap_buffer(device, k_raw, k_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> v_buffer = wrap_buffer(device, v_raw, v_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:q_buffer offset:0 atIndex:0];
@@ -3308,7 +3354,7 @@ void MetalBackend::dispatch_flash_attention_quant(
     id<MTLBuffer> pos_buffer = nullptr;
     if (positions) {
         size_t pos_size = static_cast<size_t>(N) * sizeof(int32_t);
-        pos_buffer = wrap_buffer(device, positions, pos_size, allocator_.get());
+        pos_buffer = wrap_buffer(device, positions, pos_size, allocator_.get(), scope_active_);
         [encoder setBuffer:pos_buffer offset:0 atIndex:13];
     } else {
         [encoder setBuffer:nullptr offset:0 atIndex:13];
@@ -3329,11 +3375,18 @@ void MetalBackend::dispatch_flash_attention_quant(
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): the kernel wrote the caller's buffer directly;
     // only the misaligned copy-fallback (contents() != out) needs a memcpy.
-    if (out_buffer.contents != (const void*)out) memcpy(out, (const float*)out_buffer.contents, out_size);
+    if (out_buffer.contents != (const void*)out) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        memcpy(out, (const float*)out_buffer.contents, out_size);
+    }
 }
 
 void MetalBackend::dispatch_paged_attention(
@@ -3380,12 +3433,12 @@ void MetalBackend::dispatch_paged_attention(
     size_t context_lens_size = batch_size * sizeof(int32_t);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> q_buffer = wrap_buffer(device, q, q_size, allocator_.get());
-    id<MTLBuffer> k_cache_buffer = wrap_buffer(device, k_cache, k_cache_size, allocator_.get());
-    id<MTLBuffer> v_cache_buffer = wrap_buffer(device, v_cache, v_cache_size, allocator_.get());
-    id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get());
-    id<MTLBuffer> block_tables_buffer = wrap_buffer(device, block_tables, block_tables_size, allocator_.get());
-    id<MTLBuffer> context_lens_buffer = wrap_buffer(device, context_lens, context_lens_size, allocator_.get());
+    id<MTLBuffer> q_buffer = wrap_buffer(device, q, q_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> k_cache_buffer = wrap_buffer(device, k_cache, k_cache_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> v_cache_buffer = wrap_buffer(device, v_cache, v_cache_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> block_tables_buffer = wrap_buffer(device, block_tables, block_tables_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> context_lens_buffer = wrap_buffer(device, context_lens, context_lens_size, allocator_.get(), scope_active_);
 
     // Set pipeline and encode
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
@@ -3421,7 +3474,11 @@ void MetalBackend::dispatch_paged_attention(
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
 }
 
@@ -3463,9 +3520,9 @@ void MetalBackend::dispatch_fused_rms_norm_gemv(
     size_t out_size = out_dim * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> w_buffer = wrap_buffer(device, W, w_size, allocator_.get());
-    id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get());
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> w_buffer = wrap_buffer(device, W, w_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get(), scope_active_);
 
     // Set pipeline and encode
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
@@ -3490,11 +3547,18 @@ void MetalBackend::dispatch_fused_rms_norm_gemv(
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): the kernel wrote the caller's buffer directly;
     // only the misaligned copy-fallback needs a memcpy back.
-    if (out_buffer.contents != (const void*)out) std::memcpy(out, (const float*)out_buffer.contents, out_size);
+    if (out_buffer.contents != (const void*)out) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(out, (const float*)out_buffer.contents, out_size);
+    }
 
 }
 
@@ -3537,10 +3601,10 @@ void MetalBackend::dispatch_fused_add_swiglu(
     size_t out_size = hidden_dim * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> bias_buffer = bias ? wrap_buffer(device, bias, bias_size, allocator_.get()) : nil;
-    id<MTLBuffer> gate_buffer = wrap_buffer(device, gate, gate_size, allocator_.get());
-    id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get());
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> bias_buffer = bias ? wrap_buffer(device, bias, bias_size, allocator_.get(), scope_active_) : nil;
+    id<MTLBuffer> gate_buffer = wrap_buffer(device, gate, gate_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> out_buffer = wrap_buffer(device, out, out_size, allocator_.get(), scope_active_);
 
     // Set pipeline and encode
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
@@ -3561,7 +3625,11 @@ void MetalBackend::dispatch_fused_add_swiglu(
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
 }
 
@@ -3602,9 +3670,9 @@ void MetalBackend::dispatch_add(const float* a, const float* b, float* c, int64_
     size_t c_size = n * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, a, a_size, allocator_.get());
-    id<MTLBuffer> b_buffer = wrap_buffer(device, b, b_size, allocator_.get());
-    id<MTLBuffer> c_buffer = wrap_buffer(device, c, c_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, a, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> b_buffer = wrap_buffer(device, b, b_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> c_buffer = wrap_buffer(device, c, c_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -3621,10 +3689,17 @@ void MetalBackend::dispatch_add(const float* a, const float* b, float* c, int64_
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (c_buffer.contents != (const void*)c) memcpy(c, (const float*)c_buffer.contents, c_size);
+    if (c_buffer.contents != (const void*)c) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        memcpy(c, (const float*)c_buffer.contents, c_size);
+    }
 
 }
 
@@ -3661,9 +3736,9 @@ void MetalBackend::dispatch_mul(const float* a, const float* b, float* c, int64_
     size_t c_size = n * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, a, a_size, allocator_.get());
-    id<MTLBuffer> b_buffer = wrap_buffer(device, b, b_size, allocator_.get());
-    id<MTLBuffer> c_buffer = wrap_buffer(device, c, c_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, a, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> b_buffer = wrap_buffer(device, b, b_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> c_buffer = wrap_buffer(device, c, c_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -3680,10 +3755,17 @@ void MetalBackend::dispatch_mul(const float* a, const float* b, float* c, int64_
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (c_buffer.contents != (const void*)c) memcpy(c, (const float*)c_buffer.contents, c_size);
+    if (c_buffer.contents != (const void*)c) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        memcpy(c, (const float*)c_buffer.contents, c_size);
+    }
 
 }
 
@@ -3718,7 +3800,7 @@ void MetalBackend::dispatch_fill(float value, float* data, int64_t n) {
     size_t data_size = n * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> data_buffer = wrap_buffer(device, data, data_size, allocator_.get());
+    id<MTLBuffer> data_buffer = wrap_buffer(device, data, data_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:data_buffer offset:0 atIndex:0];
@@ -3735,10 +3817,17 @@ void MetalBackend::dispatch_fill(float value, float* data, int64_t n) {
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (data_buffer.contents != (const void*)data) memcpy(data, (const float*)data_buffer.contents, data_size);
+    if (data_buffer.contents != (const void*)data) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        memcpy(data, (const float*)data_buffer.contents, data_size);
+    }
 
 }
 
@@ -3786,9 +3875,9 @@ void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
     size_t c_size = M * N * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> b_buffer = wrap_buffer(device, B, b_size, allocator_.get());
-    id<MTLBuffer> c_buffer = wrap_buffer(device, C, c_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> b_buffer = wrap_buffer(device, B, b_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> c_buffer = wrap_buffer(device, C, c_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -3811,10 +3900,17 @@ void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (c_buffer.contents != (const void*)C) std::memcpy(C, (const float*)c_buffer.contents, c_size);
+    if (c_buffer.contents != (const void*)C) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(C, (const float*)c_buffer.contents, c_size);
+    }
 
     // Debug: print first few values
 
@@ -3852,8 +3948,8 @@ void MetalBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_di
     size_t y_size = hidden_dim * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:x_buffer offset:0 atIndex:0];
@@ -3871,10 +3967,17 @@ void MetalBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_di
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -3913,9 +4016,9 @@ void MetalBackend::dispatch_rms_norm_with_weights(const float* x, const float* w
     size_t y_size = n_tokens * hidden_dim * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> weights_buffer = wrap_buffer(device, weights, weights_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> weights_buffer = wrap_buffer(device, weights, weights_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:x_buffer offset:0 atIndex:0];
@@ -3936,11 +4039,18 @@ void MetalBackend::dispatch_rms_norm_with_weights(const float* x, const float* w
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Copy output back to original buffer
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -3977,9 +4087,9 @@ void MetalBackend::dispatch_swiglu(const float* x, const float* gate, float* y, 
     size_t y_size = hidden_dim * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> gate_buffer = wrap_buffer(device, gate, gate_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> gate_buffer = wrap_buffer(device, gate, gate_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:x_buffer offset:0 atIndex:0];
@@ -3996,11 +4106,18 @@ void MetalBackend::dispatch_swiglu(const float* x, const float* gate, float* y, 
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Copy output back to original buffer
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
     // Debug: print first few values
 
@@ -4040,8 +4157,8 @@ void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positio
     const size_t positions_size = static_cast<size_t>(n_tokens) * sizeof(int32_t);
     const size_t freqs_size = static_cast<size_t>(head_dim / 2) * sizeof(float);
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> positions_buffer = wrap_buffer(device, positions, positions_size, allocator_.get());
-    id<MTLBuffer> freqs_buffer = wrap_buffer(device, freqs, freqs_size, allocator_.get());
+    id<MTLBuffer> positions_buffer = wrap_buffer(device, positions, positions_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> freqs_buffer = wrap_buffer(device, freqs, freqs_size, allocator_.get(), scope_active_);
 
     // One launch per tensor: Q ([n_tokens, n_heads_q, head_dim]) and K
     // ([n_tokens, n_heads_k, head_dim]) have different head counts (GQA).
@@ -4051,7 +4168,7 @@ void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positio
     for (auto& L : launches) {
         L.size = static_cast<size_t>(n_tokens) * static_cast<size_t>(L.n_heads) *
                  static_cast<size_t>(head_dim) * sizeof(float);
-        L.buffer = wrap_buffer(device, L.data, L.size, allocator_.get());
+        L.buffer = wrap_buffer(device, L.data, L.size, allocator_.get(), scope_active_);
 
         [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
         [encoder setBuffer:L.buffer offset:0 atIndex:0];
@@ -4074,13 +4191,19 @@ void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positio
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy,
     // and only after the GPU has written through the buffer.
     for (const auto& L : launches)
-        if (L.buffer.contents != (const void*)L.data)
+        if (L.buffer.contents != (const void*)L.data) {
+            if (scope_active_) [command_buffer waitUntilCompleted];
             std::memcpy(L.data, (const float*)L.buffer.contents, L.size);
+        }
 }
 
 void MetalBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
@@ -4119,10 +4242,10 @@ void MetalBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
     size_t y_size = n_rows * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> scales_buffer = wrap_buffer(device, scales, scales_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> scales_buffer = wrap_buffer(device, scales, scales_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4142,10 +4265,17 @@ void MetalBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4185,10 +4315,10 @@ void MetalBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
     size_t y_size = n_rows * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> scales_buffer = wrap_buffer(device, scales, scales_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> scales_buffer = wrap_buffer(device, scales, scales_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4208,10 +4338,17 @@ void MetalBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 
 }
@@ -4250,9 +4387,9 @@ void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, floa
     size_t y_size = n_rows * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4271,10 +4408,17 @@ void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 
 }
@@ -4313,9 +4457,9 @@ void MetalBackend::dispatch_gemv_q8_0_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4334,10 +4478,17 @@ void MetalBackend::dispatch_gemv_q8_0_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4375,9 +4526,9 @@ void MetalBackend::dispatch_gemv_q4_0_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4396,10 +4547,17 @@ void MetalBackend::dispatch_gemv_q4_0_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4437,9 +4595,9 @@ void MetalBackend::dispatch_gemv_q4_k_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4458,10 +4616,17 @@ void MetalBackend::dispatch_gemv_q4_k_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4499,9 +4664,9 @@ void MetalBackend::dispatch_gemv_q5_k_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4520,10 +4685,17 @@ void MetalBackend::dispatch_gemv_q5_k_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4561,9 +4733,9 @@ void MetalBackend::dispatch_gemv_q6_k_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4582,10 +4754,17 @@ void MetalBackend::dispatch_gemv_q6_k_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4623,9 +4802,9 @@ void MetalBackend::dispatch_gemv_q8_k_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4644,10 +4823,17 @@ void MetalBackend::dispatch_gemv_q8_k_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4685,9 +4871,9 @@ void MetalBackend::dispatch_gemv_q2_k_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4706,10 +4892,17 @@ void MetalBackend::dispatch_gemv_q2_k_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4747,9 +4940,9 @@ void MetalBackend::dispatch_gemv_q3_k_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4768,10 +4961,17 @@ void MetalBackend::dispatch_gemv_q3_k_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4809,9 +5009,9 @@ void MetalBackend::dispatch_gemv_q4_1_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4830,10 +5030,17 @@ void MetalBackend::dispatch_gemv_q4_1_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4871,9 +5078,9 @@ void MetalBackend::dispatch_gemv_q5_0_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4892,10 +5099,17 @@ void MetalBackend::dispatch_gemv_q5_0_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4933,9 +5147,9 @@ void MetalBackend::dispatch_gemv_q5_1_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -4954,10 +5168,17 @@ void MetalBackend::dispatch_gemv_q5_1_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -4995,9 +5216,9 @@ void MetalBackend::dispatch_gemv_q8_1_raw(const uint8_t* A, const float* x, floa
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -5016,10 +5237,17 @@ void MetalBackend::dispatch_gemv_q8_1_raw(const uint8_t* A, const float* x, floa
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -5079,13 +5307,13 @@ void MetalBackend::dispatch_gemv_iq_raw(const char* pipeline_name, QuantType qua
     size_t y_size = static_cast<size_t>(n_rows) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get());
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get());
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     // One shared lookup-tables buffer for all 9 IQ kernels (buffer(3)).
     std::vector<uint8_t> tables = build_iq_tables();
-    id<MTLBuffer> grids_buffer = wrap_buffer(device, tables.data(), tables.size(), allocator_.get());
+    id<MTLBuffer> grids_buffer = wrap_buffer(device, tables.data(), tables.size(), allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -5105,10 +5333,17 @@ void MetalBackend::dispatch_gemv_iq_raw(const char* pipeline_name, QuantType qua
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 
 }
 
@@ -5361,8 +5596,8 @@ void MetalBackend::dispatch_dequant_transpose(const uint8_t* raw_nk, QuantType q
     size_t out_size = static_cast<size_t>(K) * static_cast<size_t>(N) * sizeof(float);
 
     id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, raw_nk, a_size, allocator_.get());
-    id<MTLBuffer> out_buffer = wrap_buffer(device, out_kn, out_size, allocator_.get());
+    id<MTLBuffer> a_buffer = wrap_buffer(device, raw_nk, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> out_buffer = wrap_buffer(device, out_kn, out_size, allocator_.get(), scope_active_);
 
     // IQ family: the shared lookup-tables buffer sits at [[1]], shifting
     // Out/N/K to buffers (2)/(3)/(4). `tables` must outlive waitUntilCompleted
@@ -5371,7 +5606,7 @@ void MetalBackend::dispatch_dequant_transpose(const uint8_t* raw_nk, QuantType q
     id<MTLBuffer> tables_buffer = nil;
     if (is_iq) {
         tables = build_iq_tables();
-        tables_buffer = wrap_buffer(device, tables.data(), tables.size(), allocator_.get());
+        tables_buffer = wrap_buffer(device, tables.data(), tables.size(), allocator_.get(), scope_active_);
     }
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
@@ -5393,11 +5628,17 @@ void MetalBackend::dispatch_dequant_transpose(const uint8_t* raw_nk, QuantType q
 
     [encoder endEncoding];
     [command_buffer commit];
-    [command_buffer waitUntilCompleted];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 
     // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (out_buffer.contents != (const void*)out_kn)
+    if (out_buffer.contents != (const void*)out_kn) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
         std::memcpy(out_kn, (const float*)out_buffer.contents, out_size);
+    }
 }
 
 bool MetalBackend::is_available() {
@@ -5457,6 +5698,35 @@ void MetalBackend::synchronize() {
             [sync_buffer waitUntilCompleted];
         }
     }
+}
+
+// ============================================================================
+// GPU scopes (D6-P5).
+//
+// Each dispatch already commits its own command buffer; in a scope the
+// blocking wait is deferred here. Waiting in submission order on a single
+// serialized queue is equivalent to today's per-dispatch waits — it only
+// removes the CPU-GPU round trips between dispatches of a GPU island.
+// ============================================================================
+void MetalBackend::begin_gpu_scope() {
+    if (scope_active_ || !command_queue_) return;
+    scope_active_ = true;
+    scope_wraps().clear();
+}
+
+void MetalBackend::end_gpu_scope() {
+    if (!scope_active_) return;
+    scope_active_ = false;
+    for (void* raw : pending_scope_buffers_) {
+        id<MTLCommandBuffer> buffer = (__bridge id<MTLCommandBuffer>)raw;
+        [buffer waitUntilCompleted];
+        CFRelease(raw);
+    }
+    pending_scope_buffers_.clear();
+    // Only safe once every in-scope command buffer has completed: the cached
+    // noCopy mappings are the only extra refs keeping those buffers alive.
+    for (ScopeWrap& w : scope_wraps()) CFRelease(w.buffer);
+    scope_wraps().clear();
 }
 
 } // namespace tekom

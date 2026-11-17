@@ -266,6 +266,36 @@ public:
      */
     virtual void synchronize() {}
 
+    /**
+     * @brief Begin a scope of consecutive dispatches sharing one device sync.
+     *
+     * Default: no-op (the dispatch already waits for itself). Metal
+     * defers each dispatch's blocking wait to end_gpu_scope(), so a run
+     * of dispatches with no host read of a dispatch's output in between
+     * costs one sync instead of one per dispatch. Caller contract: while
+     * a scope is open, do not read/write any buffer produced by an
+     * in-scope dispatch from the host. Scopes must not nest and are not
+     * thread-safe.
+     */
+    virtual void begin_gpu_scope() {}
+
+    /**
+     * @brief End a gpu scope — wait for every dispatch made since the
+     *        matching begin_gpu_scope.
+     *
+     * After this returns, all in-scope outputs are valid for host reads.
+     * Default: no-op. An unmatched end is a no-op.
+     */
+    virtual void end_gpu_scope() {}
+
+    /**
+     * @brief True while a gpu scope is open (dispatches deferring their
+     *        waits). Used by callers that host-touch shared scratch a
+     *        pending in-scope kernel may still read (they drain first).
+     *        Default: false (scopes are no-ops).
+     */
+    virtual bool gpu_scope_active() const { return false; }
+
     // ── Operation Dispatch ───────────────────────────────────────────────
     //
     // Each dispatch method executes a specific operation. GPU backends

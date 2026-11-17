@@ -1,5 +1,5 @@
 // Coverage:
-//   memory_planner MemoryPlanner scratch alloc/reuse, TransformerExecutor scratch audit, layer-scheduler double-buffer bug, leak detection
+//   memory_planner MemoryPlanner scratch alloc/reuse, TransformerExecutor scratch audit, layer-plan contract (single-op engine plan, empty standalone plan), leak detection
 // Run: ctest --output-on-failure
 #include "tekom/core/memory_planner.h"
 
@@ -179,37 +179,12 @@ TEST(transformer_scratch_audit) {
     executor.unload_weights();
 }
 
-TEST(double_buffering_mechanism) {
-    // Real behavioral check instead of static analysis. scratch_buffers_[2] is
-    // declared in metal/cuda_layer_scheduler.h but never read; current_buffer_ is
-    // only toggled (next_buf = 1 - buf) and never selects a reused buffer. If the
-    // buffers were truly double-buffered and reused across layers, scratch memory
-    // would stay bounded. Building plans for two layers must instead grow scratch
-    // monotonically, proving every layer allocates fresh scratch.
-    auto allocator = std::make_shared<CpuMemoryAllocator>();
-    CpuBackend backend;
-
-    LayerSchedulerConfig sched_config;
-    sched_config.n_embd = 64;
-    sched_config.num_streams = 1;
-    sched_config.double_buffer_scratch = true;
-
-    auto scheduler = create_layer_scheduler(sched_config, &backend, allocator);
-
-    Tensor input = make_tensor({1, 64}, DType::FLOAT32, allocator);
-    Tensor output = make_tensor({1, 64}, DType::FLOAT32, allocator);
-
-    auto plan0 = scheduler->build_plan(0, input, output);
-    size_t after_first = scheduler->scratch_memory_bytes();
-    scheduler->build_plan(1, input, output);
-    size_t after_second = scheduler->scratch_memory_bytes();
-
-    (void)plan0;
-    CHECK(after_first > 0);
-    CHECK(after_second > after_first);
-}
-
-TEST(layer_scheduler_scratch_pattern) {
+TEST(scheduler_standalone_plan_is_empty) {
+    // D6-P5 contract: the scheduler no longer fabricates per-layer plans —
+    // the engine owns the real one (TransformerExecutor::build_gpu_layer_plan).
+    // The standalone build_plan hook returns an empty plan and records no
+    // scratch; the old CPU/Metal overrides built fake plans whose attention
+    // and FFN ops were memcpy pass-throughs of the inputs.
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     CpuBackend backend;
 
@@ -224,16 +199,44 @@ TEST(layer_scheduler_scratch_pattern) {
     Tensor output = make_tensor({1, 64}, DType::FLOAT32, allocator);
 
     auto plan = scheduler->build_plan(0, input, output);
-
-    CHECK(scheduler->scratch_memory_bytes() > 0);
-
+    CHECK(plan.empty());
+    CHECK(scheduler->scratch_memory_bytes() == 0);
+    // Executing the empty plan is a no-op (no crash, no state change).
     scheduler->execute(plan);
+    CHECK(scheduler->scratch_memory_bytes() == 0);
+}
 
-    CHECK(scheduler->scratch_memory_bytes() > 0);
+TEST(gpu_layer_plan_is_single_op) {
+    // D6-P5: the engine's per-layer plan is ONE op whose launch runs the real
+    // attention+FFN pipeline (inverse of the removed placeholder memcpy ops);
+    // the scheduler just executes it in order. The op's launch reads the
+    // executor's private batch state (positions/seq_ids), so it is only valid
+    // mid-prefill — pin the plan's shape here; its execution is pinned
+    // end-to-end by the transformer-executor and continuous-batching tests.
+    SyntheticModel::Config config;
+    config.n_layer = 2;
+    config.n_embd = 64;
+    config.n_head = 4;
+    config.n_head_kv = 4;
+    config.n_ff = 128;
+    config.n_vocab = 1000;
+    config.ctx_size = 256;
+    config.block_size = 8;
 
-    // The bug: scratch_memory_bytes_ accumulates but never resets
-    // This means memory tracking is inaccurate for repeated executions
-    std::cout << "  INFO: scratch_memory_bytes_ accumulates across executions (not reset)" << std::endl;
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    CpuBackend backend;
+
+    ModelGraph graph = make_test_graph(config.n_layer, config.n_embd, config.n_head,
+                                       config.n_head_kv, config.n_ff, config.n_vocab);
+
+    TransformerExecutor executor(graph, config.ctx_size, config.block_size, &backend, allocator);
+
+    Tensor input = make_tensor({2, 64}, DType::FLOAT32, allocator);
+    Tensor output = make_tensor({2, 64}, DType::FLOAT32, allocator);
+
+    auto plan = executor.build_gpu_layer_plan(0, input, output);
+    CHECK(plan.size() == 1);
+    CHECK(!plan.ops().empty() && plan.ops().front().launch != nullptr);
 }
 
 TEST(scratch_memory_leak_detection) {

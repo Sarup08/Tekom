@@ -330,6 +330,10 @@ void WeightDispatcher::dispatch_gemm(
         W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
     } else if (qw.raw_gpu_tensor) {
         ensure_scratch(static_cast<size_t>(N) * K * sizeof(float));
+        // A GPU scope may be deferring earlier kernels that still read the
+        // shared dequant scratch; drain before this host dequant overwrites
+        // it (no-op when no scope is open).
+        if (backend_->gpu_scope_active()) backend_->synchronize();
         dequant_raw_into_scratch(qw, K, N);
         W = static_cast<const float*>(scratch_dequant_->data);
     } else {
@@ -341,6 +345,9 @@ void WeightDispatcher::dispatch_gemm(
     // (rows = outputs), so they must be transposed into [K, N] first — a
     // square weight is still stored output-row-major and would be silently
     // transposed the wrong way if passed raw.
+    // As above: the host transpose overwrites scratch that a pending
+    // in-scope matmul may still be reading.
+    if (backend_->gpu_scope_active()) backend_->synchronize();
     transpose_scratch_.resize(static_cast<size_t>(K) * N);
     for (int64_t k = 0; k < K; ++k) {
         for (int64_t n = 0; n < N; ++n) {

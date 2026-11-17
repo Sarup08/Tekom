@@ -75,6 +75,42 @@ public:
     void synchronize() override;
 
     /**
+     * @brief Begin a GPU scope: dispatches commit without waiting.
+     *
+     * While a scope is open, every dispatch still commits its command
+     * buffer, but the blocking [waitUntilCompleted] is deferred to
+     * end_gpu_scope(), which waits for all outstanding buffers in
+     * submission order. A run of dispatches with no host read of a
+     * dispatch's output in between ("GPU island") therefore costs ONE
+     * device sync instead of one per dispatch. See end_gpu_scope for the
+     * caller contract.
+     */
+    void begin_gpu_scope() override;
+
+    /**
+     * @brief End a GPU scope: wait for every outstanding command buffer.
+     *
+     * Caller contract: while a scope is open, the host must not read or
+     * write any buffer produced by an in-scope dispatch (static
+     * weight/bias data and host-resident caches are fine). Dispatches
+     * whose output takes the misaligned copy-fallback wait on their own
+     * buffer before copying, so they are safe inside a scope. GPU
+     * kernels may freely read a prior in-scope dispatch's output: inside
+     * a scope each host pointer is wrapped into a noCopy MTLBuffer once
+     * and the mapping is reused, because a fresh noCopy mapping of an
+     * address with an in-flight command buffer can observe stale contents
+     * on this OS (see scope_wraps in the backend). Scopes are not
+     * thread-safe and must not be nested; an unmatched end or a begin
+     * while already scoped is a no-op.
+     */
+    void end_gpu_scope() override;
+
+    /**
+     * @brief True while a gpu scope is open.
+     */
+    bool gpu_scope_active() const override { return scope_active_; }
+
+    /**
      * @brief The backend's device allocator (non-owning; nullptr if no
      *        Metal device was found at construction).
      */
@@ -209,6 +245,13 @@ public:
 private:
     std::unique_ptr<MetalCommandQueue> command_queue_;
     std::shared_ptr<MetalMemoryAllocator> allocator_;
+
+    // GPU-scope state (see begin_gpu_scope/end_gpu_scope): while
+    // scope_active_ is set, dispatches commit without waiting; the
+    // committed buffers accumulate here (__bridge_retained) until
+    // end_gpu_scope waits for and releases them.
+    bool scope_active_ = false;
+    std::vector<void*> pending_scope_buffers_;
 
     // Phase 1: raw-A GEMV kernels over the preserved raw block bytes (f16 scale
     // hoisted per 32-elem block). Internal — routed by dispatch_gemv, not part

@@ -88,13 +88,14 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 | 16 | **Token Sampling** | `llama_sampler` with temperature, top-k, top-p, min-p, repetition/dry penalties, and GBNF grammar constraints. |
 | 17 | **Request Scheduler** | `llama_scheduler` — continuous batching: priority-ordered admission up to `parallel` KV slots, one batched decode per step (one token per active request), per-request persistent sampler, TTFT/ITL tracking. |
 | 18 | **TransformerExecutor** | Orchestrates transformer layer execution on GPU/CPU with prefill, decode, and complete modes; supports async execution. |
-| 19 | **LayerScheduler** | DAG-based execution plan for transformer layers with dependency tracking and stream/queue management. |
+| 19 | **LayerScheduler** | `LayerExecutionScheduler` executes the executor's per-layer plan (one op = the whole layer, `build_gpu_layer_plan`). `MetalLayerScheduler` is a synchronous in-order runner on the backend's own queue (a layer's ops are a serial chain — nothing to overlap there); `CudaLayerScheduler` uses streams/events. The base `build_plan` is a documented default returning an empty plan. |
 | 20 | **WeightDispatcher** | Quantization-aware weight management; loads weights preserving GGUF quantization types; dispatches to appropriate GEMV kernels. |
 | 21 | **HTTP API Server** | `llama_server` with OpenAI + Anthropic endpoints, SSE streaming, API-key auth, configurable parallelism. |
 | 22 | **Web UI** | `WebUI` class serves a Tailwind-styled chat interface at `GET /`. |
 | 23 | **Observability** | In-memory `Metrics` (counters, gauges, histograms) with Prometheus and JSON export; `TraceCollector` for span-based tracing; GPU profiling (layer/kernel latency, memory bandwidth, VRAM usage). |
 | 24 | **Logging** | Structured `LogLevel` (OFF/ERROR/WARN/INFO/DEBUG) with `LOG_INFO`, `LOG_ERROR`, etc. macros. |
 | 25 | **Continuous Batching** | TRUE continuous batching (D6, P3): `llama_scheduler` admits up to `parallel` requests, each owning a KV-cache slot, and decodes ALL in-flight requests in ONE executor pass per step (one token per slot, per-slot attention grouping). The server submits every inference request to it and `parallel` also sizes the KV slots. `ContinuousBatchScheduler` (`core/batching.h`) remains the standalone generic priority batch queue (submit/process/collect) — tested, not in the engine's inference path. |
+| 26 | **Metal GPU Scopes** | D6 (P5): `IBackend::begin_gpu_scope()`/`end_gpu_scope()` (no-ops off-Metal) let the executor wrap GPU islands (QKV, fill+flash, O-proj+add, qk-norm, gate+up, swiglu, down-proj+add) so each island commits per dispatch but waits ONCE at the island end — ~13 device syncs → ~7 per decode layer, measured 7.9 → 9.6 tokens/s on MiniCPM5-1B (token-identical A/B). In-scope noCopy buffer mappings are cached per (ptr, length) because a fresh `newBufferWithBytesNoCopy` over an address with an in-flight command buffer can observe stale contents on this OS. |
 
 ---
 

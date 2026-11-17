@@ -115,8 +115,46 @@ MSL kernel (e.g. `kernel void rms_norm_kernel(...)`)  # runs on GPU
 
 All dispatch methods start with the same guard: if the command queue/allocator are
 missing they log "Backend not initialized" and return; if the pipeline cache is
-empty they call `initialize_hardware()`. Every kernel runs to completion before the
-method returns (`waitUntilCompleted`), so callers get valid results immediately.
+empty they call `initialize_hardware()`. Outside a gpu scope, every kernel runs to
+completion before the method returns (`waitUntilCompleted`), so callers get valid
+results immediately.
+
+## GPU scopes (D6-P5)
+
+The per-dispatch `waitUntilCompleted` is a CPU-GPU round trip on every op. Inside
+a **gpu scope** (`begin_gpu_scope()`/`end_gpu_scope()`; no-ops on other backends),
+each dispatch still commits its own command buffer on the single in-order queue,
+but the blocking wait is deferred: committed buffers accumulate
+(`pending_scope_buffers_`, `__bridge_retained`-retained) and `end_gpu_scope()`
+waits for them in submission order. A run of dispatches with no host read of an
+in-scope output in between (the executor's "GPU islands" — see
+`docs/subsystems/runtime/README.md`) therefore costs **one** device sync instead
+of one per dispatch: ~13 commit+waits → ~7 per decode layer, measured at a ~20%
+decode speedup on MiniCPM5-1B (7.9 → 9.6 tokens/s, 40-token greedy A/B).
+
+Caller contract (enforced by the executor, not the backend):
+
+- The host must not read or write any buffer produced by an in-scope dispatch
+  until `end_gpu_scope()` returns (static weights/biases and host-resident
+  caches are fine).
+- Scopes are not thread-safe and must not nest (a begin while scoped is a
+  no-op; an unmatched end is a no-op).
+- A dispatch that host-touches shared scratch before its next dispatch (the
+  `WeightDispatcher` dequant/transpose scratch) drains first with
+  `synchronize()` when a scope is open.
+
+**In-scope wrap caching (`scope_wraps`):** a GPU kernel may freely read a prior
+in-scope dispatch's output — but only because inside a scope each
+`(host ptr, length)` is wrapped into a noCopy `MTLBuffer` **once** and the
+mapping is reused for every later in-scope dispatch over the same memory. The
+reason: on this OS, creating a fresh `newBufferWithBytesNoCopy` mapping of an
+address whose in-scope command buffer is still in flight can observe stale
+contents — the driver snapshots the memory at wrap time instead of mapping it
+live. Repro (standalone, two deferred buffers on one in-order queue): the
+second buffer wrapping the first's output address reads the pre-write value
+~500/500; reusing the existing `MTLBuffer` object (or draining the queue first)
+is always correct. The cache is cleared at `begin_gpu_scope` and its buffers
+released at `end_gpu_scope` after the waits.
 
 ## Quantized GEMV dispatch
 
