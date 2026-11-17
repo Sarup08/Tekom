@@ -19,8 +19,8 @@ namespace tekom {
 // "Target architecture"). A new arch is a builder filling these specs, plus
 // a new *kind* only when a genuinely new sub-layer appears.
 //
-// Kinds below cover what current builders emit. MoE/MLA/linear-attn/SSM
-// kinds are added as those archs enter scope (Milestone 5/6), not now.
+// Kinds below cover what current builders emit. MoE is in (M5/M6);
+// MLA/SSM attention kinds land with their archs (Milestones 6/5).
 
 // Norm applied at a stage (per-head QK norm, pre-projection stage norm, final
 // norm). RMS = RMSNorm (Llama/Qwen family, no mean-centering, no bias);
@@ -79,11 +79,22 @@ struct AttentionSpec {
 };
 
 struct FFNSpec {
-    int32_t n_ff = 0;
+    // Dense = plain gated/plain FFN. MoE = top-k routed experts + optional
+    // always-on shared expert(s) (M5/M6: granitehybrid, deepseek2).
+    enum class Kind { Dense, MoE } kind = Kind::Dense;
+    int32_t n_ff = 0;  // Dense: intermediate width. MoE: PER-EXPERT width.
     // SwiGLU = gated (h = down @ (swish(gate@x) ⊙ up@x), Llama/Qwen family).
     // GELU = plain GPT-2 FFN (h = down @ gelu(up@x + up_b) + down_b; no gate
     // tensor, biases present).
     enum class Act { SwiGLU, GELU } act = Act::SwiGLU;
+    // MoE (kind == MoE) only:
+    int32_t n_experts = 0;     // routed expert count (expert-major 3D tensors)
+    int32_t top_k = 0;         // experts per token
+    int32_t shared_width = 0;  // 0 = no shared experts; else total width of
+                               // the fused shared tensor — N shared experts of
+                               // equal width sum to one plain SwiGLU of this
+                               // width (h@W_down^T over stacked rows = the sum
+                               // of the per-expert downs), so it runs as dense.
 };
 
 struct LayerSpec {

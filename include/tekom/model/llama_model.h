@@ -155,6 +155,14 @@ struct llama_model_meta {
     int32_t n_head = 0;
     int32_t n_head_kv = 0;
     int32_t n_ff = 0;
+    // MoE (M5/M6, GGUF {arch}.expert_* / leading_dense_block_count): routed
+    // expert count, top-k, per-expert width, always-on shared expert count,
+    // and the number of leading dense-FFN blocks (DeepSeek-V2 block 0).
+    int32_t expert_count = 0;
+    int32_t expert_used_count = 0;
+    int32_t expert_ff = 0;
+    int32_t expert_shared_count = 0;
+    int32_t leading_dense_block_count = 0;
     float norm_eps = 1e-6f;   // LayerNorm epsilon (GGUF attention.layer_norm_eps)
     float freq_base = 10000.0f;
     float freq_scale = 1.0f;

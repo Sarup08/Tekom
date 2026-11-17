@@ -255,6 +255,7 @@ tekom/
 │   │   ├── test_inference_e2e.cpp     # end-to-end inference test
 │   │   ├── test_lora.cpp              # B5: LoRA adapter folding (linear/emb targets, scale, re-quant) vs hand-computed
 │   │   ├── test_model_metadata.cpp    # model metadata test
+│   │   ├── test_moe_ffn.cpp           # M5/M6: MoE FFN (synthetic 4-expert top-2 + shared vs in-test reference: routing/weighted-sum/shared/residual, M=1 and M>1, determinism)
  │   │   ├── test_real_gguf_smoke.cpp   # C1: real-GGUF smoke (finite/non-uniform logits, pinned prefix, CPU<->Metal parity; skips without model)
 │   │   └── test_sampling.cpp          # sampling test
 │   ├── tokenizer/

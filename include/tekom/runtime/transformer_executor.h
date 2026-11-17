@@ -486,6 +486,22 @@ private:
     void execute_ffn(int32_t layer_idx, const Tensor& input, Tensor& output);
 
     /**
+     * @brief Execute a MoE FFN sub-layer (M5/M6: granitehybrid, deepseek2).
+     *
+     * stage-norm → router (sigmoid) → per-token top-k (weights normalized) →
+     * expert-major accumulation: for each routed expert, one batched gate/up
+     * GEMM + SwiGLU + down GEMM over exactly the tokens that routed to it,
+     * scaled by the token's weight and added to the shared output. Shared
+     * expert(s) (fused into one width-`shared_width` tensor) run as a plain
+     * dense SwiGLU on all tokens and are added unweighted. Residual add last.
+     *
+     * @param layer_idx Layer index (MoE block)
+     * @param input Input tensor [n_tokens, n_embd]
+     * @param output Output tensor [n_tokens, n_embd] (input + MoE result)
+     */
+    void execute_ffn_moe(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
      * @brief Execute an LFM2 shortconv (gated conv) block in place of attention.
      *
      * LFM2 hybrid models interleave standard-attention blocks with stateless

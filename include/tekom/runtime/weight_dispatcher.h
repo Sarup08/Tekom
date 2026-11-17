@@ -123,6 +123,23 @@ public:
         int64_t N);
 
     /**
+     * @brief GEMM against one expert of a 3D expert-major MoE tensor.
+     *
+     * The weight is [K, N, E] innermost-first (dims[0]=K, dims[1]=N,
+     * dims[2]=E); expert-major means expert `e` is a contiguous [N, K]
+     * block. Same kernel selection as dispatch_gemm (native GEMV on the
+     * offset raw pointer for M==1, dequant-slice + matmul otherwise).
+     */
+    void dispatch_gemm_expert(
+        const std::string& weight_name,
+        int64_t expert_idx,
+        const float* x,
+        float* y,
+        int64_t M,
+        int64_t K,
+        int64_t N);
+
+    /**
      * @brief Get a weight tensor by name.
      * @param name Weight tensor name
      * @return The quantized weight metadata, or nullptr if not found
@@ -192,6 +209,15 @@ private:
      *        shared scratch. Same block math as GgufParser::dequantize.
      */
     void dequant_raw_into_scratch(const QuantizedWeight& qw, int64_t K, int64_t N);
+
+    /**
+     * @brief Matmul on an FP32 [N, K] weight view (rows = outputs): b_is_nk
+     *        backends read it directly; everyone else gets a host transpose
+     *        into the reusable buffer first (the Phase 6.16 layout fix).
+     *        Shared by dispatch_gemm and dispatch_gemm_expert.
+     */
+    void matmul_fp32_view(const float* w_nk, const float* x, float* y,
+                          int64_t M, int64_t K, int64_t N);
 
     /**
      * @brief Map llama_quant_type to a human-readable string.

@@ -121,12 +121,13 @@ the paths stay bit-identical. See the gpu-scopes section of
    constant; caught by the GPT-2-124M real-model reference check).
 8. Residual add of the layer input (`dispatch_add`).
 
-**`execute_ffn`** (two variants by `FFNSpec::act`): SwiGLU (Llama/Qwen):
+**`execute_ffn`** (three variants: MoE by `FFNSpec::kind`, then SwiGLU vs GELU by `FFNSpec::act`). SwiGLU (Llama/Qwen):
 stage norm with learned weights → gate/up projections (GEMV) → SwiGLU
 (`dispatch_swiglu`) → down projection (GEMV) → residual add. GELU (GPT-2):
 stage norm → up GEMM + `ffn_up.bias` → host tanh-approx GELU → down GEMM +
 `ffn_down.bias` → residual add (no gate tensor). Biases are added at their
 sites when the weight is present — a no-op for bias-less archs.
+**`execute_ffn_moe`** (M5/M6): stage norm → router GEMM (`ffn_gate_inp`) → per-token **sigmoid** → top-k (ties break toward the lower expert index — deterministic) → weights normalized to sum 1 → the shared experts (a fused width-`shared_width` tensor is mathematically **one** plain SwiGLU — stacked-row down = sum of the per-expert downs; written straight into the accumulator, which is zeroed first when no shared experts exist) → routed experts, **expert-major**: each expert sees exactly the tokens routed to it, gathered into compacted rows 0..m_e-1 (the GEMM reads the first m_e rows; the scatter maps row j back to token `sel[j]` — writing the gather at the token index instead zeroed an expert's contribution whenever a token's index exceeded its expert's batch size, caught by `tests/model/test_moe_ffn.cpp`) → per-token weighted scatter-add → residual. Routing/scatter run on the host (one `synchronize` after the router, one per expert for the scatter); the GEMMs and SwiGLU dispatches are GPU islands, so Metal runs the expert GEMMs on-device with no per-token round-trips.
 
 Weights are looked up by executor name (`blk.<i>.attn_q`, `blk.<i>.ffn_gate`, …) and
 the execution throws if any are missing.
@@ -197,7 +198,9 @@ fix — no per-tensor FP32 copy of quantized weights):
 - quantized + no raw bytes (test-hook injection) → FP32 fallback;
 - `token_embd` (embedding table) → always FP32 (row-gathered on every token;
   a quantized embedding is dequantized once at load — the one deliberate
-  exception, ~4 GB for a 248k-vocab model).
+  exception, ~4 GB for a 248k-vocab model). The FP32 buffer is sized to the
+  full product of the tensor's dims (3D MoE expert tensors keep every slice;
+  the old 2D-only sizing silently truncated them).
 
 `dispatch_gemm` computes `y = x @ W^T` (W stored `[N, K]`) and selects the kernel:
 - M == 1 with a matching GEMV kernel and raw device bytes: native per-quant
@@ -213,6 +216,16 @@ fix — no per-tensor FP32 copy of quantized weights):
   the raw bytes are CPU-dequantized into a **single shared scratch buffer**
   (lazily allocated, grown as needed, freed in `unload_weights`), host-
   transposed, then `dispatch_matmul`.
+  transposed, then `dispatch_matmul`.
+
+`dispatch_gemm_expert(name, e, x, y, M, K, N)` is the 3D expert-major variant
+(M5/M6): the weight is `[K, N, E]` innermost-first, so expert `e` is a
+contiguous `[N, K]` block at element offset `e·N·K` (raw bytes: `e·bytes/E` —
+block-aligned because K is the innermost dim). Same kernel ladder as
+dispatch_gemm, run on the offset pointer: M == 1 native GEMV on the slice, M > 1
+the fused GPU dequant+transpose or FP32 view / CPU dequant of the slice.
+`execute_ffn_moe` routes each expert's token batch through it; the router and
+shared experts use the plain 2D `dispatch_gemm`.
 
 `total_memory_bytes()` sums FP32 views + raw bytes + scratch (acceptance bound:
 ≤ 2.1× raw for a quantized model; enforced by `test_weight_memory`).

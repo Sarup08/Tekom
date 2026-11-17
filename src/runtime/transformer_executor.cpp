@@ -1095,10 +1095,16 @@ void TransformerExecutor::execute_ffn(
 {
     LOG_DEBUG("FFN layer %d start", layer_idx);
 
-    // Pipeline (two variants by FFNSpec::act):
+    // Pipeline (three variants):
+    //   MoE:    execute_ffn_moe (routed experts + shared, M5/M6)
     //   SwiGLU: stage-norm → gate+up GEMV → swiglu → down GEMV → residual
     //   GELU:   stage-norm → up GEMV + up_b → GELU → down GEMV + down_b → residual
     // (GPT-2's plain FFN has no gate projection and uses biases.)
+
+    if (layer_spec(layer_idx).ffn.kind == FFNSpec::Kind::MoE) {
+        execute_ffn_moe(layer_idx, input, output);
+        return;
+    }
 
     std::string prefix = layer_weight_prefix(layer_idx);
 
@@ -1208,6 +1214,183 @@ void TransformerExecutor::execute_ffn(
     }
 
     LOG_DEBUG("FFN layer %d complete", layer_idx);
+}
+
+void TransformerExecutor::execute_ffn_moe(
+    int32_t layer_idx,
+    const Tensor& input,
+    Tensor& output)
+{
+    LOG_DEBUG("MoE FFN layer %d start", layer_idx);
+    std::string prefix = layer_weight_prefix(layer_idx);
+    const FFNSpec& ffn = layer_spec(layer_idx).ffn;
+
+    if (ffn.n_experts <= 0 || ffn.top_k <= 0 || ffn.top_k > ffn.n_experts) {
+        throw std::runtime_error("MoE layer " + std::to_string(layer_idx) +
+            " has invalid n_experts/top_k (" + std::to_string(ffn.n_experts) +
+            "/" + std::to_string(ffn.top_k) + ")");
+    }
+
+    const auto* ffn_norm = weight_dispatcher_->get_weight(prefix + "ffn_norm");
+    const auto* router_w = weight_dispatcher_->get_weight(prefix + "ffn_gate_inp");
+    const auto* gate_exps = weight_dispatcher_->get_weight(prefix + "ffn_gate_exps");
+    const auto* up_exps = weight_dispatcher_->get_weight(prefix + "ffn_up_exps");
+    const auto* down_exps = weight_dispatcher_->get_weight(prefix + "ffn_down_exps");
+    if (!ffn_norm || !router_w || !gate_exps || !up_exps || !down_exps) {
+        throw std::runtime_error("MoE FFN weights not loaded for layer " +
+            std::to_string(layer_idx));
+    }
+
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t n_ff = ffn.n_ff;            // per-expert width
+    const int64_t n_experts = ffn.n_experts;
+    const int64_t top_k = ffn.top_k;
+    const int64_t n_tokens = input.shape().dims[0];
+
+    // Step 1: stage norm (same as the dense FFN).
+    Tensor normed = allocate_scratch(input.shape());
+    const float* input_ptr = static_cast<const float*>(input.data_ptr());
+    float* normed_ptr = static_cast<float*>(normed.data_ptr());
+    if (ffn_norm->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+        throw std::runtime_error("ffn_norm for layer " + std::to_string(layer_idx) +
+            " has no FP32 view (quantized norm weights are not supported)");
+    }
+    const float* norm_w = static_cast<const float*>(ffn_norm->gpu_tensor.data_ptr());
+    const float* norm_b = weight_bias_data(prefix + "ffn_norm_b");
+    apply_stage_norm(layer_spec(layer_idx).pre_norm, input_ptr, norm_w, norm_b,
+                     normed_ptr, n_tokens, n_embd);
+
+    // Step 2: router logits [M, E].
+    Tensor router_logits = allocate_scratch({n_tokens, n_experts});
+    float* logits_ptr = static_cast<float*>(router_logits.data_ptr());
+    weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate_inp", normed_ptr,
+                                      logits_ptr, n_tokens, n_embd, n_experts);
+
+    // Step 3: per-token sigmoid → top-k → normalize (DeepSeek-V2/Granite
+    // routing). Host-side; sync first so a GPU-computed router is drained.
+    // Ties break toward the lower expert index — deterministic, reproducible.
+    backend_->synchronize();
+    std::vector<std::vector<std::pair<int64_t, float>>> per_expert(
+        static_cast<size_t>(n_experts));
+    std::vector<std::pair<float, int64_t>> scores(static_cast<size_t>(n_experts));
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t e = 0; e < n_experts; ++e) {
+            scores[static_cast<size_t>(e)] =
+                {1.0f / (1.0f + std::exp(-logits_ptr[t * n_experts + e])), e};
+        }
+        std::partial_sort(scores.begin(), scores.begin() + static_cast<long>(top_k),
+                          scores.end(), [](const auto& a, const auto& b) {
+                              if (a.first != b.first) return a.first > b.first;
+                              return a.second < b.second;
+                          });
+        float sum = 0.0f;
+        for (int64_t i = 0; i < top_k; ++i) {
+            sum += scores[static_cast<size_t>(i)].first;
+        }
+        for (int64_t i = 0; i < top_k; ++i) {
+            per_expert[static_cast<size_t>(
+                scores[static_cast<size_t>(i)].second)]
+                .push_back({t, scores[static_cast<size_t>(i)].first / sum});
+        }
+    }
+
+    // Per-expert work buffers, sized to the worst case (every token routed to
+    // one expert) and reused across experts — allocate_scratch is a fresh
+    // allocation, so per-expert allocation would be a malloc storm.
+    Tensor x_e = allocate_scratch({n_tokens, n_embd});
+    Tensor gate_e = allocate_scratch({n_tokens, n_ff});
+    Tensor up_e = allocate_scratch({n_tokens, n_ff});
+    Tensor h_e = allocate_scratch({n_tokens, n_ff});
+    Tensor out_e = allocate_scratch({n_tokens, n_embd});
+    float* x_e_ptr = static_cast<float*>(x_e.data_ptr());
+    float* gate_e_ptr = static_cast<float*>(gate_e.data_ptr());
+    float* up_e_ptr = static_cast<float*>(up_e.data_ptr());
+    float* h_e_ptr = static_cast<float*>(h_e.data_ptr());
+    float* out_e_ptr = static_cast<float*>(out_e.data_ptr());
+
+    // Step 4: accumulate into moe_out. Shared expert(s) — fused into one
+    // width-`shared_width` tensor, which is mathematically one plain SwiGLU
+    // (stacked-row down = the sum of the per-expert downs) — write the result
+    // over moe_out; with no shared experts, zero it first.
+    Tensor moe_out = allocate_scratch(input.shape());
+    float* moe_ptr = static_cast<float*>(moe_out.data_ptr());
+    if (ffn.shared_width > 0) {
+        const auto* gate_sh = weight_dispatcher_->get_weight(prefix + "ffn_gate_shexp");
+        const auto* up_sh = weight_dispatcher_->get_weight(prefix + "ffn_up_shexp");
+        const auto* down_sh = weight_dispatcher_->get_weight(prefix + "ffn_down_shexp");
+        if (!gate_sh || !up_sh || !down_sh) {
+            throw std::runtime_error("MoE shared-expert weights not loaded for layer " +
+                std::to_string(layer_idx));
+        }
+        const int64_t sw = ffn.shared_width;
+        Tensor gate_sh_t = allocate_scratch({n_tokens, sw});
+        Tensor up_sh_t = allocate_scratch({n_tokens, sw});
+        Tensor h_sh_t = allocate_scratch({n_tokens, sw});
+        float* gate_sh_ptr = static_cast<float*>(gate_sh_t.data_ptr());
+        float* up_sh_ptr = static_cast<float*>(up_sh_t.data_ptr());
+        float* h_sh_ptr = static_cast<float*>(h_sh_t.data_ptr());
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate_shexp", normed_ptr,
+                                          gate_sh_ptr, n_tokens, n_embd, sw);
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_up_shexp", normed_ptr,
+                                          up_sh_ptr, n_tokens, n_embd, sw);
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            backend_->dispatch_swiglu(gate_sh_ptr + t * sw, up_sh_ptr + t * sw,
+                                      h_sh_ptr + t * sw, sw);
+        }
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_down_shexp", h_sh_ptr,
+                                          moe_ptr, n_tokens, sw, n_embd);
+        backend_->end_gpu_scope();
+    } else {
+        std::memset(moe_ptr, 0,
+                    static_cast<size_t>(n_tokens) * static_cast<size_t>(n_embd) *
+                        sizeof(float));
+    }
+
+    // Step 5: routed experts, expert-major. Each expert sees exactly the
+    // tokens that routed to it (one batched GEMM set per expert); its output
+    // is scaled per token and added to moe_out.
+    for (int64_t e = 0; e < n_experts; ++e) {
+        const auto& sel = per_expert[static_cast<size_t>(e)];
+        if (sel.empty()) continue;
+        const int64_t m_e = static_cast<int64_t>(sel.size());
+        // Gather into COMPACTED rows 0..m_e-1 (the expert GEMM reads the
+        // first m_e rows; the scatter below maps row j back to token
+        // sel[j].first). Writing to sel[j].first instead leaves rows >= m_e
+        // unwritten when a selected token's index exceeds its expert's batch
+        // size — its expert contribution would silently come out zero.
+        for (int64_t j = 0; j < m_e; ++j) {
+            std::memcpy(x_e_ptr + j * n_embd,
+                        normed_ptr + sel[static_cast<size_t>(j)].first * n_embd,
+                        static_cast<size_t>(n_embd) * sizeof(float));
+        }
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_gate_exps", e,
+                                                 x_e_ptr, gate_e_ptr, m_e, n_embd, n_ff);
+        weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_up_exps", e,
+                                                 x_e_ptr, up_e_ptr, m_e, n_embd, n_ff);
+        for (int64_t j = 0; j < m_e; ++j) {
+            backend_->dispatch_swiglu(gate_e_ptr + j * n_ff, up_e_ptr + j * n_ff,
+                                      h_e_ptr + j * n_ff, n_ff);
+        }
+        weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_down_exps", e,
+                                                 h_e_ptr, out_e_ptr, m_e, n_ff, n_embd);
+        backend_->end_gpu_scope();
+        backend_->synchronize();  // host scatter-add reads out_e
+        for (int64_t j = 0; j < m_e; ++j) {
+            const auto& tok = sel[static_cast<size_t>(j)];
+            float* dst = moe_ptr + tok.first * n_embd;
+            const float* src = out_e_ptr + j * n_embd;
+            const float w = tok.second;
+            for (int64_t i = 0; i < n_embd; ++i) dst[i] += w * src[i];
+        }
+    }
+
+    // Step 6: residual add (input + MoE result), like the dense path.
+    float* output_ptr = static_cast<float*>(output.data_ptr());
+    backend_->dispatch_add(input_ptr, moe_ptr, output_ptr, n_tokens * n_embd);
+
+    LOG_DEBUG("MoE FFN layer %d complete", layer_idx);
 }
 
 void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens) {

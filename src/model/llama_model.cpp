@@ -420,6 +420,12 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
                                "num_key_value_heads"},
                               meta_.n_head);
     meta_.n_ff = get_int({"feed_forward_length", "intermediate_size"}, 0);
+    // MoE (arch-prefixed in real files: granitehybrid.*, deepseek2.*).
+    meta_.expert_count = get_int({"expert_count", "n_routed_experts"}, 0);
+    meta_.expert_used_count = get_int({"expert_used_count", "num_experts_per_tok"}, 0);
+    meta_.expert_ff = get_int({"expert_feed_forward_length", "moe_intermediate_size"}, 0);
+    meta_.expert_shared_count = get_int({"expert_shared_count", "n_shared_experts"}, 0);
+    meta_.leading_dense_block_count = get_int({"leading_dense_block_count"}, 0);
     // LayerNorm epsilon (GPT-2 stores attention.layer_norm_epsilon = 1e-5).
     // RMS-only archs omit the key; the default keeps them unchanged.
     meta_.norm_eps = get_float({"attention.layer_norm_eps",

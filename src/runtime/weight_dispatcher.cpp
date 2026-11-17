@@ -47,6 +47,41 @@ WeightDispatcher::WeightDispatcher(
     }
 }
 
+// Native per-quant GEMV kernel availability (shared by dispatch_gemm and
+// dispatch_gemm_expert — one list, no drift).
+static bool has_gemv_kernel_for(llama_quant_type q) {
+    return (q == llama_quant_type::Q4_0 ||
+            q == llama_quant_type::Q8_0 ||
+            q == llama_quant_type::FP8_E5M2 ||
+            q == llama_quant_type::Q1_0_LEGACY ||
+            q == llama_quant_type::Q2_0_LEGACY ||
+            q == llama_quant_type::Q2_1 ||
+            q == llama_quant_type::Q3_0 ||
+            q == llama_quant_type::Q3_1 ||
+            q == llama_quant_type::Q4_1 ||
+            q == llama_quant_type::Q5_0 ||
+            q == llama_quant_type::Q5_1 ||
+            q == llama_quant_type::Q6_0 ||
+            q == llama_quant_type::Q8_1 ||
+            q == llama_quant_type::FP8_E4M3 ||
+            q == llama_quant_type::IQ8_S ||
+            q == llama_quant_type::Q2_K ||
+            q == llama_quant_type::Q3_K ||
+            q == llama_quant_type::Q4_K ||
+            q == llama_quant_type::Q5_K ||
+            q == llama_quant_type::Q6_K ||
+            q == llama_quant_type::Q8_K ||
+            q == llama_quant_type::IQ2_XXS ||
+            q == llama_quant_type::IQ2_XS ||
+            q == llama_quant_type::IQ2_S ||
+            q == llama_quant_type::IQ3_XXS ||
+            q == llama_quant_type::IQ3_S ||
+            q == llama_quant_type::IQ1_S ||
+            q == llama_quant_type::IQ1_M ||
+            q == llama_quant_type::IQ4_NL ||
+            q == llama_quant_type::IQ4_XS);
+}
+
 void WeightDispatcher::load_weights(
     llama_model& model,
     const std::unordered_map<std::string, std::string>& name_map) {
@@ -142,7 +177,13 @@ void WeightDispatcher::load_single_weight(
         // FP32-resident path: float types (eager dequant in the parser), the
         // token_embd exception, or quantized test-hook weights without raw
         // bytes. The device buffer is always FP32.
-        size_t weight_size = static_cast<size_t>(n_rows) * n_cols * sizeof(float);
+        // Buffer size is the FULL element product (3D MoE expert tensors
+        // carry a third, expert-major dim — the old dims[0]*dims[1] sizing
+        // allocated a short buffer for them).
+        size_t weight_size = sizeof(float);
+        for (size_t d = 0; d < qw.shape.dims.size(); ++d) {
+            weight_size *= static_cast<size_t>(qw.shape.dims[d]);
+        }
         void* gpu_ptr = allocator_->allocate(weight_size);
         if (!gpu_ptr) {
             std::cerr << "[WeightDispatcher] Failed to allocate device memory for " << name << std::endl;
@@ -252,38 +293,8 @@ void WeightDispatcher::dispatch_gemm(
     // device bytes directly (decode hot path — no dequant, no FP32 copy).
     // Gated on the backend's gemv capability plus a raw device buffer, so any
     // call that lacks a matching kernel falls through to the matmul path.
-    bool has_gemv_kernel = (qw.quant_type == llama_quant_type::Q4_0 ||
-                            qw.quant_type == llama_quant_type::Q8_0 ||
-                            qw.quant_type == llama_quant_type::FP8_E5M2 ||
-                            qw.quant_type == llama_quant_type::Q1_0_LEGACY ||
-                            qw.quant_type == llama_quant_type::Q2_0_LEGACY ||
-                            qw.quant_type == llama_quant_type::Q2_1 ||
-                            qw.quant_type == llama_quant_type::Q3_0 ||
-                            qw.quant_type == llama_quant_type::Q3_1 ||
-                            qw.quant_type == llama_quant_type::Q4_1 ||
-                            qw.quant_type == llama_quant_type::Q5_0 ||
-                            qw.quant_type == llama_quant_type::Q5_1 ||
-                            qw.quant_type == llama_quant_type::Q6_0 ||
-                            qw.quant_type == llama_quant_type::Q8_1 ||
-                            qw.quant_type == llama_quant_type::FP8_E4M3 ||
-                            qw.quant_type == llama_quant_type::IQ8_S ||
-                            qw.quant_type == llama_quant_type::Q2_K ||
-                            qw.quant_type == llama_quant_type::Q3_K ||
-                            qw.quant_type == llama_quant_type::Q4_K ||
-                            qw.quant_type == llama_quant_type::Q5_K ||
-                            qw.quant_type == llama_quant_type::Q6_K ||
-                            qw.quant_type == llama_quant_type::Q8_K ||
-                            qw.quant_type == llama_quant_type::IQ2_XXS ||
-                            qw.quant_type == llama_quant_type::IQ2_XS ||
-                            qw.quant_type == llama_quant_type::IQ2_S ||
-                            qw.quant_type == llama_quant_type::IQ3_XXS ||
-                            qw.quant_type == llama_quant_type::IQ3_S ||
-                            qw.quant_type == llama_quant_type::IQ1_S ||
-                            qw.quant_type == llama_quant_type::IQ1_M ||
-                            qw.quant_type == llama_quant_type::IQ4_NL ||
-                            qw.quant_type == llama_quant_type::IQ4_XS);
     if (M == 1 && backend_->capabilities().gemv &&
-        has_gemv_kernel && qw.raw_gpu_tensor != nullptr) {
+        has_gemv_kernel_for(qw.quant_type) && qw.raw_gpu_tensor != nullptr) {
         backend_->dispatch_gemv(
             static_cast<QuantType>(static_cast<uint8_t>(qw.quant_type)),
             static_cast<const uint8_t*>(qw.raw_gpu_tensor->data_ptr()),
@@ -315,19 +326,10 @@ void WeightDispatcher::dispatch_gemm(
     // weights (CPU backend, or a type without a native dequant kernel) are
     // dequantized into the shared scratch buffer first (one buffer per
     // dispatcher, sized to the largest quantized tensor).
-    const float* W;
     if (qw.gpu_tensor.device_type() != DeviceType::UNKNOWN) {
         // FP32-resident: the weight is already [N,K] (rows = outputs).
-        // Backends with the b_is_nk matmul kernel (D1) read it directly —
-        // no host transpose; everyone else falls through to the host
-        // transpose below.
-        if (backend_->capabilities().matmul_nk) {
-            backend_->dispatch_matmul_nk(
-                x, static_cast<const float*>(qw.gpu_tensor.data_ptr()),
-                y, M, K, N);
-            return;
-        }
-        W = static_cast<const float*>(qw.gpu_tensor.data_ptr());
+        matmul_fp32_view(static_cast<const float*>(qw.gpu_tensor.data_ptr()),
+                         x, y, M, K, N);
     } else if (qw.raw_gpu_tensor) {
         ensure_scratch(static_cast<size_t>(N) * K * sizeof(float));
         // A GPU scope may be deferring earlier kernels that still read the
@@ -335,23 +337,128 @@ void WeightDispatcher::dispatch_gemm(
         // it (no-op when no scope is open).
         if (backend_->gpu_scope_active()) backend_->synchronize();
         dequant_raw_into_scratch(qw, K, N);
-        W = static_cast<const float*>(scratch_dequant_->data);
+        matmul_fp32_view(static_cast<const float*>(scratch_dequant_->data),
+                         x, y, M, K, N);
     } else {
         throw std::runtime_error("Weight not resident on device: " + weight_name);
     }
+}
 
+void WeightDispatcher::dispatch_gemm_expert(
+    const std::string& weight_name,
+    int64_t expert_idx,
+    const float* x,
+    float* y,
+    int64_t M,
+    int64_t K,
+    int64_t N)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+
+    auto it = weights_.find(weight_name);
+    if (it == weights_.end()) {
+        throw std::runtime_error("Weight not found: " + weight_name);
+    }
+    const QuantizedWeight& qw = it->second;
+
+    // 3D expert-major layout: dims = [K, N, E] innermost-first, so expert e
+    // is a contiguous [N, K] block at element offset e*N*K (raw: e*raw/E
+    // bytes — the K blocks of each expert row are self-contained because the
+    // innermost dim is K).
+    if (qw.shape.dims.size() != 3) {
+        throw std::runtime_error("dispatch_gemm_expert: '" + weight_name +
+            "' is not a 3D [K, N, E] expert tensor");
+    }
+    const int64_t E = qw.shape.dims[2];
+    if (expert_idx < 0 || expert_idx >= E) {
+        throw std::runtime_error("dispatch_gemm_expert: expert " +
+            std::to_string(expert_idx) + " out of range for '" + weight_name +
+            "' (E=" + std::to_string(E) + ")");
+    }
+    if (qw.shape.dims[0] != K || qw.shape.dims[1] != N) {
+        throw std::runtime_error("dispatch_gemm_expert: '" + weight_name +
+            "' dims [" + std::to_string(qw.shape.dims[0]) + "," +
+            std::to_string(qw.shape.dims[1]) + "] disagree with K,N=" +
+            std::to_string(K) + "," + std::to_string(N));
+    }
+
+    // M == 1: native GEMV on the offset raw pointer (same kernel gate as
+    // dispatch_gemm).
+    if (M == 1 && backend_->capabilities().gemv &&
+        has_gemv_kernel_for(qw.quant_type) && qw.raw_gpu_tensor != nullptr) {
+        const size_t bpe = qw.raw_gpu_tensor->nbytes() / static_cast<size_t>(E);
+        backend_->dispatch_gemv(
+            static_cast<QuantType>(static_cast<uint8_t>(qw.quant_type)),
+            static_cast<const uint8_t*>(qw.raw_gpu_tensor->data_ptr()) +
+                static_cast<size_t>(expert_idx) * bpe,
+            x, y, N, K);
+        return;
+    }
+
+    const QuantType qt =
+        static_cast<QuantType>(static_cast<uint8_t>(qw.quant_type));
+    if (qw.gpu_tensor.device_type() != DeviceType::UNKNOWN) {
+        // FP32-resident (float experts / test-hook path): offset into the
+        // [K, N, E] element buffer.
+        matmul_fp32_view(static_cast<const float*>(qw.gpu_tensor.data_ptr()) +
+                             static_cast<size_t>(expert_idx) * N * K,
+                         x, y, M, K, N);
+        return;
+    }
+    if (qw.raw_gpu_tensor) {
+        ensure_scratch(static_cast<size_t>(N) * K * sizeof(float));
+        if (backend_->capabilities().dequant_weight &&
+            backend_->supports_dequant_transpose(qt)) {
+            // Fused GPU dequant+transpose of the slice into the shared
+            // scratch (the slice is block-aligned: K is the innermost dim).
+            const size_t bpe = qw.raw_gpu_tensor->nbytes() / static_cast<size_t>(E);
+            backend_->dispatch_dequant_transpose(
+                static_cast<const uint8_t*>(qw.raw_gpu_tensor->data_ptr()) +
+                    static_cast<size_t>(expert_idx) * bpe,
+                qt, static_cast<float*>(scratch_dequant_->data), K, N);
+            backend_->dispatch_matmul(x, static_cast<float*>(scratch_dequant_->data),
+                                      y, M, K, N);
+            return;
+        }
+        // Host dequant of the slice (CPU backend / no native kernel):
+        // dequant_into walks a flat [N, K] block stream, so feed it the
+        // slice's offset pointer (each expert row's K blocks are
+        // self-contained — K is the innermost dim).
+        if (backend_->gpu_scope_active()) backend_->synchronize();
+        dequant_into(
+            static_cast<const uint8_t*>(qw.raw_gpu_tensor->data_ptr()) +
+                static_cast<size_t>(expert_idx) *
+                    (qw.raw_gpu_tensor->nbytes() / static_cast<size_t>(E)),
+            static_cast<float*>(scratch_dequant_->data),
+            qw.quant_type, N, K);
+        matmul_fp32_view(static_cast<const float*>(scratch_dequant_->data),
+                         x, y, M, K, N);
+        return;
+    }
+    throw std::runtime_error("Weight not resident on device: " + weight_name);
+}
+
+void WeightDispatcher::matmul_fp32_view(
+    const float* w_nk, const float* x, float* y, int64_t M, int64_t K, int64_t N)
+{
+    // Backends with the b_is_nk matmul kernel (D1) read the [N,K] view
+    // directly — no host transpose; everyone else falls through below.
+    if (backend_->capabilities().matmul_nk) {
+        backend_->dispatch_matmul_nk(x, w_nk, y, M, K, N);
+        return;
+    }
     // Phase 6.16 bug fix: backend dispatch_matmul(A, B, C, M, K, N) computes
     // C = A @ B with B laid out as [K, N]. Weights are stored as [N, K]
     // (rows = outputs), so they must be transposed into [K, N] first — a
     // square weight is still stored output-row-major and would be silently
     // transposed the wrong way if passed raw.
-    // As above: the host transpose overwrites scratch that a pending
-    // in-scope matmul may still be reading.
+    // The host transpose overwrites scratch that a pending in-scope matmul
+    // may still be reading.
     if (backend_->gpu_scope_active()) backend_->synchronize();
     transpose_scratch_.resize(static_cast<size_t>(K) * N);
     for (int64_t k = 0; k < K; ++k) {
         for (int64_t n = 0; n < N; ++n) {
-            transpose_scratch_[static_cast<size_t>(k) * N + n] = W[static_cast<size_t>(n) * K + k];
+            transpose_scratch_[static_cast<size_t>(k) * N + n] = w_nk[static_cast<size_t>(n) * K + k];
         }
     }
 

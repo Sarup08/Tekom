@@ -103,6 +103,24 @@ ModelGraph build_model_graph(const llama_model& model) {
         layer.rope = rope;
         layer.ffn.n_ff = model.n_ff();
 
+        // MoE (M5/M6): a block stores 3D expert tensors (ffn_gate_exps
+        // [K, N, E] innermost-first — expert-major, so each expert is a
+        // contiguous [N, K] slice). n_ff becomes the PER-EXPERT width; the
+        // dense width only matters for leading dense blocks (DeepSeek block 0),
+        // which keep the metadata n_ff.
+        if (const llama_tensor_info* exps = tensor_any(model, prefix + "ffn_gate_exps");
+            exps && exps->shape.size() == 3 && exps->shape[2] > 1) {
+            layer.ffn.kind = FFNSpec::Kind::MoE;
+            layer.ffn.n_experts = static_cast<int32_t>(exps->shape[2]);
+            layer.ffn.n_ff = static_cast<int32_t>(exps->shape[1]);
+            layer.ffn.top_k = model.meta().expert_used_count;
+            if (const llama_tensor_info* shexp =
+                    tensor_any(model, prefix + "ffn_gate_shexp");
+                shexp && shexp->shape.size() >= 2) {
+                layer.ffn.shared_width = static_cast<int32_t>(shexp->shape[1]);
+            }
+        }
+
         // GPT-2 stage specs (see the arch-gated block above). BERT reuses the
         // same stage specs plus non-causal attention.
         if (is_gpt2 || is_bert) {
