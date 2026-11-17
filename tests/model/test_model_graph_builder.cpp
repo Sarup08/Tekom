@@ -136,6 +136,67 @@ TEST(builder_gpt2_spec) {
     }
 }
 
+// ── BERT arch (bge/RoBERTa family): encoder-only graph spec ────────────
+TEST(builder_bert_spec) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    const std::string p = "blk.0.";
+    model->set_weight_data("token_embd", {8, 5}, zeros(40));
+    model->set_weight_data("position_embd", {8, 64}, zeros(512));
+    model->set_weight_data("token_types", {8, 2}, zeros(16));
+    model->set_weight_data("token_embd_norm", {8}, zeros(8));
+    model->set_weight_data("token_embd_norm.bias", {8}, zeros(8));
+    // Split QKV with biases (BGE spelling), pre-attention/pre-FFN norms,
+    // GELU FFN with biases.
+    model->set_weight_data(p + "attn_q", {8, 8}, zeros(64));
+    model->set_weight_data(p + "attn_q.bias", {8}, zeros(8));
+    model->set_weight_data(p + "attn_k", {8, 8}, zeros(64));
+    model->set_weight_data(p + "attn_k.bias", {8}, zeros(8));
+    model->set_weight_data(p + "attn_v", {8, 8}, zeros(64));
+    model->set_weight_data(p + "attn_v.bias", {8}, zeros(8));
+    model->set_weight_data(p + "attn_output_norm", {8}, zeros(8));
+    model->set_weight_data(p + "attn_output_norm.bias", {8}, zeros(8));
+    model->set_weight_data(p + "attn_output", {8, 8}, zeros(64));
+    model->set_weight_data(p + "attn_output.bias", {8}, zeros(8));
+    model->set_weight_data(p + "layer_output_norm", {8}, zeros(8));
+    model->set_weight_data(p + "layer_output_norm.bias", {8}, zeros(8));
+    model->set_weight_data(p + "ffn_up", {16, 8}, zeros(128));
+    model->set_weight_data(p + "ffn_up.bias", {16}, zeros(16));
+    model->set_weight_data(p + "ffn_down", {8, 16}, zeros(128));
+    model->set_weight_data(p + "ffn_down.bias", {8}, zeros(8));
+    llama_model_meta m = base_meta(llama_arch::BERT, 1);
+    m.n_head_kv = 2;  // bge: n_head_kv == n_head
+    model->set_meta(m);
+
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.embed.add_positional_embeddings == true);
+    CHECK(g.embed.embed_norm == NormKind::LayerNorm);
+    CHECK(g.embed.add_segment_embeddings == true);
+    CHECK(g.final_norm.kind == NormKind::None);  // BertModel: no final norm
+    CHECK(g.head.use_lm_head == false);          // CLS head, not an LM head
+    const LayerSpec& l = g.layers[0];
+    CHECK(l.attn.kind == AttentionSpec::Kind::Softmax);
+    CHECK(l.attn.causal == false);               // bidirectional attention
+    CHECK(l.attn.qkv_fused == false);            // split Q/K/V + biases
+    CHECK(l.attn.n_head_kv == 2);
+    CHECK(l.pre_norm.kind == NormKind::LayerNorm);
+    CHECK(l.ffn.act == FFNSpec::Act::GELU);
+    CHECK(l.rope.kind == RopeSpec::Kind::None);
+    // GGUF-spelling renames (executor loads the mapped names).
+    CHECK(g.name_map.at("position_embd") == "position_embeddings");
+    CHECK(g.name_map.at("attn_output_norm") == "attn_norm");
+    CHECK(g.name_map.at("attn_output_norm.bias") == "attn_norm_b");
+    CHECK(g.name_map.at("layer_output_norm") == "ffn_norm");
+    CHECK(g.name_map.at("layer_output_norm.bias") == "ffn_norm_b");
+
+    // nomic-bert: same encoder graph but keeps RoPE.
+    llama_model_meta nm = m;
+    nm.arch_id = llama_arch::NOMIC_BERT;
+    model->set_meta(nm);
+    ModelGraph g2 = build_model_graph(*model);
+    CHECK(g2.layers[0].attn.causal == false);
+    CHECK(g2.layers[0].rope.kind == RopeSpec::Kind::RoPE);
+}
+
 // ── MiniCPM-style: n_head*head_dim != n_embd, head_dim from O-proj ─────
 TEST(builder_head_dim_from_o_proj) {
     auto model = std::make_shared<llama_model>(llama_model_config{});

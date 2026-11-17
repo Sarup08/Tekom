@@ -123,6 +123,7 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     if (graph_.embed.add_positional_embeddings) {
         add_positional_embeddings(embeddings, batch.positions);
     }
+    apply_embedding_post_stage(embeddings);
 
     current_positions_ = batch.positions;
     current_seq_ids_ = batch.seq_ids;
@@ -136,7 +137,10 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     current_positions_.clear();
     current_seq_ids_.clear();
 
-    apply_final_rms_norm(hidden_states);
+    // BertModel (M7) has no norm after the encoder stack — skip for None.
+    if (graph_.final_norm.kind != NormKind::None) {
+        apply_final_rms_norm(hidden_states);
+    }
     Tensor logits = project_lm_head(hidden_states);
 
     LOG_DEBUG("Prefill complete. Logits: [%d, %d]", batch.n_tokens, graph_.embed.n_vocab);
@@ -156,6 +160,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     if (graph_.embed.add_positional_embeddings) {
         add_positional_embeddings(embeddings, batch.positions);
     }
+    apply_embedding_post_stage(embeddings);
 
     current_positions_ = batch.positions;
     current_seq_ids_ = batch.seq_ids;
@@ -169,7 +174,10 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     current_positions_.clear();
     current_seq_ids_.clear();
 
-    apply_final_rms_norm(hidden_states);
+    // BertModel (M7) has no norm after the encoder stack — skip for None.
+    if (graph_.final_norm.kind != NormKind::None) {
+        apply_final_rms_norm(hidden_states);
+    }
     Tensor logits = project_lm_head(hidden_states);
 
     LOG_DEBUG("Decode complete. Logits: [%d, %d]", batch.n_tokens, graph_.embed.n_vocab);
@@ -183,7 +191,7 @@ std::vector<uint32_t> TransformerExecutor::complete(
 {
     std::vector<uint32_t> generated;
 
-    llama_batch prompt_batch = llama_batch::init(prompt_tokens.size(), 1);
+    llama_batch prompt_batch = llama_batch::init(static_cast<int32_t>(prompt_tokens.size()), 1);
     for (size_t i = 0; i < prompt_tokens.size(); ++i) {
         prompt_batch.add_token(prompt_tokens[i], static_cast<int32_t>(i), 0, true);
     }
@@ -199,11 +207,11 @@ std::vector<uint32_t> TransformerExecutor::complete(
                 next_token = j;
             }
         }
-        generated.push_back(next_token);
+        generated.push_back(static_cast<uint32_t>(next_token));
 
         llama_batch decode_batch = llama_batch::init(1, 1);
-        decode_batch.add_token(next_token,
-            static_cast<int32_t>(prompt_tokens.size() + i), 0, true);
+        decode_batch.add_token(static_cast<uint32_t>(next_token),
+            static_cast<int32_t>(prompt_tokens.size() + static_cast<size_t>(i)), 0, true);
         logits = decode(decode_batch);
     }
     return generated;
@@ -411,7 +419,7 @@ void TransformerExecutor::embd_to_attention(
         for (int64_t h = 0; h < n_heads; ++h) {
             const float* src = in + t * stride + h * head_dim;
             float* dst = out + (t * n_heads + h) * head_dim;
-            std::memcpy(dst, src, head_dim * sizeof(float));
+            std::memcpy(dst, src, static_cast<size_t>(head_dim) * sizeof(float));
         }
     }
 }
@@ -424,7 +432,7 @@ void TransformerExecutor::attention_to_embd(
         for (int64_t h = 0; h < n_heads; ++h) {
             const float* src = in + (t * n_heads + h) * head_dim;
             float* dst = out + t * stride + h * head_dim;
-            std::memcpy(dst, src, head_dim * sizeof(float));
+            std::memcpy(dst, src, static_cast<size_t>(head_dim) * sizeof(float));
         }
     }
 }
@@ -512,7 +520,7 @@ static void build_rope_freqs(const RopeSpec& rope, int64_t head_dim,
     if (!yarn) {
         for (int64_t d = 0; d < head_dim / 2; ++d) {
             freqs[static_cast<size_t>(d)] = std::pow(rope.base,
-                -2.0f * d / static_cast<float>(head_dim)) * rope.scale;
+                -2.0f * static_cast<float>(d) / static_cast<float>(head_dim)) * rope.scale;
         }
         return;
     }
@@ -539,7 +547,7 @@ static void build_rope_freqs(const RopeSpec& rope, int64_t head_dim,
     }
     for (int64_t d = 0; d < head_dim / 2; ++d) {
         const float freq_extrap = std::pow(rope.base,
-            -2.0f * d / static_cast<float>(head_dim));
+            -2.0f * static_cast<float>(d) / static_cast<float>(head_dim));
         const float freq_interp = rope.scale * freq_extrap;
         float freq = freq_interp;
         if (ext_factor != 0.0f) {
@@ -700,6 +708,23 @@ void TransformerExecutor::execute_attention(
                                               n_tokens, n_embd, out_dim);
         }
         backend_->end_gpu_scope();
+        // BERT (M7): the split Q/K/V projections carry biases (attn_q.bias
+        // etc.) — the fused GPT-2 path above handles its own. Host add, same
+        // pattern; null for every bias-less arch.
+        const float* qkv_biases[3] = {
+            weight_bias_data(prefix + "attn_q.bias"),
+            weight_bias_data(prefix + "attn_k.bias"),
+            weight_bias_data(prefix + "attn_v.bias"),
+        };
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            for (int j = 0; j < 3; ++j) {
+                if (!qkv_biases[j]) continue;
+                const QkvProj& p = projs[j];
+                int64_t w = (p.name == std::string("attn_q")) ? q_dim : kv_dim;
+                float* row = p.out + t * w;
+                for (int64_t c = 0; c < w; ++c) row[c] += qkv_biases[j][c];
+            }
+        }
     }
     // Step 2: Reshape Q/K/V to attention layout [n_tokens, n_heads, head_dim]
     int64_t q_attn_elems = n_tokens * n_heads * head_dim;
@@ -938,7 +963,7 @@ void TransformerExecutor::execute_attention(
                     kv_cache_->cache_quant_type(),
                     1, n_heads, n_kv_heads,
                     n_s, seq_k_group, head_dim,
-                    attention_scale(layer_idx), true,
+                    attention_scale(layer_idx), layer.attn.causal,
                     all_positions_s.data());
             } else {
                 // Backends without a quantized-KV kernel (CUDA) keep the old
@@ -977,7 +1002,7 @@ void TransformerExecutor::execute_attention(
                     out_group,
                     1, n_heads, n_kv_heads,
                     n_s, seq_k_group, head_dim,
-                    attention_scale(layer_idx), true,
+                    attention_scale(layer_idx), layer.attn.causal,
                     all_positions_s.data());
             }
             if (scatter) {
@@ -1001,7 +1026,7 @@ void TransformerExecutor::execute_attention(
             static_cast<float*>(attn_output_reshaped.data_ptr()),
             1, n_heads, n_kv_heads,
             n_tokens, n_tokens, head_dim,
-            attention_scale(layer_idx), true);
+            attention_scale(layer_idx), layer.attn.causal);
     }
     // Step 6: Reshape attention output to [n_tokens, q_dim] (the projection
     // space; q_dim may be wider than n_embd for non-standard head_dim).
@@ -1044,10 +1069,13 @@ void TransformerExecutor::execute_attention(
     float* output_ptr = static_cast<float*>(output.data_ptr());
     if (o_b) {
         // The host bias add breaks the GPU island: the projection and the
-        // residual add sync separately.
+        // residual add sync separately. (M7: the residual add was missing
+        // here — every arch with an O bias (GPT-2, BERT) silently dropped
+        // its entire attention sublayer, the output staying at the input.)
         weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
         for (int64_t t = 0; t < n_tokens; ++t)
             for (int64_t i = 0; i < n_embd; ++i) proj_ptr[t * n_embd + i] += o_b[i];
+        backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
     } else {
         // No O bias: the projection and the residual add are consecutive GPU
         // dispatches — one device sync for both (no-op on CPU/CUDA).
@@ -1166,6 +1194,9 @@ void TransformerExecutor::execute_ffn(
                                           n_tokens, n_ff, n_embd);
         for (int64_t t = 0; t < n_tokens; ++t)
             for (int64_t i = 0; i < n_embd; ++i) down_ptr[t * n_embd + i] += down_b[i];
+        // (M7: the residual add was missing here, too — the GELU/FFN sublayer
+        // of every biased arch was a silent no-op.)
+        backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
     } else {
         // Down projection and residual add are consecutive GPU dispatches —
         // one device sync for both (no-op on CPU/CUDA).
@@ -1438,7 +1469,7 @@ void TransformerExecutor::apply_rope(
     build_rope_freqs(layer.rope, head_dim, freqs, mscale);
 
     for (int64_t t = 0; t < n_tokens; ++t) {
-        const float pos = static_cast<float>(positions[t]);
+        const float pos = static_cast<float>(positions[static_cast<size_t>(t)]);
 
         // Apply to Q heads
         for (int64_t h = 0; h < n_heads_q; ++h) {
@@ -1546,7 +1577,7 @@ void TransformerExecutor::lookup_token_embeddings(
     // token_id * n_embd, which matches the contiguous (embd, vocab) layout.
     int64_t n_embd = embed_weights->shape.dims[0];
     int64_t n_vocab = embed_weights->shape.dims[1];
-    int64_t n_tokens = tokens.size();
+    int64_t n_tokens = static_cast<int64_t>(tokens.size());
 
     if (n_embd != graph_.embed.n_embd) {
         throw std::runtime_error(
@@ -1563,7 +1594,7 @@ void TransformerExecutor::lookup_token_embeddings(
 
     // Scatter each token's embedding row to the output
     for (int64_t i = 0; i < n_tokens; ++i) {
-        uint32_t token_id = tokens[i];
+        uint32_t token_id = tokens[static_cast<size_t>(i)];
         if (token_id >= static_cast<uint32_t>(n_vocab)) {
             throw std::runtime_error("Token ID out of vocabulary range: " +
                 std::to_string(token_id) + " >= " + std::to_string(n_vocab));
@@ -1621,10 +1652,11 @@ void TransformerExecutor::add_positional_embeddings(Tensor& embeddings,
     float* pos_ptr = static_cast<float*>(pos_embed.data_ptr());
 
     for (int64_t t = 0; t < n_tokens; ++t) {
-        int32_t pos = positions[t];
+        int32_t pos = positions[static_cast<size_t>(t)];
         for (int64_t d = 0; d < n_embd; ++d) {
-            float freq = 1.0f / std::pow(10000.0f, 2.0f * (d / 2) / n_embd);
-            float angle = pos * freq;
+            float freq = static_cast<float>(std::pow(
+                10000.0, 2.0 * static_cast<double>(d / 2) / static_cast<double>(n_embd)));
+            float angle = static_cast<float>(pos) * freq;
             pos_ptr[t * n_embd + d] = (d % 2 == 0) ? std::sin(angle) : std::cos(angle);
         }
     }
@@ -1633,6 +1665,49 @@ void TransformerExecutor::add_positional_embeddings(Tensor& embeddings,
     backend_->dispatch_add(embed_ptr, pos_ptr, embed_ptr, n_tokens * n_embd);
 
     LOG_DEBUG("Positional embeddings: %d tokens", n_tokens);
+}
+
+// ── BERT embedding post-stage (M7) ─────────────────────────────────────
+// After the token+position adds: add the segment-embedding row 0 (single-
+// segment inputs) and apply the embedding LayerNorm (token_embd_norm,
+// BGE/XLM-R). Both graph-gated — a no-op for every decoder arch.
+void TransformerExecutor::apply_embedding_post_stage(Tensor& embeddings)
+{
+    if (!graph_.embed.add_segment_embeddings &&
+        graph_.embed.embed_norm == NormKind::None) {
+        return;
+    }
+    int64_t n_tokens = embeddings.shape().dims[0];
+    int64_t n_embd = embeddings.shape().dims[1];
+    float* embed_ptr = static_cast<float*>(embeddings.data_ptr());
+
+    if (graph_.embed.add_segment_embeddings) {
+        const auto* types = weight_dispatcher_->get_weight("token_types");
+        if (!types || types->gpu_tensor.device_type() == DeviceType::UNKNOWN ||
+            types->shape.dims.size() < 1 || types->shape.dims[0] != n_embd) {
+            throw std::runtime_error("token_types weight not loaded "
+                "(BERT segment embeddings)");
+        }
+        const float* W = static_cast<const float*>(types->gpu_tensor.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            backend_->dispatch_add(W, embed_ptr + t * n_embd,
+                                   embed_ptr + t * n_embd, n_embd);
+        }
+    }
+
+    if (graph_.embed.embed_norm == NormKind::LayerNorm) {
+        const auto* norm = weight_dispatcher_->get_weight("token_embd_norm");
+        if (!norm || norm->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("token_embd_norm not loaded "
+                "(BERT embedding LayerNorm)");
+        }
+        const float* gamma = static_cast<const float*>(norm->gpu_tensor.data_ptr());
+        const float* beta = weight_bias_data("token_embd_norm.bias");
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            layer_norm_row(embed_ptr + t * n_embd, gamma, beta,
+                           embed_ptr + t * n_embd, n_embd, graph_.norm_eps);
+        }
+    }
 }
 
 // ── Final RMSNorm ──────────────────────────────────────────────────────
@@ -1694,6 +1769,38 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
 
 Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
 {
+    // BERT/encoder track (M7): no LM head. The output is the CLS embedding —
+    // row 0 of the final hidden state, pooler-projected when the model stores
+    // a pooler (tanh(pooler @ h0 + pooler_b)); otherwise the row itself.
+    if (!graph_.head.use_lm_head) {
+        int64_t n_embd = normalized_states.shape().dims[1];
+        const float* h0 = static_cast<const float*>(normalized_states.data_ptr());
+        const auto* pw = weight_dispatcher_->get_weight("pooler");
+        if (!pw) {
+            Tensor out = allocate_scratch({1, n_embd});
+            float* out_ptr = static_cast<float*>(out.data_ptr());
+            for (int64_t d = 0; d < n_embd; ++d) out_ptr[d] = h0[d];
+            return out;
+        }
+        if (pw->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("pooler has no FP32 view "
+                "(quantized pooler weights are not supported)");
+        }
+        if (pw->shape.dims.size() < 2 || pw->shape.dims[0] != n_embd) {
+            throw std::runtime_error("pooler shape mismatch: expected "
+                "[n_embd=" + std::to_string(n_embd) + ", out_dim]");
+        }
+        int64_t out_dim = pw->shape.dims[1];
+        Tensor out = allocate_scratch({1, out_dim});
+        float* out_ptr = static_cast<float*>(out.data_ptr());
+        weight_dispatcher_->dispatch_gemm("pooler", h0, out_ptr, 1, n_embd, out_dim);
+        const float* pb = weight_bias_data("pooler.bias");
+        for (int64_t d = 0; d < out_dim; ++d) {
+            out_ptr[d] = std::tanh(out_ptr[d] + (pb ? pb[d] : 0.0f));
+        }
+        return out;
+    }
+
     // Weight-tied models (e.g. LFM2) have no separate "output" tensor — the
     // LM head reuses the token embedding table. Fall back to "token_embd".
     const char* lm_head_name = "output";

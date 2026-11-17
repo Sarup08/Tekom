@@ -675,6 +675,15 @@ private:
         const std::vector<int32_t>& positions);
 
     /**
+     * @brief BERT embedding post-stage (M7): segment-embedding row 0 add +
+     *        embedding LayerNorm (token_embd_norm), after the token/position
+     *        adds. Graph-gated; no-op for decoder archs.
+     *
+     * @param embeddings Token embeddings tensor [n_tokens, n_embd] (modified in-place)
+     */
+    void apply_embedding_post_stage(Tensor& embeddings);
+
+    /**
      * @brief Apply final RMSNorm before LM head projection.
      *
      * Normalizes the hidden states using RMSNorm with the configured epsilon.

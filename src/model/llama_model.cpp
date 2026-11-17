@@ -353,7 +353,7 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
         if (s[0] == '[') {
             int32_t mx = 0, last = 0;
             bool any = false;
-            int start = 1;
+            size_t start = 1;
             for (size_t i = 1; i <= s.size(); ++i) {
                 if (i == s.size() || s[i] == ',') {
                     try { last = std::stoi(s.substr(start, i - start)); any = true; }
@@ -484,6 +484,8 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     if (arch == "cohere") return llama_arch::COHERE;
     if (arch == "deepseek2") return llama_arch::DEEPSEEK2;
     if (arch == "lfm2") return llama_arch::LFM2;
+    if (arch == "bert") return llama_arch::BERT;
+    if (arch == "nomic-bert") return llama_arch::NOMIC_BERT;
     return llama_arch::OTHER;
 }
 

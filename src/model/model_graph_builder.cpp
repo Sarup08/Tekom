@@ -62,9 +62,21 @@ ModelGraph build_model_graph(const llama_model& model) {
     // silently corrupted them (at position 0 the sinusoid is [0,1,0,1,...]).
     llama_arch arch = model.meta().arch_id;
     const bool is_gpt2 = arch == llama_arch::GPT2;
-    graph.embed.add_positional_embeddings = is_gpt2;
+    // BERT (M7 encoder track): BertModel = GPT-2-style stages (LayerNorm,
+    // GELU, learned position table) but bidirectional attention, NO final
+    // norm after the stack, a LayerNorm on the embedding sum (token_embd_norm,
+    // BGE/XLM-R), segment embeddings (token_types), and a pooler/CLS head
+    // instead of the LM head. NOMIC_BERT = same stack + RoPE.
+    const bool is_bert = arch == llama_arch::BERT || arch == llama_arch::NOMIC_BERT;
+    graph.embed.add_positional_embeddings = is_gpt2 || is_bert;
     if (is_gpt2) {
         graph.final_norm.kind = NormKind::LayerNorm;
+    }
+    if (is_bert) {
+        graph.final_norm.kind = NormKind::None;
+        graph.head.use_lm_head = false;
+        graph.embed.embed_norm = NormKind::LayerNorm;
+        graph.embed.add_segment_embeddings = true;
     }
 
     // One rope spec for the whole stack (per-layer rope is a future axis).
@@ -91,11 +103,17 @@ ModelGraph build_model_graph(const llama_model& model) {
         layer.rope = rope;
         layer.ffn.n_ff = model.n_ff();
 
-        // GPT-2 stage specs (see the arch-gated block above).
-        if (is_gpt2) {
+        // GPT-2 stage specs (see the arch-gated block above). BERT reuses the
+        // same stage specs plus non-causal attention.
+        if (is_gpt2 || is_bert) {
             layer.pre_norm = NormSpec{NormKind::LayerNorm};
             layer.ffn.act = FFNSpec::Act::GELU;
-            layer.rope.kind = RopeSpec::Kind::None;
+            if (is_gpt2 || arch == llama_arch::BERT) {
+                layer.rope.kind = RopeSpec::Kind::None;  // nomic-bert keeps RoPE
+            }
+            if (is_bert) {
+                layer.attn.causal = false;
+            }
         }
 
         // Block kind by weight presence — the same test the executor's
@@ -145,6 +163,17 @@ ModelGraph build_model_graph(const llama_model& model) {
         graph.name_map["attn_norm.bias"] = "attn_norm_b";
         graph.name_map["ffn_norm.bias"] = "ffn_norm_b";
         graph.name_map["output_norm.bias"] = "output_norm_b";
+    }
+
+    // BERT GGUF spellings (unsloth/BGE): the two per-layer norms are named by
+    // what follows them, and the position table uses the GPT-2 spelling.
+    // token_embd_norm / token_types / attn biases keep their GGUF names.
+    if (is_bert) {
+        graph.name_map["position_embd"] = "position_embeddings";
+        graph.name_map["attn_output_norm"] = "attn_norm";
+        graph.name_map["attn_output_norm.bias"] = "attn_norm_b";
+        graph.name_map["layer_output_norm"] = "ffn_norm";
+        graph.name_map["layer_output_norm.bias"] = "ffn_norm_b";
     }
 
     return graph;

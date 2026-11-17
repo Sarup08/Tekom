@@ -249,6 +249,7 @@ tekom/
 │   │   ├── test_gguf_stderr.cpp       # GGUF stderr behavior
 │   │   └── test_json_parser.cpp       # JSON parser test
 │   ├── model/
+│   │   ├── test_bert_encoder.cpp      # M7: BERT/encoder track (synthetic BERT through builder+executor; bge-small fixture: CLS pin, CPU<->Metal parity, non-causal vs causal, pooler math; skips without model)
 │   │   ├── test_continuous_batching.cpp # D6-P3: two concurrent temp-0 runs == serial, slot isolation, exhaustion
 │   │   ├── test_gbnf_grammar.cpp      # GBNF parser/engine + constrained sampling
 │   │   ├── test_inference_e2e.cpp     # end-to-end inference test

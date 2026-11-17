@@ -979,6 +979,18 @@ std::vector<uint32_t> llama_context::complete(
     int32_t n_predict,
     const llama_sampling_params& params) {
 
+    // Encoder-only models (BERT track, M7) generate nothing — the prefill
+    // output IS the CLS embedding. Fail loud instead of argmaxing an
+    // [n_embd] vector as if it were a vocabulary.
+    {
+        llama_arch arch = model_->meta().arch_id;
+        if (arch == llama_arch::BERT || arch == llama_arch::NOMIC_BERT) {
+            throw std::runtime_error("complete(): encoder-only model (BERT track) — "
+                                     "call encode() and read the CLS embedding "
+                                     "(row 0) from its output");
+        }
+    }
+
     // complete() is a self-contained request (prompt + n_predict). A previous
     // request on this context leaves its KV blocks allocated and the block
     // table pointing at them; the executor derives seq_k from the cache

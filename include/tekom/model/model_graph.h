@@ -53,6 +53,13 @@ struct EmbedSpec {
     bool tie_to_head = false;              // embedding matrix doubles as LM head
     bool add_positional_embeddings = false; // classic GPT-2/GPT-J family adds
                                             // sinusoidal embeddings to tokens
+    // Embedding-stage LayerNorm applied after token+position(+segment) adds
+    // (XLM-R/BGE style "token_embd_norm"; None for all decoder archs).
+    NormKind embed_norm = NormKind::None;
+    // BERT segment/type embeddings: add the token_types row 0 (single-segment
+    // inputs) to the embedding sum. Presence-gated (BGE/RoBERTa store the
+    // tensor; classic decoders do not).
+    bool add_segment_embeddings = false;
 };
 
 struct AttentionSpec {
@@ -66,6 +73,9 @@ struct AttentionSpec {
     // true = single fused attn_qkv weight [n_embd, q_dim+2*kv_dim] split into
     // Q|K|V per row (GPT-2); false = separate attn_q/attn_k/attn_v (Llama family).
     bool qkv_fused = false;
+    // true (default) = causal (decoder) mask; false = full bidirectional
+    // attention (BERT/encoder track, Milestone 7).
+    bool causal = true;
 };
 
 struct FFNSpec {

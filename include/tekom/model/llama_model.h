@@ -93,6 +93,8 @@ enum class llama_arch : uint8_t {
     COHERE,
     DEEPSEEK2,
     LFM2,
+    BERT,      // encoder-only (bge/RoBERTa family): non-causal attention, no final norm
+    NOMIC_BERT // nomic-embed: BERT + RoPE
 };
 
 /**

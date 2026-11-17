@@ -382,10 +382,15 @@ TEST(sampler_parse_error_throws) {
 TEST(sampler_no_grammar_unchanged) {
     // Regression guard for the grammar-first reorder + zero-p skip: without a
     // grammar the sampler behaves exactly as before (argmax under the sort).
+    // Temperature 0 pins the greedy argmax path — the default temperature
+    // (0.8) makes sample() a stochastic draw (C2), which would flake this
+    // check ~1/3 of runs.
     stub_tokenizer tok;
     tok.texts = {"a", "b", "c"};
 
-    llama_sampler sampler(llama_sampling_params{});  // no grammar, no tokenizer
+    llama_sampling_params p;  // no grammar, no tokenizer
+    p.temperature = 0.0f;
+    llama_sampler sampler(p);
     std::vector<float> logits = {0.0f, 1.0f, 2.0f};
     sampler.init(logits.data(), 3);
     CHECK(sampler.sample() == 2);
