@@ -65,10 +65,17 @@ struct EmbedSpec {
 struct AttentionSpec {
     // Softmax = standard causal attention (GQA when n_head_kv < n_head).
     // Shortconv = LFM2-style convolution block replacing attention.
-    enum class Kind { Softmax, Shortconv } kind = Kind::Softmax;
+    // Mla = DeepSeek-V2 latent attention: q = W_q@h -> n_head*(qk_nope+qk_rope);
+    //       kv_a = W_kv_a@h -> [kv_lora_rank latent | qk_rope shared k-rope];
+    //       latent RMSNorm -> kv_b -> n_head*qk_nope k_nope + n_head*v_dim v.
+    //       K per head = concat(k_nope, shared k_rope) = head_dim dims, so the
+    //       KV cache and flash run at head_dim with V zero-padded to it and
+    //       sliced back to v_dim before the output projection.
+    enum class Kind { Softmax, Shortconv, Mla } kind = Kind::Softmax;
     int32_t n_head = 0;
     int32_t n_head_kv = 0;
-    int32_t head_dim = 0;
+    int32_t head_dim = 0;  // Softmax/Shortconv: per-head dim. Mla: q/k width
+                           // (qk_nope_dim + qk_rope_dim) = KV cache + flash dim.
     bool gate = false;   // learned sigmoid output gate on the attention result (Qwen3)
     // true = single fused attn_qkv weight [n_embd, q_dim+2*kv_dim] split into
     // Q|K|V per row (GPT-2); false = separate attn_q/attn_k/attn_v (Llama family).
@@ -76,6 +83,11 @@ struct AttentionSpec {
     // true (default) = causal (decoder) mask; false = full bidirectional
     // attention (BERT/encoder track, Milestone 7).
     bool causal = true;
+    // Mla (kind == Mla) only:
+    int32_t kv_lora_rank = 0;  // latent width c (attn_kv_a_mqa output minus rope)
+    int32_t qk_nope_dim = 0;   // no-RoPE part of q/k per head
+    int32_t qk_rope_dim = 0;   // RoPE part (shared k-rope across heads)
+    int32_t v_dim = 0;         // value width per head (O-proj input = n_head*v_dim)
 };
 
 struct FFNSpec {

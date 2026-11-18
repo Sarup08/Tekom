@@ -251,9 +251,11 @@ tekom/
 │   ├── model/
 │   │   ├── test_bert_encoder.cpp      # M7: BERT/encoder track (synthetic BERT through builder+executor; bge-small fixture: CLS pin, CPU<->Metal parity, non-causal vs causal, pooler math; skips without model)
 │   │   ├── test_continuous_batching.cpp # D6-P3: two concurrent temp-0 runs == serial, slot isolation, exhaustion
+│   │   ├── test_deepseek_mla_smoke.cpp  # M6: real-GGUF DeepSeek-V2-Lite smoke (MLA + MoE; finite/non-uniform logits, pinned greedy prefix, CPU<->Metal parity; skips without model / <~12 GiB headroom)
 │   │   ├── test_gbnf_grammar.cpp      # GBNF parser/engine + constrained sampling
 │   │   ├── test_inference_e2e.cpp     # end-to-end inference test
 │   │   ├── test_lora.cpp              # B5: LoRA adapter folding (linear/emb targets, scale, re-quant) vs hand-computed
+│   │   ├── test_mla.cpp               # M6: MLA attention (synthetic 2-head latent attention vs in-test reference: M=1/M>1 to 1e-7, paged-KV decode == prefill bit-identical)
 │   │   ├── test_model_metadata.cpp    # model metadata test
 │   │   ├── test_moe_ffn.cpp           # M5/M6: MoE FFN (synthetic 4-expert top-2 + shared vs in-test reference: routing/weighted-sum/shared/residual, M=1 and M>1, determinism)
  │   │   ├── test_real_gguf_smoke.cpp   # C1: real-GGUF smoke (finite/non-uniform logits, pinned prefix, CPU<->Metal parity; skips without model)

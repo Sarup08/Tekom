@@ -120,6 +120,41 @@ ModelGraph build_model_graph(const llama_model& model) {
                 layer.ffn.shared_width = static_cast<int32_t>(shexp->shape[1]);
             }
         }
+        // MLA (M6 deepseek2): presence of the latent KV projection
+        // (attn_kv_a_mqa). All dims derive from tensor shapes
+        // (innermost-first): q = [embd, n_head*(nope+rope)],
+        // kv_a = [embd, kv_lora+rope], kv_b = [kv_lora, n_head*(nope+v)],
+        // O = [n_head*v, embd]. The KV cache stores n_head heads of width
+        // (nope+rope) — k_nope/v are per head; only the rope part is shared.
+        if (const llama_tensor_info* kva = tensor_any(model, prefix + "attn_kv_a_mqa");
+            kva && kva->shape.size() == 2) {
+            layer.attn.kind = AttentionSpec::Kind::Mla;
+            const llama_tensor_info* q_info = tensor_any(model, prefix + "attn_q");
+            const llama_tensor_info* kvb = tensor_any(model, prefix + "attn_kv_b");
+            const llama_tensor_info* o_loc = tensor_any(model, prefix + "attn_output");
+            const int32_t qk_total =
+                (q_info && q_info->shape.size() == 2 && n_head > 0 &&
+                 q_info->shape[1] % n_head == 0)
+                    ? static_cast<int32_t>(q_info->shape[1] / n_head)
+                    : layer.attn.head_dim;
+            const int32_t v_dim =
+                (o_loc && o_loc->shape.size() >= 1 && n_head > 0 &&
+                 o_loc->shape[0] % n_head == 0)
+                    ? static_cast<int32_t>(o_loc->shape[0] / n_head)
+                    : 128;
+            const int32_t nope =
+                (kvb && kvb->shape.size() == 2 && n_head > 0 &&
+                 kvb->shape[1] % n_head == 0)
+                    ? static_cast<int32_t>(kvb->shape[1] / n_head - v_dim)
+                    : qk_total / 2;
+            layer.attn.head_dim = qk_total;  // q/k width = KV cache + flash dim
+            layer.attn.v_dim = v_dim;
+            layer.attn.qk_nope_dim = nope;
+            layer.attn.qk_rope_dim = qk_total - nope;
+            layer.attn.kv_lora_rank =
+                static_cast<int32_t>(kva->shape[1]) - layer.attn.qk_rope_dim;
+            layer.attn.n_head_kv = n_head;
+        }
 
         // GPT-2 stage specs (see the arch-gated block above). BERT reuses the
         // same stage specs plus non-causal attention.

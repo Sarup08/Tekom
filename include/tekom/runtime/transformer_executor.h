@@ -502,6 +502,41 @@ private:
     void execute_ffn_moe(int32_t layer_idx, const Tensor& input, Tensor& output);
 
     /**
+     * @brief Execute a DeepSeek-V2 MLA (multi-head latent attention) block
+     * (M6 deepseek2; replaces the standard attention sublayer).
+     *
+     * stage-norm → q = W_q@h and kv_a = W_kv_a@h (→ [kv_lora latent | shared
+     * k-rope]) → latent RMSNorm (attn_kv_a_norm, host: strided block) →
+     * kv_b = W_kv_b@latent (→ per-head k_nope ‖ v) → RoPE on the rope tails
+     * (qk_rope_dim freqs; q per head, shared k-rope once per token) → K =
+     * [k_nope | k_rope], V zero-padded to head_dim → flash attention through
+     * the KV cache (run_flash_with_cache, scale 1/sqrt(head_dim)) → slice the
+     * first v_dim of each head → O projection → residual add.
+     *
+     * @param layer_idx Layer index (MLA block)
+     * @param input Input tensor [n_tokens, n_embd]
+     * @param output Output tensor [n_tokens, n_embd] (input + MLA result)
+     */
+    void execute_mla(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Store K/V into the per-slot KV cache and run flash attention
+     * grouped by slot (D6 continuous batching). Shared by execute_attention
+     * (Softmax) and execute_mla (Mla): the grouped staging, the quantized /
+     * FP32 KV build, and the multi-group Q staging/scatter live here so the
+     * two paths never diverge.
+     *
+     * All tensors are attention layout [n_tokens, n_{kv_}heads, head_dim]
+     * (out: [n_tokens, n_heads, head_dim]); q/k/v are read, out is zeroed
+     * then written. With no KV cache attached (demo mode) the current K/V are
+     * attended directly.
+     */
+    void run_flash_with_cache(int32_t layer_idx, int64_t n_tokens, int64_t n_heads,
+                              int64_t n_kv_heads, int64_t head_dim,
+                              const float* q, const float* k, const float* v,
+                              float* out);
+
+    /**
      * @brief Execute an LFM2 shortconv (gated conv) block in place of attention.
      *
      * LFM2 hybrid models interleave standard-attention blocks with stateless

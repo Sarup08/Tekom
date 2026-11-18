@@ -50,15 +50,18 @@ be rebuilt with `set_scheduler_config(...)`.
 
 ```
 execute_layer(layer_idx, input, output):
-  sub = is_shortconv_layer(layer_idx)          # LFM2 hybrid archs: routed by weight presence
+  kind = attn spec kind of the layer           # Softmax / Shortconv / Mla
   if CPU (or no scheduler):
-      (sub ? execute_shortconv : execute_attention)(); execute_ffn();   # direct dispatch
+      kind==Shortconv ? execute_shortconv() : kind==Mla ? execute_mla()
+                      : execute_attention(); execute_ffn();             # direct dispatch
   else: plan = build_gpu_layer_plan(); scheduler_->execute(plan)
 ```
 
-`build_gpu_layer_plan` wraps `execute_attention` (or `execute_shortconv` for LFM2
-hybrid shortconv blocks) + `execute_ffn` in a **single** `LayerOp.launch` lambda (no
-finer decomposition), so the scheduler runs the whole layer as one op.
+`build_gpu_layer_plan` wraps the layer's attention op — `execute_attention`,
+or `execute_shortconv` for LFM2 hybrid shortconv blocks, or `execute_mla` for
+DeepSeek-V2 MLA blocks (both routed by the builder's tensor-presence specs) —
+plus `execute_ffn` in a **single** `LayerOp.launch` lambda (no finer
+decomposition), so the scheduler runs the whole layer as one op.
 
 Inside `execute_attention`/`execute_ffn`, consecutive GPU dispatches with no host
 read of an in-scope output in between ("GPU islands": QKV projections, fill +
@@ -86,6 +89,11 @@ the paths stay bit-identical. See the gpu-scopes section of
    GQA: the K/V projection width is `n_kv_heads*head_dim`, not `n_embd` —
    passing `n_embd` over-reads the weight and OOB-dequantizes (F10 fix).
 3. RoPE on Q and K (see `apply_rope` below).
+
+Steps 4–5 are the body of `run_flash_with_cache` — the per-slot KV store + D6
+grouped flash dispatch, shared by `execute_attention` and `execute_mla` (both
+pass K/V already in attention layout, so the cache/flash path is identical):
+
 4. Write K/V into the paged KV cache (allocates cache blocks via the block
     table) — per (slot, pos): each token is stored into the block table of ITS
     slot (the batch's `seq_id`; 0 = the historical single-stream path), so
@@ -128,6 +136,43 @@ stage norm → up GEMM + `ffn_up.bias` → host tanh-approx GELU → down GEMM +
 `ffn_down.bias` → residual add (no gate tensor). Biases are added at their
 sites when the weight is present — a no-op for bias-less archs.
 **`execute_ffn_moe`** (M5/M6): stage norm → router GEMM (`ffn_gate_inp`) → per-token **sigmoid** → top-k (ties break toward the lower expert index — deterministic) → weights normalized to sum 1 → the shared experts (a fused width-`shared_width` tensor is mathematically **one** plain SwiGLU — stacked-row down = sum of the per-expert downs; written straight into the accumulator, which is zeroed first when no shared experts exist) → routed experts, **expert-major**: each expert sees exactly the tokens routed to it, gathered into compacted rows 0..m_e-1 (the GEMM reads the first m_e rows; the scatter maps row j back to token `sel[j]` — writing the gather at the token index instead zeroed an expert's contribution whenever a token's index exceeded its expert's batch size, caught by `tests/model/test_moe_ffn.cpp`) → per-token weighted scatter-add → residual. Routing/scatter run on the host (one `synchronize` after the router, one per expert for the scatter); the GEMMs and SwiGLU dispatches are GPU islands, so Metal runs the expert GEMMs on-device with no per-token round-trips.
+
+**`execute_mla`** (M6, DeepSeek-V2 latent attention — the block's FFN is the
+standard `execute_ffn`/MoE path):
+1. Stage norm (same `apply_stage_norm` path as `execute_attention`).
+2. GPU island: `attn_q` GEMM → `q` `[M, n_heads*head_dim]` and `attn_kv_a_mqa`
+   GEMM → `kv_a` `[M, kv_lora + rope_dim]` (leading latent ‖ trailing shared
+   k-rope). The GEMM outputs are already head-major attention layout — no
+   reshape.
+3. Host RMSNorm of the leading latent block with the learned `attn_kv_a_norm`
+   weights (eps `norm_eps`): the latent is a strided leading block of each `kv_a`
+   row, so this runs on host-visible unified memory (O(kv_lora) per token vs
+   O(n_embd·kv_lora) GEMM neighbors) and writes the contiguous scratch the
+   `attn_kv_b` GEMM consumes. The trailing `rope_dim` is copied out as the
+   shared k-rope.
+4. GPU island: `attn_kv_b` GEMM on the normalized latent → `[M,
+   n_heads*(nope + v_dim)]` (per-head k_nope first, then per-head v).
+5. RoPE on the rope tails only — the `apply_rope` pair convention
+   (consecutive pairs, angle = pos·freqs[d], cos/sin × mscale) but with the
+   frequencies built for the rope_dim space (64 in DeepSeek-V2), YaRN-aware via
+   the layer spec. The shared k-rope rotates ONCE per token (every head uses it,
+   MQA-style); each q head's `rope_dim` tail reuses the same per-token cos/sin.
+6. Assemble full-width rows: K[t,h] = k_nope[h] ‖ k_rope[t], V[t,h] = v[h] ‖ 0.
+   V is zero-padded to `head_dim` so the KV cache rows and the flash kernel see
+   a uniform width; the padding scores zero under the 1/√head_dim (the
+   reference's d_qk) scaling and is dropped by step 8.
+7. `run_flash_with_cache` (n_kv_heads = n_heads) — the shared KV store + D6
+   grouped flash path of `execute_attention`.
+8. Slice each head back to its first `v_dim`, then `attn_output` GEMM
+   (K = n_heads·v_dim → n_embd) + residual add (GPU island).
+
+Fail-loud: missing MLA weights, quantized (no FP32 view) norm weights, and any
+`attn_*.bias` in the attention block all throw. Pinned by `tests/model/test_mla.cpp`
+(synthetic 2-head MLA vs an independent in-test reference: M=1 and M>1 to 1e-7,
+paged-KV decode-after-prefill bit-identical to full prefill) and the real-model
+smoke `tests/model/test_deepseek_mla_smoke.cpp` (CPU↔Metal parity; the Metal
+parity holds because the host loops run on unified memory and every other step
+is the standard backend dispatch).
 
 Weights are looked up by executor name (`blk.<i>.attn_q`, `blk.<i>.ffn_gate`, …) and
 the execution throws if any are missing.
@@ -316,6 +361,13 @@ project_lm_head (dispatch_gemm) → logits
   reports the cause and exits non-zero rather than serving placeholder logits. Only a
   degenerate context with no model content (n_layer 0 and no tensors) still falls back
   to placeholder logits.
+
+ - **MLA K/V rows are full-width.** `execute_mla` stores K = [k_nope | k_rope]
+   and V = [v | 0] at `head_dim` (192 in DeepSeek-V2) so the paged KV cache and
+   the shared flash path see uniform rows — the V padding (64 of 192) costs ~33%
+   extra KV-cache bytes and staging traffic. A latent-width (128) native MLA
+   cache/kernel would cut it; the uniform-width path keeps one flash + one cache
+   for both attention kinds.
 
 ## Integration
 
