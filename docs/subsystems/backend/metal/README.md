@@ -156,6 +156,22 @@ second buffer wrapping the first's output address reads the pre-write value
 is always correct. The cache is cleared at `begin_gpu_scope` and its buffers
 released at `end_gpu_scope` after the waits.
 
+**In-place hazard — `constant`-bound inputs:** a kernel parameter declared
+`constant float*` promises the data is immutable for the whole dispatch. If the
+same memory is also bound as a `device` output (an in-place call, `x == y`),
+the write violates that contract and reads through the `constant` binding may
+observe stale values — undefined behavior, intermittent and load-dependent
+(the corruption appears only when another thread's write lands between one
+thread's `constant` reads). `rms_norm_kernel` is affected: every thread sums
+**all** of x and then writes its own element, so any in-place call is a
+cross-thread read-after-write. That is why `TransformerExecutor::
+apply_final_rms_norm` normalizes **out-of-place** into a scratch tensor (its
+gamma-scaled path uses one `dispatch_rms_norm_with_weights` dispatch). The
+elementwise kernels (`add`, `mul`, `swiglu`) and `rms_norm_with_weights` are
+safe in place: each thread reads and then writes only its own disjoint range,
+so no thread ever reads what another thread wrote (this is why the ~160
+residual adds per prefill never fired it).
+
 ## Quantized GEMV dispatch
 
 `dispatch_gemv(quant, A, x, y, n_rows, n_cols)` is the generic entry the runtime

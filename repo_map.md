@@ -253,13 +253,15 @@ tekom/
 │   │   ├── test_continuous_batching.cpp # D6-P3: two concurrent temp-0 runs == serial, slot isolation, exhaustion
 │   │   ├── test_deepseek_mla_smoke.cpp  # M6: real-GGUF DeepSeek-V2-Lite smoke (MLA + MoE; finite/non-uniform logits, pinned greedy prefix, CPU<->Metal parity; skips without model / <~12 GiB headroom)
 │   │   ├── test_gbnf_grammar.cpp      # GBNF parser/engine + constrained sampling
+│   │   ├── test_granite_hybrid_smoke.cpp  # M5: real-GGUF granite-4.0-h-tiny smoke (Mamba2 SSM + GQA + all-MoE; finite/non-uniform logits, pinned 16-token greedy prefix, CPU<->Metal prefill parity; skips without model / tight memory)
 │   │   ├── test_inference_e2e.cpp     # end-to-end inference test
 │   │   ├── test_lora.cpp              # B5: LoRA adapter folding (linear/emb targets, scale, re-quant) vs hand-computed
 │   │   ├── test_mla.cpp               # M6: MLA attention (synthetic 2-head latent attention vs in-test reference: M=1/M>1 to 1e-7, paged-KV decode == prefill bit-identical)
 │   │   ├── test_model_metadata.cpp    # model metadata test
 │   │   ├── test_moe_ffn.cpp           # M5/M6: MoE FFN (synthetic 4-expert top-2 + shared vs in-test reference: routing/weighted-sum/shared/residual, M=1 and M>1, determinism)
  │   │   ├── test_real_gguf_smoke.cpp   # C1: real-GGUF smoke (finite/non-uniform logits, pinned prefix, CPU<->Metal parity; skips without model)
-│   │   └── test_sampling.cpp          # sampling test
+│   │   ├── test_sampling.cpp          # sampling test
+│   │   └── test_ssm.cpp               # M5: Mamba2 SSM block (synthetic vs in-test reference: causal conv + selective-scan recurrence, decode-after-prefill state, determinism, top-k routing)
 │   ├── tokenizer/
 │   │   ├── test_b4_flags.cpp          # B4: added-token boundary flags (single_word/lstrip/rstrip) vs oracle corpus
 │   │   ├── test_b5_fixlen.cpp         # B5: FixedLength (CLM) pre-tokenizer vs oracle fixtures

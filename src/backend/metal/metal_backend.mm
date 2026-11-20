@@ -2905,16 +2905,27 @@ IMemoryAllocator* MetalBackend::allocator() {
 
 // In-scope noCopy wrap cache, keyed by (host ptr, length), per thread.
 // While a gpu scope is open, creating a fresh noCopy mapping of an address
-// whose in-scope command buffer is still in flight can observe stale
-// contents on this OS — the driver snapshots the memory at wrap time instead
-// of mapping it live. Repro: two deferred buffers on one in-order queue,
-// the second wrapping the first's output address reads the pre-write value
-// ~500/500; reusing the existing MTLBuffer object (or draining the queue
-// first) is always correct. So inside a scope every (ptr, len) is wrapped
-// exactly once and the mapping is reused. begin_gpu_scope clears the cache;
-// end_gpu_scope waits for all committed buffers and then releases it. GPU
-// submission is single-threaded per process in practice; thread_local keeps
-// a hypothetical second backend on another thread from sharing the cache.
+// whose in-scope command buffer is still in flight detaches from the live
+// memory on this OS — the driver snapshots the region at wrap time instead
+// of mapping it live, and the mapping is only reconciled with the live
+// memory again once the in-flight work completes. Two observed failure
+// modes: (1) a kernel reading through the fresh mapping sees the pre-write
+// bytes (repro: two deferred buffers on one in-order queue, the second
+// wrapping the first's output reads the pre-write value ~500/500); (2) a
+// kernel writing through it lands in the snapshot, so a later in-scope read
+// of the SAME memory through the original (owned) buffer sees a mix of
+// stale and fresh bytes until the scope drains — measured as a 64-byte
+// (16-float) head of an expert-MoE swiglu output row being replaced by the
+// previous expert's value. Reusing the existing MTLBuffer object (owned-base
+// fast path) or creating the wrap while the queue is idle (out-of-scope, or
+// right after a drain) is always correct — so in-scope callers must not pass
+// row sub-ranges of a buffer that in-scope dispatches are still writing,
+// and the executor keeps such row loops out of scopes. Inside a scope every
+// (ptr, len) is wrapped exactly once and the mapping is reused; begin_gpu_
+// scope clears the cache, end_gpu_scope waits for all committed buffers and
+// then releases it. GPU submission is single-threaded per process in
+// practice; thread_local keeps a hypothetical second backend on another
+// thread from sharing the cache.
 // ponytail: linear scan over the vector — a scope wraps at most a few dozen
 // distinct buffers, so this is a few comparisons per dispatch.
 struct ScopeWrap { const void* ptr; size_t len; void* buffer; };

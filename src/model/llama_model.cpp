@@ -426,10 +426,22 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
     meta_.expert_ff = get_int({"expert_feed_forward_length", "moe_intermediate_size"}, 0);
     meta_.expert_shared_count = get_int({"expert_shared_count", "n_shared_experts"}, 0);
     meta_.leading_dense_block_count = get_int({"leading_dense_block_count"}, 0);
-    // LayerNorm epsilon (GPT-2 stores attention.layer_norm_epsilon = 1e-5).
-    // RMS-only archs omit the key; the default keeps them unchanged.
+    meta_.ssm_group_count = get_int({"ssm.group_count"}, 1);
+    // Arch-wide scale knobs (granitehybrid: embedding 12, residual 0.22,
+    // logit divisor 6, softmax scale 1/128). Defaults keep other archs
+    // bit-identical.
+    meta_.embedding_scale = get_float({"embedding_scale"}, 1.0f);
+    meta_.residual_scale = get_float({"residual_scale"}, 1.0f);
+    meta_.logit_scale = get_float({"logit_scale"}, 1.0f);
+    meta_.attention_scale = get_float({"attention.scale"}, 0.0f);
+    // LayerNorm epsilon (GPT-2 stores attention.layer_norm_epsilon = 1e-5;
+    // llama stores attention.layer_norm_rms_epsilon, and granitehybrid the
+    // same under its arch prefix). RMS-only archs omit the key; the default
+    // keeps them unchanged.
     meta_.norm_eps = get_float({"attention.layer_norm_eps",
-                                "attention.layer_norm_epsilon", "layer_norm_eps"},
+                                "attention.layer_norm_epsilon",
+                                "attention.layer_norm_rms_epsilon",
+                                "layer_norm_rms_epsilon", "layer_norm_eps"},
                                1e-6f);
 
     // ── RoPE ──────────────────────────────────────────────────────────
@@ -492,6 +504,7 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     if (arch == "lfm2") return llama_arch::LFM2;
     if (arch == "bert") return llama_arch::BERT;
     if (arch == "nomic-bert") return llama_arch::NOMIC_BERT;
+    if (arch == "granitehybrid") return llama_arch::GRANITE_HYBRID;
     return llama_arch::OTHER;
 }
 

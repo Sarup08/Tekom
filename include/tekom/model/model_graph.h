@@ -60,6 +60,9 @@ struct EmbedSpec {
     // inputs) to the embedding sum. Presence-gated (BGE/RoBERTa store the
     // tensor; classic decoders do not).
     bool add_segment_embeddings = false;
+    // Multiplier applied after the embedding lookup (granitehybrid
+    // embedding_multiplier = 12; 1.0 everywhere else).
+    float scale = 1.0f;
 };
 
 struct AttentionSpec {
@@ -71,7 +74,8 @@ struct AttentionSpec {
     //       K per head = concat(k_nope, shared k_rope) = head_dim dims, so the
     //       KV cache and flash run at head_dim with V zero-padded to it and
     //       sliced back to v_dim before the output projection.
-    enum class Kind { Softmax, Shortconv, Mla } kind = Kind::Softmax;
+    // Ssm = Mamba2 selective-SSM block replacing attention (granitehybrid).
+    enum class Kind { Softmax, Shortconv, Mla, Ssm } kind = Kind::Softmax;
     int32_t n_head = 0;
     int32_t n_head_kv = 0;
     int32_t head_dim = 0;  // Softmax/Shortconv: per-head dim. Mla: q/k width
@@ -88,6 +92,16 @@ struct AttentionSpec {
     int32_t qk_nope_dim = 0;   // no-RoPE part of q/k per head
     int32_t qk_rope_dim = 0;   // RoPE part (shared k-rope across heads)
     int32_t v_dim = 0;         // value width per head (O-proj input = n_head*v_dim)
+    // Softmax only: override the softmax scale (granitehybrid stores 1/128,
+    // not 1/sqrt(head_dim)); 0.0 = the usual 1/sqrt(head_dim).
+    float scale = 0.0f;
+    // Ssm (kind == Ssm) only, all shape-derived by the builder:
+    int32_t ssm_inner = 0;   // d_inner (gate/x width; = n_heads * d_head)
+    int32_t ssm_state = 0;   // d_state (SSM state width per head)
+    int32_t ssm_groups = 1;  // mamba_n_groups (B/C grouping; 1 here)
+    int32_t ssm_conv_k = 0;  // causal conv kernel width
+    int32_t ssm_dt_rank = 0; // mamba_n_heads (per-head d/dt width; d_head =
+                             // ssm_inner / ssm_dt_rank)
 };
 
 struct FFNSpec {
@@ -107,6 +121,10 @@ struct FFNSpec {
                                // equal width sum to one plain SwiGLU of this
                                // width (h@W_down^T over stacked rows = the sum
                                // of the per-expert downs), so it runs as dense.
+    // false (default) = DeepSeek-V2 routing: sigmoid on all logits, top-k,
+    // normalize the selected weights. true = Granite routing: top-k by RAW
+    // logits (tie -> lower index), softmax over just the k selected logits.
+    bool route_softmax = false;
 };
 
 struct LayerSpec {
@@ -121,6 +139,9 @@ struct LayerSpec {
 
 struct HeadSpec {
     bool use_lm_head = true;  // false = pooler/classifier head (BERT track)
+    // Divisor applied to the LM-head logits (granitehybrid logits_scaling =
+    // 6; 1.0 everywhere else).
+    float logit_scale = 1.0f;
 };
 
 struct ModelGraph {
@@ -128,6 +149,9 @@ struct ModelGraph {
     std::vector<LayerSpec> layers;  // one per block, run in order
     NormSpec final_norm;            // builder sets explicitly (RMS for all today)
     float norm_eps = 1e-6f;         // LayerNorm epsilon (GGUF attention.layer_norm_eps)
+    // Multiplier on each sublayer output before its residual add (granitehybrid
+    // residual_multiplier = 0.22 on BOTH attention/SSM and FFN; 1.0 elsewhere).
+    float residual_scale = 1.0f;
     HeadSpec head;
     int32_t loop_factor = 1;        // >1 = stack repeated, weights shared (Dory)
     // Naming axis: gguf tensor name -> executor weight name, applied by the

@@ -138,10 +138,11 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     current_seq_ids_.clear();
 
     // BertModel (M7) has no norm after the encoder stack — skip for None.
+    Tensor normed_states = hidden_states;
     if (graph_.final_norm.kind != NormKind::None) {
-        apply_final_rms_norm(hidden_states);
+        normed_states = apply_final_rms_norm(hidden_states);
     }
-    Tensor logits = project_lm_head(hidden_states);
+    Tensor logits = project_lm_head(normed_states);
 
     LOG_DEBUG("Prefill complete. Logits: [%d, %d]", batch.n_tokens, graph_.embed.n_vocab);
     return logits;
@@ -175,10 +176,11 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     current_seq_ids_.clear();
 
     // BertModel (M7) has no norm after the encoder stack — skip for None.
+    Tensor normed_states = hidden_states;
     if (graph_.final_norm.kind != NormKind::None) {
-        apply_final_rms_norm(hidden_states);
+        normed_states = apply_final_rms_norm(hidden_states);
     }
-    Tensor logits = project_lm_head(hidden_states);
+    Tensor logits = project_lm_head(normed_states);
 
     LOG_DEBUG("Decode complete. Logits: [%d, %d]", batch.n_tokens, graph_.embed.n_vocab);
     return logits;
@@ -454,6 +456,8 @@ void TransformerExecutor::execute_layer(
             execute_shortconv(layer_idx, input, output);
         else if (attn_kind == AttentionSpec::Kind::Mla)
             execute_mla(layer_idx, input, output);
+        else if (attn_kind == AttentionSpec::Kind::Ssm)
+            execute_ssm(layer_idx, input, output);
         else
             execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
@@ -471,7 +475,8 @@ void TransformerExecutor::execute_layer(
 
     LOG_DEBUG("Layer %d complete (%s)", layer_idx,
               attn_kind == AttentionSpec::Kind::Shortconv ? "shortconv"
-              : attn_kind == AttentionSpec::Kind::Mla ? "mla" : "attn");
+              : attn_kind == AttentionSpec::Kind::Mla ? "mla"
+              : attn_kind == AttentionSpec::Kind::Ssm ? "ssm" : "attn");
 }
 
 bool TransformerExecutor::is_shortconv_layer(int32_t layer_idx) const {
@@ -501,6 +506,8 @@ ExecutionPlan TransformerExecutor::build_gpu_layer_plan(
             execute_shortconv(layer_idx, input, output);
         else if (attn_kind == AttentionSpec::Kind::Mla)
             execute_mla(layer_idx, input, output);
+        else if (attn_kind == AttentionSpec::Kind::Ssm)
+            execute_ssm(layer_idx, input, output);
         else
             execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
@@ -827,11 +834,24 @@ void TransformerExecutor::execute_attention(
     } else {
         // No O bias: the projection and the residual add are consecutive GPU
         // dispatches — one device sync for both (no-op on CPU/CUDA).
-        backend_->begin_gpu_scope();
-        weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
-        backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
-        backend_->end_gpu_scope();
+        if (graph_.residual_scale == 1.0f) {
+            backend_->begin_gpu_scope();
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+            backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
+            backend_->end_gpu_scope();
+        } else {
+            // granitehybrid: out = in + s*sublayer — scale the sublayer
+            // output (residual_multiplier) before the residual add.
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+            backend_->synchronize();
+            for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+                proj_ptr[i] *= graph_.residual_scale;
+            backend_->begin_gpu_scope();
+            backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
+            backend_->end_gpu_scope();
+        }
     }
+
 
     LOG_DEBUG("Attention layer %d complete", layer_idx);
 }
@@ -1212,7 +1232,7 @@ void TransformerExecutor::execute_mla(
         double ss = 0.0;
         for (int64_t i = 0; i < kv_lora; ++i)
             ss += static_cast<double>(src[i]) * static_cast<double>(src[i]);
-        const float inv = 1.0f / std::sqrt(static_cast<float>(ss / kv_lora) + graph_.norm_eps);
+        const float inv = 1.0f / std::sqrt(static_cast<float>(ss / static_cast<double>(kv_lora)) + graph_.norm_eps);
         float* dst = latent_ptr + t * kv_lora;
         for (int64_t i = 0; i < kv_lora; ++i)
             dst[i] = src[i] * inv * kva_norm_w[i];
@@ -1417,13 +1437,20 @@ void TransformerExecutor::execute_ffn(
         // buffer as one flat vector silently computes only the first row and
         // leaves the rest of `ffn_hidden` uninitialized — which is why 1-token
         // runs looked correct while any multi-token prefill diverged.
-        // The row loop is one GPU island: n_tokens dispatches, one device sync.
-        backend_->begin_gpu_scope();
+        // Rows must NOT be one in-scope island: dispatch_swiglu wraps each
+        // row as a sub-range of the gate/up/hidden buffers, and a fresh
+        // noCopy sub-range wrap created while an in-scope command buffer is
+        // still in flight detaches from the live memory on this OS — the row's
+        // write lands in a driver snapshot that is only merged back later, so
+        // an in-scope consumer (the down GEMM below) reads a mix of stale and
+        // fresh bytes (see MetalBackend::wrap_buffer). Out-of-scope dispatches
+        // wait per row, so every wrap is created with the queue idle.
+        // ponytail: one round trip per row; replace with a batched multi-row
+        // kernel if prefill throughput matters.
         for (int64_t t = 0; t < n_tokens; ++t) {
             backend_->dispatch_swiglu(gate_ptr + t * n_ff, up_ptr + t * n_ff,
                                       hidden_ptr + t * n_ff, n_ff);
         }
-        backend_->end_gpu_scope();
     }
 
     LOG_DEBUG("FFN: down_proj");
@@ -1441,16 +1468,23 @@ void TransformerExecutor::execute_ffn(
             for (int64_t i = 0; i < n_embd; ++i) down_ptr[t * n_embd + i] += down_b[i];
         // (M7: the residual add was missing here, too — the GELU/FFN sublayer
         // of every biased arch was a silent no-op.)
-        backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
     } else {
-        // Down projection and residual add are consecutive GPU dispatches —
-        // one device sync for both (no-op on CPU/CUDA).
+        // Down projection (and, below, the residual add) are GPU dispatches.
         backend_->begin_gpu_scope();
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr,
                                           n_tokens, n_ff, n_embd);
-        backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
         backend_->end_gpu_scope();
     }
+    // Residual add. granitehybrid scales the sublayer output first
+    // (residual_multiplier applies to every sublayer, not just attention/SSM).
+    if (graph_.residual_scale != 1.0f) {
+        if (backend_->gpu_scope_active()) backend_->synchronize();
+        for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+            down_ptr[i] *= graph_.residual_scale;
+    }
+    backend_->begin_gpu_scope();
+    backend_->dispatch_add(input_ptr2, down_ptr, output_ptr, n_tokens * n_embd);
+    backend_->end_gpu_scope();
 
     LOG_DEBUG("FFN layer %d complete", layer_idx);
 }
@@ -1505,31 +1539,44 @@ void TransformerExecutor::execute_ffn_moe(
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate_inp", normed_ptr,
                                       logits_ptr, n_tokens, n_embd, n_experts);
 
-    // Step 3: per-token sigmoid → top-k → normalize (DeepSeek-V2/Granite
-    // routing). Host-side; sync first so a GPU-computed router is drained.
-    // Ties break toward the lower expert index — deterministic, reproducible.
+    // Step 3: per-token routing. Two flavors (FFNSpec::route_softmax):
+    //   DeepSeek-V2: sigmoid on ALL logits → top-k → normalize the k weights.
+    //   Granite:     top-k by RAW logits (tie → lower index) → softmax over
+    //                just the k selected logits.
+    // Host-side; sync first so a GPU-computed router is drained.
+    const bool route_softmax = ffn.route_softmax;
     backend_->synchronize();
     std::vector<std::vector<std::pair<int64_t, float>>> per_expert(
         static_cast<size_t>(n_experts));
     std::vector<std::pair<float, int64_t>> scores(static_cast<size_t>(n_experts));
     for (int64_t t = 0; t < n_tokens; ++t) {
         for (int64_t e = 0; e < n_experts; ++e) {
+            const float logit = logits_ptr[t * n_experts + e];
             scores[static_cast<size_t>(e)] =
-                {1.0f / (1.0f + std::exp(-logits_ptr[t * n_experts + e])), e};
+                {route_softmax ? logit
+                               : 1.0f / (1.0f + std::exp(-logit)), e};
         }
         std::partial_sort(scores.begin(), scores.begin() + static_cast<long>(top_k),
                           scores.end(), [](const auto& a, const auto& b) {
                               if (a.first != b.first) return a.first > b.first;
                               return a.second < b.second;
                           });
+        // Softmax over the selected logits (Granite); the selected max is
+        // scores[0] (the sort is descending) — subtract it for stability.
+        const float max_l = scores[static_cast<size_t>(0)].first;
         float sum = 0.0f;
         for (int64_t i = 0; i < top_k; ++i) {
-            sum += scores[static_cast<size_t>(i)].first;
+            sum += route_softmax
+                ? std::exp(scores[static_cast<size_t>(i)].first - max_l)
+                : scores[static_cast<size_t>(i)].first;
         }
         for (int64_t i = 0; i < top_k; ++i) {
+            const float w = route_softmax
+                ? std::exp(scores[static_cast<size_t>(i)].first - max_l) / sum
+                : scores[static_cast<size_t>(i)].first / sum;
             per_expert[static_cast<size_t>(
                 scores[static_cast<size_t>(i)].second)]
-                .push_back({t, scores[static_cast<size_t>(i)].first / sum});
+                .push_back({t, w});
         }
     }
 
@@ -1573,10 +1620,19 @@ void TransformerExecutor::execute_ffn_moe(
                                           gate_sh_ptr, n_tokens, n_embd, sw);
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_up_shexp", normed_ptr,
                                           up_sh_ptr, n_tokens, n_embd, sw);
+        backend_->end_gpu_scope();
+        // SwiGLU wraps per-row sub-ranges of the gate/up buffers; a fresh
+        // noCopy mapping of an address a same-scope dispatch is still writing
+        // snapshots stale bytes on this OS (see MetalBackend::wrap_buffer).
+        // Drain the gate/up GEMMs first — same pattern as execute_ffn.
+        // Row loop out-of-scope: same noCopy sub-range hazard as
+        // execute_ffn — each swiglu waits, so the down GEMM's wraps see
+        // drained memory.
         for (int64_t t = 0; t < n_tokens; ++t) {
             backend_->dispatch_swiglu(gate_sh_ptr + t * sw, up_sh_ptr + t * sw,
                                       h_sh_ptr + t * sw, sw);
         }
+        backend_->begin_gpu_scope();
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_down_shexp", h_sh_ptr,
                                           moe_ptr, n_tokens, sw, n_embd);
         backend_->end_gpu_scope();
@@ -1608,10 +1664,16 @@ void TransformerExecutor::execute_ffn_moe(
                                                  x_e_ptr, gate_e_ptr, m_e, n_embd, n_ff);
         weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_up_exps", e,
                                                  x_e_ptr, up_e_ptr, m_e, n_embd, n_ff);
+        backend_->end_gpu_scope();
+        // Row sub-ranges: out-of-scope (see execute_ffn) — each swiglu wraps
+        // its row as a fresh noCopy sub-range, which must not be created while
+        // an in-scope command buffer is in flight (stale-snapshot hazard), and
+        // the down GEMM reads the parent buffer in its own scope below.
         for (int64_t j = 0; j < m_e; ++j) {
             backend_->dispatch_swiglu(gate_e_ptr + j * n_ff, up_e_ptr + j * n_ff,
                                       h_e_ptr + j * n_ff, n_ff);
         }
+        backend_->begin_gpu_scope();
         weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_down_exps", e,
                                                  h_e_ptr, out_e_ptr, m_e, n_ff, n_embd);
         backend_->end_gpu_scope();
@@ -1626,10 +1688,265 @@ void TransformerExecutor::execute_ffn_moe(
     }
 
     // Step 6: residual add (input + MoE result), like the dense path.
+    // granitehybrid scales the sublayer output first (residual_multiplier).
+    if (graph_.residual_scale != 1.0f) {
+        for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+            moe_ptr[i] *= graph_.residual_scale;
+    }
     float* output_ptr = static_cast<float*>(output.data_ptr());
     backend_->dispatch_add(input_ptr, moe_ptr, output_ptr, n_tokens * n_embd);
 
     LOG_DEBUG("MoE FFN layer %d complete", layer_idx);
+}
+
+void TransformerExecutor::execute_ssm(
+    int32_t layer_idx,
+    const Tensor& input,
+    Tensor& output)
+{
+    LOG_DEBUG("SSM layer %d start", layer_idx);
+    std::string prefix = layer_weight_prefix(layer_idx);
+    const AttentionSpec& spec = layer_spec(layer_idx).attn;
+
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t inner = spec.ssm_inner;      // d_inner (gate/x width)
+    const int64_t state = spec.ssm_state;      // d_state
+    const int64_t groups = spec.ssm_groups;    // 1 for granite
+    const int64_t conv_k = spec.ssm_conv_k;    // conv kernel width
+    const int64_t n_heads = spec.ssm_dt_rank;  // mamba_n_heads (dt width)
+    if (inner <= 0 || state <= 0 || conv_k <= 1 || n_heads <= 0 || groups <= 0 ||
+        inner % n_heads != 0 || state % groups != 0) {
+        throw std::runtime_error("SSM layer " + std::to_string(layer_idx) +
+            " has invalid dims (inner/state/groups/conv_k/dt_rank = " +
+            std::to_string(inner) + "/" + std::to_string(state) + "/" +
+            std::to_string(groups) + "/" + std::to_string(conv_k) + "/" +
+            std::to_string(n_heads) + ")");
+    }
+    const int64_t d_head = inner / n_heads;
+    const int64_t state_per_group = state / groups;
+    const int64_t conv_dim = inner + 2 * groups * state;
+    const int64_t in_width = inner + conv_dim + n_heads;  // gate | B_C | dt
+    const int64_t n_tokens = input.shape().dims[0];
+
+    const auto* attn_norm = weight_dispatcher_->get_weight(prefix + "attn_norm");
+    const auto* in_proj = weight_dispatcher_->get_weight(prefix + "ssm_in");
+    const auto* conv_w_t = weight_dispatcher_->get_weight(prefix + "ssm_conv1d");
+    const auto* ssm_a = weight_dispatcher_->get_weight(prefix + "ssm_a");
+    const auto* ssm_d = weight_dispatcher_->get_weight(prefix + "ssm_d");
+    const auto* ssm_norm = weight_dispatcher_->get_weight(prefix + "ssm_norm");
+    const auto* out_proj = weight_dispatcher_->get_weight(prefix + "ssm_out");
+    if (!attn_norm || !in_proj || !conv_w_t || !ssm_a || !ssm_d ||
+        !ssm_norm || !out_proj) {
+        throw std::runtime_error("SSM weights not loaded for layer " +
+            std::to_string(layer_idx));
+    }
+    for (const auto& w :
+         {std::pair<const char*, const QuantizedWeight*>{"attn_norm", attn_norm},
+          {"ssm_conv1d", conv_w_t}, {"ssm_a", ssm_a},
+          {"ssm_d", ssm_d}, {"ssm_norm", ssm_norm}}) {
+        if (w.second->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error(std::string(w.first) + " for layer " +
+                std::to_string(layer_idx) +
+                " has no FP32 view (quantized SSM weights are not supported)");
+        }
+    }
+    // Optional biases: null = zeros (the GGUF stores both for granite).
+    const float* conv_bias = weight_bias_data(prefix + "ssm_conv1d.bias");
+    const float* dt_bias = weight_bias_data(prefix + "ssm_dt.bias");
+
+    // ── Persistent state (executor-global per SSM layer) ─────────────────
+    // Scan state [n_heads, state, d_head] + conv tail: the last (conv_k-1)
+    // pre-activation conv-input rows (oldest first, each conv_dim floats).
+    // Reset when this batch starts at position 0 (new sequence). ponytail:
+    // concurrent requests on one executor share the state — single-stream
+    // ceiling (the shortconv precedent).
+    const int32_t n_steps = n_layers();
+    if (static_cast<int32_t>(ssm_states_.size()) < n_steps) {
+        ssm_states_.resize(static_cast<size_t>(n_steps));
+        ssm_conv_tails_.resize(static_cast<size_t>(n_steps));
+    }
+    std::vector<float>& sstate =
+        ssm_states_[static_cast<size_t>(layer_idx)];
+    std::vector<float>& tail =
+        ssm_conv_tails_[static_cast<size_t>(layer_idx)];
+    if (sstate.empty()) {
+        sstate.assign(static_cast<size_t>(n_heads * state * d_head), 0.0f);
+        tail.assign(static_cast<size_t>((conv_k - 1) * conv_dim), 0.0f);
+    }
+    const std::vector<int32_t>& positions = current_positions_;
+    int32_t min_pos = positions.empty() ? 0 : positions[0];
+    for (int32_t p : positions) min_pos = std::min(min_pos, p);
+    if (min_pos == 0) {
+        std::fill(sstate.begin(), sstate.end(), 0.0f);
+        std::fill(tail.begin(), tail.end(), 0.0f);
+    }
+
+    // 1. Stage norm (the SSM block's attn_norm, like the attention blocks).
+    const float* input_ptr = static_cast<const float*>(input.data_ptr());
+    const float* attn_norm_w =
+        static_cast<const float*>(attn_norm->gpu_tensor.data_ptr());
+    const float* attn_norm_b = weight_bias_data(prefix + "attn_norm_b");
+    Tensor normed = allocate_scratch({n_tokens, n_embd});
+    float* normed_ptr = static_cast<float*>(normed.data_ptr());
+    apply_stage_norm(layer_spec(layer_idx).pre_norm, input_ptr, attn_norm_w,
+                     attn_norm_b, normed_ptr, n_tokens, n_embd);
+
+    // 2. in_proj: [M, in_width] = gate | B_C | dt.
+    Tensor proj = allocate_scratch({n_tokens, in_width});
+    float* proj_ptr = static_cast<float*>(proj.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "ssm_in", normed_ptr, proj_ptr,
+                                      n_tokens, n_embd, in_width);
+    backend_->end_gpu_scope();
+    backend_->synchronize();  // the conv/scan below runs on the host.
+
+    // Per-head A and D. The GGUF stores A already as the negative decay
+    // (A = -exp(A_log) in the HF convention), so it is used raw — matching
+    // llama.cpp's `dA = exp(softplus(dt) * A)` with no extra transform.
+    const float* a_ptr = static_cast<const float*>(ssm_a->gpu_tensor.data_ptr());
+    const float* d_ptr = static_cast<const float*>(ssm_d->gpu_tensor.data_ptr());
+    const float* conv_w = static_cast<const float*>(conv_w_t->gpu_tensor.data_ptr());
+
+    // torch softplus (beta=1, threshold=20).
+    const auto softplus = [](float x) {
+        return x > 20.0f ? x : std::log1p(std::exp(x));
+    };
+    const auto silu = [](float x) { return x / (1.0f + std::exp(-x)); };
+
+    Tensor gate_buf = allocate_scratch({n_tokens, inner});
+    Tensor x_buf = allocate_scratch({n_tokens, inner});
+    Tensor y_buf = allocate_scratch({n_tokens, inner});
+    Tensor bc_buf = allocate_scratch({n_tokens, 2 * groups * state});
+    Tensor conv_row = allocate_scratch({conv_dim});
+    float* gate_ptr = static_cast<float*>(gate_buf.data_ptr());
+    float* x_ptr = static_cast<float*>(x_buf.data_ptr());
+    float* y_ptr = static_cast<float*>(y_buf.data_ptr());
+    float* bc_ptr = static_cast<float*>(bc_buf.data_ptr());
+    float* crow = static_cast<float*>(conv_row.data_ptr());
+
+    // 3-6. Sequential conv + selective scan (token t depends on t-1: the
+    // conv tail and the scan state both carry across tokens, so prefill is a
+    // sequential pass — the chunked SSD scan is the same recurrence
+    // parallelized, not a different math).
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* prow = proj_ptr + t * in_width;
+        float* grow = gate_ptr + t * inner;
+        float* xrow = x_ptr + t * inner;
+        float* brow = bc_ptr + t * groups * state;
+        float* crow2 = bc_ptr + t * groups * state + groups * state;
+        const float* dtrow = prow + inner + conv_dim;
+        float* yrow = y_ptr + t * inner;
+
+        std::memcpy(grow, prow, static_cast<size_t>(inner) * sizeof(float));
+        float* bcrew = const_cast<float*>(prow + inner);  // activated in place
+
+        // Depthwise causal conv (bias + conv + silu) over the B_C row.
+        // `tail` holds the (conv_k-1) previous pre-activation rows with
+        // tail[0] = oldest. Causal: out[t] = sum_{j<conv_k-1} W[j]*tail[j]
+        // + W[conv_k-1]*current (W[0] oldest tap, W[conv_k-1] the current one
+        // — matches causal_conv1d and the llama.cpp ssm_conv kernel). The
+        // current row is pushed into tail only AFTER the conv, so this token
+        // sees strictly the past.
+        std::memcpy(crow, bcrew, static_cast<size_t>(conv_dim) * sizeof(float));
+        for (int64_t c = 0; c < conv_dim; ++c) {
+            float acc = conv_bias ? conv_bias[c] : 0.0f;
+            const float* wc = conv_w + c * conv_k;
+            for (int64_t j = 0; j < conv_k - 1; ++j)
+                acc += wc[j] * tail[static_cast<size_t>(j * conv_dim + c)];
+            acc += wc[conv_k - 1] * crow[c];
+            bcrew[c] = silu(acc);
+        }
+        if (conv_k > 1) {
+            std::memmove(tail.data(), tail.data() + conv_dim,
+                         static_cast<size_t>((conv_k - 2) * conv_dim) *
+                             sizeof(float));
+            std::memcpy(tail.data() + (conv_k - 2) * conv_dim, crow,
+                        static_cast<size_t>(conv_dim) * sizeof(float));
+        }
+        // x | B | C split of the activated row.
+        std::memcpy(xrow, bcrew, static_cast<size_t>(inner) * sizeof(float));
+        std::memcpy(brow, bcrew + inner,
+                    static_cast<size_t>(groups * state) * sizeof(float));
+        std::memcpy(crow2, bcrew + inner + groups * state,
+                    static_cast<size_t>(groups * state) * sizeof(float));
+
+        // Per-head selective scan: state[h] = [state, d_head].
+        //   d  = softplus(dt[t,h] + dt_bias[h])          (no clamp: the
+        //        time_step_limit default (0,inf) is absent from the GGUF)
+        //   dA = exp(d * A_h);  A_h = raw ssm_a (already the negative decay)
+        //   state = dA*state + (d*B[t,s])*x[t,h,d]      (update ...)
+        //   y[t,h,d] = sum_s C[t,s]*state[h,s,d] + D_h*x[t,h,d]  (... read)
+        for (int64_t h = 0; h < n_heads; ++h) {
+            const float delta =
+                softplus(dtrow[h] + (dt_bias ? dt_bias[h] : 0.0f));
+            const float dA = std::exp(delta * a_ptr[static_cast<size_t>(h)]);
+            const float* xh = xrow + h * d_head;
+            float* sh = sstate.data() + (h * state) * d_head;
+            float* yh = yrow + h * d_head;
+            for (int64_t s = 0; s < state; ++s) {
+                const float db = delta *
+                    brow[(s / state_per_group) * state_per_group +
+                         (s % state_per_group)];
+                float* sd = sh + s * d_head;
+                for (int64_t d = 0; d < d_head; ++d) {
+                    sd[d] = dA * sd[d] + db * xh[d];
+                }
+            }
+            for (int64_t d = 0; d < d_head; ++d) {
+                float acc = d_ptr[h] * xh[d];
+                for (int64_t s = 0; s < state; ++s) {
+                    acc += crow2[s] * sh[s * d_head + d];
+                }
+                yh[d] = acc;
+            }
+        }
+    }
+
+    // 7. Gated RMSNorm (granite: y*silu(gate) FIRST, then the global RMS
+    //    over d_inner, then the learned ssm_norm scale).
+    const float* ssm_norm_w =
+        static_cast<const float*>(ssm_norm->gpu_tensor.data_ptr());
+    Tensor normed2 = allocate_scratch({n_tokens, inner});
+    float* n2 = static_cast<float*>(normed2.data_ptr());
+    const float eps = graph_.norm_eps;
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* yrow = y_ptr + t * inner;
+        const float* grow = gate_ptr + t * inner;
+        float* orow = n2 + t * inner;
+        double sum = 0.0;
+        for (int64_t i = 0; i < inner; ++i) {
+            const float z = yrow[i] * silu(grow[i]);
+            orow[i] = z;
+            sum += static_cast<double>(z) * static_cast<double>(z);
+        }
+        const float rms =
+            1.0f / std::sqrt(static_cast<float>(sum / static_cast<double>(inner)) + eps);
+        for (int64_t i = 0; i < inner; ++i) orow[i] *= rms * ssm_norm_w[i];
+    }
+
+    // 8-10. out_proj (inner -> n_embd), × residual_scale, residual add.
+    Tensor outp = allocate_scratch({n_tokens, n_embd});
+    float* op = static_cast<float*>(outp.data_ptr());
+    const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
+    float* output_ptr = static_cast<float*>(output.data_ptr());
+    if (graph_.residual_scale == 1.0f) {
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_out", n2, op,
+                                          n_tokens, inner, n_embd);
+        backend_->dispatch_add(input_ptr2, op, output_ptr, n_tokens * n_embd);
+        backend_->end_gpu_scope();
+    } else {
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_out", n2, op,
+                                          n_tokens, inner, n_embd);
+        backend_->synchronize();
+        for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+            op[i] *= graph_.residual_scale;
+        backend_->begin_gpu_scope();
+        backend_->dispatch_add(input_ptr2, op, output_ptr, n_tokens * n_embd);
+        backend_->end_gpu_scope();
+    }
+
+    LOG_DEBUG("SSM layer %d complete", layer_idx);
 }
 
 void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens) {
@@ -1695,7 +2012,10 @@ void TransformerExecutor::apply_stage_norm(const NormSpec& spec, const float* in
         return;
     }
     // RMS (default for every current RMS arch) — backend kernel with weights.
-    backend_->dispatch_rms_norm_with_weights(in, gamma, out, n_tokens, n_embd);
+    // The model's GGUF epsilon (granitehybrid/llama store 1e-5; the kernel
+    // default 1e-6 only applies when the GGUF omits the key).
+    backend_->dispatch_rms_norm_with_weights(in, gamma, out, n_tokens, n_embd,
+                                             graph_.norm_eps);
 }
 
 void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& input, Tensor& output) {
@@ -2027,6 +2347,14 @@ void TransformerExecutor::lookup_token_embeddings(
         backend_->dispatch_add(token_embed, out_row, out_row, n_embd);
     }
 
+    // granitehybrid scales the token embeddings by embedding_multiplier (12).
+    // Host loop, skipped for every other arch (scale stays 1.0).
+    if (graph_.embed.scale != 1.0f) {
+        backend_->synchronize();
+        for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+            out_ptr[i] *= graph_.embed.scale;
+    }
+
     LOG_DEBUG("Token embeddings: %d tokens, vocab=%d, embd=%d",
              n_tokens, n_vocab, n_embd);
 }
@@ -2134,12 +2462,12 @@ void TransformerExecutor::apply_embedding_post_stage(Tensor& embeddings)
 
 // ── Final RMSNorm ──────────────────────────────────────────────────────
 
-void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
+Tensor TransformerExecutor::apply_final_rms_norm(const Tensor& hidden_states)
 {
     int64_t n_tokens = hidden_states.shape().dims[0];
     int64_t n_embd = hidden_states.shape().dims[1];
 
-    float* data_ptr = static_cast<float*>(hidden_states.data_ptr());
+    const float* data_ptr = static_cast<const float*>(hidden_states.data_ptr());
 
     // Learned final-norm weight. GGUF names it "output_norm"; some formats use
     // "rms_norm" — try both. (The old code only looked for "rms_norm", so real
@@ -2161,30 +2489,40 @@ void TransformerExecutor::apply_final_rms_norm(Tensor& hidden_states)
     // have none.
     const float* beta = weight_bias_data("output_norm_b");
 
+    // OUT-OF-PLACE on purpose: the rms_norm kernel reads x in the `constant`
+    // address space (immutable for the whole dispatch) while writing through a
+    // `device` binding. Normalizing in place would alias the two, so one
+    // thread's sum-of-squares could read an element another thread had already
+    // overwritten — intermittent, load-dependent row corruption seen in the
+    // M5 Metal parity smoke. A scratch output keeps x immutable. (The
+    // elementwise kernels — add/scale/swiglu — and rms_norm_with_weights are
+    // safe in place: each thread only reads and then writes its own
+    // disjoint range.)
+    Tensor normed = allocate_scratch({n_tokens, n_embd});
+    float* out_ptr = static_cast<float*>(normed.data_ptr());
+
     if (graph_.final_norm.kind == NormKind::LayerNorm) {
         if (!gamma) {
             throw std::runtime_error("final LayerNorm requires output_norm weights");
         }
         for (int64_t t = 0; t < n_tokens; ++t) {
-            layer_norm_row(data_ptr + t * n_embd, gamma, beta, data_ptr + t * n_embd,
+            layer_norm_row(data_ptr + t * n_embd, gamma, beta, out_ptr + t * n_embd,
                            n_embd, graph_.norm_eps);
         }
+    } else if (gamma) {
+        // RMS with learned scale in one dispatch (same math as normalize
+        // then row *= gamma): x·rms·gamma.
+        backend_->dispatch_rms_norm_with_weights(data_ptr, gamma, out_ptr,
+                                                 n_tokens, n_embd, graph_.norm_eps);
     } else {
-        // RMS: normalize (no weights) then scale by the learned gamma.
         for (int64_t t = 0; t < n_tokens; ++t) {
-            backend_->dispatch_rms_norm(data_ptr + t * n_embd, data_ptr + t * n_embd, n_embd);
-        }
-        if (gamma) {
-            for (int64_t t = 0; t < n_tokens; ++t) {
-                float* row = data_ptr + t * n_embd;
-                for (int64_t d = 0; d < n_embd; ++d) {
-                    row[d] *= gamma[d];
-                }
-            }
+            backend_->dispatch_rms_norm(data_ptr + t * n_embd, out_ptr + t * n_embd,
+                                        n_embd, graph_.norm_eps);
         }
     }
 
     LOG_DEBUG("Final norm: %d tokens, embd=%d", n_tokens, n_embd);
+    return normed;
 }
 
 // ── LM Head Projection ─────────────────────────────────────────────────
@@ -2258,6 +2596,14 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
     weight_dispatcher_->dispatch_gemm(lm_head_name,
         static_cast<const float*>(normalized_states.data_ptr()),
         logits_ptr, n_tokens, n_embd, n_vocab);
+
+    // granitehybrid divides the logits by logits_scaling (6). Skipped for
+    // every other arch (logit_scale stays 1.0).
+    if (graph_.head.logit_scale != 1.0f) {
+        backend_->synchronize();
+        for (int64_t i = 0; i < n_tokens * n_vocab; ++i)
+            logits_ptr[i] /= graph_.head.logit_scale;
+    }
 
     LOG_DEBUG("LM head: %d tokens, vocab=%d, embd=%d", n_tokens, n_vocab, n_embd);
 

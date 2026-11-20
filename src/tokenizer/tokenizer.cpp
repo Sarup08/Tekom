@@ -487,6 +487,10 @@ GgufBpePreset gguf_bpe_preset(const std::string& pre) {
             R"((?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}+| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)",
         });
         p.ignore_merges = true;
+    } else if (pre == "dbrx" || pre == "smaug") {
+        // llama.cpp maps DBRX/Smaug to the llama3 pre-tokenizer with no
+        // special flags — a null pre_tokenizer uses the built-in LLAMA3
+        // scanner (granite-4.0-h uses pre='dbrx' with a GPT-2 BPE model).
     } else if (pre.empty() || pre == "default") {
         // llama.cpp's degraded fallback (it warns: generation quality
         // degrades; consider regenerating the model).

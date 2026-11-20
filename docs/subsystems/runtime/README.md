@@ -50,18 +50,20 @@ be rebuilt with `set_scheduler_config(...)`.
 
 ```
 execute_layer(layer_idx, input, output):
-  kind = attn spec kind of the layer           # Softmax / Shortconv / Mla
+  kind = attn spec kind of the layer           # Softmax / Shortconv / Mla / Ssm
   if CPU (or no scheduler):
       kind==Shortconv ? execute_shortconv() : kind==Mla ? execute_mla()
-                      : execute_attention(); execute_ffn();             # direct dispatch
+                      : kind==Ssm ? execute_ssm() : execute_attention()
+      execute_ffn();                                                   # direct dispatch
   else: plan = build_gpu_layer_plan(); scheduler_->execute(plan)
 ```
 
 `build_gpu_layer_plan` wraps the layer's attention op — `execute_attention`,
-or `execute_shortconv` for LFM2 hybrid shortconv blocks, or `execute_mla` for
-DeepSeek-V2 MLA blocks (both routed by the builder's tensor-presence specs) —
-plus `execute_ffn` in a **single** `LayerOp.launch` lambda (no finer
-decomposition), so the scheduler runs the whole layer as one op.
+or `execute_shortconv` for LFM2 hybrid shortconv blocks, `execute_mla` for
+DeepSeek-V2 MLA blocks, or `execute_ssm` for Mamba2 blocks (granitehybrid) —
+all routed by the builder's tensor-presence specs — plus `execute_ffn` in a
+**single** `LayerOp.launch` lambda (no finer decomposition), so the scheduler
+runs the whole layer as one op.
 
 Inside `execute_attention`/`execute_ffn`, consecutive GPU dispatches with no host
 read of an in-scope output in between ("GPU islands": QKV projections, fill +
@@ -136,6 +138,31 @@ stage norm → up GEMM + `ffn_up.bias` → host tanh-approx GELU → down GEMM +
 `ffn_down.bias` → residual add (no gate tensor). Biases are added at their
 sites when the weight is present — a no-op for bias-less archs.
 **`execute_ffn_moe`** (M5/M6): stage norm → router GEMM (`ffn_gate_inp`) → per-token **sigmoid** → top-k (ties break toward the lower expert index — deterministic) → weights normalized to sum 1 → the shared experts (a fused width-`shared_width` tensor is mathematically **one** plain SwiGLU — stacked-row down = sum of the per-expert downs; written straight into the accumulator, which is zeroed first when no shared experts exist) → routed experts, **expert-major**: each expert sees exactly the tokens routed to it, gathered into compacted rows 0..m_e-1 (the GEMM reads the first m_e rows; the scatter maps row j back to token `sel[j]` — writing the gather at the token index instead zeroed an expert's contribution whenever a token's index exceeded its expert's batch size, caught by `tests/model/test_moe_ffn.cpp`) → per-token weighted scatter-add → residual. Routing/scatter run on the host (one `synchronize` after the router, one per expert for the scatter); the GEMMs and SwiGLU dispatches are GPU islands, so Metal runs the expert GEMMs on-device with no per-token round-trips.
+
+**`execute_ssm`** (M5, Mamba2 block — granitehybrid; the block's FFN is the
+standard `execute_ffn`/MoE path):
+1. Stage norm (the SSM block's `attn_norm`, same `apply_stage_norm` path).
+2. GPU island: `ssm_in` GEMM → `[M, in_width]` laid out `gate | B_C | dt`
+   (`in_width = d_inner + conv_dim + dt_rank`, `conv_dim = d_inner + 2·d_state`),
+   then `synchronize()` — the conv/scan below runs on the host.
+3. Host **sequential** conv + selective scan: token t depends on t-1 through
+   both the conv tail and the scan state, so prefill is a sequential pass (the
+   chunked SSD scan is the same recurrence parallelized, not different math).
+   Per token: depthwise causal conv (bias + conv + SiLU) over the B_C row
+   against a persistent tail of the (conv_k-1) previous pre-activation rows
+   (zero padding at position 0; the current row is pushed into the tail only
+   AFTER the conv, so the token sees strictly the past — matches
+   causal_conv1d / llama.cpp `ssm_conv`) → split `x | B | C` → per-head scan
+   (`d = softplus(dt + dt_bias)`, `dA = exp(d·A)` with the raw negative-decay
+   `ssm_a`, `state = dA·state + (d·B)·x`, `y = C·state + D·x`). The scan state
+   `[n_heads, d_state, d_head]` + conv tail are executor-global per SSM layer,
+   reset when a batch starts at position 0. ponytail: single-stream ceiling —
+   concurrent requests on one executor share the state.
+4. Host gated RMSNorm: `y·SiLU(gate)` → global RMS over d_inner → learned
+   `ssm_norm` scale.
+5. `ssm_out` GEMM (d_inner → n_embd); when `residual_scale ≠ 1`
+   (granitehybrid 0.22): `synchronize()` + host scale, then a GPU-island
+   residual add.
 
 **`execute_mla`** (M6, DeepSeek-V2 latent attention — the block's FFN is the
 standard `execute_ffn`/MoE path):

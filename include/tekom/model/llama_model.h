@@ -94,7 +94,8 @@ enum class llama_arch : uint8_t {
     DEEPSEEK2,
     LFM2,
     BERT,      // encoder-only (bge/RoBERTa family): non-causal attention, no final norm
-    NOMIC_BERT // nomic-embed: BERT + RoPE
+    NOMIC_BERT,   // nomic-embed: BERT + RoPE
+    GRANITE_HYBRID // granite-4.0-h: Mamba2 SSM + GQA blocks, all-MoE, no RoPE
 };
 
 /**
@@ -163,6 +164,17 @@ struct llama_model_meta {
     int32_t expert_ff = 0;
     int32_t expert_shared_count = 0;
     int32_t leading_dense_block_count = 0;
+    // SSM (granitehybrid): conv-state groups (GGUF ssm.group_count).
+    int32_t ssm_group_count = 1;
+    // Arch-wide scale knobs (granitehybrid; defaults leave every other arch
+    // bit-identical). embedding_scale multiplies the token embeddings;
+    // residual_scale multiplies each sublayer output before its residual add;
+    // logit_scale DIVIDES the LM-head logits; attention_scale overrides the
+    // softmax scale (0 = the usual 1/sqrt(head_dim)).
+    float embedding_scale = 1.0f;
+    float residual_scale = 1.0f;
+    float logit_scale = 1.0f;
+    float attention_scale = 0.0f;
     float norm_eps = 1e-6f;   // LayerNorm epsilon (GGUF attention.layer_norm_eps)
     float freq_base = 10000.0f;
     float freq_scale = 1.0f;

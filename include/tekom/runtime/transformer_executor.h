@@ -456,6 +456,13 @@ private:
     // execute_attention stores K/V per slot and groups attention per slot.
     std::vector<int32_t> current_seq_ids_;
 
+    // SSM (granitehybrid) persistent per-layer state, indexed by layer_idx:
+    // ssm_states_[l] = [dt_rank, ssm_state, d_head] FP32 scan state (zero at
+    // start), ssm_conv_tails_[l] = (ssm_conv_k - 1) * conv_dim conv tail.
+    // Both reset when a batch's minimum position is 0 (new sequence).
+    std::vector<std::vector<float>> ssm_states_;
+    std::vector<std::vector<float>> ssm_conv_tails_;
+
     // ── Layer Execution ────────────────────────────────────────────────
 
     /**
@@ -518,6 +525,27 @@ private:
      * @param output Output tensor [n_tokens, n_embd] (input + MLA result)
      */
     void execute_mla(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Execute a Granite Mamba2 SSM block (M5 granitehybrid; replaces the
+     * attention sublayer).
+     *
+     * stage-norm → in_proj [N, inner*2 + 2*groups*state + dt_rank] → split
+     * (gate | conv-in | dt) → depthwise causal conv1d + bias + silu on
+     * conv-in → split (x | B | C) → per-head selective scan over x with the
+     * persistent (state, conv tail) below → gated RMSNorm (y*silu(gate) first,
+     * then global RMS over d_inner) → out_proj → ×residual_scale → residual
+     * add.
+     *
+     * State: executor-global per SSM layer (ponytail: concurrent requests on
+     * one executor share the SSM state — single-stream ceiling, the shortconv
+     * precedent). Reset when a batch's minimum position is 0 (new sequence).
+     *
+     * @param layer_idx Layer index (SSM block)
+     * @param input Input tensor [n_tokens, n_embd]
+     * @param output Output tensor [n_tokens, n_embd] (input + SSM result)
+     */
+    void execute_ssm(int32_t layer_idx, const Tensor& input, Tensor& output);
 
     /**
      * @brief Store K/V into the per-slot KV cache and run flash attention
@@ -675,7 +703,11 @@ private:
      * @brief Get the scale factor for a layer's attention (1/sqrt(head_dim)).
      */
     float attention_scale(int32_t layer_idx) const {
-        return 1.0f / std::sqrt(static_cast<float>(layer_spec(layer_idx).attn.head_dim));
+        const LayerSpec& spec = layer_spec(layer_idx);
+        // granitehybrid stores an explicit softmax scale (1/128, the
+        // attention_multiplier) instead of 1/sqrt(head_dim); 0 = the default.
+        if (spec.attn.scale != 0.0f) return spec.attn.scale;
+        return 1.0f / std::sqrt(static_cast<float>(spec.attn.head_dim));
     }
 
     /**
@@ -739,9 +771,12 @@ private:
      *
      * Normalizes the hidden states using RMSNorm with the configured epsilon.
      *
-     * @param hidden_states Hidden states tensor [n_tokens, n_embd] (normalized in-place)
+     * @param hidden_states Hidden states tensor [n_tokens, n_embd] (read-only)
+     * @return Normalized tensor [n_tokens, n_embd]. Out-of-place on purpose —
+     *         see the implementation note on the rms_norm kernel's `constant`
+     *         address-space binding.
      */
-    void apply_final_rms_norm(Tensor& hidden_states);
+    Tensor apply_final_rms_norm(const Tensor& hidden_states);
 
     /**
      * @brief Project normalized states through LM head to produce logits.

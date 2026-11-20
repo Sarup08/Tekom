@@ -68,6 +68,15 @@ ModelGraph build_model_graph(const llama_model& model) {
     // BGE/XLM-R), segment embeddings (token_types), and a pooler/CLS head
     // instead of the LM head. NOMIC_BERT = same stack + RoPE.
     const bool is_bert = arch == llama_arch::BERT || arch == llama_arch::NOMIC_BERT;
+    // Granite (M5 granitehybrid): Mamba2 SSM blocks + GQA blocks, all-MoE FFN,
+    // NO RoPE (position_embedding_type "nope" — the GGUF rope.* keys are
+    // converter metadata, not a RoPE instruction), arch-wide scale knobs.
+    const bool is_granite = arch == llama_arch::GRANITE_HYBRID;
+    if (is_granite) {
+        graph.embed.scale = model.meta().embedding_scale;
+        graph.residual_scale = model.meta().residual_scale;
+        graph.head.logit_scale = model.meta().logit_scale;
+    }
     graph.embed.add_positional_embeddings = is_gpt2 || is_bert;
     if (is_gpt2) {
         graph.final_norm.kind = NormKind::LayerNorm;
@@ -174,6 +183,40 @@ ModelGraph build_model_graph(const llama_model& model) {
         // shortconv.in_proj; an attention block stores attn_q).
         if (has_tensor(model, prefix + "shortconv.in_proj")) {
             layer.attn.kind = AttentionSpec::Kind::Shortconv;
+        }
+
+        // Granite SSM block by weight presence (mirrors the shortconv test):
+        // an SSM block stores ssm_in. All dims derive from tensor shapes
+        // (innermost-first): ssm_norm [inner], ssm_conv1d.weight [conv_k,
+        // conv_dim] with conv_dim = inner + 2*groups*state, ssm_dt.bias
+        // [dt_rank = mamba_n_heads]; d_head = inner / dt_rank at run time.
+        if (is_granite && has_tensor(model, prefix + "ssm_in")) {
+            const llama_tensor_info* norm = tensor_any(model, prefix + "ssm_norm");
+            const llama_tensor_info* conv = tensor_any(model, prefix + "ssm_conv1d");
+            const llama_tensor_info* dt = tensor_any(model, prefix + "ssm_dt.bias");
+            layer.attn.kind = AttentionSpec::Kind::Ssm;
+            layer.attn.ssm_inner = (norm && norm->shape.size() >= 1)
+                ? static_cast<int32_t>(norm->shape[0]) : 0;
+            layer.attn.ssm_dt_rank = (dt && dt->shape.size() >= 1)
+                ? static_cast<int32_t>(dt->shape[0]) : 0;
+            layer.attn.ssm_conv_k = (conv && conv->shape.size() >= 1)
+                ? static_cast<int32_t>(conv->shape[0]) : 0;
+            const int32_t conv_dim = (conv && conv->shape.size() >= 2)
+                ? static_cast<int32_t>(conv->shape[1]) : 0;
+            const int32_t groups = model.meta().ssm_group_count > 0
+                ? model.meta().ssm_group_count : 1;
+            layer.attn.ssm_groups = groups;
+            layer.attn.ssm_state = (conv_dim > layer.attn.ssm_inner)
+                ? (conv_dim - layer.attn.ssm_inner) / (2 * groups) : 0;
+        }
+
+        // Granite per-block overrides (all 40 blocks share them).
+        if (is_granite) {
+            layer.rope.kind = RopeSpec::Kind::None;  // no RoPE anywhere
+            layer.ffn.route_softmax = true;          // raw-logits top-k + softmax
+            if (layer.attn.kind == AttentionSpec::Kind::Softmax) {
+                layer.attn.scale = model.meta().attention_scale;  // 1/128 (0 = default)
+            }
         }
 
         // Fused QKV by presence: GPT-2 stores one attn_qkv (split Q|K|V per
