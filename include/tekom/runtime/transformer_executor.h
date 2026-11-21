@@ -463,6 +463,13 @@ private:
     std::vector<std::vector<float>> ssm_states_;
     std::vector<std::vector<float>> ssm_conv_tails_;
 
+    // Shortconv (LFM2) persistent per-layer conv state: the last (l_cache-1)
+    // pre-conv rows, oldest first, each n_embd floats. HF LFM2 keeps a
+    // conv_state across decode steps (causal_conv1d_update); without it a
+    // 1-token decode sees only its own row. Reset when a batch's minimum
+    // position is 0 (new sequence).
+    std::vector<std::vector<float>> shortconv_states_;
+
     // ── Layer Execution ────────────────────────────────────────────────
 
     /**

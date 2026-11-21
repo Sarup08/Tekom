@@ -2062,26 +2062,37 @@ void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& inp
     int64_t n_tokens = input.shape().dims[0];
 
     // Conv kernel: l_cache taps of width n_embd (FP32). For LFM2.5 l_cache=3.
-    // Stored innermost-first in the GGUF: shape [n_embd, l_cache] with the tap
-    // index as the outer dim → dims[0] = n_embd, dims[1] = l_cache. The conv
-    // taps are indexed [tap][channel], so a contiguous FP32 row per tap.
-    int64_t l_cache = conv_w->shape.dims[1];  // number of taps
-    if (l_cache <= 0) l_cache = 3;  // LFM2.5 default
+    // The GGUF tensor is [l_cache, n_embd] with dims[0] (the l_cache taps)
+    // innermost — the channel-major innermost-first layout every GGUF tensor
+    // uses — so element (tap j, channel d) is at offset j + d*l_cache (NOT
+    // j*n_embd+d; the taps are strided by l_cache, not contiguous rows).
+    // taps[0] is the oldest, taps[l_cache-1] the current token (causal).
+    int64_t l_cache = conv_w->shape.dims[0];  // number of taps
+    if (conv_w->shape.dims.size() != 2 || conv_w->shape.dims[1] != n_embd ||
+        l_cache < 2) {
+        throw std::runtime_error("shortconv layer " + std::to_string(layer_idx) +
+            " has unexpected conv shape (expected [l_cache>=2, n_embd=" +
+            std::to_string(n_embd) + "])");
+    }
 
     const float* conv_taps = static_cast<const float*>(conv_w->gpu_tensor.data_ptr());
-    // conv_taps is [l_cache][n_embd] row-major: tap t at conv_taps + t * n_embd.
 
     // Step 1: RMSNorm of the layer input (operator norm), then in_proj [n_tokens, 3*n_embd].
     Tensor normed = allocate_scratch({n_tokens, n_embd});
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
     float* normed_ptr = static_cast<float*>(normed.data_ptr());
     const float* attn_norm_w = static_cast<const float*>(attn_norm->gpu_tensor.data_ptr());
-    backend_->dispatch_rms_norm_with_weights(input_ptr, attn_norm_w, normed_ptr, n_tokens, n_embd);
-
     Tensor bcx = allocate_scratch({n_tokens, 3 * n_embd});
     float* bcx_ptr = static_cast<float*>(bcx.data_ptr());
-    weight_dispatcher_->dispatch_gemm(prefix + "shortconv.in_proj", normed_ptr, bcx_ptr,
-                                      n_tokens, n_embd, 3 * n_embd);
+    // The b*x / conv / gating below run on the host: one GPU island around
+    // the norm + in_proj, then a device sync (no-op on CPU).
+    backend_->begin_gpu_scope();
+    backend_->dispatch_rms_norm_with_weights(input_ptr, attn_norm_w, normed_ptr,
+                                             n_tokens, n_embd);
+    weight_dispatcher_->dispatch_gemm(prefix + "shortconv.in_proj", normed_ptr,
+                                      bcx_ptr, n_tokens, n_embd, 3 * n_embd);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
 
     // Step 2: split bcx into b (first n_embd), c (middle), x (last).
     // bx[t][d] = b[t][d] * x[t][d]
@@ -2096,24 +2107,55 @@ void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& inp
         }
     }
 
-    // Step 3: causal (right-aligned) conv, matching the LFM2.5 reference
-    // (transformers causal_conv1d_fn): conv_state[t] = (bx[t-l_cache+1..t],
-    // zeros) and conv_out[t][d] = sum_{j=0}^{l_cache-1} taps[j][d] * state[j][d]
-    // = sum_{j=0}^{l_cache-1} taps[j][d] * bx[t - (l_cache - 1 - j)][d],
-    // i.e. taps[0] hits the oldest token and taps[l_cache-1] the current one.
-    // bx[t<0] = 0.
+    // Step 3: causal (right-aligned) conv, matching the LFM2 reference
+    // (transformers causal_conv1d_fn / causal_conv1d_update):
+    // conv_out[t][d] = sum_{j=0}^{l_cache-2} taps[j][d] * state[j][d]
+    //                  + taps[l_cache-1][d] * bx[t][d],
+    // i.e. taps[0] hits the oldest row and taps[l_cache-1] the current one.
+    // The state holds the (l_cache-1) previous bx rows (oldest first) and
+    // persists ACROSS batches — HF LFM2 keeps this conv_state in the cache,
+    // so a 1-token decode still sees its l_cache-1 predecessors. Reset when
+    // this batch starts at position 0 (new sequence). Mirrors the SSM
+    // conv-tail machinery.
+    const int32_t n_steps = n_layers();
+    if (static_cast<int32_t>(shortconv_states_.size()) < n_steps) {
+        shortconv_states_.resize(static_cast<size_t>(n_steps));
+    }
+    std::vector<float>& cstate = shortconv_states_[static_cast<size_t>(layer_idx)];
+    if (cstate.empty()) {
+        cstate.assign(static_cast<size_t>((l_cache - 1) * n_embd), 0.0f);
+    }
+    const std::vector<int32_t>& positions = current_positions_;
+    int32_t min_pos = positions.empty() ? 0 : positions[0];
+    for (int32_t p : positions) min_pos = std::min(min_pos, p);
+    if (min_pos == 0) {
+        std::fill(cstate.begin(), cstate.end(), 0.0f);
+    }
+
     Tensor conv_out = allocate_scratch({n_tokens, n_embd});
     float* conv_ptr = static_cast<float*>(conv_out.data_ptr());
-    int64_t last_tap = l_cache - 1;
+    const int64_t last_tap = l_cache - 1;
     for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* bxrow = bx_ptr + t * n_embd;
+        float* crow = conv_ptr + t * n_embd;
         for (int64_t d = 0; d < n_embd; ++d) {
+            // conv_taps is channel-major: element (tap j, channel d) lives at
+            // d*l_cache + j (dims[0]=l_cache is innermost). cstate is tekom's
+            // own [l_cache-1, n_embd] row-major state, unchanged.
+            const float* tap = conv_taps + d * l_cache;
             float acc = 0.0f;
-            for (int64_t j = 0; j < l_cache; ++j) {
-                int64_t src_t = t - (last_tap - j);  // 0 for tap l_cache-1 (current)
-                if (src_t < 0 || src_t >= n_tokens) continue;
-                acc += conv_taps[j * n_embd + d] * bx_ptr[src_t * n_embd + d];
-            }
-            conv_ptr[t * n_embd + d] = acc;
+            for (int64_t j = 0; j < last_tap; ++j)
+                acc += tap[j] * cstate[static_cast<size_t>(j * n_embd + d)];
+            acc += tap[last_tap] * bxrow[d];
+            crow[d] = acc;
+        }
+        // Push this row in AFTER the conv: this token sees strictly the past.
+        if (l_cache > 1) {
+            std::memmove(cstate.data(), cstate.data() + n_embd,
+                         static_cast<size_t>((l_cache - 2) * n_embd) *
+                             sizeof(float));
+            std::memcpy(cstate.data() + (last_tap - 1) * n_embd, bxrow,
+                        static_cast<size_t>(n_embd) * sizeof(float));
         }
     }
 
@@ -2129,12 +2171,15 @@ void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& inp
 
     Tensor shortconv_out = allocate_scratch({n_tokens, n_embd});
     float* out_ptr = static_cast<float*>(shortconv_out.data_ptr());
-    weight_dispatcher_->dispatch_gemm(prefix + "shortconv.out_proj", gated_ptr, out_ptr,
-                                      n_tokens, n_embd, n_embd);
 
-    // Step 5: residual add.
+    // Step 5: out_proj + residual add — one GPU island (no host read between
+    // the two dispatches).
     float* output_ptr = static_cast<float*>(output.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "shortconv.out_proj", gated_ptr,
+                                      out_ptr, n_tokens, n_embd, n_embd);
     backend_->dispatch_add(input_ptr, out_ptr, output_ptr, n_tokens * n_embd);
+    backend_->end_gpu_scope();
 
     LOG_DEBUG("Shortconv layer %d complete (l_cache=%ld)", layer_idx, (long)l_cache);
 }
@@ -2501,9 +2546,14 @@ Tensor TransformerExecutor::apply_final_rms_norm(const Tensor& hidden_states)
     // Learned final-norm weight. GGUF names it "output_norm"; some formats use
     // "rms_norm" — try both. (The old code only looked for "rms_norm", so real
     // Llama GGUFs silently skipped the learned final-norm scale -> distorted
-    // final hidden state -> wrong logits.)
+    // final hidden state -> wrong logits.) LFM2's converter names the POST-
+    // stack RMSNorm "token_embd_norm" (HF: Lfm2Model.embedding_norm); try it
+    // third — it is only reached when the two usual names are absent, and
+    // BERT (where "token_embd_norm" is the embedding PRE-norm) never calls
+    // this function at all (its final_norm kind is None).
     const auto* norm_weight = weight_dispatcher_->get_weight("output_norm");
     if (!norm_weight) norm_weight = weight_dispatcher_->get_weight("rms_norm");
+    if (!norm_weight) norm_weight = weight_dispatcher_->get_weight("token_embd_norm");
     const float* gamma = nullptr;
     if (norm_weight) {
         // Norm vectors are F32 in real GGUFs; fail loudly on a quantized norm

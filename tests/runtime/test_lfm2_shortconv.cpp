@@ -1,12 +1,16 @@
 // Coverage:
 //   transformer_executor.cpp | execute_layer  | shortconv vs attention routing
-//   transformer_executor.cpp | execute_shortconv | 3-tap centered conv math
-//     (centered 3-tap conv is the crux of the LFM2 shortconv block; the
-//      in_proj / out_proj GEMMs reuse the already-tested dispatch_gemm)
+//   transformer_executor.cpp | execute_shortconv | causal 3-tap conv math +
+//     persistent conv state across prefill/decode (the crux of the LFM2
+//     shortconv block; the in_proj / out_proj GEMMs reuse the tested
+//     dispatch_gemm)
 //
-// The conv math is verified against a hand-computed reference: for a centered
-// 3-tap kernel [t0, t1, t2] over a token stream with zero padding,
-//     conv_out[t] = t0*x[t-1] + t1*x[t] + t2*x[t+1]   (out-of-range x = 0)
+// The block math is verified against a hand-computed reference: a causal
+// 3-tap kernel [t0, t1, t2] (t0 oldest, t2 the current token — the
+// causal_conv1d convention) over a token stream with zero padding,
+//     conv_out[t] = t0*bx[t-2] + t1*bx[t-1] + t2*bx[t]   (t < 0 = 0)
+// where bx = b*x (the gated in_proj output). The conv state persists across
+// batches (HF LFM2 keeps it in the cache) and resets at position 0.
 //
 // Run: ctest --output-on-failure
 #include "tekom/runtime/transformer_executor.h"
@@ -85,11 +89,12 @@ std::shared_ptr<llama_model> build_model() {
     model->set_weight_data(p0 + "attn_norm", {E}, norm_weight(E, seed));
     model->set_weight_data(p0 + "shortconv.in_proj", {3 * E, E}, lin_weight(3 * E, E, seed));
     model->set_weight_data(p0 + "shortconv.out_proj", {E, E}, lin_weight(E, E, seed));
-    // conv: l_cache taps × n_embd (innermost-first [n_embd, l_cache]).
+    // conv: [l_cache, n_embd] tap-major (the real LFM2 GGUF layout): tap t is
+    // the contiguous row w[t*E .. (t+1)*E].
     {
         std::vector<float> w(static_cast<size_t>(E) * 3);
         for (size_t i = 0; i < w.size(); ++i) w[i] = rng(seed);
-        model->set_weight_data(p0 + "shortconv.conv", {E, 3}, w);
+        model->set_weight_data(p0 + "shortconv.conv", {3, E}, w);
     }
     model->set_weight_data(p0 + "ffn_norm", {E}, norm_weight(E, seed));
     model->set_weight_data(p0 + "ffn_gate", {F, E}, lin_weight(F, E, seed));
@@ -197,6 +202,244 @@ TEST(shortconv_block_decode) {
     bool all_finite = true;
     for (int64_t i = 0; i < T; ++i) if (!std::isfinite(lp[i])) all_finite = false;
     CHECK(all_finite);
+}
+
+// ── Conv-math reference: a 1-layer shortconv-only model + an explicit-
+//    loop re-derivation of the whole block (the 2-layer model above is only
+//    checked for finiteness; this one pins the math). ──────────────────────
+
+// One shortconv layer + dense FFN, no attention at all.
+std::shared_ptr<llama_model> build_shortconv_model() {
+    int seed = 777;
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    model->set_weight_data("token_embd", {E, T},
+                           [&] { std::vector<float> w(static_cast<size_t>(T) * E);
+                                 for (auto& x : w) x = rng(seed); return w; }());
+    model->set_weight_data("rms_norm", {E}, norm_weight(E, seed));
+    model->set_weight_data("output", {E, T}, lin_weight(T, E, seed));
+    const std::string p = "blk.0.";
+    model->set_weight_data(p + "attn_norm", {E}, norm_weight(E, seed));
+    model->set_weight_data(p + "shortconv.in_proj", {3 * E, E}, lin_weight(3 * E, E, seed));
+    model->set_weight_data(p + "shortconv.out_proj", {E, E}, lin_weight(E, E, seed));
+    // [l_cache, n_embd] tap-major (the real LFM2 GGUF layout).
+    {
+        std::vector<float> w(static_cast<size_t>(E) * 3);
+        for (auto& x : w) x = rng(seed);
+        model->set_weight_data(p + "shortconv.conv", {3, E}, w);
+    }
+    model->set_weight_data(p + "ffn_norm", {E}, norm_weight(E, seed));
+    model->set_weight_data(p + "ffn_gate", {F, E}, lin_weight(F, E, seed));
+    model->set_weight_data(p + "ffn_up", {F, E}, lin_weight(F, E, seed));
+    model->set_weight_data(p + "ffn_down", {E, F}, lin_weight(E, F, seed));
+
+    llama_model_meta meta;
+    meta.n_layer = 1;
+    meta.n_embd = static_cast<int32_t>(E);
+    meta.n_head = 4;
+    meta.n_head_kv = 4;
+    meta.n_ff = static_cast<int32_t>(F);
+    meta.n_vocab = static_cast<int32_t>(T);
+    model->set_meta(meta);
+    return model;
+}
+
+// Full-model reference: embed -> shortconv block (causal 3-tap conv with a
+// persistent (l_cache-1)-row state, zero at the start) -> SwiGLU FFN ->
+// final RMSNorm -> head. Same weight conventions as the executor: a [N,K]
+// linear is row-major, out[n] = sum_k W[n*K+k] * x[k].
+std::vector<float> shortconv_reference(const llama_model& m,
+                                       const std::vector<uint32_t>& toks) {
+    const auto* emb = m.get_weight_data("token_embd");
+    const auto* head = m.get_weight_data("output");
+    const auto* f_norm = m.get_weight_data("rms_norm");
+    const auto* attn_norm = m.get_weight_data("blk.0.attn_norm");
+    const auto* in_proj = m.get_weight_data("blk.0.shortconv.in_proj");
+    const auto* conv_w = m.get_weight_data("blk.0.shortconv.conv");
+    const auto* out_proj = m.get_weight_data("blk.0.shortconv.out_proj");
+    const auto* ffn_norm = m.get_weight_data("blk.0.ffn_norm");
+    const auto* gate = m.get_weight_data("blk.0.ffn_gate");
+    const auto* up = m.get_weight_data("blk.0.ffn_up");
+    const auto* down = m.get_weight_data("blk.0.ffn_down");
+    if (!emb || !head || !f_norm || !attn_norm || !in_proj || !conv_w ||
+        !out_proj || !ffn_norm || !gate || !up || !down) {
+        throw std::runtime_error("reference: missing weight data");
+    }
+    const float kEps = 1e-6f;  // llama_model_meta default
+
+    std::vector<float> state(static_cast<size_t>(2 * E), 0.0f);  // oldest first
+    std::vector<float> logits(static_cast<size_t>(toks.size()) *
+                              static_cast<size_t>(T));
+    for (size_t t = 0; t < toks.size(); ++t) {
+        float x[E];
+        for (int d = 0; d < E; ++d)
+            x[d] = emb->data()[static_cast<size_t>(toks[t]) *
+                               static_cast<size_t>(E) + static_cast<size_t>(d)];
+
+        // Shortconv sublayer: h = x + out_proj(c * conv(b * in_proj(rms(x))))
+        float h[E];
+        {
+            double ss = 0.0;
+            for (int d = 0; d < E; ++d)
+                ss += static_cast<double>(x[d]) * static_cast<double>(x[d]);
+            const float inv = 1.0f / std::sqrt(static_cast<float>(ss / E) + kEps);
+            for (int d = 0; d < E; ++d)
+                h[d] = x[d] * inv * attn_norm->data()[d];
+        }
+        float p[3 * E];
+        for (int n = 0; n < 3 * E; ++n) {
+            float acc = 0.0f;
+            for (int d = 0; d < E; ++d)
+                acc += in_proj->data()[static_cast<size_t>(n * E + d)] * h[d];
+            p[n] = acc;
+        }
+        const float* b = p;
+        const float* c = p + E;
+        const float* xr = p + 2 * E;
+        float bx[E];
+        for (int d = 0; d < E; ++d) bx[d] = b[d] * xr[d];
+        // Causal 3-tap: taps[0] oldest ... taps[2] current; state holds the
+        // two previous rows (zero before the batch), pushed AFTER the conv.
+        float conv[E];
+        for (int d = 0; d < E; ++d) {
+            float acc = conv_w->data()[d] * state[static_cast<size_t>(d)] +
+                        conv_w->data()[E + d] * state[static_cast<size_t>(E + d)];
+            acc += conv_w->data()[2 * E + d] * bx[d];
+            conv[d] = acc;
+        }
+        std::memcpy(state.data() + 0, state.data() + E,
+                    static_cast<size_t>(E) * sizeof(float));
+        std::memcpy(state.data() + E, bx, static_cast<size_t>(E) * sizeof(float));
+        for (int d = 0; d < E; ++d) {
+            float acc = 0.0f;
+            for (int e = 0; e < E; ++e)
+                acc += out_proj->data()[static_cast<size_t>(d * E + e)] *
+                       c[e] * conv[e];
+            x[d] += acc;
+        }
+
+        // Dense SwiGLU FFN sublayer.
+        float h2[E];
+        {
+            double ss = 0.0;
+            for (int d = 0; d < E; ++d)
+                ss += static_cast<double>(x[d]) * static_cast<double>(x[d]);
+            const float inv = 1.0f / std::sqrt(static_cast<float>(ss / E) + kEps);
+            for (int d = 0; d < E; ++d)
+                h2[d] = x[d] * inv * ffn_norm->data()[d];
+        }
+        float mm[F];
+        for (int i = 0; i < F; ++i) {
+            float ag = 0.0f, au = 0.0f;
+            for (int d = 0; d < E; ++d) {
+                ag += gate->data()[static_cast<size_t>(i * E + d)] * h2[d];
+                au += up->data()[static_cast<size_t>(i * E + d)] * h2[d];
+            }
+            const float s = ag / (1.0f + std::exp(-ag));
+            mm[i] = s * au;
+        }
+        for (int d = 0; d < E; ++d) {
+            float acc = 0.0f;
+            for (int i = 0; i < F; ++i)
+                acc += down->data()[static_cast<size_t>(d * F + i)] * mm[i];
+            x[d] += acc;
+        }
+
+        // Final RMSNorm + head (all scale knobs at their 1.0/1e-6 defaults).
+        float fin[E];
+        {
+            double ss = 0.0;
+            for (int d = 0; d < E; ++d)
+                ss += static_cast<double>(x[d]) * static_cast<double>(x[d]);
+            const float inv = 1.0f / std::sqrt(static_cast<float>(ss / E) + kEps);
+            for (int d = 0; d < E; ++d)
+                fin[d] = x[d] * inv * f_norm->data()[d];
+        }
+        for (int v = 0; v < T; ++v) {
+            float acc = 0.0f;
+            for (int d = 0; d < E; ++d)
+                acc += fin[d] * head->data()[static_cast<size_t>(v * E + d)];
+            logits[static_cast<size_t>(t) * static_cast<size_t>(T) +
+                   static_cast<size_t>(v)] = acc;
+        }
+    }
+    return logits;
+}
+
+// ── Test: the block matches the hand-computed reference ──────────────────
+TEST(shortconv_matches_reference) {
+    auto model = build_shortconv_model();
+    const std::vector<uint32_t> toks = {0, 1, 2, 4, 3};
+    auto exec = make_executor(*model);
+    CHECK(exec->is_shortconv_layer(0));
+
+    llama_batch b = llama_batch::init(static_cast<int32_t>(toks.size()), 1);
+    for (size_t i = 0; i < toks.size(); ++i)
+        b.add_token(toks[i], static_cast<int32_t>(i), 0, true);
+    auto logits = exec->prefill(b);
+    CHECK(logits.shape().dims[0] == static_cast<int64_t>(toks.size()));
+    CHECK(logits.shape().dims[1] == T);
+
+    auto want = shortconv_reference(*model, toks);
+    const float* lp = static_cast<const float*>(logits.data_ptr());
+    double max_err = 0.0;
+    for (size_t i = 0; i < want.size(); ++i)
+        max_err = std::max(max_err, std::abs(static_cast<double>(lp[i]) -
+                                             static_cast<double>(want[i])));
+    std::cout << "  shortconv vs reference max err: " << max_err << std::endl;
+    CHECK(max_err < 1e-4);
+}
+
+// ── Decode-after-prefill: the persistent conv state round trip ───────────
+TEST(shortconv_decode_continues_prefill) {
+    auto model = build_shortconv_model();
+
+    // Leg A: prefill all three at once; take the LAST row (position 2).
+    {
+        auto execA = make_executor(*model);
+        llama_batch b = llama_batch::init(3, 1);
+        for (int t = 0; t < 3; ++t) b.add_token(static_cast<uint32_t>(t + 1), t, 0, true);
+        auto full = execA->prefill(b);
+        const float* rowA =
+            static_cast<const float*>(full.data_ptr()) +
+            2 * T;  // last of the 3 rows
+
+        // Leg B: prefill two, decode the third (conv state must carry over).
+        auto execB = make_executor(*model);
+        llama_batch p2 = llama_batch::init(2, 1);
+        p2.add_token(1, 0, 0, true);
+        p2.add_token(2, 1, 0, true);
+        execB->prefill(p2);
+        llama_batch db = llama_batch::init(1, 1);
+        db.add_token(3, 2, 0, true);
+        auto rowBt = execB->decode(db);
+        const float* rowB = static_cast<const float*>(rowBt.data_ptr());
+
+        double max_err = 0.0;
+        for (int v = 0; v < T; ++v)
+            max_err = std::max(max_err,
+                               std::abs(static_cast<double>(rowB[v]) -
+                                        static_cast<double>(rowA[v])));
+        std::cout << "  decode-after-prefill max err: " << max_err << std::endl;
+        // M==1 GEMV vs M>1 matmul accumulate differently — tight, not exact.
+        CHECK(max_err < 1e-5);
+    }
+
+    // A fresh prefill at position 0 starts from ZERO conv state: token 3
+    // alone matches the single-token reference.
+    {
+        auto execC = make_executor(*model);
+        llama_batch b = llama_batch::init(1, 1);
+        b.add_token(3, 0, 0, true);
+        auto solo = execC->prefill(b);
+        auto want = shortconv_reference(*model, {3});
+        const float* sp = static_cast<const float*>(solo.data_ptr());
+        double max_err = 0.0;
+        for (int v = 0; v < T; ++v)
+            max_err = std::max(max_err, std::abs(static_cast<double>(sp[v]) -
+                                                 static_cast<double>(
+                                                     want[static_cast<size_t>(v)])));
+        CHECK(max_err < 1e-4);
+    }
 }
 
 TEST_MAIN();

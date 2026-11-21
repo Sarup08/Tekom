@@ -374,12 +374,13 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
             }
             if (any && mx > 0 && mx != last) {
                 // Mixed values: not all blocks are identical.  We take the
-                // max so the KV cache is sized for the largest block; blocks
-                // with fewer KV heads (or zero, i.e. SSM-only) will produce
-                // degraded output.
+                // max so the KV cache is sized for the largest attention
+                // block; blocks with fewer KV heads (or zero — no attention
+                // at all, e.g. LFM2 shortconv blocks) allocate fewer/no KV
+                // rows, so the scalarization is a ceiling, not a floor.
                 std::cerr << "[llama_model] WARNING: per-block array " << s
                           << " scalarized to max=" << mx
-                          << " (per-block GQA / SSM not fully supported)\n";
+                          << " (per-block GQA not fully supported)\n";
             }
             return any ? mx : def;
         }

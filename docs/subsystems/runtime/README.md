@@ -164,6 +164,27 @@ standard `execute_ffn`/MoE path):
    (granitehybrid 0.22): `synchronize()` + host scale, then a GPU-island
    residual add.
 
+**`execute_shortconv`** (LFM2 — the shortconv block REPLACES attention in the
+block's layers; the block's FFN is the standard `execute_ffn` path):
+1. Stage norm (the block's `attn_norm`) in a GPU island with the
+   `shortconv.in_proj` GEMM → `[M, 3·n_embd]` laid out `b | c | x`, then
+   `synchronize()` — the elementwise + conv below run on the host.
+2. Host: `bx = b·x` elementwise, then a causal width-`l_cache` conv (LFM2.5:
+   3) with the GGUF's kernel. The GGUF tensor's dims are `[l_cache, n_embd]`
+   but `l_cache` is INNERMOST (channel-major, like every GGUF tensor) — element
+   (tap j, channel d) lives at offset `j + d*l_cache`, NOT `j*n_embd+d`. A
+   transpose here (reading taps as contiguous rows) scrambles every tap across
+   all shortconv layers and breaks the whole forward pass — this was the Q4
+   LFM2 bug. taps[0] is oldest, taps[l_cache−1] the current token (the
+   causal_conv1d convention), against a persistent state of the (l_cache−1)
+   previous `bx` rows (zero at position 0; the current row is pushed AFTER the
+   conv, so the token sees strictly the past). The state is executor-global per
+   shortconv layer, persists ACROSS batches and resets when a batch starts at
+   position 0 — HF LFM2 keeps this conv_state in the cache
+   (`causal_conv1d_update`), so a 1-token decode still sees its l_cache−1
+   predecessors. Then the gate: `c·conv_out`.
+3. GPU island: `shortconv.out_proj` GEMM + residual add.
+
 **`execute_mla`** (M6, DeepSeek-V2 latent attention — the block's FFN is the
 standard `execute_ffn`/MoE path):
 1. Stage norm (same `apply_stage_norm` path as `execute_attention`).
