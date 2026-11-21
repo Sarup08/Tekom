@@ -78,7 +78,9 @@ std::unique_ptr<IRGraph> ModelLoader::load(const std::string& filepath,
         auto graph = OnnxParser::parse(resolved_path);
         return std::make_unique<IRGraph>(std::move(graph));
     } else if (format == ".gguf") {
-        auto graph = GgufParser::parse(resolved_path);
+        // Split models: merge the shard set into one graph (a single file
+        // resolves to itself — GgufParser::resolve_shards).
+        auto graph = GgufParser::parse_shards(resolved_path);
         return std::make_unique<IRGraph>(std::move(graph));
     } else if (format == ".safetensors" || format == ".pt") {
         auto graph = SafetensorsParser::parse(resolved_path);

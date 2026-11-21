@@ -58,14 +58,23 @@ void llama_model::parse_gguf() {
     // The GGUF parser stores every metadata value (scalars as formatted
     // strings, strings verbatim, arrays as JSON-like lists) so both the arch
     // name and numeric hyperparameters survive (F8a).
-    auto gguf_meta = GgufParser::get_metadata(config_.model_path);
+    //
+    // Split models ship as a shard set: shard 1 carries the metadata (often
+    // metadata-only, 0 tensors), each later shard lists only its own tensors
+    // (see GgufParser::resolve_shards). Single files resolve to themselves,
+    // so this is one code path for both. Any shard of the set is a valid
+    // entry point.
+    const std::vector<std::string> shards = GgufParser::resolve_shards(config_.model_path);
+    std::map<std::string, std::string> gguf_meta = GgufParser::get_metadata(shards.front());
+    for (size_t s = 1; s < shards.size(); ++s) {
+        for (auto& [key, value] : GgufParser::get_metadata(shards[s])) {
+            gguf_meta.emplace(key, value);  // shard 1 wins on conflicts
+        }
+    }
     extract_metadata(gguf_meta);
 
-    auto tensor_names = GgufParser::list_tensors(config_.model_path);
-    tensor_names_ = tensor_names;
-
-    // Parse full GGUF for tensor data
-    auto ir_graph = GgufParser::parse(config_.model_path);
+    // Parse full GGUF for tensor data (all shards merged, file order kept)
+    auto ir_graph = GgufParser::parse_shards(config_.model_path);
     for (auto& layer : ir_graph.layers) {
         llama_tensor_info info;
         info.name = layer.name;
@@ -76,6 +85,7 @@ void llama_model::parse_gguf() {
         info.dequantized_dtype = DType::FLOAT32;
         tensor_infos_[layer.name] = info;
         weight_data_[layer.name] = std::move(layer.weight_data);
+        tensor_names_.push_back(layer.name);
     }
 
     // Derive n_vocab / n_embd from the embedding tensor when metadata omits
@@ -607,7 +617,10 @@ bool llama_model::load_tokenizer(const std::string& model_path) {
             model_path.compare(model_path.size() - 5, 5, ".gguf") == 0;
         if (is_gguf) {
             try {
-                tokenizer_ = Tokenizer::from_gguf_file(model_path);
+                // A split model's embedded tokenizer lives in shard 1 (the
+                // metadata shard); resolve_shards is a no-op for single files.
+                const auto shards = GgufParser::resolve_shards(model_path);
+                tokenizer_ = Tokenizer::from_gguf_file(shards.front());
                 tokenizer_vocab_size_ =
                     static_cast<int32_t>(tokenizer_->vocab_size());
                 std::cout << "[llama_model] No tokenizer sidecar; using "

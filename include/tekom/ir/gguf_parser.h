@@ -30,6 +30,31 @@ public:
     static IRGraph parse(const std::string& filepath);
 
     /**
+     * @brief Resolve a (possibly sharded) GGUF path to its full shard set.
+     *
+     * A split model ships as sibling files `<prefix>-<NNNNN>-of-<NNNNN>.gguf`
+     * (zero-padded index/total): shard 1 carries the metadata (often as a
+     * metadata-only file with 0 tensors) and each later shard lists only its
+     * own tensors — every shard parses standalone. Returns all shards in index
+     * order; a path that does not match the split naming (or whose index is
+     * outside 1..total) resolves to the single file itself.
+     *
+     * @throws std::runtime_error if a sibling shard is missing
+     */
+    static std::vector<std::string> resolve_shards(const std::string& filepath);
+
+    /**
+     * @brief Parse a (possibly sharded) GGUF model into one merged IRGraph.
+     *
+     * Merges the shards from resolve_shards: shape bindings from the first
+     * shard (later shards fill missing keys only), tensors concatenated in
+     * shard order (file order within a shard). A tensor name present in more
+     * than one shard is an error. `outputs` is the last tensor in the merged
+     * order (the logits convention).
+     */
+    static IRGraph parse_shards(const std::string& filepath);
+
+    /**
      * @brief Get model metadata after parsing.
      */
     static std::map<std::string, std::string> get_metadata(const std::string& filepath);

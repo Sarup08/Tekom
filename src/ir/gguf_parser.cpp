@@ -5,6 +5,8 @@
 #include <iostream>
 #include <cstring>
 #include <algorithm>
+#include <cctype>
+#include <filesystem>
 #include <stdexcept>
 
 #include <sys/mman.h>
@@ -660,6 +662,76 @@ std::vector<float> GgufParser::dequantize(const uint8_t* data, size_t /*size*/,
     }
 
     return result;
+}
+
+std::vector<std::string> GgufParser::resolve_shards(const std::string& filepath) {
+    // Split naming: `<prefix>-<idx>-of-<total>.gguf`, zero-padded idx/total.
+    // Anything that does not match resolves to the single file (unchanged).
+    const std::string EXT = ".gguf";
+    const std::string SEP = "-of-";
+    const size_t ext_pos = filepath.rfind(EXT);
+    if (ext_pos != filepath.size() - EXT.size()) return {filepath};
+    const size_t of_pos = filepath.rfind(SEP, ext_pos);
+    if (of_pos == std::string::npos) return {filepath};
+    const size_t total_start = of_pos + SEP.size();
+    // 9 digits is a generous shard-count cap; longer runs are not shard names.
+    if (ext_pos - total_start == 0 || ext_pos - total_start > 9) return {filepath};
+    for (size_t i = total_start; i < ext_pos; ++i) {
+        if (!std::isdigit(static_cast<unsigned char>(filepath[i]))) return {filepath};
+    }
+    const unsigned long total = std::stoul(filepath.substr(total_start, ext_pos - total_start));
+    size_t idx_start = of_pos;
+    while (idx_start > 0 && of_pos - idx_start < 9 &&
+           std::isdigit(static_cast<unsigned char>(filepath[idx_start - 1]))) {
+        --idx_start;
+    }
+    if (idx_start == of_pos) return {filepath};
+    const unsigned long idx = std::stoul(filepath.substr(idx_start, of_pos - idx_start));
+    if (idx < 1 || idx > total) return {filepath};
+
+    const std::string dir_prefix = filepath.substr(0, idx_start);
+    const size_t width = of_pos - idx_start;
+    const std::string total_str = filepath.substr(total_start, ext_pos - total_start);
+    std::vector<std::string> shards;
+    for (unsigned long i = 1; i <= total; ++i) {
+        const std::string num = std::to_string(i);
+        if (num.size() > width) return {filepath};  // inconsistent padding: not a set
+        shards.push_back(dir_prefix + std::string(width - num.size(), '0') + num +
+                         SEP + total_str + ".gguf");
+    }
+    for (const auto& shard : shards) {
+        if (!std::filesystem::exists(shard)) {
+            throw std::runtime_error("GGUF shard set incomplete: " + shard +
+                " is missing (referenced by " + filepath + ")");
+        }
+    }
+    return shards;
+}
+
+IRGraph GgufParser::parse_shards(const std::string& filepath) {
+    const std::vector<std::string> shards = resolve_shards(filepath);
+    IRGraph graph = parse(shards.front());
+    for (size_t s = 1; s < shards.size(); ++s) {
+        IRGraph shard = parse(shards[s]);
+        for (auto& [key, value] : shard.shape_bindings) {
+            graph.shape_bindings.emplace(key, value);  // first shard wins
+        }
+        for (auto& layer : shard.layers) {
+            const bool dup = std::any_of(graph.layers.begin(), graph.layers.end(),
+                [&](const IRLayer& l) { return l.name == layer.name; });
+            if (dup) {
+                throw std::runtime_error("GGUF: tensor '" + layer.name +
+                    "' is present in more than one shard");
+            }
+            graph.layers.push_back(std::move(layer));
+        }
+    }
+    // Logits convention: the last tensor in the merged (shard, then file) order.
+    if (!graph.layers.empty()) {
+        graph.outputs.clear();
+        graph.outputs.push_back(graph.layers.back().name);
+    }
+    return graph;
 }
 
 } // namespace tekom

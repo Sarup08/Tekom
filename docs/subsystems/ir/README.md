@@ -75,6 +75,17 @@ Q3_K, Q4_K,
    Q1_0. Output is set to
    the last
   tensor (logits).
+  **Split files:** a model larger than one file ships as sibling shards
+  `<prefix>-<NNNNN>-of-<NNNNN>.gguf`; shard 1 carries the metadata (often
+  metadata-only, 0 tensors) and each later shard lists only its own tensors —
+  every shard parses standalone. `GgufParser::resolve_shards(path)` resolves a
+  shard (or a single file — returned as-is) to the full set in index order and
+  fails loudly when a sibling is missing; `GgufParser::parse_shards(path)`
+  merges the set into one graph (tensors concatenated in shard order, first
+  shard wins on metadata keys, duplicate tensor names throw). `llama_model::load`
+  and `ModelLoader::load` both go through it, so any shard of the set is a valid
+  entry point; the embedded-tokenizer fallback reads shard 1. Pinned by
+  `tests/parser/test_gguf_shards.cpp`.
   **Enum values are aligned to the reference implementation** (real types carry the GGUF tensor-type codes;
   tekom-proprietary Q1_0_LEGACY/Q2_0_LEGACY/Q2_1/Q3_0/Q3_1/Q6_0 and IQ8_S/FP8_E4M3/FP8_E5M2 sit at
   100+ to avoid colliding with the reference implementation's legacy/float slots).

@@ -245,6 +245,7 @@ tekom/
 │   │   ├── test_gguf_debug.cpp        # GGUF debug test
 │   │   ├── test_gguf_min.cpp          # minimal GGUF test
 │   │   ├── test_gguf_parser.cpp       # GGUF parser test
+│   │   ├── test_gguf_shards.cpp       # split GGUF: resolve_shards/parse_shards + llama_model e2e
 │   │   ├── test_gguf_simple.cpp       # simple GGUF test
 │   │   ├── test_gguf_stderr.cpp       # GGUF stderr behavior
 │   │   └── test_json_parser.cpp       # JSON parser test
