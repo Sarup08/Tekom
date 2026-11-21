@@ -1036,6 +1036,35 @@ void TransformerExecutor::run_flash_with_cache(
                 scatter = true;
             }
 
+            if (n_s == 1 && n_groups == 1 &&
+                backend_->capabilities().paged_attention_cache &&
+                kv_cache_->cache_quant_type() == QuantType::FP32 &&
+                head_dim <= 128 &&
+                positions[tok[0]] >= 0 &&
+                kv_cache_->block_table_entry(slot, 0) >= 0 &&
+                seq_k_s == static_cast<int64_t>(all_positions_s.size()) &&
+                seq_k_s == positions[tok[0]] + 1) {
+                // Q2 decode fast path: one query token sitting exactly at the
+                // tail of a dense cached prefix — the cache holds 0..pos, so
+                // attending to every cached token IS the causal attention and
+                // the paged kernel reads the FP32 pool directly (no staging,
+                // no dequant copy), following the block tables. Any condition
+                // missing (prefill, gaps, quant cache, multi-group) falls
+                // through to the staged paths byte-identically.
+                int32_t ctx = static_cast<int32_t>(seq_k_s);
+                backend_->dispatch_paged_attention_cache(
+                    q_group,
+                    kv_cache_->key_pool(), kv_cache_->value_pool(),
+                    out_group,
+                    kv_cache_->block_table(slot), kv_cache_->block_offset_table(slot),
+                    &ctx,
+                    1, n_heads, n_kv_heads,
+                    head_dim, kv_cache_->block_size(), kv_cache_->table_tokens(),
+                    kv_cache_->n_layer(), layer_idx, kv_cache_->pool_blocks(),
+                    attention_scale(layer_idx));
+                continue;
+            }
+
             if (backend_->capabilities().flash_attention_quant) {
                 // D3: keep K/V in cache-type storage through the attention
                 // kernel. Stage ONE compact raw buffer — [seq_k, n_kv_heads,

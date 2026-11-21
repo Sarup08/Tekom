@@ -157,6 +157,19 @@ public:
         float scale);
 
     /**
+     * @brief Decode paged attention over the KV view's contiguous FP32 pools.
+     *        See IBackend::dispatch_paged_attention_cache for the contract.
+     */
+    void dispatch_paged_attention_cache(
+        const float* q, const uint8_t* k_pool, const uint8_t* v_pool, float* out,
+        const int32_t* block_tables, const int32_t* block_offsets,
+        const int32_t* context_lens,
+        int64_t n_slots, int64_t n_heads, int64_t n_kv_heads,
+        int64_t head_dim, int64_t block_size, int64_t max_tokens,
+        int64_t n_layers, int64_t layer, int64_t pool_blocks,
+        float scale);
+
+    /**
      * @brief Dispatch Fused RMSNorm + GEMV to Metal GPU.
      */
     void dispatch_fused_rms_norm_gemv(

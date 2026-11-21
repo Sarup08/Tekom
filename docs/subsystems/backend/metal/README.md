@@ -76,11 +76,12 @@ of `metal_backend.mm` (the IQ-family sources prepend a shared `IQ_PROLOG`). Each
 compiled at runtime with `[device newLibraryWithSource:options:error:]` and the
 resulting `MTLComputePipelineState` is cached in `pipeline_cache_`.
 
-- `initialize_hardware()` iterates a table of all 36 kernels
+- `initialize_hardware()` iterates a table of all 37 kernels
   (add, mul, fill, matmul, rms_norm, rms_norm_with_weights, swiglu, yarn_rope,
   gemv_q4_0/q8_0/fp8, gemv_q4_0_raw/gemv_q8_0_raw, gemv_q2_k/q3_k/q4_k/q5_k/q6_k/q8_k,
   gemv_q4_1/q5_0/q5_1/q8_1, gemv_iq2xxs/iq2xs/iq2s/iq3xxs/iq3s/iq1s/iq1m/iq4nl/iq4xs,
-  flash_attention_v2, paged_attention_v1, fused_rms_norm_gemv, fused_add_swiglu)
+  flash_attention_v2, paged_attention_v1, paged_attention_v2, fused_rms_norm_gemv,
+  fused_add_swiglu)
   and calls `compile_pipeline(source, function, key)` for each. Compilation is
   independent per kernel: a failure logs the MSL compiler message to stderr and
   leaves the key out of `pipeline_cache_`, so the affected dispatch warns per call
@@ -265,6 +266,7 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 | FlashAttention-2 | `flash_attention_v2` |
 | FlashAttention-2, quantized KV (D3) | `flash_attention_quant` |
 | Paged Attention | `paged_attention_v1` |
+| Paged Attention (decode over the KV view's pools, Q2) | `paged_attention_v2` |
 | Fused RMS-Norm + GEMV | `fused_rms_norm_gemv` |
 | Fused Add + SwiGLU | `fused_add_swiglu` |
 | Elementwise add / mul / fill | `add_kernel` / `mul_kernel` / `fill_kernel` |
@@ -307,6 +309,27 @@ dequant fallback).
   logical-position causal mask. Pinned bit-exact against `flash_attention_v2`
   (and within 1e-6 of the CPU quantized dispatch) by
   `runtime_test_quantized_flash_attention`.
+- `paged_attention_v2` (Q2) is the DECODE fast path: one query token per slot
+  at the tail of its context, reading K/V directly from the
+  `llama_kv_cache_view`'s contiguous FP32 pools (block b at
+  `b * n_layers * n_kv_heads * head_dim * block_size`, (offset, layer) at
+  `(offset * n_layers + layer) * n_kv_heads * head_dim`), following the
+  per-token block/offset tables so it stays correct across defrag and shared
+  blocks. The cache holds exactly the causal prefix, so it attends to every
+  cached token with NO mask (a gap — table entry -1 — stops the scan). GQA by
+  division, online softmax with both exponents relative to the running max
+  (raw `exp(score)` overflows at score > ~88 and loses significance well
+  before that in fp32). FP32 cache and `head_dim <= 128` only; 32 lanes per
+  (slot, head) threadgroup, dispatched via `dispatchThreadgroups`
+  (`dispatchThreads` would silently dispatch nothing when `n_slots < 32`).
+  Advertised via `capabilities().paged_attention_cache`; the executor routes
+  to it for single-group single-token steps with a dense FP32 prefix (see
+  `runtime/README.md`). Pinned by `backend_test_paged_attention_cache`
+  (GQA 8:2 multi-block, MHA partial block, empty ctx, gap semantics,
+  realistic N(0,1) magnitudes, multi-slot) against a CPU reference.
+  `paged_attention_v1` is dead (never routed, and its score loop reads
+  uninitialized thread-local memory) — kept only for the CUDA interface
+  mirror.
 
 ## Integration
 

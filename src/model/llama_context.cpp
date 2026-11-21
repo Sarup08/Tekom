@@ -66,15 +66,17 @@ llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
 }
 
 void llama_kv_cache_view::push_free_block() {
-    size_t per_block = kv_bytes_per_block();
+    const size_t per_block = kv_bytes_per_block();
     auto block = std::make_shared<llama_kv_block>();
-    block->key.assign(per_block, 0);
-    block->value.assign(per_block, 0);
     // Start in the free pool: mark freed so used_blocks() counts it as
     // available. alloc_block() clears the flag when a block is assigned.
     block->freed = true;
     block->ref_count = 0;
     blocks_.push_back(std::move(block));
+    // Grow the contiguous pools by one block (resize zero-fills the new tail —
+    // the historical per-block zeroing).
+    k_pool_.resize(k_pool_.size() + per_block, 0);
+    v_pool_.resize(v_pool_.size() + per_block, 0);
     free_list_.push_back(static_cast<int32_t>(blocks_.size() - 1));
 }
 
@@ -130,11 +132,11 @@ void llama_kv_cache_view::free_block(int32_t block_idx) {
     if (blocks_[static_cast<size_t>(block_idx)]->ref_count <= 0) return;
 
     if (blocks_[static_cast<size_t>(block_idx)]->ref_count == 1) {
-        // Zero out the block data
-        std::fill(blocks_[static_cast<size_t>(block_idx)]->key.begin(),
-                  blocks_[static_cast<size_t>(block_idx)]->key.end(), 0.0f);
-        std::fill(blocks_[static_cast<size_t>(block_idx)]->value.begin(),
-                  blocks_[static_cast<size_t>(block_idx)]->value.end(), 0.0f);
+        // Zero out the block data (its pool slice)
+        const size_t per_block = kv_bytes_per_block();
+        const size_t base = static_cast<size_t>(block_idx) * per_block;
+        std::fill(k_pool_.begin() + base, k_pool_.begin() + base + per_block, 0);
+        std::fill(v_pool_.begin() + base, v_pool_.begin() + base + per_block, 0);
         blocks_[static_cast<size_t>(block_idx)]->freed = true;
         free_list_.push_back(block_idx);
     } else {
@@ -191,12 +193,11 @@ void llama_kv_cache_view::set_cache_type(const std::string& type) {
     }
     cache_quant_type_ = q;
     cache_type_name_ = type;
-    // Re-lay-out every block's storage for the new type.
-    size_t per_block = kv_bytes_per_block();  // throws if head_dim is incompatible
-    for (auto& block : blocks_) {
-        block->key.assign(per_block, 0);
-        block->value.assign(per_block, 0);
-    }
+    // Re-lay-out the pool storage for the new type (same re-zero as the old
+    // per-block re-assign, over the contiguous pools).
+    const size_t per_block = kv_bytes_per_block();  // throws if head_dim is incompatible
+    k_pool_.assign(blocks_.size() * per_block, 0);
+    v_pool_.assign(blocks_.size() * per_block, 0);
 }
 
 void llama_kv_cache_view::store_key(int32_t slot, int32_t token_idx, int32_t layer, const float* src) {
@@ -207,7 +208,8 @@ void llama_kv_cache_view::store_key(int32_t slot, int32_t token_idx, int32_t lay
     const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
     const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
     QuantLayout layout = quant_layout(cache_quant_type_);
-    uint8_t* dst = blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->key.data() +
+    uint8_t* dst = k_pool_.data() +
+                   static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
                    kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
@@ -232,7 +234,8 @@ void llama_kv_cache_view::store_value(int32_t slot, int32_t token_idx, int32_t l
     const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
     const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
     QuantLayout layout = quant_layout(cache_quant_type_);
-    uint8_t* dst = blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->value.data() +
+    uint8_t* dst = v_pool_.data() +
+                   static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
                    kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
@@ -254,7 +257,8 @@ bool llama_kv_cache_view::load_key(int32_t slot, int32_t token_idx, int32_t laye
     const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
     const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
     QuantLayout layout = quant_layout(cache_quant_type_);
-    const uint8_t* src = blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->key.data() +
+    const uint8_t* src = k_pool_.data() +
+                         static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
                          kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
@@ -276,7 +280,8 @@ bool llama_kv_cache_view::load_value(int32_t slot, int32_t token_idx, int32_t la
     const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
     const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
     QuantLayout layout = quant_layout(cache_quant_type_);
-    const uint8_t* src = blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->value.data() +
+    const uint8_t* src = v_pool_.data() +
+                         static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
                          kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
@@ -297,7 +302,8 @@ const uint8_t* llama_kv_cache_view::raw_key_row(int32_t slot, int32_t token_idx,
     if (!kv_ptr_in_range(slot, token_idx, layer)) return nullptr;  // sparse prefix: no entry
     const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
     const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
-    return blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->key.data() +
+    return k_pool_.data() +
+           static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
            kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
 }
 
@@ -305,7 +311,8 @@ const uint8_t* llama_kv_cache_view::raw_value_row(int32_t slot, int32_t token_id
     if (!kv_ptr_in_range(slot, token_idx, layer)) return nullptr;  // sparse prefix: no entry
     const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
     const std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
-    return blocks_[static_cast<size_t>(table[static_cast<size_t>(token_idx)])]->value.data() +
+    return v_pool_.data() +
+           static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
            kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
 }
 
@@ -349,9 +356,9 @@ size_t llama_kv_cache_view::memory_total_bytes() const {
 }
 
 void llama_kv_cache_view::clear() {
+    std::fill(k_pool_.begin(), k_pool_.end(), 0);
+    std::fill(v_pool_.begin(), v_pool_.end(), 0);
     for (auto& block : blocks_) {
-        std::fill(block->key.begin(), block->key.end(), 0.0f);
-        std::fill(block->value.begin(), block->value.end(), 0.0f);
         block->freed = true;
         block->ref_count = 1;
     }
@@ -378,15 +385,21 @@ bool llama_kv_cache_view::defrag(float threshold) {
     for (int32_t read_pos = 0; read_pos < n_blocks; ++read_pos) {
         if (!blocks_[static_cast<size_t>(read_pos)]->freed) {
             if (write_pos != read_pos) {
+                // Move the block's data: pool slice memcpy (the pools are
+                // block-indexed, so the slot identity moves with the data).
+                const size_t per_block = kv_bytes_per_block();
+                const size_t w = static_cast<size_t>(write_pos) * per_block;
+                const size_t r = static_cast<size_t>(read_pos) * per_block;
+                std::memcpy(k_pool_.data() + w, k_pool_.data() + r, per_block);
+                std::memcpy(v_pool_.data() + w, v_pool_.data() + r, per_block);
                 blocks_[static_cast<size_t>(write_pos)] = blocks_[static_cast<size_t>(read_pos)];
                 blocks_[static_cast<size_t>(write_pos)]->freed = false;
-                // Re-size the vacated slot: a later alloc + store writes
-                // kv_bytes_per_block() bytes into it (empty storage would
-                // overflow the vector).
+                // Fresh metadata for the vacated slot; zero its pool slice (a
+                // later alloc + store assumes a clean, zeroed block).
                 blocks_[static_cast<size_t>(read_pos)] = std::make_shared<llama_kv_block>();
-                blocks_[static_cast<size_t>(read_pos)]->key.assign(kv_bytes_per_block(), 0);
-                blocks_[static_cast<size_t>(read_pos)]->value.assign(kv_bytes_per_block(), 0);
                 blocks_[static_cast<size_t>(read_pos)]->freed = true;
+                std::fill(k_pool_.begin() + r, k_pool_.begin() + r + per_block, 0);
+                std::fill(v_pool_.begin() + r, v_pool_.begin() + r + per_block, 0);
                 remap[static_cast<size_t>(read_pos)] = write_pos;
             }
             write_pos++;

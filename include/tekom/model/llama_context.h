@@ -180,14 +180,17 @@ private:
 };
 
 /**
- * @brief KV cache block — a page of tokens in the paged KV cache.
+ * @brief KV cache block — metadata for one page of tokens in the paged KV
+ *        cache.
+ *
+ * Storage is NOT per block: the view owns one contiguous key pool and one
+ * value pool (kv_bytes_per_block() bytes per block, at index *
+ * kv_bytes_per_block() into the pool). Contiguity is what lets the Metal
+ * paged-attention kernel bind a single device buffer spanning every block;
+ * the per-block vectors that lived here were scattered allocations the GPU
+ * could not address directly.
  */
 struct llama_kv_block {
-    // Raw storage in the cache type (f32/f16/bf16/q8_0/q4_0/q5_0/q4_1/q5_1).
-    // Per token, per layer: n_head_kv rows of head_dim elements, packed per
-    // llama_kv_cache_view::kv_bytes_per_token_layer().
-    std::vector<uint8_t> key;
-    std::vector<uint8_t> value;
     bool freed = false;
     int32_t ref_count = 1;
 };
@@ -366,6 +369,32 @@ public:
     int32_t n_layer() const { return n_layer_; }
 
     /**
+     * @brief Base of the contiguous key/value pools, each pool_blocks() *
+     *        kv_bytes_per_block() bytes. Block b's key data is at
+     *        key_pool() + b * kv_bytes_per_block(); value_pool() the same.
+     *        The Metal paged-attention kernel binds these directly.
+     */
+    const uint8_t* key_pool() const { return k_pool_.data(); }
+    const uint8_t* value_pool() const { return v_pool_.data(); }
+    int32_t pool_blocks() const { return static_cast<int32_t>(blocks_.size()); }
+
+    /**
+     * @brief Raw per-token block tables for one slot: table[t] = physical
+     *        block of token t (-1 = empty), offset_table[t] = in-block token
+     *        offset. Both have table_tokens() entries. The paged-attention
+     *        kernel binds these directly.
+     */
+    const int32_t* block_table(int32_t slot) const {
+        return block_table_[static_cast<size_t>(slot)].data();
+    }
+    const int32_t* block_offset_table(int32_t slot) const {
+        return block_offsets_[static_cast<size_t>(slot)].data();
+    }
+    int32_t table_tokens() const {
+        return static_cast<int32_t>(block_table_[static_cast<size_t>(0)].size());
+    }
+
+    /**
      * @brief Get number of KV heads.
      */
     int32_t n_head_kv() const { return n_head_kv_; }
@@ -411,6 +440,11 @@ private:
     QuantType cache_quant_type_;
 
     std::vector<std::shared_ptr<llama_kv_block>> blocks_; // shared pool (on demand)
+    // Contiguous block storage: invariant k_pool_.size() == v_pool_.size() ==
+    // blocks_.size() * kv_bytes_per_block(). Block b's slice starts at
+    // data() + b * kv_bytes_per_block() (see key_pool()/value_pool()).
+    std::vector<uint8_t> k_pool_;
+    std::vector<uint8_t> v_pool_;
     std::vector<int32_t> free_list_;
     std::vector<std::vector<int32_t>> block_table_; // [slot][pos] -> block index
     std::vector<std::vector<int32_t>> block_offsets_; // [slot][pos] -> offset in block

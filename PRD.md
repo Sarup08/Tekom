@@ -339,7 +339,7 @@ The project is organized in phases (Phase 5 through Phase 9), with each phase ad
 | `llama_sampling_params` | `tekom/model/llama_context.h` | Sampling config: temperature, top-k/p, min-p, penalty_range, penalties, DRY params, grammar, prev_tokens. |
 | `llama_sampling_ctx` | `tekom/model/llama_context.h` | Sampling state: params, candidates, dry_candidates, prev_tokens, rng, n_prev, n_probs, min_keep, grammar_initialized. |
 | `llama_sampler` | `tekom/model/llama_context.h` | Applies sampling: `init()`, `apply_top_k()`, `apply_top_p()`, `apply_min_p()`, `apply_temperature()`, `apply_grammar()`, `sample()`, `softmax()`, `reset()`, `accept()`. |
-| `llama_kv_block` | `tekom/model/llama_context.h` | KV cache block: raw `key[]`/`value[]` byte buffers in the cache type, `freed`, `ref_count`. |
+| `llama_kv_block` | `tekom/model/llama_context.h` | KV cache block metadata: `freed`, `ref_count`. Storage lives in the view's contiguous key/value pools (`k_pool_`/`v_pool_`, block b at `pool + b * kv_bytes_per_block()`), which the Metal paged-attention decode kernel binds directly. |
 | `llama_kv_cache_view` | `tekom/model/llama_context.h` | PagedAttention manager: block alloc/free, ref counting, quantized K/V store/load (f32/f16/bf16/q8_0/q4_0/q5_0/q4_1/q5_1), defragmentation, block table management. |
 | `llama_batch` | `tekom/model/llama_context.h` | Batch container: `tokens[]`, `positions[]`, `seq_ids[]`, `logits[]`, `n_tokens`. |
 | `llama_context` | `tekom/model/llama_context.h` | KV cache + forward pass: `encode()`, `decode()`, `complete()`, `reset_sequence()`, `reset_all()`, `emergency_purge()`. |

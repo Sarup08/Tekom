@@ -67,6 +67,11 @@ struct KernelCapability {
     bool paged_attention_fp8 = false;
     bool paged_attention_int8 = false;
 
+    // Q2: decode paged attention straight over the llama_kv_cache_view's
+    // contiguous FP32 pools (no KV staging). Metal only; other backends keep
+    // the stage-then-flash path.
+    bool paged_attention_cache = false;
+
     // Phase 6: Fused kernels
     bool fused_rms_norm_gemv = false;
     bool fused_add_swiglu = false;
@@ -91,6 +96,7 @@ struct KernelCapability {
         if (op_name == "flash_attention") return flash_attention;
         if (op_name == "flash_attention_quant") return flash_attention_quant;
         if (op_name == "paged_attention") return paged_attention;
+        if (op_name == "paged_attention_cache") return paged_attention_cache;
         if (op_name == "paged_attention_fp8") return paged_attention_fp8;
         if (op_name == "paged_attention_int8") return paged_attention_int8;
         if (op_name == "fused_rms_norm_gemv") return fused_rms_norm_gemv;
@@ -532,6 +538,44 @@ public:
         int64_t block_size,
         int64_t max_blocks_per_seq,
         float scale) = 0;
+
+    /**
+     * @brief Decode paged attention over the llama_kv_cache_view's contiguous
+     *        pools (FP32 cache only).
+     *
+     * One query token per slot, at the tail of its context: the kernel attends
+     * to every cached token (0..context_lens[slot]-1). For a decode step the
+     * cache holds exactly the causal prefix, so no mask is applied. K/V are
+     * read directly from the view's contiguous key/value pools — block b at
+     * pool + b * n_layers * n_kv_heads * head_dim * block_size, (offset,
+     * layer) at (offset * n_layers + layer) * n_kv_heads * head_dim —
+     * following the per-token block tables, so it stays correct across
+     * defragmentation and shared (refcounted) blocks.
+     *
+     * Advertised via capabilities().paged_attention_cache (Metal); the
+     * default throws so other backends keep the stage-then-flash path.
+     */
+    virtual void dispatch_paged_attention_cache(
+        const float* q,
+        const uint8_t* k_pool,
+        const uint8_t* v_pool,
+        float* out,
+        const int32_t* block_tables,
+        const int32_t* block_offsets,
+        const int32_t* context_lens,
+        int64_t n_slots,
+        int64_t n_heads,
+        int64_t n_kv_heads,
+        int64_t head_dim,
+        int64_t block_size,
+        int64_t max_tokens,
+        int64_t n_layers,
+        int64_t layer,
+        int64_t pool_blocks,
+        float scale) {
+        throw std::runtime_error("dispatch_paged_attention_cache not supported by " +
+                                 backend_id());
+    }
 
     // ── Phase 5: Quantized KV Cache Kernels ──────────────────────────
 

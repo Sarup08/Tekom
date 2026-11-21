@@ -240,7 +240,8 @@ tekom/
 │   │   ├── test_transformer_executor.cpp # transformer executor test
 │   │   ├── test_trunc.cpp             # truncation test
 │   │   └── test_utf8.cpp              # UTF-8 codec test
-│   ├── backend/                       # empty
+│   ├── backend/
+│   │   └── test_paged_attention_cache.cpp # paged_attention_v2 vs CPU reference (GQA/MHA/empty/gap/magnitudes/multi-slot)
 │   ├── parser/
 │   │   ├── test_gguf_debug.cpp        # GGUF debug test
 │   │   ├── test_gguf_min.cpp          # minimal GGUF test

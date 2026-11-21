@@ -369,11 +369,20 @@ project_lm_head (dispatch_gemm) → logits
 - **KV cache writes per token.** Each token's K/V is copied host-side, per KV
   head, into this layer's cache slot inside the attention loop; a physical block
   is allocated once per `block_size`-token block and shared across its tokens.
-- **KV staging is rebuilt each attention.** The full KV set is read back from the
-  paged cache into one compact staging buffer per attention call — O(ctx_size) work
+- **KV staging is rebuilt each attention — except the decode fast path (Q2).**
+  The full KV set is read back from the paged cache into one compact staging
+  buffer per attention call — O(ctx_size) work
   per attention — though the copy is now in cache-type bytes (4–7× smaller than FP32
   for the int types) and cap-advertising backends dequant only in-kernel (CPU still
-  dequants the staging into an FP32 buffer before the kernel).
+  dequants the staging into an FP32 buffer before the kernel. EXCEPT: a
+  single-group single-token step (decode) over a dense FP32 prefix (the query
+  sits at position seq_k-1 of a gapless 0..pos context) routes to
+  `dispatch_paged_attention_cache` on `paged_attention_cache`-capable
+  backends (Metal): the kernel reads the view's contiguous FP32 pools
+  directly, following the block tables — no staging copy, no dequant.
+  Measured 2× on Metal decode (MiniCPM5-1B: 6.9 vs 3.5 tok/s). Any other
+  shape (prefill, gaps, quantized cache, head_dim > 128, multi-group) keeps
+  the staged path byte-identically.
 - **GEMM transposes on the host (residual path).** FP32-resident weights on
   `matmul_nk` backends (Metal, CPU) are read as `[N, K]` directly, and on Metal
   the quantized path's transpose is fused into the dequant kernel — but CUDA and

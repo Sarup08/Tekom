@@ -2696,7 +2696,7 @@ kernel void paged_attention_v1(
     int context_len = context_lens[batch_idx];
     if (seq_pos >= context_len) return;
 
-    int kv_head_idx = head_idx * (n_kv_heads / n_heads);
+    int kv_head_idx = head_idx / (n_heads / n_kv_heads);
 
     thread float q_val[128];
     for (int d = 0; d < head_dim; d += tpb.x) {
@@ -2766,6 +2766,123 @@ kernel void paged_attention_v1(
         if (d_idx < head_dim) {
             Out[total_tokens * n_heads * head_dim + head_idx * head_dim + d_idx] = acc[d_idx] * norm;
         }
+    }
+}
+)METAL";
+
+// Decode paged attention over the llama_kv_cache_view's contiguous pools
+// (Q2). One query token per slot at the tail of its context — the cache holds
+// exactly the causal prefix, so the kernel attends to every cached token with
+// no mask. K/V are FP32; per (block, offset, layer) the row base is
+//   block * n_layers * n_kv_heads * head_dim * block_size
+// + (offset * n_layers + layer) * n_kv_heads * head_dim
+// and token t's (block, offset) come from the per-token tables, so the kernel
+// stays correct across defragmentation and shared (refcounted) blocks.
+// One threadgroup of 32 lanes per (slot, head); each lane owns the head_dim
+// elements [lane + 32*i] (head_dim <= 128), the per-token score is a
+// threadgroup reduction, and the softmax is the online (flash) variant.
+static const char* PAGED_ATTN_V2_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void paged_attention_v2(
+    constant const float* Q [[buffer(0)]],          // [slot][head][dim]
+    constant const float* K_pool [[buffer(1)]],     // full contiguous key pool
+    constant const float* V_pool [[buffer(2)]],     // full contiguous value pool
+    device float* Out [[buffer(3)]],
+    constant const int32_t* block_tables [[buffer(4)]],  // [slot][token] -> block (-1 = empty)
+    constant const int32_t* block_offsets [[buffer(5)]], // [slot][token] -> in-block offset
+    constant const int32_t* context_lens [[buffer(6)]],  // [slot]
+    constant const int& n_slots [[buffer(7)]],
+    constant const int& n_heads [[buffer(8)]],
+    constant const int& n_kv_heads [[buffer(9)]],
+    constant const int& head_dim [[buffer(10)]],
+    constant const int& block_size [[buffer(11)]],
+    constant const int& max_tokens [[buffer(12)]],
+    constant const int& n_layers [[buffer(13)]],
+    constant const int& layer [[buffer(14)]],
+    constant const float& scale [[buffer(15)]],
+    uint3 gid [[threadgroup_position_in_grid]],
+    uint3 tid [[thread_position_in_threadgroup]]
+) {
+    int slot = gid.x;
+    int head_idx = gid.y;
+    if (slot >= n_slots || head_idx >= n_heads) return;
+    int lane = tid.x;
+    if (lane >= 32) return;
+
+    int context_len = context_lens[slot];
+    // GQA by division: correct for MHA (n_kv_heads == n_heads) and GQA.
+    int kv_head = head_idx / (n_heads / n_kv_heads);
+
+    int base_q = slot * n_heads * head_dim + head_idx * head_dim;
+    if (context_len <= 0) {
+        for (int i = 0; i < 4; ++i) {
+            int d = lane + 32 * i;
+            if (d < head_dim) Out[base_q + d] = 0.0f;
+        }
+        return;
+    }
+
+    float q_frag[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 4; ++i) {
+        int d = lane + 32 * i;
+        if (d < head_dim) q_frag[i] = Q[base_q + d];
+    }
+
+    long kv_block_elems = (long)n_layers * n_kv_heads * head_dim * block_size;
+    long kv_tok_layer = (long)n_kv_heads * head_dim;
+
+    float m_i = -3.4028235e+38f;
+    float l_i = 0.0f;
+    float acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+
+    threadgroup float tg[32];
+    for (int t = 0; t < context_len; ++t) {
+        int block_idx = block_tables[slot * max_tokens + t];
+        if (block_idx < 0) break;
+        int off = block_offsets[slot * max_tokens + t];
+        long base = (long)block_idx * kv_block_elems +
+                    ((long)off * n_layers + layer) * kv_tok_layer +
+                    (long)kv_head * head_dim;
+
+        float dot = 0.0f;
+        for (int i = 0; i < 4; ++i) {
+            int d = lane + 32 * i;
+            if (d < head_dim) dot += q_frag[i] * K_pool[base + d];
+        }
+        tg[lane] = dot;
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        if (lane == 0) {
+            float s = 0.0f;
+            for (int j = 0; j < 32; ++j) s += tg[j];
+            tg[0] = s * scale;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        float score = tg[0];
+
+        // Both exponents are relative to the running max (<= 0): raw
+        // exp(score) overflows at score > ~88 and, even short of that,
+        // dividing two ~exp(max) accumulators in fp32 loses significance.
+        float m_new = max(m_i, score);
+        float exp_diff = exp(m_i - m_new);
+        float exp_score = exp(score - m_new);
+        l_i = l_i * exp_diff + exp_score;
+        m_i = m_new;
+
+        for (int i = 0; i < 4; ++i) {
+            int d = lane + 32 * i;
+            if (d < head_dim) {
+                float v_val = V_pool[base + d];
+                acc[i] = acc[i] * exp_diff + exp_score * v_val;
+            }
+        }
+    }
+
+    float norm = 1.0f / l_i;
+    for (int i = 0; i < 4; ++i) {
+        int d = lane + 32 * i;
+        if (d < head_dim) Out[base_q + d] = acc[i] * norm;
     }
 }
 )METAL";
@@ -3000,6 +3117,7 @@ void MetalBackend::initialize_hardware() {
         {FLASH_ATTN_V2_SHADER_SOURCE, "flash_attention_v2", "flash_attention_v2"},
         {FLASH_ATTN_Q_SHADER_SOURCE.c_str(), "flash_attention_quant", "flash_attention_quant"},
         {PAGED_ATTN_V1_SHADER_SOURCE, "paged_attention_v1", "paged_attention_v1"},
+        {PAGED_ATTN_V2_SHADER_SOURCE, "paged_attention_v2", "paged_attention_v2"},
         {FUSED_RMS_NORM_GEMV_SHADER_SOURCE, "fused_rms_norm_gemv", "fused_rms_norm_gemv"},
         {FUSED_ADD_SWIGLU_SHADER_SOURCE, "fused_add_swiglu", "fused_add_swiglu"},
         {ADD_SHADER_SOURCE, "add_kernel", "add"},
@@ -3491,6 +3609,110 @@ void MetalBackend::dispatch_paged_attention(
         [command_buffer waitUntilCompleted];
     }
 
+}
+
+void MetalBackend::dispatch_paged_attention_cache(
+    const float* q, const uint8_t* k_pool, const uint8_t* v_pool, float* out,
+    const int32_t* block_tables, const int32_t* block_offsets,
+    const int32_t* context_lens,
+    int64_t n_slots, int64_t n_heads, int64_t n_kv_heads,
+    int64_t head_dim, int64_t block_size, int64_t max_tokens,
+    int64_t n_layers, int64_t layer, int64_t pool_blocks,
+    float scale)
+{
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] PagedAttentionCache: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("paged_attention_v2");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] PagedAttentionCache: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] PagedAttentionCache: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] PagedAttentionCache: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    // FP32 pool: pool_blocks * n_layers * n_kv_heads * head_dim * block_size
+    // elements per pool (the view's kv_bytes_per_block() / sizeof(float)).
+    const size_t q_size = static_cast<size_t>(n_slots) * static_cast<size_t>(n_heads) *
+                          static_cast<size_t>(head_dim) * sizeof(float);
+    const size_t pool_size = static_cast<size_t>(pool_blocks) * static_cast<size_t>(n_layers) *
+                             static_cast<size_t>(n_kv_heads) * static_cast<size_t>(head_dim) *
+                             static_cast<size_t>(block_size) * sizeof(float);
+    const size_t table_size = static_cast<size_t>(n_slots) * static_cast<size_t>(max_tokens) *
+                              sizeof(int32_t);
+    const size_t lens_size = static_cast<size_t>(n_slots) * sizeof(int32_t);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> q_buffer = wrap_buffer(device, q, q_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> k_buffer = wrap_buffer(device, k_pool, pool_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> v_buffer = wrap_buffer(device, v_pool, pool_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> out_buffer = wrap_buffer(device, out, q_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> tables_buffer = wrap_buffer(device, block_tables, table_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> offsets_buffer = wrap_buffer(device, block_offsets, table_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> lens_buffer = wrap_buffer(device, context_lens, lens_size, allocator_.get(), scope_active_);
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:q_buffer offset:0 atIndex:0];
+    [encoder setBuffer:k_buffer offset:0 atIndex:1];
+    [encoder setBuffer:v_buffer offset:0 atIndex:2];
+    [encoder setBuffer:out_buffer offset:0 atIndex:3];
+    [encoder setBuffer:tables_buffer offset:0 atIndex:4];
+    [encoder setBuffer:offsets_buffer offset:0 atIndex:5];
+    [encoder setBuffer:lens_buffer offset:0 atIndex:6];
+
+    const int n_slots_i = (int)n_slots;
+    const int n_heads_i = (int)n_heads;
+    const int n_kv_heads_i = (int)n_kv_heads;
+    const int head_dim_i = (int)head_dim;
+    const int block_size_i = (int)block_size;
+    const int max_tokens_i = (int)max_tokens;
+    const int n_layers_i = (int)n_layers;
+    const int layer_i = (int)layer;
+    const float scale_f = scale;
+
+    [encoder setBytes:&n_slots_i length:sizeof(int) atIndex:7];
+    [encoder setBytes:&n_heads_i length:sizeof(int) atIndex:8];
+    [encoder setBytes:&n_kv_heads_i length:sizeof(int) atIndex:9];
+    [encoder setBytes:&head_dim_i length:sizeof(int) atIndex:10];
+    [encoder setBytes:&block_size_i length:sizeof(int) atIndex:11];
+    [encoder setBytes:&max_tokens_i length:sizeof(int) atIndex:12];
+    [encoder setBytes:&n_layers_i length:sizeof(int) atIndex:13];
+    [encoder setBytes:&layer_i length:sizeof(int) atIndex:14];
+    [encoder setBytes:&scale_f length:sizeof(float) atIndex:15];
+
+    // One 32-lane threadgroup per (slot, head) — the lanes cover head_dim,
+    // so the threadgroup count IS (n_slots, n_heads). Use
+    // dispatchThreadgroups (not dispatchThreads, which takes a thread count
+    // that must be a multiple of the threadgroup: with n_slots = 1 nothing
+    // would dispatch).
+    MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+    MTLSize threadgroups = MTLSizeMake(n_slots, n_heads, 1);
+
+    [encoder dispatchThreadgroups:threadgroups threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
 }
 
 void MetalBackend::dispatch_fused_rms_norm_gemv(
@@ -5684,6 +5906,7 @@ KernelCapability MetalBackend::capabilities() const {
     // D3: quantized-KV flash attention (KV stays in cache-type storage).
     caps.flash_attention_quant = true;
     caps.paged_attention = true;
+    caps.paged_attention_cache = true;
     // FP8 and INT8 paged attention are stubs — not yet implemented
     caps.paged_attention_fp8 = false;
     caps.paged_attention_int8 = false;
