@@ -204,12 +204,6 @@ public:
                             int64_t n_tokens, int64_t n_heads_q,
                             int64_t n_heads_k, int64_t head_dim,
                             const float* freqs, float mscale) override;
-    void dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
-                            const float* x, float* y,
-                            int64_t n_rows, int64_t n_cols) override;
-    void dispatch_gemv_q8_0(const int8_t* A, const float* scales,
-                            const float* x, float* y,
-                            int64_t n_rows, int64_t n_cols) override;
     void dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
                                 int64_t n_rows, int64_t n_cols) override;
     void dispatch_gemv(QuantType quant, const uint8_t* A, const float* x,

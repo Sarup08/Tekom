@@ -103,8 +103,6 @@ wrapper. Implemented:
 | RMS norm | `rms_norm_kernel`, `rms_norm_with_weights_kernel` (warp-shuffle reduction) |
 | SiLU / SwiGLU | `swiglu_kernel` |
 | YaRN RoPE | `yarn_rope_kernel` |
-| GEMV (4-bit) | `gemv_q4_0_kernel` |
-| GEMV (int8) | `gemv_q8_0_kernel` |
 | GEMV (FP8 E5M2) | `gemv_fp8_e5m2_kernel` |
 | FlashAttention-2 | `flash_attn_v2_kernel` |
 | FlashAttention (Split-K) | `flash_attn_split_k_kernel` + reduce kernel (long sequences) |
@@ -128,6 +126,10 @@ It is a no-op otherwise.
 - `dispatch_paged_attention_fp8` and `dispatch_paged_attention_int8` bodies are
   stubs that log "not yet implemented" — the kernels exist but are not wired through
   the dispatch layer yet.
+- Quantized GEMV: `dispatch_gemv` (the fused entry the runtime dispatcher
+  calls) is not implemented and `gemv` is not advertised — only the direct
+  `gemv_fp8_e5m2` kernel is wired. (The legacy separate-scales
+  `gemv_q4_0`/`gemv_q8_0` kernels were retired in Q3.)
 - `dispatch_matmul` is a naive (unoptimized) matmul kernel; production would use cuBLAS or a tiled kernel.
 - `dispatch_flash_attention` loops head-by-head rather than batching (each
   head's strided token-major rows are staged into contiguous temp buffers for

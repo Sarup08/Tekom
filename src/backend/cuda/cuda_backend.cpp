@@ -163,8 +163,6 @@ KernelCapability CudaBackend::capabilities() const {
     caps.swiglu = true;
     // yarn_rope: not advertised — the old CUDA kernel was layout-wrong and
     // unverified; the executor's host RoPE path is used instead (D4).
-    caps.gemv_q4_0 = true;
-    caps.gemv_q8_0 = true;
     caps.gemv_fp8_e5m2 = true;
     caps.flash_attention = true;
     caps.paged_attention = true;
@@ -496,18 +494,6 @@ void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*,
                              "(capability not advertised — host RoPE is used)");
 }
 
-void CudaBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
-                                      const float* x, float* y,
-                                      int64_t n_rows, int64_t n_cols) {
-    gemv_q4_0_cuda(A, scales, x, y, n_rows, n_cols, stream_->get());
-}
-
-void CudaBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
-                                      const float* x, float* y,
-                                      int64_t n_rows, int64_t n_cols) {
-    gemv_q8_0_cuda(A, scales, x, y, n_rows, n_cols, stream_->get());
-}
-
 void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
                                            int64_t n_rows, int64_t n_cols) {
     gemv_fp8_e5m2_cuda(A, x, y, n_rows, n_cols, stream_->get());
@@ -571,8 +557,6 @@ void CudaBackend::dispatch_matmul(const float*, const float*, float*, int64_t, i
 void CudaBackend::dispatch_rms_norm(const float*, float*, int64_t, float) {}
 void CudaBackend::dispatch_swiglu(const float*, const float*, float*, int64_t) {}
 void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*, int64_t, int64_t, int64_t, int64_t, const float*, float) {}
-void CudaBackend::dispatch_gemv_q4_0(const uint8_t*, const float*, const float*, float*, int64_t, int64_t) {}
-void CudaBackend::dispatch_gemv_q8_0(const int8_t*, const float*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv(QuantType, const uint8_t*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_flash_attention(const float*, const float*, const float*, float*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float, bool, const int32_t*) {}

@@ -876,6 +876,43 @@ TEST(metal_matmul_nk_parity) {
     REQUIRE(mismatches == 0);
 }
 
+// Q3: N == 1 routes to the per-row split-K gemv_fp32 kernel (the generic
+// matmul kernel degenerates to one thread per row at this shape). Verify the
+// routed path against a CPU reference: M > 1 with K > 32 (multi-lane stride),
+// K < 32 (laid idle lanes), and M == 1.
+TEST(metal_matmul_gemv_n1) {
+    if (!MetalBackend::is_available()) {
+        std::cout << "  SKIP: Metal not available on this machine" << std::endl;
+        return;
+    }
+    auto check = [&](int M, int K) {
+        std::vector<float> A(static_cast<size_t>(M) * K);
+        std::vector<float> B(K);
+        for (auto& v : A) v = (static_cast<float>(rng() % 21) - 10.0f) * 0.05f;
+        for (auto& v : B) v = (static_cast<float>(rng() % 21) - 10.0f) * 0.05f;
+
+        MetalBackend backend;
+        std::vector<float> C(M, 0.0f);
+        backend.dispatch_matmul(A.data(), B.data(), C.data(), M, K, 1);
+        std::vector<float> Cn(M, 0.0f);
+        backend.dispatch_matmul_nk(A.data(), B.data(), Cn.data(), M, K, 1);
+
+        double err = 0.0;
+        for (int m = 0; m < M; ++m) {
+            double ref = 0.0;
+            for (int k = 0; k < K; ++k)
+                ref += static_cast<double>(A[static_cast<size_t>(m) * K + k]) * B[k];
+            err = std::max(err, std::abs(static_cast<double>(C[m]) - ref) / (std::abs(ref) + 1e-6));
+            err = std::max(err, std::abs(static_cast<double>(Cn[m]) - ref) / (std::abs(ref) + 1e-6));
+        }
+        std::cout << "  gemv n1 M=" << M << " K=" << K << ": max rel err = " << err << std::endl;
+        REQUIRE(err < 1e-4);
+    };
+    check(5, 100);   // K > 32: every lane works, multiple strides
+    check(3, 10);    // K < 32: most lanes idle after the first step
+    check(1, 257);   // M == 1, K > 32
+}
+
 #else  // !HAVE_METAL
 
 TEST(metal_quant_gemv) {

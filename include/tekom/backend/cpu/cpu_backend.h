@@ -35,8 +35,6 @@ public:
         caps.rms_norm = true;
         caps.swiglu = true;
         caps.yarn_rope = true;
-        caps.gemv_q4_0 = true;
-        caps.gemv_q8_0 = true;
         caps.gemv_fp8_e5m2 = true;
         caps.gemv = true;  // Phase 6.20: generic dispatch_gemv implemented
         caps.matmul_nk = true;  // D1: host-transpose + matmul (behavior-identical)
@@ -145,38 +143,6 @@ public:
     }
 
     // ── Phase 2: Quantized GEMV Kernels (CPU fallbacks) ───────────────
-    void dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
-                            const float* x, float* y,
-                            int64_t n_rows, int64_t n_cols) override {
-        // Phase 6.16 bug fix: Q4_0 packs qs[j] low nibble -> element j,
-        // high nibble -> element j + n_cols/2 (split layout, requires
-        // n_cols % 32 == 0). The old code paired nibbles sequentially
-        // (x[i*2], x[i*2+1]), which is wrong for real Q4_0 data.
-        for (int64_t r = 0; r < n_rows; ++r) {
-            const uint8_t* row = A + r * (n_cols / 2);
-            float sum = 0.0f;
-            for (int64_t i = 0; i < n_cols / 2; ++i) {
-                uint8_t nibbles = row[i];
-                int a0 = static_cast<int>(nibbles & 0x0F) - 8;
-                int a1 = static_cast<int>((nibbles >> 4) & 0x0F) - 8;
-                sum += static_cast<float>(a0) * x[i];
-                sum += static_cast<float>(a1) * x[i + n_cols / 2];
-            }
-            y[r] = sum * scales[r];
-        }
-    }
-    void dispatch_gemv_q8_0(const int8_t* A, const float* scales,
-                            const float* x, float* y,
-                            int64_t n_rows, int64_t n_cols) override {
-        for (int64_t r = 0; r < n_rows; ++r) {
-            const int8_t* row = A + r * n_cols;
-            float sum = 0.0f;
-            for (int64_t i = 0; i < n_cols; ++i) {
-                sum += static_cast<float>(row[i]) * x[i];
-            }
-            y[r] = sum * scales[r];
-        }
-    }
     void dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
                                 int64_t n_rows, int64_t n_cols) override {
         for (int64_t r = 0; r < n_rows; ++r) {
@@ -218,9 +184,8 @@ public:
     // scale(s) ONCE, then applies the pre-decoded scale to every element in the
     // block. Bit-identical to the uniform per-element loop (which calls
     // dequant_element, re-decoding the scale per element) — only the scale decode
-    // moves out of the inner element loop. These are the packed-buffer variants,
-    // distinct from the separate-scales dispatch_gemv_q4_0/dispatch_gemv_q8_0
-      // IBackend methods above. dispatch_gemv routes Q4_0/Q8_0/Q4_K/Q6_K/Q5_K/Q8_K/Q5_1 here.
+    // moves out of the inner element loop. dispatch_gemv routes
+    // Q4_0/Q8_0/Q4_K/Q6_K/Q5_K/Q8_K/Q5_1 here.
 
     // Q4_0: {f16 d; u8 qs[16]} 32 elems / 18 B. Scale = f16 d.
     static void gemv_q4_0_hoisted(const uint8_t* A, const float* x, float* y,

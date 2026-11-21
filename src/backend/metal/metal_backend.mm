@@ -398,6 +398,44 @@ kernel void matmul_kernel(
 }
 )METAL";
 
+// Q3: FP32 GEMV for N == 1 (the decode shape). The generic matmul kernel is
+// one output element per thread, which degenerates to one thread per row
+// streaming the full K here; this is the D5 split-K pattern instead — one
+// 32-thread threadgroup per row, lanes striding K. B's column 0 is B[k] in
+// both layouts (B[k*N] and B[0*K+k]), so b_is_nk is irrelevant at N == 1.
+static const char* GEMV_FP32_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void gemv_fp32_kernel(
+    device const float* A [[buffer(0)]],
+    device const float* B [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& M [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    uint gid [[thread_position_in_grid]],
+    uint tid [[thread_position_in_threadgroup]],
+    uint tpt [[threads_per_threadgroup]]
+) {
+    int row = (int)gid / (int)tpt;
+    if (row >= M) return;
+
+    float sum = 0.0f;
+    for (int k = (int)tid; k < K; k += (int)tpt) {
+        sum += A[row * K + k] * B[k];
+    }
+
+    threadgroup float partial[32];
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float s = 0.0f;
+        for (uint i = 0; i < tpt; ++i) s += partial[i];
+        Out[row] = s;
+    }
+}
+)METAL";
+
 static const char* RMS_NORM_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
@@ -510,70 +548,6 @@ kernel void yarn_rope_kernel(
     float x1 = data[idx + 1];
     data[idx]     = x0 * c - x1 * s;
     data[idx + 1] = x1 * c + x0 * s;
-}
-)METAL";
-
-static const char* GEMV_Q4_0_SHADER_SOURCE = R"METAL(
-#include <metal_stdlib>
-using namespace metal;
-
-kernel void gemv_q4_0_kernel(
-    constant const uint8_t* A [[buffer(0)]],
-    constant const float* scales [[buffer(1)]],
-    constant const float* x [[buffer(2)]],
-    device float* Out [[buffer(3)]],
-    constant const int& n_rows [[buffer(4)]],
-    constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
-) {
-    if (gid >= n_rows) return;
-
-    constant const uint8_t* row = A + gid * (n_cols / 2);
-    float scale = scales[gid];
-    float sum = 0.0f;
-
-    // Each thread processes the full row
-    // Phase 6.16 bug fix: Q4_0 split layout — byte i holds element i
-    // (low nibble) and element i + n_cols/2 (high nibble). The old code
-    // paired x[i*2], x[i*2+1] (sequential), wrong for real Q4_0 data.
-    for (int i = 0; i < n_cols / 2; ++i) {
-        uint8_t nibbles = row[i];
-        int8_t a0 = int8_t((nibbles & 0x0F) - 8);  // Lower nibble -> element i
-        int8_t a1 = int8_t(((nibbles >> 4) & 0x0F) - 8);  // Upper nibble -> element i + n_cols/2
-
-        sum += float(a0) * x[i];
-        sum += float(a1) * x[i + n_cols / 2];
-    }
-
-    Out[gid] = sum * scale;
-}
-)METAL";
-
-static const char* GEMV_Q8_0_SHADER_SOURCE = R"METAL(
-#include <metal_stdlib>
-using namespace metal;
-
-kernel void gemv_q8_0_kernel(
-    constant const int8_t* A [[buffer(0)]],
-    constant const float* scales [[buffer(1)]],
-    constant const float* x [[buffer(2)]],
-    device float* Out [[buffer(3)]],
-    constant const int& n_rows [[buffer(4)]],
-    constant const int& n_cols [[buffer(5)]],
-    uint gid [[thread_position_in_grid]]
-) {
-    if (gid >= n_rows) return;
-
-    constant const int8_t* row = A + gid * n_cols;
-    float scale = scales[gid];
-    float sum = 0.0f;
-
-    // Each thread processes the full row
-    for (int i = 0; i < n_cols; ++i) {
-        sum += float(row[i]) * x[i];
-    }
-
-    Out[gid] = sum * scale;
 }
 )METAL";
 
@@ -3128,8 +3102,7 @@ void MetalBackend::initialize_hardware() {
         {RMS_NORM_WITH_WEIGHTS_SHADER_SOURCE, "rms_norm_with_weights_kernel", "rms_norm_with_weights"},
         {SWIGLU_SHADER_SOURCE, "swiglu_kernel", "swiglu"},
         {YARN_ROPE_SHADER_SOURCE, "yarn_rope_kernel", "yarn_rope"},
-        {GEMV_Q4_0_SHADER_SOURCE, "gemv_q4_0_kernel", "gemv_q4_0"},
-        {GEMV_Q8_0_SHADER_SOURCE, "gemv_q8_0_kernel", "gemv_q8_0"},
+        {GEMV_FP32_SHADER_SOURCE, "gemv_fp32_kernel", "gemv_fp32"},
         {GEMV_FP8_E5M2_SHADER_SOURCE, "gemv_fp8_e5m2_kernel", "gemv_fp8_e5m2"},
         {GEMV_Q8_0_RAW_SHADER_SOURCE, "gemv_q8_0_raw_kernel", "gemv_q8_0_raw"},
         {GEMV_Q4_0_RAW_SHADER_SOURCE, "gemv_q4_0_raw_kernel", "gemv_q4_0_raw"},
@@ -4085,7 +4058,16 @@ void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("matmul");
+    // Q3: N == 1 is the decode GEMV shape — the one-output-element-per-thread
+    // matmul kernel degenerates to one thread per row there, so route it to
+    // the per-row split-K gemv_fp32 kernel instead. B's column 0 is B[k] in
+    // both layouts, so b_is_nk is irrelevant at N == 1.
+    id<MTLComputePipelineState> pipeline;
+    if (N == 1) {
+        pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_fp32");
+    } else {
+        pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("matmul");
+    }
     if (!pipeline) {
         std::cerr << "[MetalBackend] MatMul: Pipeline creation failed." << std::endl;
         return;
@@ -4119,17 +4101,25 @@ void MetalBackend::dispatch_matmul(const float* A, const float* B, float* C,
 
     int m_int = (int)M;
     int k_int = (int)K;
-    int n_int = (int)N;
-    int nk_int = b_is_nk ? 1 : 0;
     [encoder setBytes:&m_int length:sizeof(int) atIndex:3];
     [encoder setBytes:&k_int length:sizeof(int) atIndex:4];
-    [encoder setBytes:&n_int length:sizeof(int) atIndex:5];
-    [encoder setBytes:&nk_int length:sizeof(int) atIndex:6];
+    if (N > 1) {
+        // matmul_kernel takes N and b_is_nk (buffers 5-6); gemv_fp32 does not.
+        int n_int = (int)N;
+        int nk_int = b_is_nk ? 1 : 0;
+        [encoder setBytes:&n_int length:sizeof(int) atIndex:5];
+        [encoder setBytes:&nk_int length:sizeof(int) atIndex:6];
+    }
 
-    MTLSize threadgroup_size = MTLSizeMake(1, 1, 1);
-    MTLSize grid_size = MTLSizeMake(M * N, 1, 1);
-
-    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+    if (N == 1) {
+        MTLSize threadgroup_size = MTLSizeMake(32, 1, 1);
+        MTLSize threadgroups = MTLSizeMake(static_cast<NSUInteger>(M), 1, 1);
+        [encoder dispatchThreadgroups:threadgroups threadsPerThreadgroup:threadgroup_size];
+    } else {
+        MTLSize threadgroup_size = MTLSizeMake(1, 1, 1);
+        MTLSize grid_size = MTLSizeMake(M * N, 1, 1);
+        [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+    }
 
     [encoder endEncoding];
     [command_buffer commit];
@@ -4437,153 +4427,6 @@ void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positio
             if (scope_active_) [command_buffer waitUntilCompleted];
             std::memcpy(L.data, (const float*)L.buffer.contents, L.size);
         }
-}
-
-void MetalBackend::dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
-                                       const float* x, float* y,
-                                       int64_t n_rows, int64_t n_cols) {
-    if (!command_queue_ || !allocator_) {
-        std::cerr << "[MetalBackend] GEMV Q4_0: Backend not initialized." << std::endl;
-        return;
-    }
-
-    if (pipeline_cache_.empty()) {
-        initialize_hardware();
-    }
-
-    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q4_0");
-    if (!pipeline) {
-        std::cerr << "[MetalBackend] GEMV Q4_0: Pipeline creation failed." << std::endl;
-        return;
-    }
-
-    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
-    if (!command_buffer) {
-        std::cerr << "[MetalBackend] GEMV Q4_0: Failed to create command buffer." << std::endl;
-        return;
-    }
-
-    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
-    if (!encoder) {
-        std::cerr << "[MetalBackend] GEMV Q4_0: Failed to create compute encoder." << std::endl;
-        return;
-    }
-
-    size_t a_size = n_rows * (n_cols / 2);
-    size_t scales_size = n_rows * sizeof(float);
-    size_t x_size = n_cols * sizeof(float);
-    size_t y_size = n_rows * sizeof(float);
-
-    id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
-    id<MTLBuffer> scales_buffer = wrap_buffer(device, scales, scales_size, allocator_.get(), scope_active_);
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
-
-    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
-    [encoder setBuffer:a_buffer offset:0 atIndex:0];
-    [encoder setBuffer:scales_buffer offset:0 atIndex:1];
-    [encoder setBuffer:x_buffer offset:0 atIndex:2];
-    [encoder setBuffer:y_buffer offset:0 atIndex:3];
-
-    int n_rows_int = (int)n_rows;
-    int n_cols_int = (int)n_cols;
-    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:4];
-    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
-
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
-
-    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
-
-    [encoder endEncoding];
-    [command_buffer commit];
-    if (scope_active_) {
-        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
-    } else {
-        [command_buffer waitUntilCompleted];
-    }
-
-    // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) {
-        if (scope_active_) [command_buffer waitUntilCompleted];
-        std::memcpy(y, (const float*)y_buffer.contents, y_size);
-    }
-
-}
-
-void MetalBackend::dispatch_gemv_q8_0(const int8_t* A, const float* scales,
-                                       const float* x, float* y,
-                                       int64_t n_rows, int64_t n_cols) {
-    if (!command_queue_ || !allocator_) {
-        std::cerr << "[MetalBackend] GEMV Q8_0: Backend not initialized." << std::endl;
-        return;
-    }
-
-    if (pipeline_cache_.empty()) {
-        initialize_hardware();
-    }
-
-    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("gemv_q8_0");
-    if (!pipeline) {
-        std::cerr << "[MetalBackend] GEMV Q8_0: Pipeline creation failed." << std::endl;
-        return;
-    }
-
-    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
-    if (!command_buffer) {
-        std::cerr << "[MetalBackend] GEMV Q8_0: Failed to create command buffer." << std::endl;
-        return;
-    }
-
-    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
-    if (!encoder) {
-        std::cerr << "[MetalBackend] GEMV Q8_0: Failed to create compute encoder." << std::endl;
-        return;
-    }
-
-    size_t a_size = n_rows * n_cols;
-    size_t scales_size = n_rows * sizeof(float);
-    size_t x_size = n_cols * sizeof(float);
-    size_t y_size = n_rows * sizeof(float);
-
-    id<MTLDevice> device = command_queue_->device();
-    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
-    id<MTLBuffer> scales_buffer = wrap_buffer(device, scales, scales_size, allocator_.get(), scope_active_);
-    id<MTLBuffer> x_buffer = wrap_buffer(device, x, x_size, allocator_.get(), scope_active_);
-    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
-
-    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
-    [encoder setBuffer:a_buffer offset:0 atIndex:0];
-    [encoder setBuffer:scales_buffer offset:0 atIndex:1];
-    [encoder setBuffer:x_buffer offset:0 atIndex:2];
-    [encoder setBuffer:y_buffer offset:0 atIndex:3];
-
-    int n_rows_int = (int)n_rows;
-    int n_cols_int = (int)n_cols;
-    [encoder setBytes:&n_rows_int length:sizeof(int) atIndex:4];
-    [encoder setBytes:&n_cols_int length:sizeof(int) atIndex:5];
-
-    MTLSize threadgroup_size = MTLSizeMake(256, 1, 1);
-    MTLSize grid_size = MTLSizeMake(static_cast<NSUInteger>(n_rows), 1, 1);
-
-    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
-
-    [encoder endEncoding];
-    [command_buffer commit];
-    if (scope_active_) {
-        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
-    } else {
-        [command_buffer waitUntilCompleted];
-    }
-
-    // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
-    if (y_buffer.contents != (const void*)y) {
-        if (scope_active_) [command_buffer waitUntilCompleted];
-        std::memcpy(y, (const float*)y_buffer.contents, y_size);
-    }
-
-
 }
 
 void MetalBackend::dispatch_gemv_fp8_e5m2(const uint8_t* A, const float* x, float* y,
@@ -5891,8 +5734,6 @@ KernelCapability MetalBackend::capabilities() const {
     caps.rms_norm = true;
     caps.swiglu = true;
     caps.yarn_rope = true;
-    caps.gemv_q4_0 = true;
-    caps.gemv_q8_0 = true;
     caps.gemv_fp8_e5m2 = true;
     // Phase 1: dispatch_gemv is a real type switch (dedicated kernels for
     // Q8_0/Q4_0/FP8_E5M2, dequant+matmul fallback for everything decodable),

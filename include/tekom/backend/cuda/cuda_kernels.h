@@ -55,41 +55,6 @@ void rms_norm_with_weights_cuda(const float* x, const float* weights, float* y,
 void swiglu_cuda(const float* x, const float* gate, float* y, int64_t hidden_dim, cudaStream_t stream);
 
 /**
- * @brief Quantized GEMV with Q4_0 format (4-bit nibbles).
- *
- * Matrix is packed as nibbles: [a0|a1] [a2|a3] ...
- * Each row has a scale factor.
- *
- * @param A Quantized matrix (n_rows * n_cols / 2 bytes)
- * @param scales Scale factors (n_rows floats)
- * @param x Input vector (n_cols elements)
- * @param y Output vector (n_rows elements)
- * @param n_rows Number of rows
- * @param n_cols Number of columns
- * @param stream CUDA stream for async execution
- */
-void gemv_q4_0_cuda(const uint8_t* A, const float* scales,
-                    const float* x, float* y,
-                    int64_t n_rows, int64_t n_cols,
-                    cudaStream_t stream);
-
-/**
- * @brief Quantized GEMV with Q8_0 format (8-bit integers).
- *
- * @param A Quantized matrix (n_rows * n_cols bytes)
- * @param scales Scale factors (n_rows floats)
- * @param x Input vector (n_cols elements)
- * @param y Output vector (n_rows elements)
- * @param n_rows Number of rows
- * @param n_cols Number of columns
- * @param stream CUDA stream for async execution
- */
-void gemv_q8_0_cuda(const int8_t* A, const float* scales,
-                    const float* x, float* y,
-                    int64_t n_rows, int64_t n_cols,
-                    cudaStream_t stream);
-
-/**
  * @brief GEMV with FP8 E5M2 format.
  *
  * @param A FP8 matrix (n_rows * n_cols bytes, E5M2 layout)

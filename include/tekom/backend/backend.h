@@ -34,8 +34,6 @@ struct KernelCapability {
     bool yarn_rope = true;
 
     // Phase 2: Quantized GEMV (individual quantization kernels)
-    bool gemv_q4_0 = false;
-    bool gemv_q8_0 = false;
     bool gemv_fp8_e5m2 = false;
 
     // Generic quantized-GEMV entry point (dispatch_gemv by QuantType). Advertised
@@ -87,8 +85,6 @@ struct KernelCapability {
         if (op_name == "rms_norm") return rms_norm;
         if (op_name == "swiglu") return swiglu;
         if (op_name == "yarn_rope") return yarn_rope;
-        if (op_name == "gemv_q4_0") return gemv_q4_0;
-        if (op_name == "gemv_q8_0") return gemv_q8_0;
         if (op_name == "gemv_fp8_e5m2") return gemv_fp8_e5m2;
         if (op_name == "gemv") return gemv;
         if (op_name == "dequant_weight") return dequant_weight;
@@ -115,8 +111,6 @@ struct KernelCapability {
         rms_norm = rms_norm || other.rms_norm;
         swiglu = swiglu || other.swiglu;
         yarn_rope = yarn_rope || other.yarn_rope;
-        gemv_q4_0 = gemv_q4_0 || other.gemv_q4_0;
-        gemv_q8_0 = gemv_q8_0 || other.gemv_q8_0;
         gemv_fp8_e5m2 = gemv_fp8_e5m2 || other.gemv_fp8_e5m2;
         gemv = gemv || other.gemv;
         dequant_weight = dequant_weight || other.dequant_weight;
@@ -387,20 +381,6 @@ public:
                                     const float* freqs, float mscale) = 0;
 
     // ── Phase 2: Quantized GEMV Kernels ────────────────────────────────
-
-    /**
-     * @brief Quantized GEMV with Q4_0 format (4-bit nibbles)
-     */
-    virtual void dispatch_gemv_q4_0(const uint8_t* A, const float* scales,
-                                    const float* x, float* y,
-                                    int64_t n_rows, int64_t n_cols) = 0;
-
-    /**
-     * @brief Quantized GEMV with Q8_0 format (8-bit integers)
-     */
-    virtual void dispatch_gemv_q8_0(const int8_t* A, const float* scales,
-                                    const float* x, float* y,
-                                    int64_t n_rows, int64_t n_cols) = 0;
 
     /**
      * @brief GEMV with FP8 E5M2 format

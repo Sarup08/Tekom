@@ -920,66 +920,6 @@ TEST(fp8_e5m2_subnormal) {
     CHECK(y3[0] == 0.0f);
 }
 
-TEST(gemv_kernels) {
-    CpuBackend backend;
-
-    // --- Q4_0: 2 rows x 32 cols, split layout ---
-    {
-        const int64_t N = 2, K = 32;
-        // Row 0: byte i -> low nibble = i (0..15), high nibble = 15-i
-        // Row 1: all nibbles = 8 (zero)
-        std::vector<uint8_t> A(2 * 16, 0);
-        for (int i = 0; i < 16; ++i) A[i] = static_cast<uint8_t>((i & 0x0F) | ((15 - i) << 4));
-        for (int i = 0; i < 16; ++i) A[16 + i] = 0x88;
-
-        float scales[2] = {2.0f, 5.0f};
-        std::vector<float> x(K);
-        for (int64_t i = 0; i < K; ++i) x[i] = static_cast<float>(i + 1); // 1..32
-
-        float y[2] = {0.0f, 0.0f};
-        backend.dispatch_gemv_q4_0(A.data(), scales, x.data(), y, N, K);
-
-        // Reference: dequantize row 0's nibbles directly (split layout),
-        // then dot product. A has NO bf16 header here (raw nibbles only),
-        // so we decode the quants ourselves to match the kernel.
-        std::vector<float> ref_row0(K);
-        for (int i = 0; i < 16; ++i) {
-            uint8_t b = A[i];
-            ref_row0[i]       = static_cast<float>((b & 0x0F) - 8);        // low nibble -> elem i
-            ref_row0[i + 16]  = static_cast<float>(((b >> 4) & 0x0F) - 8); // high nibble -> elem i+16
-        }
-        float ref0 = 0.0f;
-        for (int64_t k = 0; k < K; ++k) ref0 += ref_row0[k] * x[k];
-        // Row 1 is all zeros (0x88 -> both nibbles 8 -> 0)
-        CHECK(std::abs(y[0] - ref0 * scales[0]) < 1e-3f);
-        CHECK(std::abs(y[1]) < 1e-6f);
-    }
-
-    // --- Q8_0: 2 rows x 32 cols ---
-    {
-        const int64_t N = 2, K = 32;
-        std::vector<int8_t> A(2 * 32);
-        for (int64_t k = 0; k < K; ++k) {
-            A[k] = static_cast<int8_t>(k - 16);      // row 0: -16..15
-            A[32 + k] = static_cast<int8_t>(k % 7);  // row 1: 0..6 pattern
-        }
-        float scales[2] = {0.5f, -2.0f};
-        std::vector<float> x(K);
-        for (int64_t i = 0; i < K; ++i) x[i] = static_cast<float>((i % 5) - 2);
-
-        float y[2] = {0.0f, 0.0f};
-        backend.dispatch_gemv_q8_0(A.data(), scales, x.data(), y, N, K);
-
-        float ref0 = 0.0f, ref1 = 0.0f;
-        for (int64_t k = 0; k < K; ++k) {
-            ref0 += static_cast<float>(A[k]) * x[k];
-            ref1 += static_cast<float>(A[32 + k]) * x[k];
-        }
-        CHECK(std::abs(y[0] - ref0 * scales[0]) < 1e-4f);
-        CHECK(std::abs(y[1] - ref1 * scales[1]) < 1e-4f);
-    }
-}
-
 // Reference dequant for a single element, dispatched by type. Mirrors the
 // per-type reference decoders above (independent of the kernel's inline logic).
 static float ref_val(QuantType qt, const uint8_t* blk, int i) {
@@ -1268,57 +1208,6 @@ TEST(metal_gemv_kernels) {
     }
 
     MetalBackend backend;
-
-    // --- Q4_0: 2 rows x 32 cols, split layout (same data as CPU test) ---
-    {
-        const int64_t N = 2, K = 32;
-        std::vector<uint8_t> A(2 * 16, 0);
-        for (int i = 0; i < 16; ++i) A[i] = static_cast<uint8_t>((i & 0x0F) | ((15 - i) << 4));
-        for (int i = 0; i < 16; ++i) A[16 + i] = 0x88;
-
-        float scales[2] = {2.0f, 5.0f};
-        std::vector<float> x(K);
-        for (int64_t i = 0; i < K; ++i) x[i] = static_cast<float>(i + 1);
-
-        float y[2] = {0.0f, 0.0f};
-        backend.dispatch_gemv_q4_0(A.data(), scales, x.data(), y, N, K);
-
-        std::vector<float> ref_row0(K);
-        for (int i = 0; i < 16; ++i) {
-            uint8_t b = A[i];
-            ref_row0[i]      = static_cast<float>((b & 0x0F) - 8);
-            ref_row0[i + 16] = static_cast<float>(((b >> 4) & 0x0F) - 8);
-        }
-        float ref0 = 0.0f;
-        for (int64_t k = 0; k < K; ++k) ref0 += ref_row0[k] * x[k];
-
-        CHECK(std::abs(y[0] - ref0 * scales[0]) < 1e-3f);
-        CHECK(std::abs(y[1]) < 1e-6f);
-    }
-
-    // --- Q8_0: 2 rows x 32 cols ---
-    {
-        const int64_t N = 2, K = 32;
-        std::vector<int8_t> A(2 * 32);
-        for (int64_t k = 0; k < K; ++k) {
-            A[k] = static_cast<int8_t>(k - 16);
-            A[32 + k] = static_cast<int8_t>(k % 7);
-        }
-        float scales[2] = {0.5f, -2.0f};
-        std::vector<float> x(K);
-        for (int64_t i = 0; i < K; ++i) x[i] = static_cast<float>((i % 5) - 2);
-
-        float y[2] = {0.0f, 0.0f};
-        backend.dispatch_gemv_q8_0(A.data(), scales, x.data(), y, N, K);
-
-        float ref0 = 0.0f, ref1 = 0.0f;
-        for (int64_t k = 0; k < K; ++k) {
-            ref0 += static_cast<float>(A[k]) * x[k];
-            ref1 += static_cast<float>(A[32 + k]) * x[k];
-        }
-        CHECK(std::abs(y[0] - ref0 * scales[0]) < 1e-4f);
-        CHECK(std::abs(y[1] - ref1 * scales[1]) < 1e-4f);
-    }
 
     // --- FP8 E5M2 subnormals on Metal ---
     {

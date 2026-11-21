@@ -76,9 +76,9 @@ of `metal_backend.mm` (the IQ-family sources prepend a shared `IQ_PROLOG`). Each
 compiled at runtime with `[device newLibraryWithSource:options:error:]` and the
 resulting `MTLComputePipelineState` is cached in `pipeline_cache_`.
 
-- `initialize_hardware()` iterates a table of all 37 kernels
+- `initialize_hardware()` iterates a table of all 38 kernels
   (add, mul, fill, matmul, rms_norm, rms_norm_with_weights, swiglu, yarn_rope,
-  gemv_q4_0/q8_0/fp8, gemv_q4_0_raw/gemv_q8_0_raw, gemv_q2_k/q3_k/q4_k/q5_k/q6_k/q8_k,
+  gemv_fp32, gemv_fp8_e5m2, gemv_q4_0_raw/gemv_q8_0_raw, gemv_q2_k/q3_k/q4_k/q5_k/q6_k/q8_k,
   gemv_q4_1/q5_0/q5_1/q8_1, gemv_iq2xxs/iq2xs/iq2s/iq3xxs/iq3s/iq1s/iq1m/iq4nl/iq4xs,
   flash_attention_v2, paged_attention_v1, paged_attention_v2, fused_rms_norm_gemv,
   fused_add_swiglu)
@@ -180,7 +180,7 @@ dispatcher calls for single-token decode (`M==1`). It is a real type switch:
 
 | Type | Path |
 | --- | --- |
-| FP32 | `dispatch_matmul` (N=1) |
+| FP32 | `dispatch_matmul` (N=1), which routes to `gemv_fp32_kernel` — one 32-thread threadgroup per row, lanes stride K (Q3; the generic `matmul_kernel` is one output element per thread and degenerates to one thread per row at N=1) |
 | FP8_E5M2 | `gemv_fp8_e5m2_kernel` (raw bytes, no per-block scale) |
 | Q4_0 / Q8_0 | `gemv_q4_0_raw_kernel` / `gemv_q8_0_raw_kernel` — read the real GGUF block layouts (`{f16 d; u8 qs[16]}` / `{f16 d; i8 qs[32]}`) directly, f16 scale hoisted per 32-element block; 1:1 MSL port of the CPU `_hoisted` kernels |
 | Q2_K / Q3_K / Q4_K / Q5_K / Q6_K / Q8_K | `gemv_q2_k_raw_kernel` etc. — 256-elem K super-blocks; Q2_K `{16 u8 scales; u8 qs; f16 d,dmin}`, Q3_K `{u8 hmask; u8 qs; 12B 6-bit scales; f16 d}`, Q4_K `{f16 d,dmin; scales; qs}`, Q5_K `{f16 d,dmin; scales; qh,qs}`, Q6_K `{ql; qh; i8 scales; f16 d}`, Q8_K `{f32 d; i8 qs[256]}`; 1:1 MSL port of the CPU K math (verified vs `dequant_element`) |
@@ -190,9 +190,7 @@ dispatcher calls for single-token decode (`M==1`). It is a real type switch:
 | not decodable | throws |
 
 `capabilities()` advertises `gemv = true`, so the `WeightDispatcher` routes
-single-token quantized GEMV here instead of falling back to FP32 matmul. The
-separate-scales `dispatch_gemv_q4_0`/`dispatch_gemv_q8_0` IBackend methods remain
-for direct callers; `dispatch_gemv` uses the raw-A paths.
+single-token quantized GEMV here instead of falling back to FP32 matmul.
 
 **Split-K layout (D5):** every dedicated raw-A kernel above runs one threadgroup
 of 32 threads per output row (grid = `n_rows × 32`) instead of one thread per
@@ -205,8 +203,9 @@ per thread). Each thread's partial goes to threadgroup `partial[32]`; after a
 `threadgroup_barrier` one thread reduces the 32 partials and stores the row.
 The sum order changed, so results are tolerance-bound (pinned by
 `runtime_test_metal_quant_gemv`), not bit-exact. The 2 legacy separate-scales
-kernels (`gemv_q4_0_kernel` / `gemv_q8_0_kernel`, IBackend-level API, not on the
-`dispatch_gemv` path) remain one-thread-per-row.
+kernels (`gemv_q4_0_kernel` / `gemv_q8_0_kernel`) were retired in Q3 — they
+served a non-GGUF split layout with no production callers; the fused
+`dispatch_gemv` raw-A paths supersede them.
 
 The dequant fallback's FP32 matrix is cached in `MetalBackend` keyed by
 (A pointer, quant, `n_rows`, `n_cols`) — dequantized once per matrix, not per
@@ -254,8 +253,7 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 | RMS norm + weights | `rms_norm_with_weights_kernel` |
 | SiLU / SwiGLU | `swiglu_kernel` |
 | RoPE (standard/NTK/YaRN — host-precomputed freqs + mscale) | `yarn_rope_kernel` |
-| GEMV (4-bit, separate scales) | `gemv_q4_0_kernel` |
-| GEMV (int8, separate scales) | `gemv_q8_0_kernel` |
+| GEMV (FP32, N=1 split-K — the decode shape, Q3) | `gemv_fp32_kernel` |
 | GEMV (FP8 E5M2) | `gemv_fp8_e5m2_kernel` |
 | GEMV Q4_0 raw-A | `gemv_q4_0_raw_kernel` |
 | GEMV Q8_0 raw-A | `gemv_q8_0_raw_kernel` |
@@ -288,14 +286,6 @@ dequant fallback).
   matrix — cached per (A, quant, shape) since D5 instead of a fresh temp per
   call, so the 4× raw-size memory persists for the backend's lifetime. A
   dedicated kernel (or a dequant-in-matmul pass) would remove it.
-- The 2 legacy separate-scales GEMV kernels (`gemv_q4_0_kernel` /
-  `gemv_q8_0_kernel`, served by `dispatch_gemv_q4_0`/`dispatch_gemv_q8_0`) are
-  still one-thread-per-row — D5's split-K restructure covered only the 22
-  raw-A kernels on the `dispatch_gemv` path.
-- `matmul_kernel` computes one output element per thread (grid M×N); at the
-  N=1 decode GEMV shape that degenerates to one thread per row streaming the
-  full K. Splitting K there needs an N==1-specialized variant (the same kernel
-  serves prefill) — follow-up.
 - `matmul_kernel` and the attention kernels are reference implementations; production
   would use `MPSMatrixMultiply` / MPS attention for performance.
 - `flash_attention_v2` consumes the executor's token-major layout directly
