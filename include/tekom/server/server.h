@@ -207,7 +207,7 @@ inline std::string now_iso() {
  *   --ctx-size <n>       (context size, default: 4096)
  *   --n-gpu-layers <n>   (GPU offload layers)
  *   --flash-attn         (enable FlashAttention)
- *   --kv-cache-type <t>  (f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1; default f32)
+ *   --kv-cache-type <t>  (f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1, turbo; default f32)
  *   --turbo-quant <t>    KV quant used during prefill (bf16, fp16, f16, int8, int4; default: f32)
  *   --parallel <n>       (concurrent request slots)
  */
@@ -228,7 +228,7 @@ public:
         int32_t n_threads = 4;
         int32_t n_threads_batch = 4;
         bool flash_attn = false;
-        // KV cache storage type: f32 (default), f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1
+        // KV cache storage type: f32 (default), f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1, turbo
         std::string kv_cache_type = "f32";
         bool no_mmap = false;
         bool mlock = false;

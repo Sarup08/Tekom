@@ -4,6 +4,7 @@
 #include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/backend/backend_factory.h"
 #include "tekom/core/quant_block.h"
+#include "tekom/core/turbo_quant.h"
 #include "tekom/runtime/transformer_executor.h"
 #include "tekom/tokenizer/tokenizer_base.h"
 #include <algorithm>
@@ -30,8 +31,9 @@ static QuantType kv_cache_type_from_name(const std::string& name) {
     if (n == "q5_0") return QuantType::Q5_0;
     if (n == "q4_1") return QuantType::Q4_1;
     if (n == "q5_1") return QuantType::Q5_1;
+    if (n == "turbo" || n == "turboq" || n == "turboquant") return QuantType::TURBO;
     throw std::runtime_error("Unsupported KV cache type '" + name +
-        "' (supported: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1)");
+        "' (supported: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1, turbo)");
 }
 
 // ─── llama_kv_cache_view ───────────────────────────────────────────────
@@ -85,6 +87,11 @@ llama_kv_cache_view::~llama_kv_cache_view() {
 }
 
 size_t llama_kv_cache_view::kv_bytes_per_token_layer() const {
+    if (cache_quant_type_ == QuantType::TURBO) {
+        // One codebook row per kv head; turbo_row_bytes throws if head_dim
+        // isn't a power of two (the Walsh-Hadamard requirement).
+        return static_cast<size_t>(n_head_kv_) * static_cast<size_t>(turbo_row_bytes(head_dim_));
+    }
     QuantLayout layout = quant_layout(cache_quant_type_);
     if (layout.qk <= 0) {
         throw std::runtime_error("KV cache type " + cache_type_name_ + " has no known layout");
@@ -211,6 +218,12 @@ void llama_kv_cache_view::store_key(int32_t slot, int32_t token_idx, int32_t lay
     uint8_t* dst = k_pool_.data() +
                    static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
                    kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
+    if (cache_quant_type_ == QuantType::TURBO) {  // one codebook row per kv head
+        const int rb = turbo_row_bytes(head_dim_);
+        for (int32_t h = 0; h < n_head_kv_; ++h)
+            turbo_encode(src + h * head_dim_, head_dim_, dst + h * rb);
+        return;
+    }
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
         for (int64_t i = 0; i < n; ++i) {
@@ -237,6 +250,12 @@ void llama_kv_cache_view::store_value(int32_t slot, int32_t token_idx, int32_t l
     uint8_t* dst = v_pool_.data() +
                    static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
                    kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
+    if (cache_quant_type_ == QuantType::TURBO) {  // one codebook row per kv head
+        const int rb = turbo_row_bytes(head_dim_);
+        for (int32_t h = 0; h < n_head_kv_; ++h)
+            turbo_encode(src + h * head_dim_, head_dim_, dst + h * rb);
+        return;
+    }
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
         for (int64_t i = 0; i < n; ++i) {
@@ -260,6 +279,12 @@ bool llama_kv_cache_view::load_key(int32_t slot, int32_t token_idx, int32_t laye
     const uint8_t* src = k_pool_.data() +
                          static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
                          kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
+    if (cache_quant_type_ == QuantType::TURBO) {  // one codebook row per kv head
+        const int rb = turbo_row_bytes(head_dim_);
+        for (int32_t h = 0; h < n_head_kv_; ++h)
+            turbo_decode(src + h * rb, head_dim_, dst + h * head_dim_);
+        return true;
+    }
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
         for (int64_t i = 0; i < n; ++i) {
@@ -283,6 +308,12 @@ bool llama_kv_cache_view::load_value(int32_t slot, int32_t token_idx, int32_t la
     const uint8_t* src = v_pool_.data() +
                          static_cast<size_t>(table[static_cast<size_t>(token_idx)]) * kv_bytes_per_block() +
                          kv_block_base(offsets[static_cast<size_t>(token_idx)], layer);
+    if (cache_quant_type_ == QuantType::TURBO) {  // one codebook row per kv head
+        const int rb = turbo_row_bytes(head_dim_);
+        for (int32_t h = 0; h < n_head_kv_; ++h)
+            turbo_decode(src + h * rb, head_dim_, dst + h * head_dim_);
+        return true;
+    }
     if (layout.qk == 1) {
         int64_t n = static_cast<int64_t>(n_head_kv_) * head_dim_;
         for (int64_t i = 0; i < n; ++i) {

@@ -405,7 +405,8 @@ public:
     int32_t head_dim() const { return head_dim_; }
 
     /**
-     * @brief Get the KV cache type name (f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1).
+     * @brief Get the KV cache type name (f32, f16, bf16, q8_0, q4_0, q5_0, q4_1,
+     *        q5_1, turbo).
      */
     const std::string& cache_type() const { return cache_type_name_; }
 
@@ -423,8 +424,11 @@ public:
     /**
      * @brief Set KV cache type (changes the storage layout and memory
      *        footprint). Supported: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1,
-     *        q5_1 (case-insensitive). Only valid while no blocks are in use;
-     *        unknown types and in-use caches throw.
+     *        q5_1, turbo (case-insensitive; "turbo"/"turboq"/"turboquant" all
+     *        map to the TurboQuant codebook scheme). "turbo" additionally
+     *        requires head_dim to be a power of two. Only valid while no blocks
+     *        are in use; unknown types, in-use caches, and a non-power-of-two
+     *        head_dim for turbo all throw.
      */
     void set_cache_type(const std::string& type);
 

@@ -605,6 +605,10 @@ bool can_dequant(QuantType q) {
         case QuantType::Q1_0: case QuantType::TQ1_0: case QuantType::TQ2_0:
         case QuantType::Q2_0:
             return true;
+        case QuantType::TURBO:
+            // Vector-quant KV-cache type (codebook over a Hadamard-rotated row),
+            // not a scalar quant: decoded via turbo_quant, never per-element.
+            return false;
         default:
             // Not dequant-capable: only the reference-removed type bytes (4, 5,
             // 31-33, 36-38) and 43..99 (no such type).

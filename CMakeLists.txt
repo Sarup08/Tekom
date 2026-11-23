@@ -36,6 +36,7 @@ add_library(tekom_core STATIC
     src/core/observability.mm
     src/core/quantization.cpp
     src/core/quant_block.cpp
+    src/core/turbo_quant.cpp
 )
 
 # ============================================================
@@ -194,6 +195,7 @@ add_library(tekom STATIC
     src/core/observability.mm
     src/core/quantization.cpp
     src/core/quant_block.cpp
+    src/core/turbo_quant.cpp
     src/backend/cpu/cpu_allocator.cpp
     src/backend/cpu/cpu_backend.cpp
     src/backend/cuda/cuda_backend.cpp

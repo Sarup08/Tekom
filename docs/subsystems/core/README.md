@@ -165,6 +165,27 @@ Q8_K, Q5_1 (decode each element once per block); all other types use the uniform
 `tests/runtime/test_quant_gemv_kernel_k.cpp` (Q5_K/Q8_K) and
 `tests/runtime/test_quant_gemv_kernel_q51.cpp` (Q5_1).
 
+### 7. TurboQuant codebook codec (`turbo_quant`)
+
+The codec behind the `turbo` KV-cache type (see `subsystems/model/README.md`). It is a
+codebook **vector** quant, not a scalar one, so it is deliberately *not* part of the
+`quant_block` module: `quant_layout(QuantType::TURBO)` reports `{0,0}`, `can_dequant` is
+false, and `quantize_block`/`dequant_element` throw for it. Its only caller is the KV
+cache view (`model/llama_context.cpp`).
+
+**Scheme** (per head_dim row, length `d`, a power of two): store an f16 scale
+`s = ‖x‖₂` plus `b`-bit (b=3) indices of the rotated, norm-normalized row — `u = x/s`,
+`y = FWHT(u)` (unnormalized in-place Walsh-Hadamard, `O(d log d)`), each `yᵢ` mapped to
+the nearest of a **fixed N(0,1) Lloyd-Max codebook** of `2^b = 8` centroids computed once
+at init (no per-dataset calibration: the rotation is a deterministic Hadamard and the
+codebook is the Lloyd-Max optimum for the standard normal). Decode inverts it:
+`x̂ = s · FWHT(codebook[idx]) / d`. Row = `2 + ceil(b·d/8)` bytes ≈ 3.125 bpw at `d=128`.
+
+**API** (`include/tekom/core/turbo_quant.h`): `turbo_bits()`, `turbo_num_centroids()`,
+`turbo_row_bytes(d)`, `turbo_codebook()`, `turbo_encode(x, d, row)`,
+`turbo_decode(row, d, x)`. Pinned by `tests/runtime/test_turbo_kv.cpp` (codec round-trip
++ codebook sanity, zero-row, non-pow2 throws, and the KV-view integration).
+
 ## How a computation flows
 
 Core is used *around* compute rather than *inside* it. A typical flow:

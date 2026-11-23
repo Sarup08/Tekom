@@ -1065,7 +1065,8 @@ void TransformerExecutor::run_flash_with_cache(
                 continue;
             }
 
-            if (backend_->capabilities().flash_attention_quant) {
+            if (backend_->capabilities().flash_attention_quant &&
+                kv_cache_->cache_quant_type() != QuantType::TURBO) {
                 // D3: keep K/V in cache-type storage through the attention
                 // kernel. Stage ONE compact raw buffer — [seq_k, n_kv_heads,
                 // head_dim] in the cache-type encoding — one memcpy per row
@@ -1074,6 +1075,13 @@ void TransformerExecutor::run_flash_with_cache(
                 // dequant values, same op order), and for quantized cache
                 // types the staging buffer is up to 7x smaller (q4_0:
                 // 0.5625 B/elem vs 4 B/elem).
+                // TurboQuant (TURBO) is excluded: the on-the-fly kernel expects
+                // a scalar-quant layout (dequant_element throws for TURBO), so
+                // it falls through to the FP32-build path (turbo_decode -> FP32
+                // -> the shared flash kernel, identical on CPU+Metal). Storage
+                // compression is still fully realized — the pool holds the
+                // compact codebook rows; only the D3 dequant-in-kernel win is
+                // deferred (follow-up).
                 const size_t row_bytes = kv_cache_->kv_bytes_per_token_layer();
                 Tensor k_raw = allocate_scratch({seq_k_group * static_cast<int64_t>(row_bytes)}, DType::UINT8);
                 Tensor v_raw = allocate_scratch({seq_k_group * static_cast<int64_t>(row_bytes)}, DType::UINT8);

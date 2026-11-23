@@ -148,6 +148,14 @@ enum class QuantType : uint8_t {
     IQ8_S = 106,  // not a reference type
     FP8_E4M3 = 107,  // tekom-specific fp8 (no dequant in the reference implementation)
     FP8_E5M2 = 108,  // tekom-specific fp8 (no dequant in the reference implementation)
+    // TurboQuant codebook KV cache type (Q6): NOT a scalar quant. Per head_dim
+    // row it stores a per-row f16 scale + b-bit codebook indices over a
+    // Hadamard-rotated, norm-normalized vector (fixed N(0,1) Lloyd-Max codebook,
+    // no calibration). The KV cache view (llama_kv_cache_view) is its only user
+    // and encodes/decodes via turbo_quant.{h,cpp}; quant_layout reports an
+    // unknown block, can_dequant is false, and quantize_block/dequant_element
+    // throw — these scalar-quant helpers are never called for TURBO.
+    TURBO = 109,
 };
 
 // ============================================================================
