@@ -2906,13 +2906,34 @@ public:
         if (size_bytes == 0) return nullptr;
 
         @autoreleasepool {
-            id<MTLBuffer> buffer = [device_ newBufferWithLength:size_bytes
-                                                        options:MTLResourceStorageModeShared];
-            if (!buffer) {
-                throw std::bad_alloc();
+            id<MTLBuffer> buffer = nil;
+            void* ptr = nullptr;
+            // First choice: a pooled buffer of exactly this size. Reusing the
+            // same MTLBuffer keeps the driver's per-buffer graphics backing
+            // store to one region instead of minting a fresh unreclaimable one
+            // every allocate (the source of the per-token GPU memory growth).
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                auto fl = free_list_.find(size_bytes);
+                if (fl != free_list_.end() && !fl->second.empty()) {
+                    buffer = fl->second.back();
+                    fl->second.pop_back();
+                    ptr = [buffer contents];
+                }
             }
-
-            void* ptr = [buffer contents];
+            if (!buffer) {
+                buffer = [device_ newBufferWithLength:size_bytes
+                                             options:MTLResourceStorageModeShared];
+                if (!buffer) {
+                    throw std::bad_alloc();
+                }
+                ptr = [buffer contents];
+            }
+            // A pooled buffer holds its previous user's bytes, but a fresh
+            // newBufferWithLength is zero-filled; zero either way so callers
+            // can rely on allocate_scratch returning zeroed memory (the flash
+            // kernel +=-accumulates into its output, transformer_executor.cpp).
+            memset(ptr, 0, size_bytes);
             // Lock like free() does: buffers_ is shared state and load can
             // run concurrently with teardown.
             {
@@ -2930,7 +2951,12 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         auto it = buffers_.find(ptr);
         if (it != buffers_.end()) {
+            // Pool the buffer (don't release it) so the next same-size
+            // allocate reuses the same MTLBuffer and its single driver
+            // graphics region. `buffer` holds the strong ref in the pool.
+            id<MTLBuffer> buffer = it->second;
             buffers_.erase(it);
+            free_list_[[buffer length]].push_back(buffer);
         }
     }
 
@@ -2950,6 +2976,12 @@ private:
     id<MTLDevice> device_;
     std::mutex mutex_;
     std::map<void*, id<MTLBuffer>> buffers_;
+    // Free-list pool keyed by byte length: a released buffer is kept here (not
+    // released) so the next same-size allocate reuses the same MTLBuffer. Each
+    // GPU-touched MTLBuffer otherwise leaves an unreclaimable driver graphics
+    // region, so recycling keeps that count bounded by the distinct scratch
+    // sizes instead of growing every token.
+    std::unordered_map<size_t, std::vector<id<MTLBuffer>>> free_list_;
 };
 
 // ============================================================================

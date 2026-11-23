@@ -42,8 +42,28 @@ Wraps an `id<MTLDevice>` and creates one `id<MTLCommandQueue>` via
 Allocates device memory with `newBufferWithLength:options:` using
 `MTLResourceStorageModeShared` — Apple's **unified/shared memory**. Because CPU
 and GPU share the same physical memory on Apple Silicon, allocations are plain
-`MTLBuffer`s and no explicit copy is needed. `allocate()` tracks each buffer in a
-mutex-protected map so `free()` (and teardown) can release it.
+`MTLBuffer`s and no explicit copy is needed.
+
+**Free-list pool (scratch-buffer leak fix).** Each `MTLBuffer` that a GPU dispatch
+writes and that is later released leaves a small (~25 KB) `IOAccelerator
+(graphics)` region in the driver that is **not** reclaimed promptly — in the
+unfixed build ~3.4 GB accumulated over 1000 LFM2 decode tokens and only ~2% of it
+was freed after 60 s of idle. The executor allocates ~140–200 scratch buffers per
+decode token, so the allocate-`newBufferWithLength`-free-per-call pattern grew
+~3.4 MB/token (the growth tracks buffer count, *not* dispatch count — batching the
+QK-norm dispatches cut dispatches ~50% but the leak ~6%). The allocator now
+recycles: `free()` moves a released buffer onto a size-keyed `free_list_` (holding
+its `id<MTLBuffer>` strong ref) instead of releasing it, and `allocate(size)` pops
+a same-size buffer from that list before falling back to `newBufferWithLength`. A
+popped buffer is `memset(0)` to restore the `newBufferWithLength` zero-fill
+contract callers rely on (the flash kernel `+=`-accumulates into its output, so a
+stale pooled buffer would corrupt). After the first token every same-size scratch
+allocation is a pool hit, so the live-GPU-buffer count plateaus at the distinct
+scratch sizes and the per-token growth is gone (verified: ~0.04 MB/token vs
+~3.4 MB/token before). `allocate()` keeps each live buffer in the mutex-protected
+`buffers_` map so `find_buffer` and teardown see it; the same mutex guards
+`free_list_`. Persistent buffers (weights — allocated once, never freed) are
+unaffected.
 
 ### 3. `MetalBackend` (implements `IBackend`)
 

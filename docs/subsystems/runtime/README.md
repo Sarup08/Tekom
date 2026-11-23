@@ -67,7 +67,9 @@ runs the whole layer as one op.
 
 Inside `execute_attention`/`execute_ffn`, consecutive GPU dispatches with no host
 read of an in-scope output in between ("GPU islands": QKV projections, fill +
-flash attention, O-projection + residual add, qk-norm loop, gate + up, swiglu
+flash attention, O-projection + residual add, qk-norm (2 batched dispatches —
+the per-head loop was ~240 of the ~438 GPU dispatches/token, so the whole Q and
+K tensor are normalized as `n_tokens*n_heads` rows each), gate + up, swiglu
 loop, down-projection + residual add) are wrapped in
 `IBackend::begin_gpu_scope()`/`end_gpu_scope()`. On Metal each scope ends with a
 single device sync instead of one per dispatch (~13 syncs → ~7 per decode

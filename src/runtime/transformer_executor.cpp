@@ -2000,20 +2000,16 @@ void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k,
 
     int64_t n_heads_q = layer.attn.n_head;
     int64_t n_heads_kv = layer.attn.n_head_kv;
-    // One GPU island: every per-head norm is a consecutive dispatch with no
-    // host read in between — n_tokens*(n_heads_q + n_heads_kv) dispatches,
-    // one device sync (no-op on CPU/CUDA).
+    // One GPU island. Each (token, head) row is an independent RMSNorm over
+    // head_dim with a shared scale, so the whole Q (resp. K) tensor is
+    // n_tokens*n_heads rows of head_dim — TWO dispatches instead of one per
+    // head. The per-head loop was ~243 of the ~438 GPU dispatches/token on
+    // LFM2, so the batched form is the biggest single cut in the per-token
+    // launch count (each dispatch is a command-buffer commit on Metal).
+    // Math is identical: the kernel normalizes each row independently.
     backend_->begin_gpu_scope();
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        for (int64_t h = 0; h < n_heads_q; ++h) {
-            float* head = qd + (t * n_heads_q + h) * head_dim;
-            backend_->dispatch_rms_norm_with_weights(head, qw, head, 1, head_dim);
-        }
-        for (int64_t h = 0; h < n_heads_kv; ++h) {
-            float* head = kd + (t * n_heads_kv + h) * head_dim;
-            backend_->dispatch_rms_norm_with_weights(head, kw, head, 1, head_dim);
-        }
-    }
+    backend_->dispatch_rms_norm_with_weights(qd, qw, qd, n_tokens * n_heads_q, head_dim);
+    backend_->dispatch_rms_norm_with_weights(kd, kw, kd, n_tokens * n_heads_kv, head_dim);
     backend_->end_gpu_scope();
 }
 
