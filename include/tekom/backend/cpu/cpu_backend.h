@@ -484,7 +484,8 @@ public:
         int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
         int64_t seq_q, int64_t seq_k, int64_t head_dim,
         float scale, bool is_causal,
-        const int32_t* positions = nullptr) override
+        const int32_t* positions = nullptr,
+        int64_t window = 0, const float* sinks = nullptr) override
     {
         // Naive O(N^2) attention as CPU fallback.
         // Q/K/V are in the token-major layout produced by the executor
@@ -510,8 +511,9 @@ public:
                 for (int64_t h = 0; h < n_heads; ++h) {
                     const float* q_ptr = q_row + h * head_dim;
                     const int64_t kv_head = (h * n_kv_heads) / n_heads;
-                    // Pass 1: max for numerically-stable softmax.
-                    float max_val = -1e30f;
+                    // Pass 1: max for numerically-stable softmax. Sinks seed it
+                    // with the head's sink logit (the virtual token's score).
+                    float max_val = sinks ? sinks[h] : -1e30f;
                     for (int64_t j = 0; j < seq_k; ++j) {
                         const float* k_ptr = k + (b * seq_k + j) * n_kv_heads * head_dim
                                              + kv_head * head_dim;
@@ -520,11 +522,13 @@ public:
                             score += q_ptr[d] * k_ptr[d];
                         score *= scale;
                         int32_t k_pos = positions ? positions[j] : static_cast<int32_t>(j);
-                        if (is_causal && k_pos > q_pos) continue;
+                        if ((is_causal && k_pos > q_pos) ||
+                            (window > 0 && k_pos < q_pos - window + 1)) continue;
                         max_val = std::max(max_val, score);
                     }
-                    // Pass 2: sum of exp(score - max).
-                    float sum = 0.0f;
+                    // Pass 2: sum of exp(score - max). Sinks add the virtual
+                    // token's weight, exp(sink - max); it has no V contribution.
+                    float sum = sinks ? std::exp(sinks[h] - max_val) : 0.0f;
                     for (int64_t j = 0; j < seq_k; ++j) {
                         const float* k_ptr = k + (b * seq_k + j) * n_kv_heads * head_dim
                                              + kv_head * head_dim;
@@ -533,7 +537,8 @@ public:
                             score += q_ptr[d] * k_ptr[d];
                         score *= scale;
                         int32_t k_pos = positions ? positions[j] : static_cast<int32_t>(j);
-                        if (is_causal && k_pos > q_pos) continue;
+                        if ((is_causal && k_pos > q_pos) ||
+                            (window > 0 && k_pos < q_pos - window + 1)) continue;
                         sum += std::exp(score - max_val);
                     }
                     // Pass 3: accumulate weighted V into the (pre-zeroed) output.
@@ -548,7 +553,8 @@ public:
                             score += q_ptr[d] * k_ptr[d];
                         score *= scale;
                         int32_t k_pos = positions ? positions[j] : static_cast<int32_t>(j);
-                        if (is_causal && k_pos > q_pos) continue;
+                        if ((is_causal && k_pos > q_pos) ||
+                            (window > 0 && k_pos < q_pos - window + 1)) continue;
                         float w = std::exp(score - max_val) / sum;
                         for (int64_t d = 0; d < head_dim; ++d)
                             out_ptr[d] += w * v_ptr[d];

@@ -936,6 +936,21 @@ void TransformerExecutor::run_flash_with_cache(
     // Upgrade path: one varlen flash-attention kernel (per-query slot/length
     // descriptors) — not needed until B is large enough to matter.
     const bool causal = layer_spec(layer_idx).attn.causal;
+    // Sliding window + attention sinks (gpt-oss): per-layer window size and the
+    // per-head sink logits (attn_sinks, shape n_head). FP32-build flash path only
+    // — the paged (Q2) and quant (D3) fast paths below are gated off for these.
+    const int64_t attn_window = layer_spec(layer_idx).attn.window;
+    const bool attn_sinks_on = layer_spec(layer_idx).attn.has_sinks;
+    const float* attn_sinks = nullptr;
+    if (attn_sinks_on) {
+        const auto* sinks_w = weight_dispatcher_->get_weight(
+            layer_weight_prefix(layer_idx) + "attn_sinks");
+        if (!sinks_w || sinks_w->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("attn_sinks not loaded (or is quantized) for layer " +
+                std::to_string(layer_idx));
+        }
+        attn_sinks = static_cast<const float*>(sinks_w->gpu_tensor.data_ptr());
+    }
 
     // Flash attention kernels accumulate (+=), so the caller must hand them a
     // zeroed output buffer. The Metal kernel also zeros its own output, but the
@@ -1040,6 +1055,7 @@ void TransformerExecutor::run_flash_with_cache(
                 backend_->capabilities().paged_attention_cache &&
                 kv_cache_->cache_quant_type() == QuantType::FP32 &&
                 head_dim <= 128 &&
+                attn_window == 0 && !attn_sinks_on &&
                 positions[tok[0]] >= 0 &&
                 kv_cache_->block_table_entry(slot, 0) >= 0 &&
                 seq_k_s == static_cast<int64_t>(all_positions_s.size()) &&
@@ -1066,7 +1082,8 @@ void TransformerExecutor::run_flash_with_cache(
             }
 
             if (backend_->capabilities().flash_attention_quant &&
-                kv_cache_->cache_quant_type() != QuantType::TURBO) {
+                kv_cache_->cache_quant_type() != QuantType::TURBO &&
+                attn_window == 0 && !attn_sinks_on) {
                 // D3: keep K/V in cache-type storage through the attention
                 // kernel. Stage ONE compact raw buffer — [seq_k, n_kv_heads,
                 // head_dim] in the cache-type encoding — one memcpy per row
@@ -1147,7 +1164,7 @@ void TransformerExecutor::run_flash_with_cache(
                     1, n_heads, n_kv_heads,
                     n_s, seq_k_group, head_dim,
                     attention_scale(layer_idx), causal,
-                    all_positions_s.data());
+                    all_positions_s.data(), attn_window, attn_sinks);
             }
             if (scatter) {
                 for (int64_t i = 0; i < n_s; ++i) {
@@ -1170,7 +1187,8 @@ void TransformerExecutor::run_flash_with_cache(
             out,
             1, n_heads, n_kv_heads,
             n_tokens, n_tokens, head_dim,
-            attention_scale(layer_idx), causal);
+            attention_scale(layer_idx), causal,
+            nullptr, attn_window, attn_sinks);
     }
 }
 

@@ -95,6 +95,16 @@ struct AttentionSpec {
     // Softmax only: override the softmax scale (granitehybrid stores 1/128,
     // not 1/sqrt(head_dim)); 0.0 = the usual 1/sqrt(head_dim).
     float scale = 0.0f;
+    // Softmax only: sliding-window attention (gpt-oss). 0 = full causal context;
+    // >0 = each query attends only to the last `window` key positions (plus the
+    // sinks, which are always attended). gpt-oss even layers use 128, odd 0.
+    int32_t window = 0;
+    // Softmax only: per-head attention sinks (gpt-oss, StreamingLLM-style). Each of
+    // the n_heads rows adds a virtual always-attended token scored by the head's
+    // sink logit, with NO V contribution: it seeds the softmax max and adds
+    // exp(sink - max) to the denominator. The executor fetches the attn_sinks
+    // weight (shape n_head) and passes it when this is true.
+    bool has_sinks = false;
     // Ssm (kind == Ssm) only, all shape-derived by the builder:
     int32_t ssm_inner = 0;   // d_inner (gate/x width; = n_heads * d_head)
     int32_t ssm_state = 0;   // d_state (SSM state width per head)

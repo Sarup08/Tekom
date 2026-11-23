@@ -49,6 +49,9 @@ kernel void flash_attention_v2(
     constant const int& batch_size [[buffer(11)]],
     constant const bool& has_positions [[buffer(12)]],
     constant const int32_t* positions [[buffer(13)]],
+    constant const int& window [[buffer(14)]],
+    constant const bool& has_sinks [[buffer(15)]],
+    device const float* sinks [[buffer(16)]],
     uint gid [[thread_position_in_grid]]
 ) {
     int total = batch_size * n_heads * M;
@@ -69,24 +72,27 @@ kernel void flash_attention_v2(
     int q_pos = has_positions ? positions[N - M + i] : i;
 
     for (int d = 0; d < K_dim; ++d) out_row[d] = 0.0f;
-    float max_val = -1e30f;
+    // Sinks: seed the running max with the head's sink logit (a virtual
+    // always-attended token with no V). window: each query only attends to the
+    // last `window` key positions (k_pos in [q_pos-window+1, q_pos]).
+    float max_val = has_sinks ? sinks[h] : -1e30f;
     for (int j = 0; j < N; ++j) {
         float score = 0.0f;
         device const float* k_row = K + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
         for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
         score *= scale;
         int k_pos = has_positions ? positions[j] : j;
-        if (is_causal && k_pos > q_pos) continue;
+        if ((is_causal && k_pos > q_pos) || (window > 0 && k_pos < q_pos - window + 1)) continue;
         max_val = (score > max_val) ? score : max_val;
     }
-    float sum = 0.0f;
+    float sum = has_sinks ? exp(sinks[h] - max_val) : 0.0f;
     for (int j = 0; j < N; ++j) {
         float score = 0.0f;
         device const float* k_row = K + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
         for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
         score *= scale;
         int k_pos = has_positions ? positions[j] : j;
-        if (is_causal && k_pos > q_pos) continue;
+        if ((is_causal && k_pos > q_pos) || (window > 0 && k_pos < q_pos - window + 1)) continue;
         sum += exp(score - max_val);
     }
     for (int j = 0; j < N; ++j) {
@@ -95,7 +101,7 @@ kernel void flash_attention_v2(
         for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
         score *= scale;
         int k_pos = has_positions ? positions[j] : j;
-        if (is_causal && k_pos > q_pos) continue;
+        if ((is_causal && k_pos > q_pos) || (window > 0 && k_pos < q_pos - window + 1)) continue;
         float w = exp(score - max_val) / sum;
         device const float* v_row = V + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
         for (int d = 0; d < K_dim; ++d) out_row[d] += w * v_row[d];
@@ -3269,7 +3275,7 @@ void MetalBackend::dispatch_flash_attention(
     int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
     int64_t seq_q, int64_t seq_k, int64_t head_dim,
     float scale, bool is_causal,
-     const int32_t* positions)
+     const int32_t* positions, int64_t window, const float* sinks)
 {
      if (!command_queue_ || !allocator_) {
         std::cerr << "[MetalBackend] FlashAttention: Backend not initialized." << std::endl;
@@ -3351,6 +3357,20 @@ void MetalBackend::dispatch_flash_attention(
         [encoder setBuffer:pos_buffer offset:0 atIndex:13];
     } else {
         [encoder setBuffer:nullptr offset:0 atIndex:13];
+    }
+
+    // Sliding window + attention sinks (gpt-oss). window 0 / sinks null -> the
+    // standard causal path (unused by every other arch).
+    int window_int = (int)window;
+    bool sinks_bool = (sinks != nullptr);
+    [encoder setBytes:&window_int length:sizeof(int) atIndex:14];
+    [encoder setBytes:&sinks_bool length:sizeof(bool) atIndex:15];
+    if (sinks) {
+        size_t sinks_size = (size_t)n_heads * sizeof(float);
+        id<MTLBuffer> sinks_buffer = wrap_buffer(device, sinks, sinks_size, allocator_.get(), scope_active_);
+        [encoder setBuffer:sinks_buffer offset:0 atIndex:16];
+    } else {
+        [encoder setBuffer:nullptr offset:0 atIndex:16];
     }
 
     // Threadgroup size; 1D grid with one thread per (batch, head) query row

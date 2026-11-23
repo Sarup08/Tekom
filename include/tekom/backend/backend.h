@@ -464,7 +464,9 @@ public:
         int64_t head_dim,
         float scale,
         bool is_causal,
-        const int32_t* positions = nullptr) = 0;
+        const int32_t* positions = nullptr,
+        int64_t window = 0,
+        const float* sinks = nullptr) = 0;
 
     /**
      * @brief FlashAttention with KV kept in cache-type storage (D3).
