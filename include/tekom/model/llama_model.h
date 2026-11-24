@@ -95,7 +95,10 @@ enum class llama_arch : uint8_t {
     LFM2,
     BERT,      // encoder-only (bge/RoBERTa family): non-causal attention, no final norm
     NOMIC_BERT,   // nomic-embed: BERT + RoPE
-    GRANITE_HYBRID // granite-4.0-h: Mamba2 SSM + GQA blocks, all-MoE, no RoPE
+    GRANITE_HYBRID, // granite-4.0-h: Mamba2 SSM + GQA blocks, all-MoE, no RoPE
+    GPT_OSS       // openai gpt-oss: GQA + MoE (swiglu_oai, softmax gating),
+                  // per-head attention sinks, period-2 sliding-window/global
+                  // attention, YaRN RoPE
 };
 
 /**
@@ -175,6 +178,10 @@ struct llama_model_meta {
     float residual_scale = 1.0f;
     float logit_scale = 1.0f;
     float attention_scale = 0.0f;
+    // Sliding-window attention width (gpt-oss attention.sliding_window = 128);
+    // 0 = the arch has no per-layer window. The gpt-oss builder applies it to
+    // even layers; odd layers attend to the full context.
+    int32_t sliding_window = 0;
     float norm_eps = 1e-6f;   // LayerNorm epsilon (GGUF attention.layer_norm_eps)
     float freq_base = 10000.0f;
     float freq_scale = 1.0f;

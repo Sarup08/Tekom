@@ -72,6 +72,11 @@ ModelGraph build_model_graph(const llama_model& model) {
     // NO RoPE (position_embedding_type "nope" — the GGUF rope.* keys are
     // converter metadata, not a RoPE instruction), arch-wide scale knobs.
     const bool is_granite = arch == llama_arch::GRANITE_HYBRID;
+    // gpt-oss (openai-moe): GQA + MoE (swiglu_oai, softmax gating), per-head
+    // attention sinks, period-2 sliding-window/global attention, YaRN RoPE.
+    // MoE/routing/activation come from the arch; sinks + window are gated
+    // below by tensor presence and metadata.
+    const bool is_gptoss = arch == llama_arch::GPT_OSS;
     if (is_granite) {
         graph.embed.scale = model.meta().embedding_scale;
         graph.residual_scale = model.meta().residual_scale;
@@ -219,6 +224,21 @@ ModelGraph build_model_graph(const llama_model& model) {
             }
         }
 
+        // gpt-oss: swiglu_oai MoE with softmax gating (the MoE kind/n_experts/
+        // n_ff/top_k were already set from the ffn_gate_exps tensor above);
+        // per-head attention sinks (presence-gated); and period-2 sliding
+        // window (reference load_swa_pattern(2): even layers use the window,
+        // odd layers attend to the full context). Window width from metadata
+        // (0 = all-global fallback).
+        if (is_gptoss) {
+            layer.ffn.act = FFNSpec::Act::SwiGLU_OAI;
+            layer.ffn.route_softmax = true;
+            if (has_tensor(model, prefix + "attn_sinks")) {
+                layer.attn.has_sinks = true;
+            }
+            layer.attn.window = (i % 2 == 0) ? model.meta().sliding_window : 0;
+        }
+
         // Fused QKV by presence: GPT-2 stores one attn_qkv (split Q|K|V per
         // row); the Llama family stores separate attn_q/k/v. Softmax layers only.
         if (layer.attn.kind == AttentionSpec::Kind::Softmax &&
@@ -270,6 +290,18 @@ ModelGraph build_model_graph(const llama_model& model) {
         graph.name_map["attn_output_norm.bias"] = "attn_norm_b";
         graph.name_map["layer_output_norm"] = "ffn_norm";
         graph.name_map["layer_output_norm.bias"] = "ffn_norm_b";
+    }
+
+    // gpt-oss: the pre-FFN norm is stored as post_attention_norm (the executor
+    // loads it as ffn_norm), and the router/expert biases use the executor's
+    // "_b" spelling (GGUF stores X.bias). Attention biases keep the literal
+    // ".bias" name — the executor fetches those directly, so they pass through.
+    if (is_gptoss) {
+        graph.name_map["post_attention_norm"] = "ffn_norm";
+        graph.name_map["ffn_gate_inp.bias"] = "ffn_gate_inp_b";
+        graph.name_map["ffn_gate_exps.bias"] = "ffn_gate_exps_b";
+        graph.name_map["ffn_up_exps.bias"] = "ffn_up_exps_b";
+        graph.name_map["ffn_down_exps.bias"] = "ffn_down_exps_b";
     }
 
     return graph;

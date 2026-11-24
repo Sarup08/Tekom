@@ -66,6 +66,31 @@ void add_gpt2_block(llama_model& m, int i, int32_t n_embd, int32_t qkv_row) {
     m.set_weight_data(p + "ffn_down", {n_embd, 16}, zeros(ff * embd));
 }
 
+// One gpt-oss attention+MoE block: split QKV, O projection [q_dim, n_embd],
+// per-head attention sinks, the pre-FFN norm (stored post_attention_norm), and
+// the 3D expert tensors that trigger MoE detection. Sizing: n_embd 8, q_dim
+// 16 (n_head 4 * head_dim 4), kv_dim 8 (n_head_kv 2 * head_dim 4), per-expert
+// width 8, 4 experts.
+void add_gptoss_block(llama_model& m, int i, int32_t n_embd, int32_t q_dim,
+                      int32_t kv_dim, int32_t n_ff, int32_t n_experts,
+                      int32_t n_head) {
+    const size_t e = static_cast<size_t>(n_embd), qd = static_cast<size_t>(q_dim);
+    const size_t kvd = static_cast<size_t>(kv_dim), ff = static_cast<size_t>(n_ff);
+    const size_t ne = static_cast<size_t>(n_experts);
+    const std::string p = "blk." + std::to_string(i) + ".";
+    m.set_weight_data(p + "attn_norm", {n_embd}, zeros(e));
+    m.set_weight_data(p + "attn_q", {n_embd, q_dim}, zeros(e * qd));
+    m.set_weight_data(p + "attn_k", {n_embd, kv_dim}, zeros(e * kvd));
+    m.set_weight_data(p + "attn_v", {n_embd, kv_dim}, zeros(e * kvd));
+    m.set_weight_data(p + "attn_output", {q_dim, n_embd}, zeros(qd * e));
+    m.set_weight_data(p + "attn_sinks", {n_head}, zeros(static_cast<size_t>(n_head)));
+    m.set_weight_data(p + "post_attention_norm", {n_embd}, zeros(e));
+    m.set_weight_data(p + "ffn_gate_inp", {n_embd, n_experts}, zeros(e * ne));
+    m.set_weight_data(p + "ffn_gate_exps", {n_embd, n_ff, n_experts}, zeros(e * ff * ne));
+    m.set_weight_data(p + "ffn_up_exps", {n_embd, n_ff, n_experts}, zeros(e * ff * ne));
+    m.set_weight_data(p + "ffn_down_exps", {n_ff, n_embd, n_experts}, zeros(ff * e * ne));
+}
+
 // n_embd 8, n_head 2, n_head_kv 1, n_ff 16, n_vocab 5, 2 layers.
 llama_model_meta base_meta(llama_arch arch, int32_t n_layer) {
     llama_model_meta m;
@@ -292,6 +317,51 @@ TEST(builder_yarn_params) {
     CHECK(r.ext_factor == static_cast<double>(0.7f));   // float-stored in meta
     CHECK(r.attn_factor == static_cast<double>(0.85f));
     CHECK(r.orig_ctx == 4096);
+}
+
+// ── gpt-oss (openai-moe): swiglu_oai MoE + softmax gating + sinks + window ──
+TEST(builder_gpt_oss_spec) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    add_gptoss_block(*model, 0, 8, 16, 8, 8, 4, 4);
+    add_gptoss_block(*model, 1, 8, 16, 8, 8, 4, 4);
+    model->set_weight_data("token_embd", {8, 16}, zeros(128));
+    model->set_weight_data("output", {8, 16}, zeros(128));
+    model->set_weight_data("output_norm", {8}, zeros(8));
+    llama_model_meta m = base_meta(llama_arch::GPT_OSS, 2);
+    m.n_head = 4;
+    m.n_head_kv = 2;
+    m.expert_used_count = 2;
+    m.sliding_window = 4;
+    model->set_meta(m);
+
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.layers.size() == 2);
+    const LayerSpec& l0 = g.layers[0];
+    const LayerSpec& l1 = g.layers[1];
+    // Attention: GQA, head_dim from the O projection (16 / 4 heads).
+    CHECK(l0.attn.kind == AttentionSpec::Kind::Softmax);
+    CHECK(l0.attn.n_head == 4);
+    CHECK(l0.attn.n_head_kv == 2);
+    CHECK(l0.attn.head_dim == 4);
+    // Per-head sinks (presence-gated) and period-2 sliding window: even layers
+    // use the window, odd layers stay global.
+    CHECK(l0.attn.has_sinks == true);
+    CHECK(l0.attn.window == 4);
+    CHECK(l1.attn.window == 0);
+    // MoE: swiglu_oai + softmax gating, no shared expert (width from tensors).
+    CHECK(l0.ffn.kind == FFNSpec::Kind::MoE);
+    CHECK(l0.ffn.n_experts == 4);
+    CHECK(l0.ffn.top_k == 2);
+    CHECK(l0.ffn.n_ff == 8);
+    CHECK(l0.ffn.shared_width == 0);
+    CHECK(l0.ffn.act == FFNSpec::Act::SwiGLU_OAI);
+    CHECK(l0.ffn.route_softmax == true);
+    // GGUF-spelling renames (the executor loads the mapped names).
+    CHECK(g.name_map.at("post_attention_norm") == "ffn_norm");
+    CHECK(g.name_map.at("ffn_gate_inp.bias") == "ffn_gate_inp_b");
+    CHECK(g.name_map.at("ffn_gate_exps.bias") == "ffn_gate_exps_b");
+    CHECK(g.name_map.at("ffn_up_exps.bias") == "ffn_up_exps_b");
+    CHECK(g.name_map.at("ffn_down_exps.bias") == "ffn_down_exps_b");
 }
 
 TEST_MAIN();

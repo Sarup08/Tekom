@@ -445,6 +445,9 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
     meta_.residual_scale = get_float({"residual_scale"}, 1.0f);
     meta_.logit_scale = get_float({"logit_scale"}, 1.0f);
     meta_.attention_scale = get_float({"attention.scale"}, 0.0f);
+    // Sliding-window width (gpt-oss attention.sliding_window = 128); the builder
+    // applies it to even layers, odd layers stay global. 0 = no window.
+    meta_.sliding_window = get_int({"attention.sliding_window"}, 0);
     // LayerNorm epsilon (GPT-2 stores attention.layer_norm_epsilon = 1e-5;
     // llama stores attention.layer_norm_rms_epsilon, and granitehybrid the
     // same under its arch prefix). RMS-only archs omit the key; the default
@@ -516,6 +519,7 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     if (arch == "bert") return llama_arch::BERT;
     if (arch == "nomic-bert") return llama_arch::NOMIC_BERT;
     if (arch == "granitehybrid") return llama_arch::GRANITE_HYBRID;
+    if (arch == "gpt-oss") return llama_arch::GPT_OSS;
     return llama_arch::OTHER;
 }
 
