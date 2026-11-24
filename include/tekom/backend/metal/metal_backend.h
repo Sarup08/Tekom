@@ -224,6 +224,7 @@ public:
                                          int64_t n_tokens, int64_t hidden_dim,
                                          float eps = 1e-6f) override;
     void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) override;
+    void dispatch_swiglu_oai(const float* gate, const float* up, float* y, int64_t hidden_dim) override;
     void dispatch_yarn_rope(float* q, float* k, const int32_t* positions,
                             int64_t n_tokens, int64_t n_heads_q,
                             int64_t n_heads_k, int64_t head_dim,

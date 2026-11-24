@@ -556,6 +556,7 @@ void CudaBackend::dispatch_fill(float, float*, int64_t) {}
 void CudaBackend::dispatch_matmul(const float*, const float*, float*, int64_t, int64_t, int64_t) {}
 void CudaBackend::dispatch_rms_norm(const float*, float*, int64_t, float) {}
 void CudaBackend::dispatch_swiglu(const float*, const float*, float*, int64_t) {}
+void CudaBackend::dispatch_swiglu_oai(const float*, const float*, float*, int64_t) {}
 void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*, int64_t, int64_t, int64_t, int64_t, const float*, float) {}
 void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv(QuantType, const uint8_t*, const float*, float*, int64_t, int64_t) {}

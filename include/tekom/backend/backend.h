@@ -363,6 +363,13 @@ public:
     virtual void dispatch_swiglu(const float* x, const float* gate, float* y, int64_t hidden_dim) = 0;
 
     /**
+     * @brief gpt-oss SwiGLU-OAI activation (per element), same arg order as
+     * dispatch_swiglu (gate_exps output, up_exps output):
+     *   x = min(gate, 7); u = clamp(up, -7, 7); out = x/(1+exp(-1.702*x)) * (u+1)
+     */
+    virtual void dispatch_swiglu_oai(const float* gate, const float* up, float* y, int64_t hidden_dim) = 0;
+
+    /**
      * @brief RoPE (standard, NTK-scaled, and YaRN) on Q/K in attention layout.
      *
      * q is [n_tokens, n_heads_q, head_dim], k is [n_tokens, n_heads_k, head_dim]
@@ -721,6 +728,18 @@ struct Backend {
             float gate_val = gate[i];
             float sigmoid = 1.0f / (1.0f + std::exp(-x_val));
             y[i] = x_val * sigmoid * gate_val;
+        }
+    }
+
+    // gpt-oss SwiGLU-OAI reference (mirrors the reference ggml op): the gate
+    // branch goes through x/(1+exp(-1.702x)) (capped at 7), the up branch is
+    // clamped to [-7,7] then shifted by +1. Same arg order as dispatch_swiglu.
+    static void dispatch_swiglu_oai(const float* gate, const float* up, float* y, int64_t hidden_dim) {
+        const float alpha = 1.702f, limit = 7.0f;
+        for (int64_t i = 0; i < hidden_dim; ++i) {
+            const float x = std::min(gate[i], limit);
+            const float u = std::clamp(up[i], -limit, limit);
+            y[i] = (x / (1.0f + std::exp(-alpha * x))) * (u + 1.0f);
         }
     }
 

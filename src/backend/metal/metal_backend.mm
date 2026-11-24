@@ -520,6 +520,28 @@ kernel void swiglu_kernel(
 }
 )METAL";
 
+// gpt-oss SwiGLU-OAI (same arg order as swiglu_kernel: x=gate, gate=up).
+// x = min(gate, 7); u = clamp(up, -7, 7); out = x/(1+exp(-1.702*x)) * (u+1).
+static const char* SWIGLU_OAI_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void swiglu_oai_kernel(
+    device const float* gate [[buffer(0)]],
+    device const float* up [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& hidden_dim [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= hidden_dim) return;
+
+    const float alpha = 1.702f, limit = 7.0f;
+    float x = min(gate[gid], limit);
+    float u = clamp(up[gid], -limit, limit);
+    Out[gid] = x / (1.0 + exp(-alpha * x)) * (u + 1.0);
+}
+)METAL";
+
 // D4: RoPE in attention layout — one thread per (token, head, pair). The host
 // precomputes the per-pair frequency table + magnitude scale from the model's
 // RopeSpec (standard / NTK / YaRN), so the kernel only needs cos/sin and the
@@ -3139,6 +3161,7 @@ void MetalBackend::initialize_hardware() {
         {RMS_NORM_SHADER_SOURCE, "rms_norm_kernel", "rms_norm"},
         {RMS_NORM_WITH_WEIGHTS_SHADER_SOURCE, "rms_norm_with_weights_kernel", "rms_norm_with_weights"},
         {SWIGLU_SHADER_SOURCE, "swiglu_kernel", "swiglu"},
+        {SWIGLU_OAI_SHADER_SOURCE, "swiglu_oai_kernel", "swiglu_oai"},
         {YARN_ROPE_SHADER_SOURCE, "yarn_rope_kernel", "yarn_rope"},
         {GEMV_FP32_SHADER_SOURCE, "gemv_fp32_kernel", "gemv_fp32"},
         {GEMV_FP8_E5M2_SHADER_SOURCE, "gemv_fp8_e5m2_kernel", "gemv_fp8_e5m2"},
@@ -4396,6 +4419,70 @@ void MetalBackend::dispatch_swiglu(const float* x, const float* gate, float* y, 
 
     // Debug: print first few values
 
+}
+
+void MetalBackend::dispatch_swiglu_oai(const float* gate, const float* up, float* y, int64_t hidden_dim) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] SwiGLU_OAI: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("swiglu_oai");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] SwiGLU_OAI: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] SwiGLU_OAI: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] SwiGLU_OAI: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t x_size = hidden_dim * sizeof(float);
+    size_t y_size = hidden_dim * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> gate_buffer = wrap_buffer(device, gate, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> up_buffer = wrap_buffer(device, up, x_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:gate_buffer offset:0 atIndex:0];
+    [encoder setBuffer:up_buffer offset:0 atIndex:1];
+    [encoder setBuffer:y_buffer offset:0 atIndex:2];
+
+    int hidden_dim_int = (int)hidden_dim;
+    [encoder setBytes:&hidden_dim_int length:sizeof(int) atIndex:3];
+
+    MTLSize threadgroup_size = MTLSizeMake(64, 1, 1);
+    MTLSize grid_size = MTLSizeMake(hidden_dim, 1, 1);
+
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
+
+    // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
+    if (y_buffer.contents != (const void*)y) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(y, (const float*)y_buffer.contents, y_size);
+    }
 }
 
 void MetalBackend::dispatch_yarn_rope(float* q, float* k, const int32_t* positions,

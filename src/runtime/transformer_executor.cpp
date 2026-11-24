@@ -1569,6 +1569,13 @@ void TransformerExecutor::execute_ffn_moe(
             std::to_string(layer_idx));
     }
 
+    // Biases (gpt-oss: all present; every other arch has none -> nullptr, no-op).
+    // F32 in the GGUF; weight_bias_data throws if present-but-quantized.
+    const float* router_b = weight_bias_data(prefix + "ffn_gate_inp_b");
+    const float* gate_exp_b = weight_bias_data(prefix + "ffn_gate_exps_b");
+    const float* up_exp_b = weight_bias_data(prefix + "ffn_up_exps_b");
+    const float* down_exp_b = weight_bias_data(prefix + "ffn_down_exps_b");
+
     const int64_t n_embd = graph_.embed.n_embd;
     const int64_t n_ff = ffn.n_ff;            // per-expert width
     const int64_t n_experts = ffn.n_experts;
@@ -1606,7 +1613,7 @@ void TransformerExecutor::execute_ffn_moe(
     std::vector<std::pair<float, int64_t>> scores(static_cast<size_t>(n_experts));
     for (int64_t t = 0; t < n_tokens; ++t) {
         for (int64_t e = 0; e < n_experts; ++e) {
-            const float logit = logits_ptr[t * n_experts + e];
+            const float logit = logits_ptr[t * n_experts + e] + (router_b ? router_b[e] : 0.0f);
             scores[static_cast<size_t>(e)] =
                 {route_softmax ? logit
                                : 1.0f / (1.0f + std::exp(-logit)), e};
@@ -1649,6 +1656,15 @@ void TransformerExecutor::execute_ffn_moe(
     float* h_e_ptr = static_cast<float*>(h_e.data_ptr());
     float* out_e_ptr = static_cast<float*>(out_e.data_ptr());
 
+    // gpt-oss uses SwiGLU-OAI; every other arch uses plain SwiGLU (the dense
+    // GELU path never reaches MoE). Selected once per layer.
+    auto apply_act = [this, &ffn](const float* g, const float* u, float* h, int64_t n) {
+        if (ffn.act == FFNSpec::Act::SwiGLU_OAI)
+            backend_->dispatch_swiglu_oai(g, u, h, n);
+        else
+            backend_->dispatch_swiglu(g, u, h, n);
+    };
+
     // Step 4: accumulate into moe_out. Shared expert(s) — fused into one
     // width-`shared_width` tensor, which is mathematically one plain SwiGLU
     // (stacked-row down = the sum of the per-expert downs) — write the result
@@ -1684,8 +1700,8 @@ void TransformerExecutor::execute_ffn_moe(
         // execute_ffn — each swiglu waits, so the down GEMM's wraps see
         // drained memory.
         for (int64_t t = 0; t < n_tokens; ++t) {
-            backend_->dispatch_swiglu(gate_sh_ptr + t * sw, up_sh_ptr + t * sw,
-                                      h_sh_ptr + t * sw, sw);
+            apply_act(gate_sh_ptr + t * sw, up_sh_ptr + t * sw,
+                      h_sh_ptr + t * sw, sw);
         }
         backend_->begin_gpu_scope();
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_down_shexp", h_sh_ptr,
@@ -1720,25 +1736,42 @@ void TransformerExecutor::execute_ffn_moe(
         weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_up_exps", e,
                                                  x_e_ptr, up_e_ptr, m_e, n_embd, n_ff);
         backend_->end_gpu_scope();
+        // Per-expert gate/up bias (gpt-oss): host-side add to the drained GEMM
+        // output (the scope above completed, so gate_e/up_e are final in unified
+        // memory — same pattern as the out_e scatter-add below).
+        if (gate_exp_b || up_exp_b) {
+            const float* gb = gate_exp_b + e * n_ff;
+            const float* ub = up_exp_b + e * n_ff;
+            for (int64_t j = 0; j < m_e; ++j) {
+                float* gr = gate_e_ptr + j * n_ff;
+                float* ur = up_e_ptr + j * n_ff;
+                for (int64_t i = 0; i < n_ff; ++i) {
+                    if (gb) gr[i] += gb[i];
+                    if (ub) ur[i] += ub[i];
+                }
+            }
+        }
         // Row sub-ranges: out-of-scope (see execute_ffn) — each swiglu wraps
         // its row as a fresh noCopy sub-range, which must not be created while
         // an in-scope command buffer is in flight (stale-snapshot hazard), and
         // the down GEMM reads the parent buffer in its own scope below.
         for (int64_t j = 0; j < m_e; ++j) {
-            backend_->dispatch_swiglu(gate_e_ptr + j * n_ff, up_e_ptr + j * n_ff,
-                                      h_e_ptr + j * n_ff, n_ff);
+            apply_act(gate_e_ptr + j * n_ff, up_e_ptr + j * n_ff,
+                      h_e_ptr + j * n_ff, n_ff);
         }
         backend_->begin_gpu_scope();
         weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_down_exps", e,
                                                  h_e_ptr, out_e_ptr, m_e, n_ff, n_embd);
         backend_->end_gpu_scope();
         backend_->synchronize();  // host scatter-add reads out_e
+        const float* db = down_exp_b ? down_exp_b + e * n_embd : nullptr;
         for (int64_t j = 0; j < m_e; ++j) {
             const auto& tok = sel[static_cast<size_t>(j)];
             float* dst = moe_ptr + tok.first * n_embd;
             const float* src = out_e_ptr + j * n_embd;
             const float w = tok.second;
-            for (int64_t i = 0; i < n_embd; ++i) dst[i] += w * src[i];
+            for (int64_t i = 0; i < n_embd; ++i)
+                dst[i] += w * (src[i] + (db ? db[i] : 0.0f));
         }
     }
 

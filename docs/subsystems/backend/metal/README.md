@@ -96,8 +96,8 @@ of `metal_backend.mm` (the IQ-family sources prepend a shared `IQ_PROLOG`). Each
 compiled at runtime with `[device newLibraryWithSource:options:error:]` and the
 resulting `MTLComputePipelineState` is cached in `pipeline_cache_`.
 
-- `initialize_hardware()` iterates a table of all 38 kernels
-  (add, mul, fill, matmul, rms_norm, rms_norm_with_weights, swiglu, yarn_rope,
+- `initialize_hardware()` iterates a table of all kernels
+  (add, mul, fill, matmul, rms_norm, rms_norm_with_weights, swiglu, swiglu_oai, yarn_rope,
   gemv_fp32, gemv_fp8_e5m2, gemv_q4_0_raw/gemv_q8_0_raw, gemv_q2_k/q3_k/q4_k/q5_k/q6_k/q8_k,
   gemv_q4_1/q5_0/q5_1/q8_1, gemv_iq2xxs/iq2xs/iq2s/iq3xxs/iq3s/iq1s/iq1m/iq4nl/iq4xs,
   flash_attention_v2, paged_attention_v1, paged_attention_v2, fused_rms_norm_gemv,
@@ -272,6 +272,7 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 | RMS norm | `rms_norm_kernel` |
 | RMS norm + weights | `rms_norm_with_weights_kernel` |
 | SiLU / SwiGLU | `swiglu_kernel` |
+| SwiGLU-OAI (gpt-oss: gate capped at 7, up clamped to ±7 then +1) | `swiglu_oai_kernel` |
 | RoPE (standard/NTK/YaRN — host-precomputed freqs + mscale) | `yarn_rope_kernel` |
 | GEMV (FP32, N=1 split-K — the decode shape, Q3) | `gemv_fp32_kernel` |
 | GEMV (FP8 E5M2) | `gemv_fp8_e5m2_kernel` |

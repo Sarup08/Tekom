@@ -120,9 +120,11 @@ struct FFNSpec {
     enum class Kind { Dense, MoE } kind = Kind::Dense;
     int32_t n_ff = 0;  // Dense: intermediate width. MoE: PER-EXPERT width.
     // SwiGLU = gated (h = down @ (swish(gate@x) ⊙ up@x), Llama/Qwen family).
+    // SwiGLU_OAI = gpt-oss gated (h = down @ (gate@x/(1+e^-1.702 gate@x) ⊙
+    // (clamp(up@x,-7,7)+1)); biases on all three expert tensors).
     // GELU = plain GPT-2 FFN (h = down @ gelu(up@x + up_b) + down_b; no gate
     // tensor, biases present).
-    enum class Act { SwiGLU, GELU } act = Act::SwiGLU;
+    enum class Act { SwiGLU, SwiGLU_OAI, GELU } act = Act::SwiGLU;
     // MoE (kind == MoE) only:
     int32_t n_experts = 0;     // routed expert count (expert-major 3D tensors)
     int32_t top_k = 0;         // experts per token
