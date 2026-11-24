@@ -96,9 +96,11 @@ enum class llama_arch : uint8_t {
     BERT,      // encoder-only (bge/RoBERTa family): non-causal attention, no final norm
     NOMIC_BERT,   // nomic-embed: BERT + RoPE
     GRANITE_HYBRID, // granite-4.0-h: Mamba2 SSM + GQA blocks, all-MoE, no RoPE
-    GPT_OSS       // openai gpt-oss: GQA + MoE (swiglu_oai, softmax gating),
-                  // per-head attention sinks, period-2 sliding-window/global
-                  // attention, YaRN RoPE
+    GPT_OSS,       // openai gpt-oss: GQA + MoE (swiglu_oai, softmax gating),
+                   // per-head attention sinks, period-2 sliding-window/global
+                   // attention, YaRN RoPE
+    MINIMAX_01    // MiniMax-01: hybrid Lightning (linear) attention + full GQA
+                  // every 8th layer, all-MoE, scaled norm-residual
 };
 
 /**

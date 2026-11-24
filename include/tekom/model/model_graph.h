@@ -75,7 +75,10 @@ struct AttentionSpec {
     //       KV cache and flash run at head_dim with V zero-padded to it and
     //       sliced back to v_dim before the output projection.
     // Ssm = Mamba2 selective-SSM block replacing attention (granitehybrid).
-    enum class Kind { Softmax, Shortconv, Mla, Ssm } kind = Kind::Softmax;
+    // LinearLa = MiniMax-01 Lightning attention (decay-gated linear attention,
+    //   recurrent): a per-head d×d state; out = S@(Q·q_decay) + V·(K·Q), then
+    //   RMS over [n_head·d] + sigmoid gate + O-proj. No RoPE, no KV cache.
+    enum class Kind { Softmax, Shortconv, Mla, Ssm, LinearLa } kind = Kind::Softmax;
     int32_t n_head = 0;
     int32_t n_head_kv = 0;
     int32_t head_dim = 0;  // Softmax/Shortconv: per-head dim. Mla: q/k width
@@ -112,6 +115,10 @@ struct AttentionSpec {
     int32_t ssm_conv_k = 0;  // causal conv kernel width
     int32_t ssm_dt_rank = 0; // mamba_n_heads (per-head d/dt width; d_head =
                              // ssm_inner / ssm_dt_rank)
+    // LinearLa (kind == LinearLa) only, shape-derived by the builder:
+    int32_t la_head_dim = 0;  // per-head dim d (state is [n_head, d, d]; the
+                              // fused QKV projects to 3*n_head*d). = the
+                              // full-attn kv head dim (n_embd_head_la).
 };
 
 struct FFNSpec {
@@ -164,6 +171,11 @@ struct ModelGraph {
     // Multiplier on each sublayer output before its residual add (granitehybrid
     // residual_multiplier = 0.22 on BOTH attention/SSM and FFN; 1.0 elsewhere).
     float residual_scale = 1.0f;
+    // When true (MiniMax-01) the residual stream carries the SCALED STAGE-NORMED
+    // input, not the raw input: out = sublayer(RMS(x)) + residual_scale*RMS(x).
+    // The raw x is dropped from the residual. false (default) = the usual
+    // out = x + residual_scale*sublayer(x).
+    bool residual_is_normed = false;
     HeadSpec head;
     int32_t loop_factor = 1;        // >1 = stack repeated, weights shared (Dory)
     // Naming axis: gguf tensor name -> executor weight name, applied by the

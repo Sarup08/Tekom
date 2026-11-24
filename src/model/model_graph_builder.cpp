@@ -77,10 +77,19 @@ ModelGraph build_model_graph(const llama_model& model) {
     // MoE/routing/activation come from the arch; sinks + window are gated
     // below by tensor presence and metadata.
     const bool is_gptoss = arch == llama_arch::GPT_OSS;
+    // MiniMax-01: hybrid Lightning (linear) + full-GQA attention, all-MoE.
+    // The residual stream carries the SCALED STAGE-NORMED input (not the raw
+    // input) — a non-standard norm-residual, so it needs residual_is_normed
+    // (see execute_*), plus the residual_scale from metadata.
+    const bool is_minimax = arch == llama_arch::MINIMAX_01;
     if (is_granite) {
         graph.embed.scale = model.meta().embedding_scale;
         graph.residual_scale = model.meta().residual_scale;
         graph.head.logit_scale = model.meta().logit_scale;
+    }
+    if (is_minimax) {
+        graph.residual_scale = model.meta().residual_scale;
+        graph.residual_is_normed = true;
     }
     graph.embed.add_positional_embeddings = is_gpt2 || is_bert;
     if (is_gpt2) {
@@ -237,6 +246,28 @@ ModelGraph build_model_graph(const llama_model& model) {
                 layer.attn.has_sinks = true;
             }
             layer.attn.window = (i % 2 == 0) ? model.meta().sliding_window : 0;
+        }
+
+        // MiniMax-01: Lightning-attention (linear) layers store a FUSED attn_qkv
+        // + attn_gate + attn_norm_2; full-attention layers store split attn_q/k/v.
+        // Route by presence — the fused attn_qkv appears only on linear layers.
+        // d = per-head dim, derived from the fused QKV width (3*n_head*d).
+        // All layers are MoE with softmax-over-top-k gating (route_softmax).
+        if (is_minimax) {
+            layer.ffn.route_softmax = true;
+            if (has_tensor(model, prefix + "attn_qkv")) {
+                const llama_tensor_info* qkv = tensor_any(model, prefix + "attn_qkv");
+                layer.attn.kind = AttentionSpec::Kind::LinearLa;
+                layer.rope.kind = RopeSpec::Kind::None;  // no RoPE on linear layers
+                // attn_qkv is [n_embd, 3*n_head*d] (innermost-first: dims[0]=K,
+                // dims[1]=N = 3*n_head*d).
+                const int32_t qkv_out =
+                    (qkv && qkv->shape.size() == 2)
+                        ? static_cast<int32_t>(qkv->shape[1]) : 0;
+                layer.attn.la_head_dim =
+                    (n_head > 0 && qkv_out % (3 * n_head) == 0)
+                        ? qkv_out / (3 * n_head) : 0;
+            }
         }
 
         // Fused QKV by presence: GPT-2 stores one attn_qkv (split Q|K|V per

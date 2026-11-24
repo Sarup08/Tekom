@@ -458,6 +458,8 @@ void TransformerExecutor::execute_layer(
             execute_mla(layer_idx, input, output);
         else if (attn_kind == AttentionSpec::Kind::Ssm)
             execute_ssm(layer_idx, input, output);
+        else if (attn_kind == AttentionSpec::Kind::LinearLa)
+            execute_linear_la(layer_idx, input, output);
         else
             execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
@@ -508,6 +510,8 @@ ExecutionPlan TransformerExecutor::build_gpu_layer_plan(
             execute_mla(layer_idx, input, output);
         else if (attn_kind == AttentionSpec::Kind::Ssm)
             execute_ssm(layer_idx, input, output);
+        else if (attn_kind == AttentionSpec::Kind::LinearLa)
+            execute_linear_la(layer_idx, input, output);
         else
             execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
@@ -832,9 +836,18 @@ void TransformerExecutor::execute_attention(
             for (int64_t i = 0; i < n_embd; ++i) proj_ptr[t * n_embd + i] += o_b[i];
         backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
     } else {
-        // No O bias: the projection and the residual add are consecutive GPU
-        // dispatches — one device sync for both (no-op on CPU/CUDA).
-        if (graph_.residual_scale == 1.0f) {
+        if (graph_.residual_is_normed) {
+            // MiniMax-01 norm-residual: out = sublayer(n) + s*n, where n = the
+            // stage-normed input (`normed`, step 1) and s = residual_scale. The
+            // raw input is NOT in the residual (minimax-01.cpp carries RMS(x),
+            // not x, as the residual stream).
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+            backend_->synchronize();
+            for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+                output_ptr[i] = proj_ptr[i] + graph_.residual_scale * normed_ptr[i];
+        } else if (graph_.residual_scale == 1.0f) {
+            // No O bias: the projection and the residual add are consecutive GPU
+            // dispatches — one device sync for both (no-op on CPU/CUDA).
             backend_->begin_gpu_scope();
             weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
             backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
@@ -1419,6 +1432,14 @@ void TransformerExecutor::execute_ffn(
         execute_ffn_moe(layer_idx, input, output);
         return;
     }
+    // The norm-residual (MiniMax-01) is only wired for the attention / SSM /
+    // MoE paths (every arch that enables it is all-MoE or uses attention). A
+    // dense-FFN arch must not set it — fail loud rather than silently use the
+    // wrong residual base.
+    if (graph_.residual_is_normed) {
+        throw std::runtime_error("residual_is_normed is not supported on the "
+            "dense FFN path (layer " + std::to_string(layer_idx) + ")");
+    }
 
     std::string prefix = layer_weight_prefix(layer_idx);
 
@@ -1775,14 +1796,21 @@ void TransformerExecutor::execute_ffn_moe(
         }
     }
 
-    // Step 6: residual add (input + MoE result), like the dense path.
-    // granitehybrid scales the sublayer output first (residual_multiplier).
-    if (graph_.residual_scale != 1.0f) {
-        for (int64_t i = 0; i < n_tokens * n_embd; ++i)
-            moe_ptr[i] *= graph_.residual_scale;
-    }
+    // Step 6: residual add. MiniMax-01 norm-residual: out = sublayer(n) + s*n,
+    // where n = the stage-normed input (`normed`, step 1) and s = residual_scale
+    // — the raw input is NOT in the residual. Otherwise in + [s·]sublayer
+    // (granitehybrid scales the sublayer output first).
     float* output_ptr = static_cast<float*>(output.data_ptr());
-    backend_->dispatch_add(input_ptr, moe_ptr, output_ptr, n_tokens * n_embd);
+    if (graph_.residual_is_normed) {
+        for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+            output_ptr[i] = moe_ptr[i] + graph_.residual_scale * normed_ptr[i];
+    } else {
+        if (graph_.residual_scale != 1.0f) {
+            for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+                moe_ptr[i] *= graph_.residual_scale;
+        }
+        backend_->dispatch_add(input_ptr, moe_ptr, output_ptr, n_tokens * n_embd);
+    }
 
     LOG_DEBUG("MoE FFN layer %d complete", layer_idx);
 }
@@ -2035,6 +2063,181 @@ void TransformerExecutor::execute_ssm(
     }
 
     LOG_DEBUG("SSM layer %d complete", layer_idx);
+}
+
+void TransformerExecutor::execute_linear_la(
+    int32_t layer_idx,
+    const Tensor& input,
+    Tensor& output)
+{
+    LOG_DEBUG("LinearLa layer %d start", layer_idx);
+    std::string prefix = layer_weight_prefix(layer_idx);
+    const AttentionSpec& spec = layer_spec(layer_idx).attn;
+
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t n_head = spec.n_head;
+    const int64_t d = spec.la_head_dim;
+    if (n_head <= 0 || d <= 0) {
+        throw std::runtime_error("LinearLa layer " + std::to_string(layer_idx) +
+            " has invalid dims (n_head/d = " + std::to_string(n_head) +
+            "/" + std::to_string(d) + ")");
+    }
+    const int64_t hd = n_head * d;        // flattened [n_head*d] width per token
+    const int64_t qkv_out = 3 * hd;       // fused QKV output (3*n_head*d)
+    const int64_t n_tokens = input.shape().dims[0];
+    const int64_t n_layer = n_layers();
+
+    const auto* attn_norm = weight_dispatcher_->get_weight(prefix + "attn_norm");
+    const auto* wqkv = weight_dispatcher_->get_weight(prefix + "attn_qkv");
+    const auto* wg = weight_dispatcher_->get_weight(prefix + "attn_gate");
+    const auto* attn_norm_2 = weight_dispatcher_->get_weight(prefix + "attn_norm_2");
+    const auto* wo = weight_dispatcher_->get_weight(prefix + "attn_output");
+    if (!attn_norm || !wqkv || !wg || !attn_norm_2 || !wo) {
+        throw std::runtime_error("LinearLa weights not loaded for layer " +
+            std::to_string(layer_idx));
+    }
+    for (const auto& w :
+         {std::pair<const char*, const QuantizedWeight*>{"attn_norm", attn_norm},
+          {"attn_qkv", wqkv}, {"attn_gate", wg},
+          {"attn_norm_2", attn_norm_2}, {"attn_output", wo}}) {
+        if (w.second->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error(std::string(w.first) + " for layer " +
+                std::to_string(layer_idx) +
+                " has no FP32 view (quantized LinearLa weights are not supported)");
+        }
+    }
+
+    // Per-head decay (no stored tensor — derived from n_head + the layer index,
+    // matching minimax-01.cpp's set_input): slopes[h] = start^(h+1) with
+    // start = 2^(-2^(-(log2(n_head)-3))); decay_h = exp(-slopes[h]*slope_scale)
+    // is BOTH the cross-chunk q scale and the state decay at chunk size 1 (the
+    // single-token k_decay and diag_decay are both 1).
+    const float slope_scale =
+        1.0f - (n_layer > 1
+                    ? static_cast<float>(layer_idx) / static_cast<float>(n_layer - 1)
+                    : 0.0f) + 1e-5f;
+    const float start =
+        std::exp2f(-std::exp2f(-(std::log2f(static_cast<float>(n_head)) - 3.0f)));
+    std::vector<float> decay(static_cast<size_t>(n_head));
+    for (int64_t h = 0; h < n_head; ++h) {
+        const float slope = std::powf(start, static_cast<float>(h + 1));
+        decay[static_cast<size_t>(h)] = std::expf(-slope * slope_scale);
+    }
+
+    // ── Persistent state (executor-global per LinearLa layer) ─────────────
+    // Per-head S_h [d, d], head-major: state[h][i][j] at (h*d+i)*d+j. Zero at
+    // start; reset when this batch starts at position 0 (new sequence). Same
+    // single-stream shared-state ceiling as the SSM/shortconv states.
+    if (static_cast<int32_t>(la_states_.size()) < static_cast<int32_t>(n_layer)) {
+        la_states_.resize(static_cast<size_t>(n_layer));
+    }
+    std::vector<float>& la = la_states_[static_cast<size_t>(layer_idx)];
+    if (la.empty()) {
+        la.assign(static_cast<size_t>(n_head) * static_cast<size_t>(d) *
+                      static_cast<size_t>(d),
+                  0.0f);
+    }
+    const std::vector<int32_t>& positions = current_positions_;
+    int32_t min_pos = positions.empty() ? 0 : positions[0];
+    for (int32_t p : positions) min_pos = std::min(min_pos, p);
+    if (min_pos == 0) {
+        std::fill(la.begin(), la.end(), 0.0f);
+    }
+
+    // 1. Stage norm (attn_norm) — also the norm-residual base.
+    const float* input_ptr = static_cast<const float*>(input.data_ptr());
+    const float* attn_norm_w =
+        static_cast<const float*>(attn_norm->gpu_tensor.data_ptr());
+    const float* attn_norm_b = weight_bias_data(prefix + "attn_norm_b");
+    Tensor normed = allocate_scratch({n_tokens, n_embd});
+    float* normed_ptr = static_cast<float*>(normed.data_ptr());
+    apply_stage_norm(layer_spec(layer_idx).pre_norm, input_ptr, attn_norm_w,
+                     attn_norm_b, normed_ptr, n_tokens, n_embd);
+
+    // 2. QKV + gate GEMMs (both read the normed input; one GPU scope).
+    Tensor qkv_proj = allocate_scratch({n_tokens, qkv_out});
+    Tensor g_raw = allocate_scratch({n_tokens, hd});
+    Tensor out_buf = allocate_scratch({n_tokens, hd});
+    float* qkv_ptr = static_cast<float*>(qkv_proj.data_ptr());
+    float* g_ptr = static_cast<float*>(g_raw.data_ptr());
+    float* out_ptr = static_cast<float*>(out_buf.data_ptr());
+    const float* attn_norm_2_w =
+        static_cast<const float*>(attn_norm_2->gpu_tensor.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_qkv", normed_ptr, qkv_ptr,
+                                      n_tokens, n_embd, qkv_out);
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_gate", normed_ptr, g_ptr,
+                                      n_tokens, n_embd, hd);
+    backend_->end_gpu_scope();
+    backend_->synchronize();  // the recurrence below runs on the host.
+
+    // silu (the reference activates the whole fused QKV before splitting Q/K/V).
+    const auto silu = [](float x) { return x / (1.0f + std::exp(-x)); };
+    for (int64_t i = 0; i < n_tokens * qkv_out; ++i)
+        qkv_ptr[i] = silu(qkv_ptr[i]);
+
+    // 3-5. Sequential per-token, per-head Lightning-attention recurrence.
+    //   out_h = S_h @ (Q_h*decay_h) + V_h*(K_h.Q_h)      (read S_h)
+    //   RMS over the full [n_head*d] + attn_norm_2 + sigmoid gate -> out
+    //   S_h   = S_h*decay_h + K_h outer V_h               (update after read)
+    // Prefill is a sequential per-token pass (token t reads token t-1's state),
+    // exactly like execute_ssm — the chunked form is the same recurrence
+    // parallelized.
+    const float eps = graph_.norm_eps;
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        float* out_row = out_ptr + t * hd;
+        double rms_sum = 0.0;
+        for (int64_t h = 0; h < n_head; ++h) {
+            // Q_h[i] = qkv[h*3d+i], K_h[i] = qkv[h*3d+d+i], V_h[i] = qkv[h*3d+2d+i]
+            // (head-major, [Q|K|V] within each head — the W_qkv output layout).
+            const float* qrow = qkv_ptr + t * qkv_out + h * (3 * d);
+            const float* krow = qrow + d;
+            const float* vrow = qrow + 2 * d;
+            float* S = la.data() + (h * d) * d;  // S_h [d,d], row-major
+            const float dec = decay[static_cast<size_t>(h)];
+            float* orow = out_row + h * d;
+            float kq = 0.0f;
+            for (int64_t i = 0; i < d; ++i) kq += krow[i] * qrow[i];
+            for (int64_t i = 0; i < d; ++i) {
+                float acc = 0.0f;
+                const float* Srow = S + i * d;
+                for (int64_t j = 0; j < d; ++j)
+                    acc += Srow[j] * (qrow[j] * dec);
+                orow[i] = acc + vrow[i] * kq;
+            }
+            for (int64_t i = 0; i < d; ++i)
+                rms_sum += static_cast<double>(orow[i]) * static_cast<double>(orow[i]);
+            // State update (after the read): S_h = S_h*dec + K_h outer V_h.
+            for (int64_t i = 0; i < d; ++i) {
+                float* Srow = S + i * d;
+                for (int64_t j = 0; j < d; ++j)
+                    Srow[j] = Srow[j] * dec + krow[i] * vrow[j];
+            }
+        }
+        // RMS over the full [n_head*d], then attn_norm_2, then the sigmoid gate.
+        const float rms =
+            1.0f / std::sqrt(static_cast<float>(rms_sum / static_cast<double>(hd)) + eps);
+        const float* grow = g_ptr + t * hd;
+        for (int64_t i = 0; i < hd; ++i)
+            out_row[i] = (1.0f / (1.0f + std::exp(-grow[i]))) *
+                         (out_row[i] * rms * attn_norm_2_w[i]);
+    }
+
+    // 6. O projection ([n_head*d] -> n_embd), then the norm-residual add:
+    //    out = W_o@gated + residual_scale*normed (the raw input is NOT in the
+    //    residual — MiniMax-01 carries the scaled stage-normed input).
+    Tensor outp = allocate_scratch({n_tokens, n_embd});
+    float* op = static_cast<float*>(outp.data_ptr());
+    float* output_ptr = static_cast<float*>(output.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_output", out_ptr, op,
+                                      n_tokens, hd, n_embd);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+    for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+        output_ptr[i] = op[i] + graph_.residual_scale * normed_ptr[i];
+
+    LOG_DEBUG("LinearLa layer %d complete", layer_idx);
 }
 
 void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens) {

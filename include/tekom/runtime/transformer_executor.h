@@ -470,6 +470,13 @@ private:
     // position is 0 (new sequence).
     std::vector<std::vector<float>> shortconv_states_;
 
+    // Lightning-attention (MiniMax-01) persistent per-layer recurrent state,
+    // indexed by layer_idx: la_states_[l] = [n_head, d, d] FP32 (the per-head
+    // S_h matrix). Zero at start; reset when a batch's minimum position is 0
+    // (new sequence). Same single-stream shared-state ceiling as the SSM/
+    // shortconv states.
+    std::vector<std::vector<float>> la_states_;
+
     // ── Layer Execution ────────────────────────────────────────────────
 
     /**
@@ -553,6 +560,24 @@ private:
      * @param output Output tensor [n_tokens, n_embd] (input + SSM result)
      */
     void execute_ssm(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Execute one MiniMax-01 Lightning-attention (linear) block.
+     *
+     * Decay-gated linear attention with a per-head d×d recurrent state
+     * (no RoPE, no KV cache, no conv). Pre-normalize → W_qkv → silu → split
+     * Q/K/V → per-head recurrence (out = S@(Q·q_decay) + V·(K·Q); state
+     * S ← S·e^{-slope} + K⊗V) → RMS over [n_head·d] (attn_norm_2) →
+     * sigmoid gate (W_g) → W_o. The block output is added to the SCALED
+     * STAGE-NORMED input (residual_is_normed), not the raw input. Prefill is
+     * a sequential per-token scan (token t reads token t-1's state), like
+     * execute_ssm. Host recurrence on unified memory; GEMMs on the backend.
+     *
+     * @param layer_idx Layer index (linear-attention block)
+     * @param input Input tensor [n_tokens, n_embd]
+     * @param output Output tensor [n_tokens, n_embd] (block result)
+     */
+    void execute_linear_la(int32_t layer_idx, const Tensor& input, Tensor& output);
 
     /**
      * @brief Store K/V into the per-slot KV cache and run flash attention

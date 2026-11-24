@@ -520,6 +520,9 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     if (arch == "nomic-bert") return llama_arch::NOMIC_BERT;
     if (arch == "granitehybrid") return llama_arch::GRANITE_HYBRID;
     if (arch == "gpt-oss") return llama_arch::GPT_OSS;
+    // MiniMax-01: converters spell the arch "minimax-01" (llama.cpp) or
+    // "minimax-text01" (some HF exports) — accept both.
+    if (arch == "minimax-01" || arch == "minimax-text01") return llama_arch::MINIMAX_01;
     return llama_arch::OTHER;
 }
 

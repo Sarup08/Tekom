@@ -50,18 +50,20 @@ be rebuilt with `set_scheduler_config(...)`.
 
 ```
 execute_layer(layer_idx, input, output):
-  kind = attn spec kind of the layer           # Softmax / Shortconv / Mla / Ssm
+  kind = attn spec kind of the layer   # Softmax / Shortconv / Mla / Ssm / LinearLa
   if CPU (or no scheduler):
       kind==Shortconv ? execute_shortconv() : kind==Mla ? execute_mla()
-                      : kind==Ssm ? execute_ssm() : execute_attention()
+                      : kind==Ssm ? execute_ssm() : kind==LinearLa ? execute_linear_la()
+                      : execute_attention()
       execute_ffn();                                                   # direct dispatch
   else: plan = build_gpu_layer_plan(); scheduler_->execute(plan)
 ```
 
 `build_gpu_layer_plan` wraps the layer's attention op — `execute_attention`,
 or `execute_shortconv` for LFM2 hybrid shortconv blocks, `execute_mla` for
-DeepSeek-V2 MLA blocks, or `execute_ssm` for Mamba2 blocks (granitehybrid) —
-all routed by the builder's tensor-presence specs — plus `execute_ffn` in a
+DeepSeek-V2 MLA blocks, `execute_ssm` for Mamba2 blocks (granitehybrid), or
+`execute_linear_la` for Lightning linear-attention blocks (MiniMax-01) — all
+routed by the builder's tensor-presence specs — plus `execute_ffn` in a
 **single** `LayerOp.launch` lambda (no finer decomposition), so the scheduler
 runs the whole layer as one op.
 
@@ -165,6 +167,34 @@ standard `execute_ffn`/MoE path):
 5. `ssm_out` GEMM (d_inner → n_embd); when `residual_scale ≠ 1`
    (granitehybrid 0.22): `synchronize()` + host scale, then a GPU-island
    residual add.
+
+**`execute_linear_la`** (Q7, Lightning linear attention — MiniMax-01; the
+block's FFN is the standard `execute_ffn`/MoE path):
+1. Stage norm (`attn_norm`, same `apply_stage_norm` path) — this `normed`
+   tensor is ALSO the norm-residual base (step 5).
+2. GPU island: fused `attn_qkv` GEMM → `[M, 3·n_head·d]` (`[Q|K|V]` per head,
+   head-major) + `attn_gate` GEMM → `[M, n_head·d]`, then `synchronize()` — the
+   recurrence below runs on the host. silu is applied to the whole fused QKV
+   before the Q/K/V split (the reference activates first).
+3. Host **sequential** per-token, per-head Lightning recurrence (prefill is a
+   sequential pass — token t reads token t-1's state, exactly like
+   `execute_ssm`; the chunked form is the same recurrence parallelized). Per
+   head h, with a persistent state `S_h [d,d]`: read
+   `out_h = S_h@(Q_h·decay_h) + V_h·(K_h.Q_h)`, then update
+   `S_h = S_h·decay_h + K_h⊗V_h` (after the read). `decay_h =
+   exp(-slope_h·slope_scale)` is derived from `n_head` + the layer index (no
+   stored tensor): `slope_h = start^(h+1)`, `start = 2^(-2^(-(log2(n_head)-3)))`,
+   `slope_scale = 1 - il/(n_layer-1) + 1e-5`.
+4. Global RMS over the full `[n_head·d]`, then the learned `attn_norm_2` scale,
+   then the sigmoid gate (`g` from step 2).
+5. `attn_output` GEMM (`n_head·d` → n_embd) + the norm-residual add:
+   `out = proj + residual_scale·normed` — the raw input is NOT in the residual;
+   MiniMax-01 carries the scaled stage-normed input (the `residual_is_normed`
+   branch shared with `execute_attention`/`execute_ffn_moe`).
+The per-head states (`la_states_`) are executor-global per LinearLa layer,
+reset when a batch starts at position 0. ponytail: single-stream ceiling —
+concurrent requests on one executor share the state. Quantized LinearLa weights
+throw (an FP32 view is required) — the host recurrence has no quantized kernel.
 
 **`execute_shortconv`** (LFM2 — the shortconv block REPLACES attention in the
 block's layers; the block's FFN is the standard `execute_ffn` path):
