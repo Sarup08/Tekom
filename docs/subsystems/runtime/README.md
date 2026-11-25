@@ -50,20 +50,21 @@ be rebuilt with `set_scheduler_config(...)`.
 
 ```
 execute_layer(layer_idx, input, output):
-  kind = attn spec kind of the layer   # Softmax / Shortconv / Mla / Ssm / LinearLa
+  kind = attn spec kind of the layer   # Softmax / Shortconv / Mla / Ssm / LinearLa / Kda
   if CPU (or no scheduler):
       kind==Shortconv ? execute_shortconv() : kind==Mla ? execute_mla()
                       : kind==Ssm ? execute_ssm() : kind==LinearLa ? execute_linear_la()
-                      : execute_attention()
+                      : kind==Kda ? execute_kda() : execute_attention()
       execute_ffn();                                                   # direct dispatch
   else: plan = build_gpu_layer_plan(); scheduler_->execute(plan)
 ```
 
 `build_gpu_layer_plan` wraps the layer's attention op — `execute_attention`,
 or `execute_shortconv` for LFM2 hybrid shortconv blocks, `execute_mla` for
-DeepSeek-V2 MLA blocks, `execute_ssm` for Mamba2 blocks (granitehybrid), or
-`execute_linear_la` for Lightning linear-attention blocks (MiniMax-01) — all
-routed by the builder's tensor-presence specs — plus `execute_ffn` in a
+DeepSeek-V2 MLA blocks, `execute_ssm` for Mamba2 blocks (granitehybrid),
+`execute_linear_la` for Lightning linear-attention blocks (MiniMax-01), or
+`execute_kda` for KDA gated-delta-net blocks (Kimi-Linear) — all routed by the
+builder's tensor-presence specs — plus `execute_ffn` in a
 **single** `LayerOp.launch` lambda (no finer decomposition), so the scheduler
 runs the whole layer as one op.
 
@@ -141,7 +142,9 @@ stage norm with learned weights → gate/up projections (GEMV) → SwiGLU
 stage norm → up GEMM + `ffn_up.bias` → host tanh-approx GELU → down GEMM +
 `ffn_down.bias` → residual add (no gate tensor). Biases are added at their
 sites when the weight is present — a no-op for bias-less archs.
-**`execute_ffn_moe`** (M5/M6): stage norm → router GEMM (`ffn_gate_inp`) → per-token routing (`route_softmax`: DeepSeek = **sigmoid** on all logits, Granite/gpt-oss = raw logits; both take top-k, ties toward the lower expert index — deterministic) → the k weights normalized to sum 1 (the sigmoid scores, or a softmax over the selected logits) → the shared experts (a fused width-`shared_width` tensor is mathematically **one** plain SwiGLU — stacked-row down = sum of the per-expert downs; written straight into the accumulator, which is zeroed first when no shared experts exist) → routed experts, **expert-major**: each expert sees exactly the tokens routed to it, gathered into compacted rows 0..m_e-1 (the GEMM reads the first m_e rows; the scatter maps row j back to token `sel[j]` — writing the gather at the token index instead zeroed an expert's contribution whenever a token's index exceeded its expert's batch size, caught by `tests/model/test_moe_ffn.cpp`) → per-token weighted scatter-add → residual. Routing/scatter run on the host (one `synchronize` after the router, one per expert for the scatter); the GEMMs and activation dispatches are GPU islands, so Metal runs the expert GEMMs on-device with no per-token round-trips. The gated act is `dispatch_swiglu` (DeepSeek/Granite) or `dispatch_swiglu_oai` (gpt-oss, `FFNSpec::act`), chosen once per layer; MoE biases — `ffn_gate_inp_b` (router) plus per-expert `ffn_gate_exps_b`/`ffn_up_exps_b`/`ffn_down_exps_b` — are added host-side where present (a no-op for bias-less archs).
+**`execute_ffn_moe`** (M5/M6): stage norm → router GEMM (`ffn_gate_inp`) → per-token routing (`route_softmax`: DeepSeek = **sigmoid** on all logits, Granite/gpt-oss = raw logits; both take top-k, ties toward the lower expert index — deterministic) → the k weights normalized to sum 1 (the sigmoid scores, or a softmax over the selected logits) → the shared experts (a fused width-`shared_width` tensor is mathematically **one** plain SwiGLU — stacked-row down = sum of the per-expert downs; written straight into the accumulator, which is zeroed first when no shared experts exist) → routed experts, **expert-major**: each expert sees exactly the tokens routed to it, gathered into compacted rows 0..m_e-1 (the GEMM reads the first m_e rows; the scatter maps row j back to token `sel[j]` — writing the gather at the token index instead zeroed an expert's contribution whenever a token's index exceeded its expert's batch size, caught by `tests/model/test_moe_ffn.cpp`) → per-token weighted scatter-add (each routed expert's contribution scaled by
+`ffn.expert_weights_scale` when it is ≠ 1 — Kimi-Linear's `routed_scaling_factor`,
+2.446; the shared experts stay unscaled) → residual. Routing/scatter run on the host (one `synchronize` after the router, one per expert for the scatter); the GEMMs and activation dispatches are GPU islands, so Metal runs the expert GEMMs on-device with no per-token round-trips. The gated act is `dispatch_swiglu` (DeepSeek/Granite) or `dispatch_swiglu_oai` (gpt-oss, `FFNSpec::act`), chosen once per layer; MoE biases — `ffn_gate_inp_b` (router) plus per-expert `ffn_gate_exps_b`/`ffn_up_exps_b`/`ffn_down_exps_b` — are added host-side where present (a no-op for bias-less archs).
 
 **`execute_ssm`** (M5, Mamba2 block — granitehybrid; the block's FFN is the
 standard `execute_ffn`/MoE path):
@@ -195,6 +198,38 @@ The per-head states (`la_states_`) are executor-global per LinearLa layer,
 reset when a batch starts at position 0. ponytail: single-stream ceiling —
 concurrent requests on one executor share the state. Quantized LinearLa weights
 throw (an FP32 view is required) — the host recurrence has no quantized kernel.
+
+**`execute_kda`** (Q7, Kimi Delta Attention — a gated delta-net linear
+attention; Kimi-Linear; the block's FFN is the standard `execute_ffn`/MoE path):
+1. Stage norm (`attn_norm`, same `apply_stage_norm` path).
+2. GPU island: fused `attn_qkv` GEMM → `[M, 3·n_head·d]` (`[Q|K|V]` per head) +
+   the decay/output-gate factor chains `ssm_f_a`→`ssm_f_b` (→ `g1_pre`),
+   `ssm_g_a`→`ssm_g_b` (→ `g2`) and `ssm_beta` (→ `beta`), then
+   `synchronize()` — the conv + recurrence below run on the host. The decay
+   rate is finalized per channel on the host:
+   `g1[c] = A_w[c/d]·softplus(g1_pre[c] + ssm_dt[c])` (A is already −exp(A_log)
+   from the converter; softplus threshold 20). The factor-chain intermediate
+   width (`r_f`/`r_g`) is read from the `ssm_f_b`/`ssm_g_b` input dim, so any
+   factorization works, with the output width validated to be `d_inner`.
+3. Host causal depthwise conv1d over a persistent `(d_conv-1)·d_inner` tail per
+   q/k/v (the current row is pushed into the tail only AFTER the conv, so the
+   token sees strictly the past), then SiLU.
+4. Host **sequential** per-token, per-head delta-rule recurrence (prefill is a
+   sequential pass — token t reads token t-1's state, exactly like
+   `execute_ssm`). Per head h, with a persistent state `S_h [d,d]`: L2-normalize
+   q (folding in the 1/√d query scale) and k over the head dim; decay
+   `S_h[:,j] *= exp(g1)`; `stk = S_hᵀ·k`; `delta = (v − stk)·β` (β = sigmoid);
+   update `S_h += k⊗delta`; read `o = S_hᵀ·q` from the *updated* state (the
+   delta-net reads-after-write).
+5. Per-head RMSNorm over `d` (learned `ssm_norm`), then the sigmoid output gate
+   `g2`.
+6. `attn_output` GEMM (`d_inner` → n_embd) + **standard** residual add of the
+   raw input.
+The per-head states (`kda_states_`) + conv tails (`kda_conv_tails_`) are
+executor-global per Kda layer, reset when a batch starts at position 0.
+ponytail: single-stream ceiling — concurrent requests on one executor share the
+state. Quantized KDA weights throw (an FP32 view is required) — the host
+recurrence has no quantized kernel.
 
 **`execute_shortconv`** (LFM2 — the shortconv block REPLACES attention in the
 block's layers; the block's FFN is the standard `execute_ffn` path):

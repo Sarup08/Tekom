@@ -111,6 +111,24 @@ Model loading, the KV cache + inference context, token sampling, and the batched
       LinearLa layer — synthetic forward vs an in-test reference: 4-token
       prefill + 1-token + decode-after-prefill state round-trip, CPU↔Metal to
       ~1e-7; the builder sets the spec from the arch with no manual override).
+    - **Kimi-Linear (arch `kimi_linear` / `KimiLinearForCausalLM`, Q7):**
+      hybrid KDA (Kimi Delta Attention — a gated delta-net linear attention) +
+      no-RoPE MLA; the leading blocks are a dense FFN, the rest MoE. Routed by
+      tensor presence — a layer storing `ssm_f_a` gets
+      `AttentionSpec::kind = Kda` with `rope.kind = None`,
+      `kda_head_dim = attn_qkv.shape[1] / (3·n_head)` (the per-head width `d`;
+      the fused output is `[Q|K|V]` per head = `3·n_head·d`) and `kda_conv_k`
+      from the `ssm_conv1d_q` kernel; layers storing `attn_kv_a_mqa` are MLA
+      (`kind` already set to Mla by the presence block, RoPE forced to None).
+      **Standard residual** (NOT the MiniMax-01 norm-residual). MoE layers use
+      `route_softmax = false` (sigmoid over all router logits, top-k, selected
+      normalized to sum 1) with the routed-expert sum scaled by
+      `expert_weights_scale` (GGUF `routed_scaling_factor`, Kimi = 2.446; shared
+      experts unscaled). Pinned by `tests/model/test_kimi_linear.cpp` (2-layer
+      hybrid — an MLA layer + a KDA layer — synthetic forward vs an in-test
+      reference: 4-token prefill + 1-token + decode-after-prefill state
+      round-trip, CPU↔Metal to ~1e-7; the builder sets the spec from the arch
+      with no manual override).
   - **Residual-add in the bias branches (M7 fix):** `execute_attention`'s O-bias branch and `execute_ffn`'s down-bias (GELU) branch computed `proj = x@W + b` but were missing the residual `input + proj` add — every arch with O/FFN biases (GPT-2, BERT) silently passed the input straight through, **both sublayers no-ops**. Found when M7's non-causal/causal synthetic test returned bit-identical CLS rows (the causal-mask difference was dropped by the missing add). Fixed by adding the missing `dispatch_add` to both branches; bias-less causal archs are unaffected (C1 oracle pin re-verified green), and GPT-2/BERT behavior changes with the fix (their attention/FFN now actually apply).
 - `encode()` = `chunked_prefill()` (splits prompts into 512-token chunks, `PREFILL_CHUNK_SIZE`).
 - `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.

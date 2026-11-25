@@ -82,6 +82,10 @@ ModelGraph build_model_graph(const llama_model& model) {
     // input) — a non-standard norm-residual, so it needs residual_is_normed
     // (see execute_*), plus the residual_scale from metadata.
     const bool is_minimax = arch == llama_arch::MINIMAX_01;
+    // Kimi-Linear: hybrid Kimi Delta Attention (KDA, a gated delta-net, no
+    // RoPE) + no-RoPE MLA; a leading dense-FFN block then MoE with a
+    // routed_scaling_factor. Plain residual (NOT the MiniMax norm-residual).
+    const bool is_kimi_linear = arch == llama_arch::KIMI_LINEAR;
     if (is_granite) {
         graph.embed.scale = model.meta().embedding_scale;
         graph.residual_scale = model.meta().residual_scale;
@@ -270,6 +274,43 @@ ModelGraph build_model_graph(const llama_model& model) {
             }
         }
 
+        // Kimi-Linear per-layer routing. KDA (gated delta-net) layers store
+        // ssm_f_a (route by presence); MLA layers store attn_kv_a_mqa (kind
+        // already set to Mla by the presence block above). Both kinds are
+        // RoPE-free. The per-head dim d is read from the QKV width — fused
+        // attn_qkv is [n_embd, 3*n_head*d], split attn_q is [n_embd, n_head*d]
+        // — and the conv kernel from the conv1d tensor (ne[0] = d_conv).
+        if (is_kimi_linear) {
+            if (has_tensor(model, prefix + "ssm_f_a")) {
+                layer.attn.kind = AttentionSpec::Kind::Kda;
+                layer.rope.kind = RopeSpec::Kind::None;
+                if (const llama_tensor_info* qkv = tensor_any(model, prefix + "attn_qkv");
+                    qkv && qkv->shape.size() == 2 && n_head > 0 &&
+                    qkv->shape[1] % (3 * n_head) == 0) {
+                    layer.attn.kda_head_dim =
+                        static_cast<int32_t>(qkv->shape[1] / (3 * n_head));
+                } else if (const llama_tensor_info* q =
+                               tensor_any(model, prefix + "attn_q");
+                           q && q->shape.size() == 2 && n_head > 0 &&
+                           q->shape[1] % n_head == 0) {
+                    layer.attn.kda_head_dim =
+                        static_cast<int32_t>(q->shape[1] / n_head);
+                }
+                if (const llama_tensor_info* conv =
+                        tensor_any(model, prefix + "ssm_conv1d_q");
+                    conv && conv->shape.size() >= 1) {
+                    layer.attn.kda_conv_k = static_cast<int32_t>(conv->shape[0]);
+                }
+            } else if (layer.attn.kind == AttentionSpec::Kind::Mla) {
+                layer.rope.kind = RopeSpec::Kind::None;  // Kimi MLA: no RoPE
+            }
+            // MoE layers: the routed_scaling_factor (Kimi 2.446) scales the
+            // routed-expert sum (shared experts unscaled).
+            if (layer.ffn.kind == FFNSpec::Kind::MoE) {
+                layer.ffn.expert_weights_scale = model.meta().expert_weights_scale;
+            }
+        }
+
         // Fused QKV by presence: GPT-2 stores one attn_qkv (split Q|K|V per
         // row); the Llama family stores separate attn_q/k/v. Softmax layers only.
         if (layer.attn.kind == AttentionSpec::Kind::Softmax &&
@@ -333,6 +374,14 @@ ModelGraph build_model_graph(const llama_model& model) {
         graph.name_map["ffn_gate_exps.bias"] = "ffn_gate_exps_b";
         graph.name_map["ffn_up_exps.bias"] = "ffn_up_exps_b";
         graph.name_map["ffn_down_exps.bias"] = "ffn_down_exps_b";
+    }
+
+    // Kimi-Linear: the KDA decay-rate bias is stored as ssm_dt.bias (GGUF);
+    // the executor reads it as a plain FP32 vector under ssm_dt. Scoped here
+    // (not global) — Granite's SSM reuses the ssm_dt.bias name for its own bias
+    // and reads it under the ".bias" spelling.
+    if (is_kimi_linear) {
+        graph.name_map["ssm_dt.bias"] = "ssm_dt";
     }
 
     return graph;

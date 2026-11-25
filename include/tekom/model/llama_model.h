@@ -99,8 +99,10 @@ enum class llama_arch : uint8_t {
     GPT_OSS,       // openai gpt-oss: GQA + MoE (swiglu_oai, softmax gating),
                    // per-head attention sinks, period-2 sliding-window/global
                    // attention, YaRN RoPE
-    MINIMAX_01    // MiniMax-01: hybrid Lightning (linear) attention + full GQA
-                  // every 8th layer, all-MoE, scaled norm-residual
+    MINIMAX_01,    // MiniMax-01: hybrid Lightning (linear) attention + full GQA
+                  // every 8th layer, all-MoE, scaled norm-residual,
+    KIMI_LINEAR    // Kimi-Linear: hybrid KDA (gated delta-net) + no-RoPE MLA,
+                   // leading dense FFN then MoE
 };
 
 /**
@@ -169,6 +171,10 @@ struct llama_model_meta {
     int32_t expert_ff = 0;
     int32_t expert_shared_count = 0;
     int32_t leading_dense_block_count = 0;
+    // MoE routed-expert scaling factor (Kimi-Linear routed_scaling_factor =
+    // 2.446): multiplies the routed experts' normalized weighted sum (the
+    // shared experts are unscaled). 1.0 = no extra scaling (DeepSeek-V2).
+    float expert_weights_scale = 1.0f;
     // SSM (granitehybrid): conv-state groups (GGUF ssm.group_count).
     int32_t ssm_group_count = 1;
     // Arch-wide scale knobs (granitehybrid; defaults leave every other arch

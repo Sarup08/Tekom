@@ -477,6 +477,15 @@ private:
     // shortconv states.
     std::vector<std::vector<float>> la_states_;
 
+    // KDA (Kimi-Linear "Kimi Delta Attention") persistent per-layer state,
+    // indexed by layer_idx: kda_states_[l] = [n_head, d, d] FP32 (the per-head
+    // delta-rule S_h matrix), kda_conv_tails_[l] = 3·(kda_conv_k-1)·d_inner
+    // (the causal-conv tails for Q, K, V each, oldest first). Zero at start;
+    // both reset when a batch's minimum position is 0 (new sequence). Same
+    // single-stream shared-state ceiling as the SSM/shortconv/La states.
+    std::vector<std::vector<float>> kda_states_;
+    std::vector<std::vector<float>> kda_conv_tails_;
+
     // ── Layer Execution ────────────────────────────────────────────────
 
     /**
@@ -578,6 +587,22 @@ private:
      * @param output Output tensor [n_tokens, n_embd] (block result)
      */
     void execute_linear_la(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Kimi-Linear KDA (Kimi Delta Attention) block — gated delta-net
+     * linear attention. RMS(attn_norm) → fused/split QKV → causal conv1d (siLU,
+     * persistent tail) per Q/K/V → decay g1 = softplus(A·(f_b(f_a)+dt_b)),
+     * beta = sigmoid(W_beta) → L2-norm q/k → per-head gated delta-rule
+     * recurrence (S = S·diag(exp g); S += k⊗(β(v−Sᵀk)); o = Sᵀ(q/√d)) →
+     * o_norm·sigmoid(gate) → W_o. Standard residual add. Prefill is a
+     * sequential per-token scan (token t reads token t-1's state), like
+     * execute_ssm. Host recurrence on unified memory; GEMMs on the backend.
+     *
+     * @param layer_idx Layer index (KDA block)
+     * @param input Input tensor [n_tokens, n_embd]
+     * @param output Output tensor [n_tokens, n_embd] (block result)
+     */
+    void execute_kda(int32_t layer_idx, const Tensor& input, Tensor& output);
 
     /**
      * @brief Store K/V into the per-slot KV cache and run flash attention

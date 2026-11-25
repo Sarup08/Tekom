@@ -78,7 +78,11 @@ struct AttentionSpec {
     // LinearLa = MiniMax-01 Lightning attention (decay-gated linear attention,
     //   recurrent): a per-head d×d state; out = S@(Q·q_decay) + V·(K·Q), then
     //   RMS over [n_head·d] + sigmoid gate + O-proj. No RoPE, no KV cache.
-    enum class Kind { Softmax, Shortconv, Mla, Ssm, LinearLa } kind = Kind::Softmax;
+    // Kda = Kimi-Linear "Kimi Delta Attention" (gated delta-net): causal conv on
+    //   Q/K/V, L2-normed q/k, a per-head d×d state run as a gated delta-rule
+    //   recurrence (S = S·diag(exp g); S += k⊗(β·(v−Sᵀk)); o = Sᵀ·(q/√d)), then
+    //   an o_norm·sigmoid(gate) output. No RoPE, no KV cache.
+    enum class Kind { Softmax, Shortconv, Mla, Ssm, LinearLa, Kda } kind = Kind::Softmax;
     int32_t n_head = 0;
     int32_t n_head_kv = 0;
     int32_t head_dim = 0;  // Softmax/Shortconv: per-head dim. Mla: q/k width
@@ -119,6 +123,10 @@ struct AttentionSpec {
     int32_t la_head_dim = 0;  // per-head dim d (state is [n_head, d, d]; the
                               // fused QKV projects to 3*n_head*d). = the
                               // full-attn kv head dim (n_embd_head_la).
+    // Kda (kind == Kda) only, shape-derived by the builder:
+    int32_t kda_head_dim = 0; // per-head dim d (state [n_head, d, d]; d_inner =
+                              // n_head*d; Q/K/V each [d_inner]). n_embd_head_kda.
+    int32_t kda_conv_k = 0;   // causal conv kernel width (ssm_d_conv; 4 in Kimi).
 };
 
 struct FFNSpec {
@@ -144,6 +152,10 @@ struct FFNSpec {
     // normalize the selected weights. true = Granite routing: top-k by RAW
     // logits (tie -> lower index), softmax over just the k selected logits.
     bool route_softmax = false;
+    // MoE only: multiplier on the routed-expert output (routed_scaling_factor;
+    // Kimi-Linear 2.446 with moe_renormalize). 1.0 = no extra scaling (the
+    // route_softmax weights already sum to 1).
+    float expert_weights_scale = 1.0f;
 };
 
 struct LayerSpec {

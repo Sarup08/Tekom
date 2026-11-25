@@ -460,6 +460,8 @@ void TransformerExecutor::execute_layer(
             execute_ssm(layer_idx, input, output);
         else if (attn_kind == AttentionSpec::Kind::LinearLa)
             execute_linear_la(layer_idx, input, output);
+        else if (attn_kind == AttentionSpec::Kind::Kda)
+            execute_kda(layer_idx, input, output);
         else
             execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
@@ -478,7 +480,8 @@ void TransformerExecutor::execute_layer(
     LOG_DEBUG("Layer %d complete (%s)", layer_idx,
               attn_kind == AttentionSpec::Kind::Shortconv ? "shortconv"
               : attn_kind == AttentionSpec::Kind::Mla ? "mla"
-              : attn_kind == AttentionSpec::Kind::Ssm ? "ssm" : "attn");
+              : attn_kind == AttentionSpec::Kind::Ssm ? "ssm"
+               : attn_kind == AttentionSpec::Kind::Kda ? "kda" : "attn");
 }
 
 bool TransformerExecutor::is_shortconv_layer(int32_t layer_idx) const {
@@ -512,6 +515,8 @@ ExecutionPlan TransformerExecutor::build_gpu_layer_plan(
             execute_ssm(layer_idx, input, output);
         else if (attn_kind == AttentionSpec::Kind::LinearLa)
             execute_linear_la(layer_idx, input, output);
+        else if (attn_kind == AttentionSpec::Kind::Kda)
+            execute_kda(layer_idx, input, output);
         else
             execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
@@ -1790,7 +1795,9 @@ void TransformerExecutor::execute_ffn_moe(
             const auto& tok = sel[static_cast<size_t>(j)];
             float* dst = moe_ptr + tok.first * n_embd;
             const float* src = out_e_ptr + j * n_embd;
-            const float w = tok.second;
+            // routed_scaling_factor (Kimi-Linear 2.446): scales the routed
+            // experts' weighted sum only — the shared expert(s) are unscaled.
+            const float w = tok.second * ffn.expert_weights_scale;
             for (int64_t i = 0; i < n_embd; ++i)
                 dst[i] += w * (src[i] + (db ? db[i] : 0.0f));
         }
@@ -2238,6 +2245,303 @@ void TransformerExecutor::execute_linear_la(
         output_ptr[i] = op[i] + graph_.residual_scale * normed_ptr[i];
 
     LOG_DEBUG("LinearLa layer %d complete", layer_idx);
+}
+
+void TransformerExecutor::execute_kda(
+    int32_t layer_idx,
+    const Tensor& input,
+    Tensor& output)
+{
+    LOG_DEBUG("Kda layer %d start", layer_idx);
+    std::string prefix = layer_weight_prefix(layer_idx);
+    const AttentionSpec& spec = layer_spec(layer_idx).attn;
+
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t n_head = spec.n_head;
+    const int64_t d = spec.kda_head_dim;          // per-head dim
+    const int64_t d_inner = n_head * d;           // Q/K/V width
+    const int64_t d_conv = spec.kda_conv_k;       // causal conv kernel (4 in Kimi)
+    if (n_head <= 0 || d <= 0 || d_conv <= 1) {
+        throw std::runtime_error("Kda layer " + std::to_string(layer_idx) +
+            " has invalid dims (n_head/d/conv_k = " + std::to_string(n_head) +
+            "/" + std::to_string(d) + "/" + std::to_string(d_conv) + ")");
+    }
+    const int64_t n_tokens = input.shape().dims[0];
+    const float eps = graph_.norm_eps;
+
+    const auto* attn_norm = weight_dispatcher_->get_weight(prefix + "attn_norm");
+    const auto* wqkv = weight_dispatcher_->get_weight(prefix + "attn_qkv");
+    const auto* wq = weight_dispatcher_->get_weight(prefix + "attn_q");
+    const auto* wk = weight_dispatcher_->get_weight(prefix + "attn_k");
+    const auto* wv = weight_dispatcher_->get_weight(prefix + "attn_v");
+    const auto* wf_a = weight_dispatcher_->get_weight(prefix + "ssm_f_a");
+    const auto* wf_b = weight_dispatcher_->get_weight(prefix + "ssm_f_b");
+    const auto* wg_a = weight_dispatcher_->get_weight(prefix + "ssm_g_a");
+    const auto* wg_b = weight_dispatcher_->get_weight(prefix + "ssm_g_b");
+    const auto* wbeta = weight_dispatcher_->get_weight(prefix + "ssm_beta");
+    const auto* wA = weight_dispatcher_->get_weight(prefix + "ssm_a");
+    const auto* wdt = weight_dispatcher_->get_weight(prefix + "ssm_dt");
+    const auto* wonrm = weight_dispatcher_->get_weight(prefix + "ssm_norm");
+    const auto* wcq = weight_dispatcher_->get_weight(prefix + "ssm_conv1d_q");
+    const auto* wck = weight_dispatcher_->get_weight(prefix + "ssm_conv1d_k");
+    const auto* wcv = weight_dispatcher_->get_weight(prefix + "ssm_conv1d_v");
+    const auto* wo = weight_dispatcher_->get_weight(prefix + "attn_output");
+    if (!attn_norm || !wf_a || !wf_b || !wg_a || !wg_b || !wbeta || !wA ||
+        !wdt || !wonrm || !wcq || !wck || !wcv || !wo ||
+        (!wqkv && (!wq || !wk || !wv))) {
+        throw std::runtime_error("Kda weights not loaded for layer " +
+            std::to_string(layer_idx));
+    }
+    auto require_fp32 = [](const char* nm, const QuantizedWeight* w) {
+        if (w->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error(std::string(nm) +
+                " has no FP32 view (quantized KDA weights are not supported)");
+        }
+    };
+    require_fp32("attn_qkv", wqkv ? wqkv : wq);
+    require_fp32("ssm_f_b", wf_b);
+    require_fp32("ssm_g_b", wg_b);
+    require_fp32("ssm_a", wA);
+    require_fp32("ssm_dt", wdt);
+    require_fp32("ssm_norm", wonrm);
+    require_fp32("ssm_conv1d_q", wcq);
+
+    // The decay rate (g1) and output gate (g2) are each a two-matrix factor
+    // (f_a/f_b and g_a/g_b). Their intermediate width is read from the f_b/g_b
+    // input dim (the chain's source of truth), so this is correct for any
+    // factorization — not just head_dim. Validate the output width is d_inner.
+    const int64_t r_f = wf_b->shape.dims.size() >= 2 ? wf_b->shape.dims[0] : d;
+    const int64_t r_g = wg_b->shape.dims.size() >= 2 ? wg_b->shape.dims[0] : d;
+    if (wf_b->shape.dims.size() >= 2 && wf_b->shape.dims[1] != d_inner)
+        throw std::runtime_error("Kda layer " + std::to_string(layer_idx) +
+            ": ssm_f_b output " + std::to_string(wf_b->shape.dims[1]) +
+            " != d_inner " + std::to_string(d_inner));
+    if (wg_b->shape.dims.size() >= 2 && wg_b->shape.dims[1] != d_inner)
+        throw std::runtime_error("Kda layer " + std::to_string(layer_idx) +
+            ": ssm_g_b output " + std::to_string(wg_b->shape.dims[1]) +
+            " != d_inner " + std::to_string(d_inner));
+
+    // Persistent per-layer state (delta-rule S_h + conv tails), reset on a
+    // batch that starts at position 0 (new sequence).
+    if (static_cast<int32_t>(kda_states_.size()) < static_cast<int32_t>(n_layers()))
+        kda_states_.resize(static_cast<size_t>(n_layers()));
+    if (static_cast<int32_t>(kda_conv_tails_.size()) < static_cast<int32_t>(n_layers()))
+        kda_conv_tails_.resize(static_cast<size_t>(n_layers()));
+    std::vector<float>& S = kda_states_[static_cast<size_t>(layer_idx)];
+    std::vector<float>& tails = kda_conv_tails_[static_cast<size_t>(layer_idx)];
+    if (S.empty())
+        S.assign(static_cast<size_t>(n_head) * static_cast<size_t>(d) *
+                     static_cast<size_t>(d),
+                 0.0f);
+    const size_t tail_sz = static_cast<size_t>(d_conv - 1) * static_cast<size_t>(d_inner);
+    if (tails.empty())
+        tails.assign(3 * tail_sz, 0.0f);
+    const std::vector<int32_t>& positions = current_positions_;
+    int32_t min_pos = positions.empty() ? 0 : positions[0];
+    for (int32_t p : positions) min_pos = std::min(min_pos, p);
+    if (min_pos == 0) {
+        std::fill(S.begin(), S.end(), 0.0f);
+        std::fill(tails.begin(), tails.end(), 0.0f);
+    }
+
+    // 1. Stage norm (attn_norm).
+    const float* input_ptr = static_cast<const float*>(input.data_ptr());
+    Tensor normed = allocate_scratch({n_tokens, n_embd});
+    float* normed_ptr = static_cast<float*>(normed.data_ptr());
+    apply_stage_norm(layer_spec(layer_idx).pre_norm, input_ptr,
+                     static_cast<const float*>(attn_norm->gpu_tensor.data_ptr()),
+                     nullptr, normed_ptr, n_tokens, n_embd);
+
+    // 2. GEMMs (all on the normed input; g1_pre = f_b@f_a, g2 = g_b@g_a).
+    Tensor qkv_pre = allocate_scratch({n_tokens, 3 * d_inner});
+    Tensor fa = allocate_scratch({n_tokens, r_f});
+    Tensor ga = allocate_scratch({n_tokens, r_g});
+    Tensor beta_raw = allocate_scratch({n_tokens, n_head});
+    Tensor g1_pre = allocate_scratch({n_tokens, d_inner});
+    Tensor g2 = allocate_scratch({n_tokens, d_inner});
+    Tensor out_buf = allocate_scratch({n_tokens, d_inner});
+    // The per-token conv working set (qconv/kconv/vconv, 3 rows) is consumed within the
+    // same iteration of the sequential scan. Give it its own scratch: it must not share
+    // out_buf, which only holds the persisted per-token output (orow) for every token.
+    Tensor conv_scratch = allocate_scratch({3 * d_inner});
+    float* qkv_ptr = static_cast<float*>(qkv_pre.data_ptr());
+    float* fa_ptr = static_cast<float*>(fa.data_ptr());
+    float* ga_ptr = static_cast<float*>(ga.data_ptr());
+    float* beta_ptr = static_cast<float*>(beta_raw.data_ptr());
+    float* g1_ptr = static_cast<float*>(g1_pre.data_ptr());
+    float* g2_ptr = static_cast<float*>(g2.data_ptr());
+    float* out_ptr = static_cast<float*>(out_buf.data_ptr());
+    float* conv_scratch_ptr = static_cast<float*>(conv_scratch.data_ptr());
+    {
+        backend_->begin_gpu_scope();
+        if (wqkv) {
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_qkv", normed_ptr,
+                qkv_ptr, n_tokens, n_embd, 3 * d_inner);
+        } else {
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_q", normed_ptr,
+                qkv_ptr, n_tokens, n_embd, d_inner);
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_k", normed_ptr,
+                qkv_ptr + d_inner, n_tokens, n_embd, d_inner);
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_v", normed_ptr,
+                qkv_ptr + 2 * d_inner, n_tokens, n_embd, d_inner);
+        }
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_f_a", normed_ptr, fa_ptr,
+            n_tokens, n_embd, r_f);
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_g_a", normed_ptr, ga_ptr,
+            n_tokens, n_embd, r_g);
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_beta", normed_ptr, beta_ptr,
+            n_tokens, n_embd, n_head);
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_f_b", fa_ptr, g1_ptr,
+            n_tokens, r_f, d_inner);
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_g_b", ga_ptr, g2_ptr,
+            n_tokens, r_g, d_inner);
+        backend_->end_gpu_scope();
+        backend_->synchronize();  // the recurrence + conv run on the host.
+    }
+
+    // Host-read weights (FP32 views).
+    const float* A_w = static_cast<const float*>(wA->gpu_tensor.data_ptr());
+    const float* dtb = static_cast<const float*>(wdt->gpu_tensor.data_ptr());
+    const float* onrm = static_cast<const float*>(wonrm->gpu_tensor.data_ptr());
+    const float* cwq = static_cast<const float*>(wcq->gpu_tensor.data_ptr());
+    const float* cwk = static_cast<const float*>(wck->gpu_tensor.data_ptr());
+    const float* cwv = static_cast<const float*>(wcv->gpu_tensor.data_ptr());
+
+    // Finalize g1 = A · softplus(f_b(f_a(x)) + dt_b) in place (per channel c,
+    // A scales by head c/d; ssm_a is already -exp(A_log) from the converter).
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        float* g1_t = g1_ptr + t * d_inner;
+        for (int64_t c = 0; c < d_inner; ++c) {
+            const float a = g1_t[c] + dtb[c];
+            const float sp = (a > 20.0f) ? a : std::log1pf(std::expf(a));
+            g1_t[c] = A_w[c / d] * sp;
+        }
+    }
+
+    // Causal depthwise conv1d over a per-(d_conv-1) pre-conv tail, then siLU,
+    // then push the (pre-conv) current row into the tail (LFM2/llama rule).
+    // conv_w is [d_conv, 1, d_inner] innermost-first: tap j, channel c at
+    // conv_w[j + c*d_conv].
+    const int64_t T = d_conv - 1;
+    auto conv1d = [d_inner, d_conv, T](float* tail, const float* conv_w,
+                                       const float* pre_row, float* out_row) {
+        for (int64_t c = 0; c < d_inner; ++c) {
+            float acc = 0.0f;
+            for (int64_t j = 0; j < d_conv; ++j) {
+                const float rowj = (j < T) ? tail[j * d_inner + c] : pre_row[c];
+                acc += conv_w[j + c * d_conv] * rowj;
+            }
+            out_row[c] = acc / (1.0f + std::exp(-acc));  // siLU
+        }
+        for (int64_t r = 0; r < T - 1; ++r)
+            for (int64_t c = 0; c < d_inner; ++c)
+                tail[r * d_inner + c] = tail[(r + 1) * d_inner + c];
+        for (int64_t c = 0; c < d_inner; ++c)
+            tail[(T - 1) * d_inner + c] = pre_row[c];
+    };
+
+    const float* q_tail = tails.data();
+    const float* k_tail = tails.data() + tail_sz;
+    const float* v_tail = tails.data() + 2 * tail_sz;
+
+    // 3-9. Sequential per-token scan (token t reads token t-1's S_h + conv
+    // tails — the chunked kernel is the same recurrence parallelized).
+    const size_t dsize = static_cast<size_t>(d);
+    std::vector<float> qh_b(dsize), kh_b(dsize), vh_b(dsize), stk_b(dsize), delta_b(dsize);
+    float* qh = qh_b.data();
+    float* kh = kh_b.data();
+    float* vh = vh_b.data();
+    float* stk = stk_b.data();
+    float* delta = delta_b.data();
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* q_pre = qkv_ptr + t * (3 * d_inner);
+        const float* k_pre = q_pre + d_inner;
+        const float* v_pre = q_pre + 2 * d_inner;
+        float* qconv = conv_scratch_ptr;                   // per-token 3-row conv working set
+        float* kconv = qconv + d_inner;
+        float* vconv = qconv + 2 * d_inner;
+        conv1d(const_cast<float*>(q_tail), cwq, q_pre, qconv);
+        conv1d(const_cast<float*>(k_tail), cwk, k_pre, kconv);
+        conv1d(const_cast<float*>(v_tail), cwv, v_pre, vconv);
+
+        const float* g1_t = g1_ptr + t * d_inner;
+        const float* g2_t = g2_ptr + t * d_inner;
+        const float* beta_t = beta_ptr + t * n_head;
+
+        float* orow = out_ptr + t * d_inner;  // final per-token output [d_inner]
+        for (int64_t h = 0; h < n_head; ++h) {
+            double qs = 0.0, ks = 0.0;
+            for (int64_t i = 0; i < d; ++i) {
+                qh[i] = qconv[h * d + i];
+                kh[i] = kconv[h * d + i];
+                vh[i] = vconv[h * d + i];
+                qs += static_cast<double>(qh[i]) * static_cast<double>(qh[i]);
+                ks += static_cast<double>(kh[i]) * static_cast<double>(kh[i]);
+            }
+            // L2-normalize q/k over the head dim (x/sqrt(Σx²+eps)); the query
+            // also folds in the 1/sqrt(d) scale before the recurrence.
+            const float qnorm =
+                std::sqrt(static_cast<float>(qs + static_cast<double>(eps))) *
+                std::sqrt(static_cast<float>(d));
+            const float knorm =
+                std::sqrt(static_cast<float>(ks + static_cast<double>(eps)));
+            for (int64_t i = 0; i < d; ++i) {
+                qh[i] /= qnorm;
+                kh[i] /= knorm;
+            }
+            float* S_h = S.data() + (h * d) * d;
+            for (int64_t i = 0; i < d; ++i)
+                for (int64_t j = 0; j < d; ++j)
+                    S_h[i * d + j] *= std::exp(g1_t[h * d + j]);  // decay columns
+            for (int64_t j = 0; j < d; ++j) {
+                float acc = 0.0f;
+                for (int64_t i = 0; i < d; ++i)
+                    acc += S_h[i * d + j] * kh[i];
+                stk[j] = acc;
+            }
+            const float beta_h = 1.0f / (1.0f + std::exp(-beta_t[h]));
+            for (int64_t j = 0; j < d; ++j)
+                delta[j] = (vh[j] - stk[j]) * beta_h;
+            for (int64_t i = 0; i < d; ++i)
+                for (int64_t j = 0; j < d; ++j)
+                    S_h[i * d + j] += kh[i] * delta[j];
+            // o = Sᵀ · q_scaled: orow[h*d+j] = Σ_i S_h[i*d+j] * qh[i]
+            for (int64_t j = 0; j < d; ++j) {
+                float acc = 0.0f;
+                for (int64_t i = 0; i < d; ++i)
+                    acc += S_h[i * d + j] * qh[i];
+                orow[h * d + j] = acc;
+            }
+        }
+        // o_norm (RMS over d per head, ssm_norm) · sigmoid(gate g2).
+        for (int64_t h = 0; h < n_head; ++h) {
+            double ss = 0.0;
+            for (int64_t i = 0; i < d; ++i)
+                ss += static_cast<double>(orow[h * d + i]) *
+                      static_cast<double>(orow[h * d + i]);
+            const float rms =
+                1.0f / std::sqrt(static_cast<float>(ss / static_cast<double>(d)) + eps);
+            for (int64_t i = 0; i < d; ++i)
+                orow[h * d + i] =
+                    (orow[h * d + i] * rms * onrm[i]) / (1.0f + std::exp(-g2_t[h * d + i]));
+        }
+    }
+
+    // 10. O projection + standard residual add.
+    Tensor outp = allocate_scratch({n_tokens, n_embd});
+    float* op = static_cast<float*>(outp.data_ptr());
+    float* output_ptr = static_cast<float*>(output.data_ptr());
+    {
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_output", out_ptr, op,
+            n_tokens, d_inner, n_embd);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+    }
+    for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+        output_ptr[i] = op[i] + input_ptr[i];
+
+    LOG_DEBUG("Kda layer %d complete", layer_idx);
 }
 
 void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens) {

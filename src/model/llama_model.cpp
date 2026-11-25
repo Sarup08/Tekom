@@ -437,6 +437,10 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
     meta_.expert_ff = get_int({"expert_feed_forward_length", "moe_intermediate_size"}, 0);
     meta_.expert_shared_count = get_int({"expert_shared_count", "n_shared_experts"}, 0);
     meta_.leading_dense_block_count = get_int({"leading_dense_block_count"}, 0);
+    // Kimi-Linear routed_scaling_factor (2.446): multiplies the routed-expert
+    // weighted sum (shared experts unscaled). 1.0 default = DeepSeek-V2.
+    meta_.expert_weights_scale = get_float({"expert_weights_scale",
+                                            "routed_scaling_factor"}, 1.0f);
     meta_.ssm_group_count = get_int({"ssm.group_count"}, 1);
     // Arch-wide scale knobs (granitehybrid: embedding 12, residual 0.22,
     // logit divisor 6, softmax scale 1/128). Defaults keep other archs
@@ -523,6 +527,10 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     // MiniMax-01: converters spell the arch "minimax-01" (llama.cpp) or
     // "minimax-text01" (some HF exports) — accept both.
     if (arch == "minimax-01" || arch == "minimax-text01") return llama_arch::MINIMAX_01;
+    // Kimi-Linear: the converter spells the arch "kimi_linear"; some exports
+    // carry the HF class name — accept both.
+    if (arch == "kimi_linear" || arch == "KimiLinearForCausalLM")
+        return llama_arch::KIMI_LINEAR;
     return llama_arch::OTHER;
 }
 
