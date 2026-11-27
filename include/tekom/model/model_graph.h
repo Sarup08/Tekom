@@ -50,6 +50,10 @@ struct RopeSpec {
 struct EmbedSpec {
     int32_t n_embd = 0;
     int32_t n_vocab = 0;
+    // 0 = use n_vocab. Inkling-2: the token_embd/output matrices are n_vocab
+    // (padded) wide; the LM-head logits are dropped to this (the unpadded
+    // tokenizer size) and sampling runs over it.
+    int32_t n_vocab_unpadded = 0;
     bool tie_to_head = false;              // embedding matrix doubles as LM head
     bool add_positional_embeddings = false; // classic GPT-2/GPT-J family adds
                                             // sinusoidal embeddings to tokens
@@ -82,7 +86,7 @@ struct AttentionSpec {
     //   Q/K/V, L2-normed q/k, a per-head d×d state run as a gated delta-rule
     //   recurrence (S = S·diag(exp g); S += k⊗(β·(v−Sᵀk)); o = Sᵀ·(q/√d)), then
     //   an o_norm·sigmoid(gate) output. No RoPE, no KV cache.
-    enum class Kind { Softmax, Shortconv, Mla, Ssm, LinearLa, Kda } kind = Kind::Softmax;
+    enum class Kind { Softmax, Shortconv, Mla, Ssm, LinearLa, Kda, Inkling } kind = Kind::Softmax;
     int32_t n_head = 0;
     int32_t n_head_kv = 0;
     int32_t head_dim = 0;  // Softmax/Shortconv: per-head dim. Mla: q/k width
@@ -127,6 +131,11 @@ struct AttentionSpec {
     int32_t kda_head_dim = 0; // per-head dim d (state [n_head, d, d]; d_inner =
                               // n_head*d; Q/K/V each [d_inner]). n_embd_head_kda.
     int32_t kda_conv_k = 0;   // causal conv kernel width (ssm_d_conv; 4 in Kimi).
+    // Inkling (kind == Inkling) only, shape-derived by the builder:
+    int32_t conv_k = 0;      // causal conv kernel width (shortconv l_cache = 4)
+    bool full_attn = false;  // true = full-context layer (relative bias + per-head
+                             // qk/rel clips + dynamic conv proj + QKV inp-norms);
+                             // false = sliding-window layer (window = sliding_window)
 };
 
 struct FFNSpec {
@@ -139,7 +148,7 @@ struct FFNSpec {
     // (clamp(up@x,-7,7)+1)); biases on all three expert tensors).
     // GELU = plain GPT-2 FFN (h = down @ gelu(up@x + up_b) + down_b; no gate
     // tensor, biases present).
-    enum class Act { SwiGLU, SwiGLU_OAI, GELU } act = Act::SwiGLU;
+    enum class Act { SwiGLU, SwiGLU_OAI, GELU, Situ } act = Act::SwiGLU;
     // MoE (kind == MoE) only:
     int32_t n_experts = 0;     // routed expert count (expert-major 3D tensors)
     int32_t top_k = 0;         // experts per token
@@ -156,6 +165,9 @@ struct FFNSpec {
     // Kimi-Linear 2.446 with moe_renormalize). 1.0 = no extra scaling (the
     // route_softmax weights already sum to 1).
     float expert_weights_scale = 1.0f;
+    // MoE only (Inkling): gate and up projections FUSED in one expert tensor
+    // ffn_gate_up_exps [n_embd, 2*n_ff, E]; false = separate ffn_gate_exps/up_exps.
+    bool gate_up_fused = false;
 };
 
 struct LayerSpec {
@@ -173,6 +185,28 @@ struct HeadSpec {
     // Divisor applied to the LM-head logits (granitehybrid logits_scaling =
     // 6; 1.0 everywhere else).
     float logit_scale = 1.0f;
+    // Soft-cap (Inkling final_logit_softcapping = 30): logits = c*tanh(l/c);
+    // 0 = no softcap.
+    float logit_softcap = 0.0f;
+};
+
+// Inkling-2 arch-wide knobs (the per-layer attention/FFN knobs live in the
+// LayerSpec; these are shared across the whole stack). active=false for every
+// other arch. See llama_model_meta for the GGUF source of each field.
+struct InklingSpec {
+    bool active = false;
+    int32_t loop_start = 0, loop_end = 0, n_passes = 1, gate_rank = 0;
+    bool varying = false;
+    int32_t attn_res_block_size = 0;
+    int32_t attn_conv_k = 0;
+    int32_t relative_length = 0;
+    int32_t relative_extent = 0;
+    float relative_clip = 0.0f;
+    float qk_clip = 0.0f;
+    int32_t log_scale_floor = 0;
+    float log_scale_alpha = 0.0f;
+    float situ_beta = 0.0f;
+    float situ_linear_beta = 0.0f;
 };
 
 struct ModelGraph {
@@ -190,6 +224,7 @@ struct ModelGraph {
     bool residual_is_normed = false;
     HeadSpec head;
     int32_t loop_factor = 1;        // >1 = stack repeated, weights shared (Dory)
+    InklingSpec inkling;            // Inkling-2 arch-wide knobs (active only for INKLING2)
     // Naming axis: gguf tensor name -> executor weight name, applied by the
     // weight dispatcher after the ".weight" suffix strip. The builder fills
     // the arch's rules (base rule for every arch: tok_embeddings ->

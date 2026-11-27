@@ -101,8 +101,11 @@ enum class llama_arch : uint8_t {
                    // attention, YaRN RoPE
     MINIMAX_01,    // MiniMax-01: hybrid Lightning (linear) attention + full GQA
                   // every 8th layer, all-MoE, scaled norm-residual,
-    KIMI_LINEAR    // Kimi-Linear: hybrid KDA (gated delta-net) + no-RoPE MLA,
+    KIMI_LINEAR,   // Kimi-Linear: hybrid KDA (gated delta-net) + no-RoPE MLA,
                    // leading dense FFN then MoE
+    INKLING2       // Inkling-2: looped hybrid SWA/full no-RoPE attention
+                   // (conv + relative bias + per-head sinks + depth-mixing) +
+                   // situ-beta MoE, cross-pass depth control over the core
 };
 
 /**
@@ -157,6 +160,10 @@ struct llama_model_meta {
     std::string architecture;
     llama_arch arch_id = llama_arch::OTHER;
     int32_t n_vocab = 0;
+    // Padded vocabulary (Inkling-2: the token_embd/output matrices are this
+    // wide); the LM-head logits are dropped to n_vocab_unpadded and sampling
+    // runs over it. 0 = not present (every other arch) -> use n_vocab.
+    int32_t n_vocab_unpadded = 0;
     int32_t n_ctx_train = 0;
     int32_t n_embd = 0;
     int32_t n_layer = 0;
@@ -190,6 +197,30 @@ struct llama_model_meta {
     // 0 = the arch has no per-layer window. The gpt-oss builder applies it to
     // even layers; odd layers attend to the full context.
     int32_t sliding_window = 0;
+    // Inkling-2 arch-specific knobs (inkling2_loop.* GGUF keys; defaults leave
+    // every other arch untouched). The decoder loops the core band [loop_start,
+    // loop_end) loop_count times: n_slot = n_layer + (loop_count-1)*(loop_end-
+    // loop_start) cache slots, weights shared per physical layer. Attention is
+    // no-RoPE with a relative-position bias, per-head sinks, and a short causal
+    // conv (attn_conv_k); SWA layers use sliding_window, full layers attend the
+    // whole context. The FFN is MoE with the "situ" beta activation;
+    // final_logit_softcapping soft-caps the LM-head logits.
+    int32_t loop_start = 0;
+    int32_t loop_end = 0;
+    int32_t loop_count = 1;
+    int32_t loop_gate_rank = 0;
+    bool loop_varying = false;
+    int32_t attn_res_block_size = 0;
+    int32_t attn_conv_k = 0;
+    int32_t relative_length = 0;
+    int32_t relative_extent = 0;
+    float relative_clip = 0.0f;
+    float qk_clip = 0.0f;
+    int32_t log_scale_floor = 0;
+    float log_scale_alpha = 0.0f;
+    float situ_beta = 0.0f;
+    float situ_linear_beta = 0.0f;
+    float final_logit_softcapping = 0.0f;
     float norm_eps = 1e-6f;   // LayerNorm epsilon (GGUF attention.layer_norm_eps)
     float freq_base = 10000.0f;
     float freq_scale = 1.0f;

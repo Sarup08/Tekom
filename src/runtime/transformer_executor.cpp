@@ -131,6 +131,14 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
         current_seq_ids_.assign(static_cast<size_t>(batch.n_tokens), 0);  // legacy batch: single stream
     }
     Tensor hidden_states = embeddings;
+    if (graph_.inkling.active) {
+        // Inkling-2 owns its own stack + output stage (depth-mix, output_norm,
+        // LM head, logit soft-cap, padded-vocab drop).
+        run_inkling_forward(hidden_states);
+        current_positions_.clear();
+        current_seq_ids_.clear();
+        return hidden_states;
+    }
     for (int32_t layer_idx = 0; layer_idx < n_layers(); ++layer_idx) {
         execute_layer(layer_idx, hidden_states, hidden_states);
     }
@@ -169,6 +177,14 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
         current_seq_ids_.assign(static_cast<size_t>(batch.n_tokens), 0);  // legacy batch: single stream
     }
     Tensor hidden_states = embeddings;
+    if (graph_.inkling.active) {
+        // Inkling-2 owns its own stack + output stage (depth-mix, output_norm,
+        // LM head, logit soft-cap, padded-vocab drop).
+        run_inkling_forward(hidden_states);
+        current_positions_.clear();
+        current_seq_ids_.clear();
+        return hidden_states;
+    }
     for (int32_t layer_idx = 0; layer_idx < n_layers(); ++layer_idx) {
         execute_layer(layer_idx, hidden_states, hidden_states);
     }
@@ -1573,7 +1589,8 @@ void TransformerExecutor::execute_ffn(
 void TransformerExecutor::execute_ffn_moe(
     int32_t layer_idx,
     const Tensor& input,
-    Tensor& output)
+    Tensor& output,
+    bool do_residual)
 {
     LOG_DEBUG("MoE FFN layer %d start", layer_idx);
     std::string prefix = layer_weight_prefix(layer_idx);
@@ -1587,10 +1604,15 @@ void TransformerExecutor::execute_ffn_moe(
 
     const auto* ffn_norm = weight_dispatcher_->get_weight(prefix + "ffn_norm");
     const auto* router_w = weight_dispatcher_->get_weight(prefix + "ffn_gate_inp");
+    // Fused gate_up (Inkling): one [·, 2·n_ff] weight; separate (every other
+    // arch): distinct gate/up weights.
+    const auto* gate_up_exps = weight_dispatcher_->get_weight(prefix + "ffn_gate_up_exps");
     const auto* gate_exps = weight_dispatcher_->get_weight(prefix + "ffn_gate_exps");
     const auto* up_exps = weight_dispatcher_->get_weight(prefix + "ffn_up_exps");
     const auto* down_exps = weight_dispatcher_->get_weight(prefix + "ffn_down_exps");
-    if (!ffn_norm || !router_w || !gate_exps || !up_exps || !down_exps) {
+    const bool missing_up = ffn.gate_up_fused ? !gate_up_exps
+                                              : (!gate_exps || !up_exps);
+    if (!ffn_norm || !router_w || !down_exps || missing_up) {
         throw std::runtime_error("MoE FFN weights not loaded for layer " +
             std::to_string(layer_idx));
     }
@@ -1627,22 +1649,35 @@ void TransformerExecutor::execute_ffn_moe(
     weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate_inp", normed_ptr,
                                       logits_ptr, n_tokens, n_embd, n_experts);
 
-    // Step 3: per-token routing. Two flavors (FFNSpec::route_softmax):
-    //   DeepSeek-V2: sigmoid on ALL logits → top-k → normalize the k weights.
-    //   Granite:     top-k by RAW logits (tie → lower index) → softmax over
-    //                just the k selected logits.
+    // Step 3: per-token routing. Three flavors:
+    //   DeepSeek-V2 (route_softmax=false, not Situ): sigmoid on ALL logits →
+    //       top-k → normalize the k weights.
+    //   Granite (route_softmax=true, not Situ): top-k by RAW logits (tie → lower
+    //       index) → softmax over just the k selected logits.
+    //   Situ (Inkling): sigmoid over all → top-k by (sigmoid + exp_probs_b)
+    //       (the bias shifts SELECTION only) → weight = the UNBIASED sigmoid of
+    //       the selected, normalized by (Σ + 1e-20). (llama build_moe_ffn,
+    //       LLM_FFN_SITU / SIGMOID gating.)
     // Host-side; sync first so a GPU-computed router is drained.
     const bool route_softmax = ffn.route_softmax;
+    const bool situ = ffn.act == FFNSpec::Act::Situ;
+    const float* situ_sel_b =
+        situ ? weight_bias_data(prefix + "ffn_exp_probs_b") : nullptr;
     backend_->synchronize();
     std::vector<std::vector<std::pair<int64_t, float>>> per_expert(
         static_cast<size_t>(n_experts));
     std::vector<std::pair<float, int64_t>> scores(static_cast<size_t>(n_experts));
+    std::vector<float> sig(static_cast<size_t>(n_experts));  // unbiased sigmoid
     for (int64_t t = 0; t < n_tokens; ++t) {
         for (int64_t e = 0; e < n_experts; ++e) {
-            const float logit = logits_ptr[t * n_experts + e] + (router_b ? router_b[e] : 0.0f);
+            const float logit =
+                logits_ptr[t * n_experts + e] + (router_b ? router_b[e] : 0.0f);
+            const float s = 1.0f / (1.0f + std::exp(-logit));
+            sig[static_cast<size_t>(e)] = s;
             scores[static_cast<size_t>(e)] =
-                {route_softmax ? logit
-                               : 1.0f / (1.0f + std::exp(-logit)), e};
+                {situ ? s + (situ_sel_b ? situ_sel_b[e] : 0.0f)
+                      : (route_softmax ? logit : s),
+                 e};
         }
         std::partial_sort(scores.begin(), scores.begin() + static_cast<long>(top_k),
                           scores.end(), [](const auto& a, const auto& b) {
@@ -1654,14 +1689,21 @@ void TransformerExecutor::execute_ffn_moe(
         const float max_l = scores[static_cast<size_t>(0)].first;
         float sum = 0.0f;
         for (int64_t i = 0; i < top_k; ++i) {
-            sum += route_softmax
-                ? std::exp(scores[static_cast<size_t>(i)].first - max_l)
-                : scores[static_cast<size_t>(i)].first;
+            sum += situ
+                ? sig[static_cast<size_t>(scores[static_cast<size_t>(i)].second)]
+                : (route_softmax
+                       ? std::exp(scores[static_cast<size_t>(i)].first - max_l)
+                       : scores[static_cast<size_t>(i)].first);
         }
         for (int64_t i = 0; i < top_k; ++i) {
-            const float w = route_softmax
-                ? std::exp(scores[static_cast<size_t>(i)].first - max_l) / sum
-                : scores[static_cast<size_t>(i)].first / sum;
+            const float w =
+                situ
+                    ? sig[static_cast<size_t>(
+                            scores[static_cast<size_t>(i)].second)] /
+                          (sum + 1e-20f)
+                    : (route_softmax
+                           ? std::exp(scores[static_cast<size_t>(i)].first - max_l) / sum
+                           : scores[static_cast<size_t>(i)].first / sum);
             per_expert[static_cast<size_t>(
                 scores[static_cast<size_t>(i)].second)]
                 .push_back({t, w});
@@ -1676,19 +1718,37 @@ void TransformerExecutor::execute_ffn_moe(
     Tensor up_e = allocate_scratch({n_tokens, n_ff});
     Tensor h_e = allocate_scratch({n_tokens, n_ff});
     Tensor out_e = allocate_scratch({n_tokens, n_embd});
+    // Fused gate_up (Inkling): one [·, 2·n_ff] GEMM holds gate (first n_ff)
+    // and up (next n_ff) per row. Only used when ffn.gate_up_fused.
+    Tensor gu_e = allocate_scratch({n_tokens, 2 * n_ff});
     float* x_e_ptr = static_cast<float*>(x_e.data_ptr());
     float* gate_e_ptr = static_cast<float*>(gate_e.data_ptr());
     float* up_e_ptr = static_cast<float*>(up_e.data_ptr());
     float* h_e_ptr = static_cast<float*>(h_e.data_ptr());
     float* out_e_ptr = static_cast<float*>(out_e.data_ptr());
+    float* gu_e_ptr = static_cast<float*>(gu_e.data_ptr());
+    const bool gate_up_fused = ffn.gate_up_fused;
+    const int64_t gu_stride = gate_up_fused ? 2 * n_ff : n_ff;
 
-    // gpt-oss uses SwiGLU-OAI; every other arch uses plain SwiGLU (the dense
-    // GELU path never reaches MoE). Selected once per layer.
+    // gpt-oss uses SwiGLU-OAI; Inkling uses Situ; every other arch uses plain
+    // SwiGLU (the dense GELU path never reaches MoE). Selected once per layer.
     auto apply_act = [this, &ffn](const float* g, const float* u, float* h, int64_t n) {
-        if (ffn.act == FFNSpec::Act::SwiGLU_OAI)
+        if (ffn.act == FFNSpec::Act::SwiGLU_OAI) {
             backend_->dispatch_swiglu_oai(g, u, h, n);
-        else
+        } else if (ffn.act == FFNSpec::Act::Situ) {
+            // situ(g,u) = [β·tanh(g/β)·σ(g)] · [lb·tanh(u/lb)] (llama LLM_FFN_SITU).
+            const float beta = graph_.inkling.situ_beta;
+            const float lb = graph_.inkling.situ_linear_beta;
+            for (int64_t i = 0; i < n; ++i) {
+                const float gate = g[i];
+                const float a = beta * std::tanh(gate / beta) *
+                                (1.0f / (1.0f + std::exp(-gate)));
+                const float b = (lb > 0.0f) ? lb * std::tanh(u[i] / lb) : u[i];
+                h[i] = a * b;
+            }
+        } else {
             backend_->dispatch_swiglu(g, u, h, n);
+        }
     };
 
     // Step 4: accumulate into moe_out. Shared expert(s) — fused into one
@@ -1756,21 +1816,32 @@ void TransformerExecutor::execute_ffn_moe(
                         normed_ptr + sel[static_cast<size_t>(j)].first * n_embd,
                         static_cast<size_t>(n_embd) * sizeof(float));
         }
+        // Fused gate_up (Inkling): one [·, 2·n_ff] GEMM; gate = first n_ff of
+        // each row, up = the next n_ff. Otherwise the two separate expert GEMMs.
+        float* gate_row0 = gate_e_ptr;
+        float* up_row0 = up_e_ptr;
         backend_->begin_gpu_scope();
-        weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_gate_exps", e,
-                                                 x_e_ptr, gate_e_ptr, m_e, n_embd, n_ff);
-        weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_up_exps", e,
-                                                 x_e_ptr, up_e_ptr, m_e, n_embd, n_ff);
+        if (gate_up_fused) {
+            weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_gate_up_exps", e,
+                                                     x_e_ptr, gu_e_ptr, m_e, n_embd, 2 * n_ff);
+            gate_row0 = gu_e_ptr;
+            up_row0 = gu_e_ptr + n_ff;
+        } else {
+            weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_gate_exps", e,
+                                                     x_e_ptr, gate_e_ptr, m_e, n_embd, n_ff);
+            weight_dispatcher_->dispatch_gemm_expert(prefix + "ffn_up_exps", e,
+                                                     x_e_ptr, up_e_ptr, m_e, n_embd, n_ff);
+        }
         backend_->end_gpu_scope();
         // Per-expert gate/up bias (gpt-oss): host-side add to the drained GEMM
-        // output (the scope above completed, so gate_e/up_e are final in unified
+        // output (the scope above completed, so gate/up are final in unified
         // memory — same pattern as the out_e scatter-add below).
         if (gate_exp_b || up_exp_b) {
             const float* gb = gate_exp_b + e * n_ff;
             const float* ub = up_exp_b + e * n_ff;
             for (int64_t j = 0; j < m_e; ++j) {
-                float* gr = gate_e_ptr + j * n_ff;
-                float* ur = up_e_ptr + j * n_ff;
+                float* gr = gate_row0 + j * gu_stride;
+                float* ur = up_row0 + j * gu_stride;
                 for (int64_t i = 0; i < n_ff; ++i) {
                     if (gb) gr[i] += gb[i];
                     if (ub) ur[i] += ub[i];
@@ -1782,7 +1853,7 @@ void TransformerExecutor::execute_ffn_moe(
         // an in-scope command buffer is in flight (stale-snapshot hazard), and
         // the down GEMM reads the parent buffer in its own scope below.
         for (int64_t j = 0; j < m_e; ++j) {
-            apply_act(gate_e_ptr + j * n_ff, up_e_ptr + j * n_ff,
+            apply_act(gate_row0 + j * gu_stride, up_row0 + j * gu_stride,
                       h_e_ptr + j * n_ff, n_ff);
         }
         backend_->begin_gpu_scope();
@@ -1806,9 +1877,15 @@ void TransformerExecutor::execute_ffn_moe(
     // Step 6: residual add. MiniMax-01 norm-residual: out = sublayer(n) + s*n,
     // where n = the stage-normed input (`normed`, step 1) and s = residual_scale
     // — the raw input is NOT in the residual. Otherwise in + [s·]sublayer
-    // (granitehybrid scales the sublayer output first).
+    // (granitehybrid scales the sublayer output first). Skipped when
+    // do_residual=false (the caller owns the residual — Inkling applies its
+    // ffn_post_conv + ffn_inp add on the bare MoE sublayer).
     float* output_ptr = static_cast<float*>(output.data_ptr());
-    if (graph_.residual_is_normed) {
+    if (!do_residual) {
+        std::memcpy(output_ptr, moe_ptr,
+                    static_cast<size_t>(n_tokens) * static_cast<size_t>(n_embd) *
+                        sizeof(float));
+    } else if (graph_.residual_is_normed) {
         for (int64_t i = 0; i < n_tokens * n_embd; ++i)
             output_ptr[i] = moe_ptr[i] + graph_.residual_scale * normed_ptr[i];
     } else {
@@ -1820,6 +1897,624 @@ void TransformerExecutor::execute_ffn_moe(
     }
 
     LOG_DEBUG("MoE FFN layer %d complete", layer_idx);
+}
+
+// ── Inkling-2 (inkling2_loop) ─────────────────────────────────────────────
+
+// Depth-mix (attention/FFN residual mixing): soft-attention over the
+// RMS-normed block-checkpoint stack (the blocks, LAST-FIRST) plus the current
+// stream, with `n_queries` learned query rows. states[s] = norm(blocks.back())
+// for s=0, …, norm(blocks.front()) for s=n_blocks-1, norm(cur) for s=n_blocks.
+// out[q,t] = Σ_s softmax_s( (states_s·query_q)/√n_embd ) · states_s. Returns
+// [n_queries, n_tokens, n_embd]. (Reference mix / mix_stack.)
+Tensor TransformerExecutor::inkling_mix(
+    const std::vector<Tensor>& blocks, const Tensor& cur,
+    const float* query, int64_t n_queries,
+    int64_t n_tokens, int64_t n_embd)
+{
+    const float eps = 1e-6f;
+    Tensor out = allocate_scratch({n_queries * n_tokens, n_embd});
+    const int64_t n_blocks = static_cast<int64_t>(blocks.size());
+    const int64_t n_states = n_blocks + 1;
+    const float inv_sqrt = 1.0f / std::sqrt(static_cast<float>(n_embd));
+
+    std::vector<float> normed(static_cast<size_t>(n_states) * static_cast<size_t>(n_embd));
+    std::vector<float> w(static_cast<size_t>(n_states));
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        // RMS-normalize each state once (reused for the score and the sum).
+        for (int64_t s = 0; s < n_states; ++s) {
+            const Tensor& st =
+                (s < n_blocks) ? blocks[static_cast<size_t>(n_blocks - 1 - s)] : cur;
+            const float* sp = static_cast<const float*>(st.data_ptr()) + t * n_embd;
+            double ss = 0.0;
+            for (int64_t i = 0; i < n_embd; ++i) ss += static_cast<double>(sp[i]) * sp[i];
+            const float inv = 1.0f /
+                std::sqrt(static_cast<float>(ss / static_cast<double>(n_embd)) + eps);
+            float* nr = normed.data() + s * n_embd;
+            for (int64_t i = 0; i < n_embd; ++i) nr[i] = sp[i] * inv;
+        }
+        for (int64_t q = 0; q < n_queries; ++q) {
+            const float* qv = query + q * n_embd;
+            float max_s = -1e30f;
+            for (int64_t s = 0; s < n_states; ++s) {
+                const float* nr = normed.data() + s * n_embd;
+                float dot = 0.0f;
+                for (int64_t i = 0; i < n_embd; ++i) dot += nr[i] * qv[i];
+                w[static_cast<size_t>(s)] = dot * inv_sqrt;
+                if (w[static_cast<size_t>(s)] > max_s) max_s = w[static_cast<size_t>(s)];
+            }
+            double sum = 0.0;
+            for (int64_t s = 0; s < n_states; ++s) {
+                w[static_cast<size_t>(s)] = std::exp(w[static_cast<size_t>(s)] - max_s);
+                sum += w[static_cast<size_t>(s)];
+            }
+            float* orow = static_cast<float*>(out.data_ptr()) +
+                          (q * n_tokens + t) * n_embd;
+            std::fill(orow, orow + n_embd, 0.0f);
+            for (int64_t s = 0; s < n_states; ++s) {
+                const float ws = w[static_cast<size_t>(s)] / static_cast<float>(sum);
+                const float* nr = normed.data() + s * n_embd;
+                for (int64_t i = 0; i < n_embd; ++i) orow[i] += ws * nr[i];
+            }
+        }
+    }
+    return out;
+}
+
+// Cross-pass control (passes 2+): (1-forget)·cur + gain·message, where
+// gate = rms_norm([cur; message]) (2·n_embd), gate = ctrl_down @ gate (rank),
+// gain = tanh(ctrl_gain @ gate), forget = tanh(ctrl_forget @ gate). The LoRA
+// matrices are the physical layer's loop_<c>_ctrl_{down,gain,forget}. In-place
+// on cur; message is [4, n_tokens, n_embd]. (Reference control.)
+void TransformerExecutor::inkling_control(
+    float* cur, const float* message, int32_t physical,
+    int32_t ctrl, int64_t n_tokens, int64_t n_embd)
+{
+    const float eps = 1e-6f;
+    std::string prefix = layer_weight_prefix(physical);
+    const char* names[4] = {"q", "k", "v", "ffn"};
+    const std::string cn = names[ctrl];
+    const auto* down = weight_dispatcher_->get_weight(prefix + "loop_" + cn + "_ctrl_down");
+    const auto* gain_w = weight_dispatcher_->get_weight(prefix + "loop_" + cn + "_ctrl_gain");
+    const auto* forget_w = weight_dispatcher_->get_weight(prefix + "loop_" + cn + "_ctrl_forget");
+    if (!down || !gain_w || !forget_w)
+        throw std::runtime_error("Inkling control weights not loaded for layer " +
+                                 std::to_string(physical));
+    const int64_t rank = down->shape.dims.size() >= 2 ? down->shape.dims[1] : 0;
+    if (rank <= 0)
+        throw std::runtime_error("Inkling control down rank is invalid for layer " +
+                                 std::to_string(physical));
+    const float* msg = message + ctrl * n_tokens * n_embd;
+
+    // gate = rms_norm([cur; msg]) over 2·n_embd.
+    Tensor gate = allocate_scratch({n_tokens, 2 * n_embd});
+    float* gate_ptr = static_cast<float*>(gate.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* cp = cur + t * n_embd;
+        const float* mp = msg + t * n_embd;
+        double ss = 0.0;
+        for (int64_t i = 0; i < n_embd; ++i)
+            ss += static_cast<double>(cp[i]) * cp[i] +
+                  static_cast<double>(mp[i]) * mp[i];
+        const float inv = 1.0f /
+            std::sqrt(static_cast<float>(ss / static_cast<double>(2 * n_embd)) + eps);
+        float* gr = gate_ptr + t * 2 * n_embd;
+        for (int64_t i = 0; i < n_embd; ++i) {
+            gr[i] = cp[i] * inv;
+            gr[n_embd + i] = mp[i] * inv;
+        }
+    }
+    Tensor g = allocate_scratch({n_tokens, rank});
+    Tensor gain_t = allocate_scratch({n_tokens, n_embd});
+    Tensor forget_t = allocate_scratch({n_tokens, n_embd});
+    {
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "loop_" + cn + "_ctrl_down", gate_ptr,
+                                          static_cast<float*>(g.data_ptr()), n_tokens, 2 * n_embd, rank);
+        weight_dispatcher_->dispatch_gemm(prefix + "loop_" + cn + "_ctrl_gain",
+                                          static_cast<float*>(g.data_ptr()),
+                                          static_cast<float*>(gain_t.data_ptr()), n_tokens, rank, n_embd);
+        weight_dispatcher_->dispatch_gemm(prefix + "loop_" + cn + "_ctrl_forget",
+                                          static_cast<float*>(g.data_ptr()),
+                                          static_cast<float*>(forget_t.data_ptr()), n_tokens, rank, n_embd);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+    }
+    const float* gain_ptr = static_cast<const float*>(gain_t.data_ptr());
+    const float* forget_ptr = static_cast<const float*>(forget_t.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        float* cp = cur + t * n_embd;
+        const float* mp = msg + t * n_embd;
+        for (int64_t i = 0; i < n_embd; ++i) {
+            const float gn = std::tanh(gain_ptr[t * n_embd + i]);
+            const float ft = std::tanh(forget_ptr[t * n_embd + i]);
+            cp[i] = (1.0f - ft) * cp[i] + gn * mp[i];
+        }
+    }
+}
+
+// One Inkling-2 layer (reference llama_model_inkling2::graph::build_layer). The
+// batched stages (depth-mix, control, stage norm, the Q/K/V/R/sink/gate/dyn
+// projections, the qk/rel clips, the relative-bias table) run over all tokens;
+// the causal short convs, the K/V clips + rms, and the causal attention run as
+// a per-token scan (each token attends to every earlier token in the batch),
+// updating the per-slot conv state and appending the conv'd K/V to the per-slot
+// KV buffer. All weights are the PHYSICAL layer's; the KV/conv state is the
+// cache SLOT's.
+Tensor TransformerExecutor::execute_inkling_layer(
+    int32_t slot, int32_t physical, int32_t ip,
+    const Tensor& cur_in, std::vector<Tensor>& blocks,
+    const Tensor* message)
+{
+    const InklingSpec& ink = graph_.inkling;
+    const AttentionSpec& a = layer_spec(physical).attn;
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t n_head = a.n_head;
+    const int64_t n_kv = a.n_head_kv;
+    const int64_t head = a.head_dim;
+    const int64_t n_embd_k_gqa = n_kv * head;
+    const int64_t n_conv = ink.attn_conv_k;
+    const int64_t ntail = n_conv - 1;
+    const int64_t n_rel = ink.relative_length;
+    const int64_t n_tokens = cur_in.shape().dims[0];
+    const bool is_swa = !a.full_attn;
+    const int64_t n_swa = a.window;                 // SWA width (0 for full)
+    const float eps = graph_.norm_eps;
+    const float inv_sqrt_head = 1.0f / std::sqrt(static_cast<float>(head));
+    std::string prefix = layer_weight_prefix(physical);
+
+    // Per-slot persistent state (sized + zeroed in run_inkling_forward).
+    std::vector<float>& conv_state = inkling_conv_[static_cast<size_t>(slot)];
+    std::vector<float>& kv_k = inkling_k_[static_cast<size_t>(slot)];
+    std::vector<float>& kv_v = inkling_v_[static_cast<size_t>(slot)];
+    const int64_t nkv = inkling_nkv_[static_cast<size_t>(slot)];  // rows before this batch
+
+    // Small per-channel weights (FP32 views; float-typed in the GGUF).
+    const float* attn_res_q = weight_bias_data(prefix + "attn_res_query");
+    const float* ffn_res_q = weight_bias_data(prefix + "ffn_res_query");
+    const float* q_clip = weight_bias_data(prefix + "attn_q_clip");
+    const float* rel_clip = weight_bias_data(prefix + "attn_rel_clip");
+    const float* rel_bias_w = weight_bias_data(prefix + "attn_rel_bias");
+    const float* k_conv_w = weight_bias_data(prefix + "attn_k_conv");
+    const float* v_conv_w = weight_bias_data(prefix + "attn_v_conv");
+    const float* ao_conv_w = weight_bias_data(prefix + "attn_post_conv");
+    const float* fo_conv_w = weight_bias_data(prefix + "ffn_post_conv");
+    const float* norm_q = is_swa ? weight_bias_data(prefix + "attn_norm")
+                                 : weight_bias_data(prefix + "attn_q_inp_norm");
+    const float* norm_k = is_swa ? weight_bias_data(prefix + "attn_norm")
+                                 : weight_bias_data(prefix + "attn_k_inp_norm");
+    const float* norm_v = is_swa ? weight_bias_data(prefix + "attn_norm")
+                                 : weight_bias_data(prefix + "attn_v_inp_norm");
+    const int64_t n_extent = weight_dispatcher_->get_weight(prefix + "attn_rel_bias")
+                                 ->shape.dims[1];  // [n_rel, n_extent]
+
+    // RMS norm (gamma only, the model eps) — host loop (matches the reference's
+    // 1e-6 rms; graph_.norm_eps is set to the GGUF value by the builder).
+    auto rms_row = [&](const float* x, const float* gamma, float* y) {
+        double ss = 0.0;
+        for (int64_t i = 0; i < n_embd; ++i) ss += static_cast<double>(x[i]) * x[i];
+        const float inv = 1.0f / std::sqrt(static_cast<float>(ss / static_cast<double>(n_embd)) + eps);
+        for (int64_t i = 0; i < n_embd; ++i) y[i] = x[i] * inv * gamma[i];
+    };
+    auto rms_rows = [&](const float* x, const float* gamma, float* y, int64_t n) {
+        for (int64_t t = 0; t < n; ++t) rms_row(x + t * n_embd, gamma, y + t * n_embd);
+    };
+    // Causal short conv over the ntail most-recent past inputs (conv_state,
+    // index 0 = oldest … ntail-1 = most recent) + the current token, + the
+    // residual, + optional per-kv-head dynamic taps, scaled by
+    // 1/sqrt((dyn?2:1)*n_conv+1). ggml_ssm_conv convention: base weight[j] taps
+    // j positions back from the current (weight[0] oldest, weight[n_conv-1]
+    // current); dynamic[lag] taps lag back (dynamic[0] current).
+    auto convolve = [&](const float* cur, const float* cw, const float* dyn,
+                        int64_t n_ch, int64_t off_ch, float* out) {
+        const float scale = 1.0f /
+            std::sqrt(static_cast<float>((dyn ? 2 : 1) * n_conv + 1));
+        for (int64_t c = 0; c < n_ch; ++c) {
+            // base: cw[off+c*nc + j] * (j==nc-1 ? current : state[off+c*ntail + j-...])
+            float acc = cw[static_cast<size_t>(n_conv - 1) + c * n_conv] * cur[c];
+            for (int64_t j = 0; j < ntail; ++j)
+                acc += cw[static_cast<size_t>(j) + c * n_conv] *
+                       conv_state[static_cast<size_t>((off_ch + c) * ntail + j)];
+            if (dyn) {
+                const int64_t h = c / head;
+                acc += dyn[static_cast<size_t>(h) * n_conv] * cur[c];  // lag 0 (current)
+                for (int64_t lag = 1; lag < n_conv; ++lag)
+                    acc += dyn[static_cast<size_t>(lag + h * n_conv)] *
+                           conv_state[static_cast<size_t>((off_ch + c) * ntail + (ntail - lag))];
+            }
+            out[c] = (cur[c] + acc) * scale;
+        }
+        // push the current token into the state (shift oldest -> most-recent)
+        for (int64_t c = 0; c < n_ch; ++c) {
+            float* st = conv_state.data() + static_cast<size_t>((off_ch + c) * ntail);
+            for (int64_t k = 0; k + 1 < ntail; ++k) st[k] = st[k + 1];
+            st[ntail - 1] = cur[c];
+        }
+    };
+    // L2-clip a length-L row down to at most `thr`, after the optional per-elt
+    // scale (reference clip: y=v*scale; out=y*thr/max(|y|,thr)).
+    auto clip_vec = [](const float* v, const float* scale, float* out,
+                       int64_t L, float thr) {
+        double ss = 0.0;
+        for (int64_t i = 0; i < L; ++i) {
+            out[i] = scale ? v[i] * scale[i] : v[i];
+            ss += static_cast<double>(out[i]) * out[i];
+        }
+        const float f = thr / std::max(std::sqrt(static_cast<float>(ss)), thr);
+        for (int64_t i = 0; i < L; ++i) out[i] *= f;
+    };
+    auto rms_vec = [](const float* v, float* out, int64_t L, float e) {
+        double ss = 0.0;
+        for (int64_t i = 0; i < L; ++i) ss += static_cast<double>(v[i]) * v[i];
+        const float inv = 1.0f / std::sqrt(static_cast<float>(ss / static_cast<double>(L)) + e);
+        for (int64_t i = 0; i < L; ++i) out[i] = v[i] * inv;
+    };
+
+    // ── Phase A: attention inputs = mix [+control] + stage norm ────────────
+    // Layer 0 has no attn_res_query (reference: only i>0 do): the inputs are
+    // the raw stream, not a depth-mix.
+    const int64_t n_attn_q = is_swa ? 1 : 3;
+    Tensor mixed;
+    const float* mixed_p = nullptr;
+    if (attn_res_q) {
+        mixed = inkling_mix(blocks, cur_in, attn_res_q, n_attn_q, n_tokens, n_embd);
+        mixed_p = static_cast<const float*>(mixed.data_ptr());
+    }
+    Tensor in0 = allocate_scratch({n_tokens, n_embd});
+    Tensor in1 = allocate_scratch({n_tokens, n_embd});
+    Tensor in2 = allocate_scratch({n_tokens, n_embd});
+    float* i0 = static_cast<float*>(in0.data_ptr());
+    float* i1 = static_cast<float*>(in1.data_ptr());
+    float* i2 = static_cast<float*>(in2.data_ptr());
+    const float* cin = static_cast<const float*>(cur_in.data_ptr());
+    const float* msg_p = message ? static_cast<const float*>(message->data_ptr()) : nullptr;
+    for (int64_t j = 0; j < 3; ++j) {
+        float* dst = (j == 0) ? i0 : (j == 1) ? i1 : i2;
+        const float* src = mixed_p ? mixed_p + (is_swa ? 0 : j) * n_tokens * n_embd : cin;
+        std::memcpy(dst, src, static_cast<size_t>(n_tokens) * n_embd * sizeof(float));
+        if (msg_p) inkling_control(dst, msg_p, physical, static_cast<int32_t>(j), n_tokens, n_embd);
+        rms_rows(dst, (is_swa ? norm_q : (j == 0 ? norm_q : (j == 1 ? norm_k : norm_v))), dst, n_tokens);
+    }
+    // ── Phase B: batched projections (Q/K/V/R/sink/gate[/dyn]) ─────────────
+    Tensor qraw = allocate_scratch({n_tokens, n_head * head});
+    Tensor kraw = allocate_scratch({n_tokens, n_embd_k_gqa});
+    Tensor vraw = allocate_scratch({n_tokens, n_embd_k_gqa});
+    Tensor rraw = allocate_scratch({n_tokens, n_rel * n_head});
+    Tensor sinkst = allocate_scratch({n_tokens, n_head});
+    Tensor gatet = allocate_scratch({n_tokens, n_head * head});
+    Tensor dynk, dynv;
+    {
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_q", i0, static_cast<float*>(qraw.data_ptr()),
+                                          n_tokens, n_embd, n_head * head);
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_k", i1, static_cast<float*>(kraw.data_ptr()),
+                                          n_tokens, n_embd, n_embd_k_gqa);
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_v", i2, static_cast<float*>(vraw.data_ptr()),
+                                          n_tokens, n_embd, n_embd_k_gqa);
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_rel", i0, static_cast<float*>(rraw.data_ptr()),
+                                          n_tokens, n_embd, n_rel * n_head);
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_sink_proj", i0, static_cast<float*>(sinkst.data_ptr()),
+                                          n_tokens, n_embd, n_head);
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_gate", i0, static_cast<float*>(gatet.data_ptr()),
+                                          n_tokens, n_embd, n_head * head);
+        if (!is_swa) {
+            dynk = allocate_scratch({n_tokens, n_conv * n_kv});
+            dynv = allocate_scratch({n_tokens, n_conv * n_kv});
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_k_conv_proj", i1, static_cast<float*>(dynk.data_ptr()),
+                                              n_tokens, n_embd, n_conv * n_kv);
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_v_conv_proj", i2, static_cast<float*>(dynv.data_ptr()),
+                                              n_tokens, n_embd, n_conv * n_kv);
+        }
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+    }
+    const float* kr = static_cast<const float*>(kraw.data_ptr());
+    const float* vr = static_cast<const float*>(vraw.data_ptr());
+    const float* dynk_p = !is_swa ? static_cast<const float*>(dynk.data_ptr()) : nullptr;
+    const float* dynv_p = !is_swa ? static_cast<const float*>(dynv.data_ptr()) : nullptr;
+    float* gate_p = static_cast<float*>(gatet.data_ptr());
+    for (size_t n2 = 0; n2 < static_cast<size_t>(n_tokens) * n_head * head; ++n2)
+        gate_p[n2] = 1.0f / (1.0f + std::exp(-gate_p[n2]));
+
+    // ── Phase C: clip Q/R (+log-scale tau for full), precompute the bias ───
+    Tensor qcur = allocate_scratch({n_tokens, n_head * head});
+    Tensor rcrt = allocate_scratch({n_tokens, n_rel * n_head});
+    float* Q = static_cast<float*>(qcur.data_ptr());
+    float* R = static_cast<float*>(rcrt.data_ptr());
+    const float* qraw_p = static_cast<const float*>(qraw.data_ptr());
+    const float* rraw_p = static_cast<const float*>(rraw.data_ptr());
+    const float* sink_p = static_cast<const float*>(sinkst.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t h = 0; h < n_head; ++h) {
+            clip_vec(qraw_p + (t * n_head + h) * head, q_clip + h * head,
+                     Q + (t * n_head + h) * head, head, ink.qk_clip);
+            clip_vec(rraw_p + (t * n_head + h) * n_rel, rel_clip + h * n_rel,
+                     R + (t * n_head + h) * n_rel, n_rel, ink.relative_clip);
+        }
+        if (!is_swa) {
+            const int64_t P = nkv + t;
+            const float tau = 1.0f + ink.log_scale_alpha *
+                std::log(std::max(1.0f, static_cast<float>(P + 1) / static_cast<float>(ink.log_scale_floor)));
+            for (int64_t h = 0; h < n_head; ++h) {
+                float* q = Q + (t * n_head + h) * head;
+                float* r = R + (t * n_head + h) * n_rel;
+                for (int64_t d = 0; d < head; ++d) q[d] *= tau;
+                for (int64_t d = 0; d < n_rel; ++d) r[d] *= tau;
+            }
+        }
+    }
+    // bias_table[t,h,idx] = Σ_i rel_bias[i][idx]*R[t,h,i] - sinks[t,h]; idx ==
+    // n_extent (beyond the relative-bias extent, full-attn far keys) is -sinks.
+    Tensor bias_t = allocate_scratch({n_tokens, n_head * (n_extent + 1)});
+    float* BT = static_cast<float*>(bias_t.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t h = 0; h < n_head; ++h) {
+            float* bt = BT + (t * n_head + h) * (n_extent + 1);
+            const float* r = R + (t * n_head + h) * n_rel;
+            const float s = sink_p[t * n_head + h];
+            for (int64_t idx = 0; idx < n_extent; ++idx) {
+                float acc = 0.0f;
+                for (int64_t i = 0; i < n_rel; ++i)
+                    acc += rel_bias_w[static_cast<size_t>(i + idx * n_rel)] * r[i];
+                bt[idx] = acc - s;
+            }
+            bt[n_extent] = -s;
+        }
+    }
+
+    // ── Phase D: per-token scan — conv K/V, clip/rms, append KV, attention ─
+    Tensor out_t = allocate_scratch({n_tokens, n_head * head});
+    float* Out = static_cast<float*>(out_t.data_ptr());
+    std::vector<float> kbuf(static_cast<size_t>(n_embd_k_gqa));
+    std::vector<float> vbuf(static_cast<size_t>(n_embd_k_gqa));
+    std::vector<float> logits;
+    std::vector<float> numv(static_cast<size_t>(head));
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const int64_t P = nkv + t;
+        // conv K (offset 0), clip over head per kv, append to the KV buffer
+        convolve(kr + t * n_embd_k_gqa, k_conv_w, !is_swa ? dynk_p + t * n_conv * n_kv : nullptr,
+                 n_embd_k_gqa, 0, kbuf.data());
+        for (int64_t kv = 0; kv < n_kv; ++kv)
+            clip_vec(kbuf.data() + kv * head, nullptr, kbuf.data() + kv * head, head, ink.qk_clip);
+        kv_k.insert(kv_k.end(), kbuf.begin(), kbuf.end());
+        // conv V (offset n_embd_k_gqa), rms over head per kv, append
+        convolve(vr + t * n_embd_k_gqa, v_conv_w, !is_swa ? dynv_p + t * n_conv * n_kv : nullptr,
+                 n_embd_k_gqa, n_embd_k_gqa, vbuf.data());
+        for (int64_t kv = 0; kv < n_kv; ++kv)
+            rms_vec(vbuf.data() + kv * head, vbuf.data() + kv * head, head, eps);
+        kv_v.insert(kv_v.end(), vbuf.begin(), vbuf.end());
+        // causal attention with the zero sink (denominator 1 + Σ exp)
+        for (int64_t h = 0; h < n_head; ++h) {
+            const int64_t h_kv = h * n_kv / n_head;
+            const float* q = Q + (t * n_head + h) * head;
+            const float* bt = BT + (t * n_head + h) * (n_extent + 1);
+            const int64_t lo = is_swa ? std::max<int64_t>(0, P - (n_swa - 1)) : 0;
+            const int64_t n_keys = P - lo + 1;
+            logits.resize(static_cast<size_t>(n_keys));
+            float maxv = 0.0f;  // the zero sink
+            for (int64_t Qrow = lo, j = 0; Qrow <= P; ++Qrow, ++j) {
+                const int64_t idx = std::min(P - Qrow, n_extent);
+                const float* k = &kv_k[static_cast<size_t>(Qrow) * n_kv * head + h_kv * head];
+                float dot = 0.0f;
+                for (int64_t d = 0; d < head; ++d) dot += q[d] * k[d];
+                const float lt = dot * inv_sqrt_head + bt[idx];
+                logits[static_cast<size_t>(j)] = lt;
+                if (lt > maxv) maxv = lt;
+            }
+            double denom = std::exp(-maxv);
+            std::fill(numv.begin(), numv.end(), 0.0f);
+            for (int64_t Qrow = lo, j = 0; Qrow <= P; ++Qrow, ++j) {
+                const float el = std::exp(logits[static_cast<size_t>(j)] - maxv);
+                denom += el;
+                const float* v = &kv_v[static_cast<size_t>(Qrow) * n_kv * head + h_kv * head];
+                for (int64_t d = 0; d < head; ++d)
+                    numv[static_cast<size_t>(d)] += el * v[d];
+            }
+            float* orow = Out + (t * n_head + h) * head;
+            const float scale = 1.0f / static_cast<float>(denom);
+            for (int64_t d = 0; d < head; ++d) orow[d] = numv[static_cast<size_t>(d)] * scale;
+        }
+        // sigmoid output gate
+        const float* g = gate_p + t * n_head * head;
+        float* o = Out + t * n_head * head;
+        for (size_t d = 0; d < static_cast<size_t>(n_head * head); ++d) o[d] *= g[d];
+    }
+
+    // ── Phase E: output projection + post conv + block residual ────────────
+    Tensor aoraw = allocate_scratch({n_tokens, n_embd});
+    {
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_output", Out,
+                                          static_cast<float*>(aoraw.data_ptr()),
+                                          n_tokens, n_head * head, n_embd);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+    }
+    Tensor cur_after = allocate_scratch({n_tokens, n_embd});
+    const bool new_block = (ip % ink.attn_res_block_size) == 0;
+    if (new_block) {
+        Tensor block = allocate_scratch({n_tokens, n_embd});
+        std::memcpy(block.data_ptr(), cur_in.data_ptr(),
+                    static_cast<size_t>(n_tokens) * n_embd * sizeof(float));
+        blocks.push_back(std::move(block));
+    }
+    const float* ao_in = static_cast<const float*>(aoraw.data_ptr());
+    float* ca = static_cast<float*>(cur_after.data_ptr());
+    std::vector<float> aobuf(static_cast<size_t>(n_embd));
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        convolve(ao_in + t * n_embd, ao_conv_w, nullptr, n_embd,
+                 2 * n_embd_k_gqa, aobuf.data());
+        float* dst = ca + t * n_embd;
+        if (new_block) {
+            std::memcpy(dst, aobuf.data(), static_cast<size_t>(n_embd) * sizeof(float));
+        } else {
+            for (int64_t i = 0; i < n_embd; ++i) dst[i] = cin[t * n_embd + i] + aobuf[i];
+        }
+    }
+
+    // ── Phase F: MoE FFN (mix [+control] + norm + situ-MoE + post conv) ────
+    Tensor ffn_mixed = inkling_mix(blocks, cur_after, ffn_res_q, 1, n_tokens, n_embd);
+    float* fm = static_cast<float*>(ffn_mixed.data_ptr());
+    if (msg_p) inkling_control(fm, msg_p, physical, 3, n_tokens, n_embd);
+    Tensor moe_out = allocate_scratch({n_tokens, n_embd});
+    execute_ffn_moe(physical, ffn_mixed, moe_out, /*do_residual=*/false);
+    Tensor cur_out = allocate_scratch({n_tokens, n_embd});
+    const float* moe_p = static_cast<const float*>(moe_out.data_ptr());
+    const float* ffn_in = static_cast<const float*>(cur_after.data_ptr());
+    float* co = static_cast<float*>(cur_out.data_ptr());
+    std::vector<float> fobuf(static_cast<size_t>(n_embd));
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        convolve(moe_p + t * n_embd, fo_conv_w, nullptr, n_embd,
+                 2 * n_embd_k_gqa + n_embd, fobuf.data());
+        float* dst = co + t * n_embd;
+        for (int64_t i = 0; i < n_embd; ++i) dst[i] = ffn_in[t * n_embd + i] + fobuf[i];
+    }
+    return cur_out;
+}
+
+// Inkling-2 looped forward (reference llama_model_inkling2_loop::graph::graph):
+// prelude [0, loop_start) -> loop_count x core [loop_start, loop_end) with the
+// cross-pass bank/message control -> postlude [loop_end, n_phys) -> the output
+// stage (depth-mix on output_res_query + output_norm + LM head + logit soft-cap
+// + drop the padded vocabulary). Weights are keyed by the physical layer
+// (layer_weight_prefix); the KV/conv state is keyed by the cache slot. A batch
+// starting at position 0 is a new sequence: reset every slot's conv + KV state.
+void TransformerExecutor::run_inkling_forward(Tensor& hidden_states) {
+    const InklingSpec& ink = graph_.inkling;
+    const int32_t n_phys = static_cast<int32_t>(graph_.layers.size());
+    const int32_t start = ink.loop_start;
+    const int32_t end = ink.loop_end;
+    const int32_t n_passes = ink.n_passes;
+    const int64_t n_slot = n_phys + static_cast<int64_t>(n_passes - 1) * (end - start);
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t n_embd_k_gqa =
+        layer_spec(0).attn.n_head_kv * static_cast<int64_t>(layer_spec(0).attn.head_dim);
+    const int64_t n_sconv = 2 * n_embd_k_gqa + 2 * n_embd;
+    const int64_t ntail = ink.attn_conv_k - 1;
+
+    // Size + reset the per-slot conv + KV state.
+    if (static_cast<int32_t>(inkling_conv_.size()) < n_slot) {
+        inkling_conv_.resize(static_cast<size_t>(n_slot));
+        inkling_k_.resize(static_cast<size_t>(n_slot));
+        inkling_v_.resize(static_cast<size_t>(n_slot));
+        inkling_nkv_.assign(static_cast<size_t>(n_slot), 0);
+    }
+    const std::vector<int32_t>& positions = current_positions_;
+    int32_t min_pos = positions.empty() ? 0 : positions[0];
+    for (int32_t p : positions) min_pos = std::min(min_pos, p);
+    if (min_pos == 0) {
+        for (int32_t s = 0; s < n_slot; ++s) {
+            auto& cv = inkling_conv_[static_cast<size_t>(s)];
+            const size_t sz = static_cast<size_t>(n_sconv) * static_cast<size_t>(ntail);
+            if (cv.size() != sz) cv.assign(sz, 0.0f);
+            else std::fill(cv.begin(), cv.end(), 0.0f);
+            inkling_k_[static_cast<size_t>(s)].clear();
+            inkling_v_[static_cast<size_t>(s)].clear();
+            inkling_nkv_[static_cast<size_t>(s)] = 0;
+        }
+    } else {
+        // Decode/continued sequence: the per-slot KV/conv state persists
+        // across calls, so the attention offset (rows already in state) is
+        // the current buffer length. Without this, every decode step would
+        // treat the batch as starting at position 0 (attending only to the
+        // newest token) — the cause of garbled generation.
+        for (int32_t s = 0; s < n_slot; ++s) {
+            const auto& k = inkling_k_[static_cast<size_t>(s)];
+            inkling_nkv_[static_cast<size_t>(s)] =
+                static_cast<int64_t>(k.size()) / n_embd_k_gqa;
+        }
+    }
+
+    const int64_t n_tokens = hidden_states.shape().dims[0];
+    Tensor cur = hidden_states;
+    std::vector<Tensor> blocks;
+
+    // prelude
+    for (int32_t il = 0; il < start; ++il) {
+        cur = execute_inkling_layer(il, il, il, cur, blocks, nullptr);
+    }
+    Tensor prelude = cur;
+    std::vector<Tensor> prelude_blocks = blocks;
+    for (int32_t pass = 0; pass < n_passes; ++pass) {
+        std::vector<Tensor> bank;
+        Tensor bank_out;
+        Tensor message_t;
+        const Tensor* message = nullptr;
+        if (pass > 0) {
+            // the previous pass's blocks after its first core block boundary
+            bank.assign(blocks.begin() + static_cast<int32_t>(prelude_blocks.size()) + 1, blocks.end());
+            bank_out = cur;
+            cur = prelude;
+            blocks = prelude_blocks;
+        }
+        for (int32_t ip = start; ip < end; ++ip) {
+            const int32_t slot = (pass == 0) ? ip
+                                             : n_phys + (pass - 1) * (end - start) + (ip - start);
+            if (pass == 0) {
+                cur = execute_inkling_layer(slot, ip, ip, cur, blocks, nullptr);
+            } else {
+                const float* msg_q = weight_bias_data(layer_weight_prefix(ip) + "loop_msg_query");
+                message_t = inkling_mix(bank, bank_out, msg_q, 4, n_tokens, n_embd);
+                message = &message_t;
+                cur = execute_inkling_layer(slot, ip, ip, cur, blocks, message);
+            }
+        }
+    }
+    // postlude
+    for (int32_t il = end; il < n_phys; ++il)
+        cur = execute_inkling_layer(il, il, il, cur, blocks, nullptr);
+
+    // output stage: depth-mix on output_res_query + output_norm (RMS) + LM head
+    // + logit soft-cap, then drop the padded vocabulary (sample over the
+    // unpadded / tokenizer size).
+    const float* output_res_q = weight_bias_data("output_res_query");
+    Tensor omixed = inkling_mix(blocks, cur, output_res_q, 1, n_tokens, n_embd);
+    const float* output_norm = weight_bias_data("output_norm");
+    Tensor onormed = allocate_scratch({n_tokens, n_embd});
+    {
+        const float eps = graph_.norm_eps;
+        const float* om = static_cast<const float*>(omixed.data_ptr());
+        float* on = static_cast<float*>(onormed.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            double ss = 0.0;
+            for (int64_t i = 0; i < n_embd; ++i)
+                ss += static_cast<double>(om[t * n_embd + i]) * om[t * n_embd + i];
+            const float inv = 1.0f /
+                std::sqrt(static_cast<float>(ss / static_cast<double>(n_embd)) + eps);
+            for (int64_t i = 0; i < n_embd; ++i)
+                on[t * n_embd + i] = om[t * n_embd + i] * inv * output_norm[i];
+        }
+    }
+    Tensor logits_full = allocate_scratch({n_tokens, graph_.embed.n_vocab});
+    {
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm("output",
+                                          static_cast<const float*>(onormed.data_ptr()),
+                                          static_cast<float*>(logits_full.data_ptr()),
+                                          n_tokens, n_embd, graph_.embed.n_vocab);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+    }
+    const float cap = graph_.head.logit_softcap;
+    if (cap != 0.0f) {
+        float* lp = static_cast<float*>(logits_full.data_ptr());
+        const int64_t nv = graph_.embed.n_vocab;
+        for (size_t i2 = 0; i2 < static_cast<size_t>(n_tokens) * nv; ++i2)
+            lp[i2] = cap * std::tanh(lp[i2] / cap);
+    }
+    const int64_t n_vocab_out =
+        graph_.embed.n_vocab_unpadded > 0 ? graph_.embed.n_vocab_unpadded : graph_.embed.n_vocab;
+    if (n_vocab_out != graph_.embed.n_vocab) {
+        Tensor logits = allocate_scratch({n_tokens, n_vocab_out});
+        const float* lp = static_cast<const float*>(logits_full.data_ptr());
+        float* lo = static_cast<float*>(logits.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t)
+            std::memcpy(lo + t * n_vocab_out, lp + t * graph_.embed.n_vocab,
+                        static_cast<size_t>(n_vocab_out) * sizeof(float));
+        hidden_states = logits;
+    } else {
+        hidden_states = logits_full;
+    }
 }
 
 void TransformerExecutor::execute_ssm(
@@ -3078,6 +3773,27 @@ void TransformerExecutor::apply_embedding_post_stage(Tensor& embeddings)
         for (int64_t t = 0; t < n_tokens; ++t) {
             backend_->dispatch_add(W, embed_ptr + t * n_embd,
                                    embed_ptr + t * n_embd, n_embd);
+        }
+    }
+
+    if (graph_.embed.embed_norm == NormKind::RMS) {
+        // RMS norm on the raw embedding (Inkling-2: token_embd_norm). Learned
+        // gamma only (no bias), host loop like the LayerNorm branch.
+        const auto* norm = weight_dispatcher_->get_weight("token_embd_norm");
+        if (!norm || norm->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("token_embd_norm not loaded "
+                "(embedding RMS norm)");
+        }
+        const float* gamma = static_cast<const float*>(norm->gpu_tensor.data_ptr());
+        const float eps = graph_.norm_eps;
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            float* row = embed_ptr + t * n_embd;
+            double ss = 0.0;
+            for (int64_t i = 0; i < n_embd; ++i)
+                ss += static_cast<double>(row[i]) * row[i];
+            const float inv = 1.0f /
+                std::sqrt(static_cast<float>(ss / static_cast<double>(n_embd)) + eps);
+            for (int64_t i = 0; i < n_embd; ++i) row[i] = row[i] * inv * gamma[i];
         }
     }
 

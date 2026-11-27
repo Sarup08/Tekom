@@ -231,6 +231,54 @@ ponytail: single-stream ceiling — concurrent requests on one executor share th
 state. Quantized KDA weights throw (an FP32 view is required) — the host
 recurrence has no quantized kernel.
 
+**`run_inkling_forward` / `execute_inkling_layer`** (Inkling-2 — `inkling2_loop`;
+the block's FFN is the `execute_ffn_moe` path with `do_residual=false`, its
+`ffn_post_conv` + residual live in the layer):
+- The Inkling forward is its own stack (not the generic `execute_layer` loop):
+  prelude [0, loop_start) → loop_count × core [loop_start, loop_end) →
+  postlude [loop_end, n_phys) → the output stage (depth-mix on
+  `output_res_query` → RMS `output_norm` → LM head → logit soft-cap → drop the
+  padded vocab). Weights are the PHYSICAL layer's (`blk.<ip>.*`); the KV/conv
+  state is the CACHE SLOT's (`slot = ip` for pass 0, else
+  `n_phys + (pass-1)·(end-start) + (ip-start)`).
+- `blocks` (residual checkpoints) push `cur_in` at `ip % attn_res_block_size ==
+  0` (after attention, never before the mix — the reference pushes at the
+  block-residual step) — new blocks START a fresh residual stream (no residual
+  add); non-boundary layers add the attn-post-conv output back to the input.
+  Pass>0: `bank` = blocks[prelude_blocks.size()+1 :] (previous pass's core
+  blocks after the first), `bank_out` = pass-0 output, `blocks` =
+  prelude_blocks, `cur` = prelude — the message is `mix(bank, bank_out,
+  loop_msg_query)` (4 queries: Q/K/V/FFN) consumed by the control step.
+- Per layer: depth-mix (`attn_res_query`: SWA 1 query, full 3 — softmax over
+  the RMS-normed block stack (last-first) + cur, scale 1/√n_embd) →
+  [passes 2+] cross-pass control (`loop_{q,k,v,ffn}_ctrl_{down,gain,forget}`,
+  per {q,k,v,ffn}: gate = rms_norm([cur; message]) → down → tanh →
+  (1−forget)·cur + gain·message) → per-input RMS norm (SWA: single `attn_norm`
+  for Q/K/V; full: `attn_q/k/v_inp_norm`) → the projections (Q/K/V/rel/sink/gate
+  from Q input; full also dynamic conv taps `attn_k/v_conv_proj` from K/V input)
+  → clip (per-channel scale then L2 to ≤ `qk_clip`/`relative_clip`; full also
+  multiplies Q and R by `tau = 1 + alpha·log(max(1,(pos+1)/floor))`) →
+  relative-bias table `bt[idx] = Σ_i rel_bias[i][idx]·R[i,h] − sinks[t,h]`
+  (`bt[n_extent] = −sink`) → per-token scan: conv K (offset 0, `attn_k_conv`,
+  full also dynamic taps), clip-K over head, conv V (offset n_embd_k_gqa),
+  rms-V over head, append to per-slot KV; the causal zero-sink attention over
+  the same window as the reference (`lo = max(0, P-(window-1))` for SWA,
+  else 0; `idx = min(P−Qrow, n_extent)`; denominator = `1 + Σ exp(logit − maxv)`)
+  → sigmoid output gate (`attn_gate`) → O proj → attention post-conv (offset
+  2·n_embd_k_gqa) → block residual → depth-mix on `ffn_res_query` →
+  [passes 2+] control on the FFN input (message[3]) → RMS norm → situ MoE →
+  FFN post-conv (offset 2·n_embd_k_gqa + n_embd) → residual.
+- The conv state layout (per slot): `n_sconv = 2·n_embd_k_gqa + 2·n_embd`
+  channels × (`attn_conv_k − 1`) floats, channel offsets K=0, V=n_embd_k_gqa,
+  post-attn=2·n_embd_k_gqa, post-ffn=2·n_embd_k_gqa+n_embd; state[0] = oldest,
+  state[ntail−1] = most recent (shift + push after the conv). Base weights:
+  `cw[tap + c·n_conv]` (tap 0 = oldest); dynamic taps: `dyn[head·n_conv + lag]`
+  (lag 0 = current), state index `ntail − lag`.
+- ⚠️ **gotcha (fixed 2026-11-27):** the conv scale must be `const float` — a
+  `const int64_t` truncates `1/sqrt(2·n_conv+1)` to **0**, silently zeroing
+  every conv output in every layer (K/V convs, attention post-conv, FFN
+  post-conv). This was the root cause of the garbage continuation.
+
 **`execute_shortconv`** (LFM2 — the shortconv block REPLACES attention in the
 block's layers; the block's FFN is the standard `execute_ffn` path):
 1. Stage norm (the block's `attn_norm`) in a GPU island with the

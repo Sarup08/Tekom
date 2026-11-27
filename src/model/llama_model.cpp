@@ -452,6 +452,30 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
     // Sliding-window width (gpt-oss attention.sliding_window = 128); the builder
     // applies it to even layers, odd layers stay global. 0 = no window.
     meta_.sliding_window = get_int({"attention.sliding_window"}, 0);
+    // Inkling-2 (inkling2_loop.*). Guarded by arch so other archs skip the
+    // lookups; the defaults are the no-loop / no-knob values. loop.varying is a
+    // GGUF bool serialized to "0"/"1", so it reads as an int.
+    if (meta_.arch_id == llama_arch::INKLING2) {
+        meta_.loop_start = get_int({"loop.start"}, 0);
+        meta_.loop_end = get_int({"loop.end"}, 0);
+        meta_.loop_count = get_int({"loop.count"}, 1);
+        meta_.loop_gate_rank = get_int({"loop.gate_rank"}, 0);
+        meta_.loop_varying = get_int({"loop.varying"}, 0) != 0;
+        meta_.attn_res_block_size = get_int({"attn_res.block_size"}, 0);
+        meta_.attn_conv_k = get_int({"shortconv.l_cache"}, 0);
+        meta_.relative_length = get_int({"attention.relative_length"}, 0);
+        meta_.relative_extent = get_int({"attention.relative_extent"}, 0);
+        meta_.relative_clip = get_float({"attention.relative_clip"}, 0.0f);
+        meta_.qk_clip = get_float({"attention.qk_clip"}, 0.0f);
+        meta_.log_scale_floor = get_int({"attention.log_scale_floor"}, 0);
+        meta_.log_scale_alpha = get_float({"attention.log_scale_alpha"}, 0.0f);
+        meta_.situ_beta = get_float({"activation.situ_beta"}, 0.0f);
+        meta_.situ_linear_beta = get_float({"activation.situ_linear_beta"}, 0.0f);
+        meta_.final_logit_softcapping = get_float({"final_logit_softcapping"}, 0.0f);
+        // The embedding/output matrices are padded past the tokenizer vocab;
+        // the LM-head logits drop to the unpadded size (the tokenizer size).
+        meta_.n_vocab_unpadded = get_int({"vocab_size_unpadded"}, 0);
+    }
     // LayerNorm epsilon (GPT-2 stores attention.layer_norm_epsilon = 1e-5;
     // llama stores attention.layer_norm_rms_epsilon, and granitehybrid the
     // same under its arch prefix). RMS-only archs omit the key; the default
@@ -531,6 +555,9 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     // carry the HF class name — accept both.
     if (arch == "kimi_linear" || arch == "KimiLinearForCausalLM")
         return llama_arch::KIMI_LINEAR;
+    // Inkling-2: the looped decoder stores arch "inkling2_loop"; the non-looped
+    // base ("inkling2") shares the same executor path (loop driven by loop.*).
+    if (arch == "inkling2" || arch == "inkling2_loop") return llama_arch::INKLING2;
     return llama_arch::OTHER;
 }
 

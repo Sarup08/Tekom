@@ -486,6 +486,23 @@ private:
     std::vector<std::vector<float>> kda_states_;
     std::vector<std::vector<float>> kda_conv_tails_;
 
+    // Inkling-2 (inkling2_loop) persistent per-SLOT state. n_slots = 48 = 24
+    // physical + (n_passes-1)*(core_end-core_start) re-runs; a slot's weights
+    // come from its PHYSICAL layer (layer_phys), but each slot keeps its own KV
+    // + conv state. All reset when a batch's minimum position is 0 (new
+    // sequence). Single-stream shared-state ceiling (the SSM/shortconv/kda
+    // precedent).
+    //   inkling_conv_[slot] = n_sconv_channels·(n_conv-1) FP32 — the shared
+    //       causal-conv state (K@0, V@n_embd_k_gqa, attn-post@2·n_embd_k_gqa,
+    //       ffn-post@2·n_embd_k_gqa+n_embd); conv_state[ch·(n_conv-1)+lag],
+    //       lag oldest→recent.
+    //   inkling_k_/v_[slot] = growing KV, each row n_kv·head_dim floats
+    //       (row t = token t); inkling_nkv_[slot] = the row count so far.
+    std::vector<std::vector<float>> inkling_conv_;
+    std::vector<std::vector<float>> inkling_k_;
+    std::vector<std::vector<float>> inkling_v_;
+    std::vector<int64_t> inkling_nkv_;
+
     // ── Layer Execution ────────────────────────────────────────────────
 
     /**
@@ -529,7 +546,8 @@ private:
      * @param input Input tensor [n_tokens, n_embd]
      * @param output Output tensor [n_tokens, n_embd] (input + MoE result)
      */
-    void execute_ffn_moe(int32_t layer_idx, const Tensor& input, Tensor& output);
+    void execute_ffn_moe(int32_t layer_idx, const Tensor& input, Tensor& output,
+                         bool do_residual = true);
 
     /**
      * @brief Execute a DeepSeek-V2 MLA (multi-head latent attention) block
@@ -603,6 +621,47 @@ private:
      * @param output Output tensor [n_tokens, n_embd] (block result)
      */
     void execute_kda(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+   /**
+    * @brief Inkling-2 (inkling2_loop) looped forward: prelude [loop_start..) →
+    *        n_passes × core [loop_start, loop_end) (cross-pass bank / message
+    *        control) → postlude [loop_end..). Owns the block residual-
+    *        checkpoints. Replaces the per-layer execute_layer loop when
+    *        graph_.inkling.active. Prefill + decode are one per-token scan.
+    */
+   void run_inkling_forward(Tensor& hidden_states);
+
+   /**
+    * @brief One Inkling-2 layer (attention + causal conv + situ-MoE + ffn
+    *        conv + residual), keyed by cache slot (KV/conv state) and physical
+    *        layer (weights). `ip` is the block-visit index (ip % attn_res-
+    *        block_size == 0 pushes a residual checkpoint); `blocks` accumulates
+    *        checkpoints; `message` ([4, n_tokens, n_embd]) + the physical
+    *        layer's loop weights carry the cross-pass control (nullptr on
+    *        pass 0 / non-core layers).
+    */
+   Tensor execute_inkling_layer(int32_t slot, int32_t physical, int32_t ip,
+                                const Tensor& cur_in, std::vector<Tensor>& blocks,
+                                const Tensor* message);
+
+   /**
+    * @brief Inkling-2 depth-mix: soft-attention over the RMS-normed
+    *        block-checkpoint stack (last-first) + cur, with `n_queries` learned
+    *        query rows (query[q·n_embd + i]). Returns [n_queries, n_tokens,
+    *        n_embd]: out[q,t] = Σ_s softmax_s(states_s·query_q/√n_embd)·states_s.
+    */
+   Tensor inkling_mix(const std::vector<Tensor>& blocks, const Tensor& cur,
+                      const float* query, int64_t n_queries,
+                      int64_t n_tokens, int64_t n_embd);
+
+   /**
+    * @brief Inkling-2 loop control (passes 2+): (1-forget)·cur + gain·message,
+    *        where gain/forget = tanh(LoRA(rms_norm([cur; message]))) and the
+    *        LoRA matrices are the physical layer's loop_<c>_ctrl_down/gain/
+    *        forget. In-place on cur; message is [4, n_tokens, n_embd].
+    */
+   void inkling_control(float* cur, const float* message, int32_t physical,
+                        int32_t ctrl, int64_t n_tokens, int64_t n_embd);
 
     /**
      * @brief Store K/V into the per-slot KV cache and run flash attention

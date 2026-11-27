@@ -487,6 +487,13 @@ GgufBpePreset gguf_bpe_preset(const std::string& pre) {
             R"((?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}+| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)",
         });
         p.ignore_merges = true;
+    } else if (pre == "inkling2") {
+        // llama.cpp maps inkling2 to GPT4O preset: the lookahead-aware GPT4O
+        // regex, ignore_merges=true, clean_spaces=false, special_bos_id=NULL.
+        p.pre_tokenizer = gguf_split_pre({
+            R"([^\r\n\p{L}\p{N}]?((?=[\p{L}\p{M}])([^a-z]))*((?=[\p{L}\p{M}])([^A-Z]))+(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|[^\r\n\p{L}\p{N}]?((?=[\p{L}\p{M}])([^a-z]))+((?=[\p{L}\p{M}])([^A-Z]))*(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+)",
+        });
+        p.ignore_merges = true;
     } else if (pre == "dbrx" || pre == "smaug") {
         // llama.cpp maps DBRX/Smaug to the llama3 pre-tokenizer with no
         // special flags — a null pre_tokenizer uses the built-in LLAMA3

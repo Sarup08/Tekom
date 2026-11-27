@@ -129,6 +129,39 @@ Model loading, the KV cache + inference context, token sampling, and the batched
       reference: 4-token prefill + 1-token + decode-after-prefill state
       round-trip, CPU↔Metal to ~1e-7; the builder sets the spec from the arch
       with no manual override).
+    - **Inkling-2 (arch `inkling2_loop`, 01.AI, 2026-11):** looped hybrid
+      conv-augmented no-RoPE GQA (SWA or full) + situ-beta MoE. 24 physical
+      layers; the core band [loop_start, loop_end) (6,18) is re-run loop_count
+      times (3) over 48 cache slots (n_phys + (n_passes-1)·(end-start)) —
+      layers share weights, each slot keeps its own KV+conv state. The builder
+      routes every layer to `AttentionSpec::Kind::Inkling` (no RoPE, gated);
+      full-attention layers are routed by the presence of `attn_k_conv_proj`
+      (the dynamic conv taps) — the same convention as the sliding_window_pattern
+      in the GGUF. The FFN is a fused-gate_up Situ MoE (`ffn.act = Situ`, sigmoid
+      gating with `exp_probs_b` shifting SELECTION only, top-k, unbiased-sigmoid
+      weights normalized by Σ+1e-20, scaled by `expert_weights_scale` = 8.0).
+      The executor owns its own stack + output stage (`run_inkling_forward`):
+      depth-mix (attn_res/ffn_res are softmax over the block-residual stack,
+      RMS-normed, last-first + cur — the executor pushes `cur_in` at block
+      boundaries `ip % attn_res_block_size == 0`, which replaces the naive
+      residual), per-pass cross-pass control (`loop_*_ctrl_*`, (1−forget)·cur +
+      gain·message over a mix of the previous pass's block-bank + output),
+      the causal short convs (K/V convs, attn-post, ffn-post — recurrent state,
+      6656-channel buffer, offsets K=0, V=n_embd_k_gqa, post-attn=2·n_embd_k_gqa,
+      post-ffn=2·n_embd_k_gqa+n_embd), relative-bias table + zero-sink causal
+      attention, sigmoid output gate, embed RMS norm (`token_embd_norm`),
+      output depth-mix (`output_res_query`) + `output_norm` + LM head + logit
+      softcap (`final_logit_softcapping` = 30) + padded-vocab drop. Pinned by
+      `tests/model/test_inkling.cpp` (synthetic full-arch forward vs an
+      independent in-test reference: CPU max err 1.04e-06 over 8 layers/4
+      tokens/3 passes — includes the situ-beta MoE, the looped passes, the
+      relative-bias table, clip/tau, and the conv subsystem — plus the builder
+      spec test). NOTE: the `convolve` lambda must use `const float scale` — a
+      `const int64_t` truncation of `1/sqrt(n_conv+1)` to 0 was the root cause
+      of the garbage continuation (every conv output zeroed) and was fixed
+      2026-11-27. The real-model smoke (`tests/model/test_inkling_smoke.cpp`)
+      is blocked by the machine's 3 GiB free-memory floor (the 7.5 GB GGUF
+      needs far more headroom); the synthetic test is the current bar.
   - **Residual-add in the bias branches (M7 fix):** `execute_attention`'s O-bias branch and `execute_ffn`'s down-bias (GELU) branch computed `proj = x@W + b` but were missing the residual `input + proj` add — every arch with O/FFN biases (GPT-2, BERT) silently passed the input straight through, **both sublayers no-ops**. Found when M7's non-causal/causal synthetic test returned bit-identical CLS rows (the causal-mask difference was dropped by the missing add). Fixed by adding the missing `dispatch_add` to both branches; bias-less causal archs are unaffected (C1 oracle pin re-verified green), and GPT-2/BERT behavior changes with the fix (their attention/FFN now actually apply).
 - `encode()` = `chunked_prefill()` (splits prompts into 512-token chunks, `PREFILL_CHUNK_SIZE`).
 - `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.

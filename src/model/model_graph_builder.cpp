@@ -86,6 +86,9 @@ ModelGraph build_model_graph(const llama_model& model) {
     // RoPE) + no-RoPE MLA; a leading dense-FFN block then MoE with a
     // routed_scaling_factor. Plain residual (NOT the MiniMax norm-residual).
     const bool is_kimi_linear = arch == llama_arch::KIMI_LINEAR;
+    // Inkling-2: looped hybrid SWA/full no-RoPE attention + situ-beta MoE, with
+    // cross-pass depth control over the looped core band (see InklingSpec).
+    const bool is_inkling = arch == llama_arch::INKLING2;
     if (is_granite) {
         graph.embed.scale = model.meta().embedding_scale;
         graph.residual_scale = model.meta().residual_scale;
@@ -94,6 +97,30 @@ ModelGraph build_model_graph(const llama_model& model) {
     if (is_minimax) {
         graph.residual_scale = model.meta().residual_scale;
         graph.residual_is_normed = true;
+    }
+    // Inkling-2: an embedding RMS norm (token_embd_norm), the arch-wide loop +
+    // attention/MoE knobs (see InklingSpec), and the LM-head logit soft-cap.
+    // Per-layer attention/FFN specs are filled in the loop below.
+    if (is_inkling) {
+        graph.embed.embed_norm = NormKind::RMS;
+        graph.inkling.active = true;
+        graph.inkling.loop_start = model.meta().loop_start;
+        graph.inkling.loop_end = model.meta().loop_end;
+        graph.inkling.n_passes = model.meta().loop_count;
+        graph.inkling.gate_rank = model.meta().loop_gate_rank;
+        graph.inkling.varying = model.meta().loop_varying;
+        graph.inkling.attn_res_block_size = model.meta().attn_res_block_size;
+        graph.inkling.attn_conv_k = model.meta().attn_conv_k;
+        graph.inkling.relative_length = model.meta().relative_length;
+        graph.inkling.relative_extent = model.meta().relative_extent;
+        graph.inkling.relative_clip = model.meta().relative_clip;
+        graph.inkling.qk_clip = model.meta().qk_clip;
+        graph.inkling.log_scale_floor = model.meta().log_scale_floor;
+        graph.inkling.log_scale_alpha = model.meta().log_scale_alpha;
+        graph.inkling.situ_beta = model.meta().situ_beta;
+        graph.inkling.situ_linear_beta = model.meta().situ_linear_beta;
+        graph.head.logit_softcap = model.meta().final_logit_softcapping;
+        graph.embed.n_vocab_unpadded = model.meta().n_vocab_unpadded;
     }
     graph.embed.add_positional_embeddings = is_gpt2 || is_bert;
     if (is_gpt2) {
@@ -311,6 +338,36 @@ ModelGraph build_model_graph(const llama_model& model) {
             }
         }
 
+        // Inkling-2: every layer is a conv-augmented no-RoPE attention block
+        // (SWA or full) + a situ-beta MoE. Full-attn layers are routed by the
+        // presence of the dynamic conv projection (attn_k_conv_proj); they also
+        // carry the relative-position bias + per-head qk/rel clips + QKV
+        // inp-norms, while SWA layers attend only the sliding window.
+        if (is_inkling) {
+            layer.attn.kind = AttentionSpec::Kind::Inkling;
+            layer.rope.kind = RopeSpec::Kind::None;
+            layer.attn.conv_k = model.meta().attn_conv_k;
+            layer.attn.gate = true;  // learned sigmoid gate (attn_gate)
+            const bool full = has_tensor(model, prefix + "attn_k_conv_proj");
+            layer.attn.full_attn = full;
+            layer.attn.window = full ? 0 : model.meta().sliding_window;
+            // situ-beta MoE: fused gate_up experts + down experts; per-expert
+            // width from the down tensor's input dim (innermost-first).
+            if (const llama_tensor_info* gu = tensor_any(model, prefix + "ffn_gate_up_exps");
+                gu && gu->shape.size() == 3 && gu->shape[2] > 1) {
+                layer.ffn.kind = FFNSpec::Kind::MoE;
+                layer.ffn.n_experts = static_cast<int32_t>(gu->shape[2]);
+                layer.ffn.top_k = model.meta().expert_used_count;
+                layer.ffn.act = FFNSpec::Act::Situ;
+                layer.ffn.gate_up_fused = true;
+                layer.ffn.route_softmax = true;
+                layer.ffn.expert_weights_scale = model.meta().expert_weights_scale;
+                const llama_tensor_info* down = tensor_any(model, prefix + "ffn_down_exps");
+                layer.ffn.n_ff = (down && down->shape.size() >= 1)
+                    ? static_cast<int32_t>(down->shape[0]) : model.n_ff();
+            }
+        }
+
         // Fused QKV by presence: GPT-2 stores one attn_qkv (split Q|K|V per
         // row); the Llama family stores separate attn_q/k/v. Softmax layers only.
         if (layer.attn.kind == AttentionSpec::Kind::Softmax &&
@@ -374,6 +431,13 @@ ModelGraph build_model_graph(const llama_model& model) {
         graph.name_map["ffn_gate_exps.bias"] = "ffn_gate_exps_b";
         graph.name_map["ffn_up_exps.bias"] = "ffn_up_exps_b";
         graph.name_map["ffn_down_exps.bias"] = "ffn_down_exps_b";
+    }
+
+    // Inkling-2: the situ-beta expert-selection bias is stored as
+    // exp_probs_b.bias (GGUF); the executor reads it as a plain FP32 vector
+    // under ffn_exp_probs_b.
+    if (is_inkling) {
+        graph.name_map["exp_probs_b.bias"] = "ffn_exp_probs_b";
     }
 
     // Kimi-Linear: the KDA decay-rate bias is stored as ssm_dt.bias (GGUF);
