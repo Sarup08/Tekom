@@ -180,6 +180,10 @@ file is a `.gguf` (a build error becomes the load error).
     `reference/tiktoken/tiktoken_ext/openai_public.py`).
   - `qwen2` / `deepseek-r1-qwen` / `kormo` / `f2llmv2` → QWEN2; `qwen35` →
     QWEN35 (letter runs may include `\p{M}` marks).
+  - `deepseek-llm` → the llama.cpp `DEEPSEEK_LLM` set (six regexes: `[\r\n]`,
+    a letter class over a wide literal codepoint range, a punctuation class,
+    `\s+$`, a CJK/Hangul range, `\p{N}+`) — clean_spaces=false (no effect in
+    tekom; the regexes carry the whitespace semantics). `ignore_merges` stays off.
   - `minicpm5` → two regexes (`\p{N}{1,3}` first, then the letter/punct
     pattern) + `ignore_merges`.
   - empty / `default` → llama.cpp's degraded 4-regex fallback (it warns that

@@ -245,6 +245,26 @@ TEST(gguf_embedded_bpe_error_edges) {
 }
 
 // ---------------------------------------------------------------------------
+// from_gguf: deepseek-llm preset (llama.cpp DEEPSEEK_LLM, six regexes)
+// ---------------------------------------------------------------------------
+
+TEST(gguf_embedded_deepseek_llm_preset) {
+    // The DeepSeek-V2-Lite GGUF carries pre='deepseek-llm'; before the preset
+    // existed, from_gguf threw "unknown pre-tokenizer". The synthetic vocab
+    // is only enough to prove the preset constructs (the regex set loads and
+    // partitions) — the real end-to-end check is the DeepSeek-V2-Lite smoke.
+    Tokenizer::GgufTokenizerData d;
+    d.model = "gpt2";
+    d.pre = "deepseek-llm";
+    d.tokens = {"a", "b", "c"};
+    d.merges = {};
+    auto t = Tokenizer::from_gguf(d);
+    CHECK(t->vocab_size() == 3u);
+    auto ids = t->encode("abc");
+    CHECK(ids.size() > 0u);
+}
+
+// ---------------------------------------------------------------------------
 // from_gguf: vocab_only
 // ---------------------------------------------------------------------------
 
