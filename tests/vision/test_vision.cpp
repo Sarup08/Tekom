@@ -347,4 +347,52 @@ TEST(executor_image_interleave) {
     CHECK(emb_plain.shape().dims[0] == 4);
 }
 
+// Dedicated coverage for the chunked-prefill patch carry: a patch whose slots
+// straddle the 512-token chunk boundary must be re-indexed (relative to each
+// chunk) with exactly the matching rows carried into the chunk. Uses DISTINCT
+// sentinel rows per slot so a wrong row offset or swapped slots fails the test.
+TEST(chunked_prefill_carry_reindexes_and_splits_rows) {
+    const int32_t n_embd = 8;
+    const std::vector<int32_t> slots = {505, 511, 513, 550};  // chunk boundary = 512
+    VisionImagePatch patch;
+    patch.placeholder_indices = slots;
+    patch.rows.reserve(slots.size() * n_embd);
+    for (int32_t slot : slots) {
+        for (int j = 0; j < n_embd; ++j) {
+            patch.rows.push_back(static_cast<float>(slot) * 1000.0f + static_cast<float>(j));
+        }
+    }
+
+    // Chunk 0 (slots 0..511): slots 505, 511 stay in place; rows are copied per slot.
+    VisionImagePatch sub0 = carry_patch_for_chunk(patch, 0, 512);
+    CHECK(sub0.placeholder_indices == std::vector<int32_t>({505, 511}));
+    CHECK(sub0.rows.size() == 2 * n_embd);
+    CHECK(sub0.rows[0] == 505000.0f);
+    CHECK(sub0.rows[n_embd] == 511000.0f);
+
+    // Chunk 1 (slots 512..599): slots 513, 550 are re-indexed relative to the chunk.
+    VisionImagePatch sub1 = carry_patch_for_chunk(patch, 512, 600);
+    CHECK(sub1.placeholder_indices == std::vector<int32_t>({1, 38}));
+    CHECK(sub1.rows.size() == 2 * n_embd);
+    CHECK(sub1.rows[0] == 513000.0f);
+    CHECK(sub1.rows[n_embd] == 550000.0f);
+
+    // A patch entirely below the boundary yields nothing in the upper chunk.
+    VisionImagePatch patch_a;
+    patch_a.placeholder_indices = {3, 4};
+    patch_a.rows = std::vector<float>(2 * n_embd, 7.0f);
+    CHECK(carry_patch_for_chunk(patch_a, 512, 600).placeholder_indices.empty());
+    VisionImagePatch sub_a0 = carry_patch_for_chunk(patch_a, 0, 512);
+    CHECK(sub_a0.placeholder_indices == std::vector<int32_t>({3, 4}));
+    CHECK(sub_a0.rows.size() == 2 * n_embd);
+
+    // Malformed patches are rejected.
+    VisionImagePatch empty;
+    EXPECT_THROW((void)carry_patch_for_chunk(empty, 0, 10), std::runtime_error);
+    VisionImagePatch bad;
+    bad.placeholder_indices = {1, 2};
+    bad.rows = std::vector<float>(5, 1.0f);  // 5 % 2 != 0
+    EXPECT_THROW((void)carry_patch_for_chunk(bad, 0, 10), std::runtime_error);
+}
+
 TEST_MAIN();

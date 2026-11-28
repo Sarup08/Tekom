@@ -82,7 +82,8 @@ the rows and shift the placeholder indices).
 - `vision_test_vision` (CTest, always on): bilinear-resize + normalize unit checks;
   missing-file throw test; gemma4v real-model smoke (shapes/finiteness/non-uniform/
   image-dependence/determinism); executor interleave (placeholder rows overwritten,
-  other rows real, bit-identical).
+  other rows real, bit-identical); chunked-prefill carry (slot re-indexed + rows
+  split across the 512-token boundary, sentinel rows).
 - qwen3vl real-model smoke: **opt-in** via `TEKOM_VISION_QWEN3VL_SLOW=1`
   (one encode is ~3.6 min on CPU — 24 layers × 2304 patches).
 - MiniCPM-V: documented skip (no local fixture).
@@ -99,7 +100,9 @@ synthetic text-model interleave is the mechanism check, not an encoder check).
 - **Metal vision kernels**: not built — CPU FP32 loops only.
 - **No PNG/JPEG decode** — images are procedural gradient buffers in tests.
 - **Chunked prefill with image patches**: supported (slot re-indexed + rows
-  split), but not covered by a dedicated test.
+  split) and covered by a dedicated test
+  (`chunked_prefill_carry_reindexes_and_splits_rows`). The carry logic is
+  exposed as `carry_patch_for_chunk` so the contract is directly unit-testable.
 
 ## How to run
 

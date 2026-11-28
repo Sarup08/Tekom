@@ -479,6 +479,26 @@ void llama_batch::clear() {
     n_tokens = 0;
 }
 
+// ─── patch carry for chunked prefill ───────────────────────────────────
+
+VisionImagePatch carry_patch_for_chunk(const VisionImagePatch& patch,
+                                       int32_t chunk_start, int32_t chunk_end) {
+    const size_t slots = patch.placeholder_indices.size();
+    if (slots == 0 || patch.rows.size() % slots != 0) {
+        throw std::runtime_error("chunked_prefill: malformed image patch");
+    }
+    const size_t n_embd = patch.rows.size() / slots;
+    VisionImagePatch sub;
+    for (size_t i = 0; i < slots; ++i) {
+        const int32_t slot = patch.placeholder_indices[i];
+        if (slot < chunk_start || slot >= chunk_end) continue;
+        sub.placeholder_indices.push_back(slot - chunk_start);
+        const size_t off = i * n_embd;
+        sub.rows.insert(sub.rows.end(), patch.rows.begin() + off, patch.rows.begin() + off + n_embd);
+    }
+    return sub;
+}
+
 // ─── llama_sampler ─────────────────────────────────────────────────────
 
 // 0 = auto: draw from the OS RNG so concurrent requests get UNCORRELATED
@@ -981,19 +1001,7 @@ Tensor llama_context::chunked_prefill(const llama_batch& batch) {
         // Carry image patches whose slots fall inside this chunk; re-index
         // each slot relative to the chunk.
         for (const auto& patch : batch.image_patches) {
-            const size_t slots = patch.placeholder_indices.size();
-            if (slots == 0 || patch.rows.size() % slots != 0) {
-                throw std::runtime_error("chunked_prefill: malformed image patch");
-            }
-            const size_t n_embd = patch.rows.size() / slots;
-            VisionImagePatch sub;
-            for (size_t i = 0; i < slots; ++i) {
-                const int32_t slot = patch.placeholder_indices[i];
-                if (slot < start || slot >= end) continue;
-                sub.placeholder_indices.push_back(slot - start);
-                const size_t off = i * n_embd;
-                sub.rows.insert(sub.rows.end(), patch.rows.begin() + off, patch.rows.begin() + off + n_embd);
-            }
+            VisionImagePatch sub = carry_patch_for_chunk(patch, start, end);
             if (!sub.placeholder_indices.empty()) chunk.image_patches.push_back(std::move(sub));
         }
 

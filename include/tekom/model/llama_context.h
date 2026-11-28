@@ -479,6 +479,20 @@ struct VisionImagePatch {
 };
 
 /**
+ * @brief Re-index a patch for one chunk of a chunked prefill.
+ *
+ * Slots outside [chunk_start, chunk_end) are dropped, along with their rows.
+ * Rows are per-slot (n_rows * n_embd FP32), so a slot kept in the chunk keeps
+ * exactly its own n_embd rows. Throws runtime_error on a malformed patch
+ * (no slots, or rows.size() % slots != 0).
+ *
+ * Split out of llama_context::chunked_prefill so the re-indexing contract is
+ * directly unit-testable.
+ */
+VisionImagePatch carry_patch_for_chunk(const VisionImagePatch& patch,
+                                       int32_t chunk_start, int32_t chunk_end);
+
+/**
  * @brief Batch container for token arrays, sequence IDs, and logits request flags.
  *
  * Corresponds to the reference implementation's llama_batch. Holds the input tokens for a single
