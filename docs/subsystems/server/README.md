@@ -130,10 +130,10 @@ Chat prompt building is shared by `/v1/chat/completions` and `/v1/messages`: whe
 model carries a chat template it is rendered (via `build_chat_prompt`,
 `add_generation_prompt=true`) — this is the correct chat-message format and applies
 both the model's own special-token layout and the template's generation-prompt tail.
-When the template is absent, or fails to render (unsupported construct — e.g. macros
-or `namespace()` in a rich template), the server falls back to the legacy hardcoded
-`role: content\n` format, so the server stays usable on models whose templates are
-beyond the small Jinja-subset renderer.
+When the template is absent, or fails to render (e.g. an unsupported structural
+tag such as `{% include %}`, or a malformed expression), the server falls back to
+the legacy hardcoded `role: content\n` format, so the server stays usable on
+models whose templates are outside the supported subset.
 `/v1/messages` uses `parse_anthropic_request()`, which tracks each
 message's role/content by position (an N-message body yields N distinct
 messages; array-form `"content"` blocks are skipped, not stringified).

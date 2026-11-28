@@ -37,35 +37,56 @@ std::string build_chat_prompt(const std::string& chat_template,
                              const std::vector<ChatTemplateMessage>& messages);
 
 /**
- * @brief Small Jinja-subset chat-template renderer.
+ * @brief Jinja2-3.1.6-semantics chat-template renderer.
  *
  * Parses the model's `tokenizer.chat_template` (as embedded in GGUF metadata
  * or a sibling tokenizer_config.json) and renders it against a list of
- * messages. This is deliberately NOT a full Jinja port — it covers the
- * constructs that real chat templates use:
+ * messages. Semantics pinned against jinja2 3.1.6 (oracle-verified byte-
+ * identical vs python jinja2 on the real templates):
  *
- *   - literal text + `{{ expr }}` / `{% tag %}` interpolations
+ *   - literal text + `{{ expr }}` / `{% tag %}` interpolations, `{# comments #}`
  *   - whitespace control: `{%-`, `-%}`, `{{-`, `-}}`
- *   - `{% set var = expr %}`
- *   - `{% for item in array %} ... {% else %} ... {% endfor %}`
+ *   - `{% set var = expr %}` (inline + `{%- set x %}...{%- endset %}` block capture)
+ *   - `{% for item in array %} ... {% else %} ... {% endfor %}` (multi-target
+ *     `for k, v in ...`, filtered `for x in y if cond`)
  *   - `{% if expr %} ... {% elif expr %} ... {% else %} ... {% endif %}`
- *   - expressions: string/number/bool/none literals, identifiers, `a.b`,
- *     `a['key']`, `a[0]`, slices `a[1:]`, `a[1:2]`, `a[:2]`
- *   - operators: `+`, `~`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`,
- *     `in`, `not in`, `and`, `or`, `not`, unary `-`, parentheses
- *   - filters: trim, lstrip, rstrip, replace(a, b), upper, lower, length,
- *     join(sep), first, last, default(v)
- *   - `loop.index` / `loop.index0` / `loop.first` / `loop.last` inside for
+ *   - `{%- macro name(arg, arg2=default) %} ... {%- endmacro %}` + calls
+ *     (positional/keyword/default args, recursion)
+ *   - `{%- generation %} ... {%- endgeneration %}` (transparent, HF-style)
+ *   - expressions: string/number/bool/none/list/tuple/dict literals, identifiers,
+ *     attribute access (`a.b`, dot-paths), subscripts (`a['k']`, `a[0]`), slices
+ *     (`a[1:]`, `a[1:2]`, `a[::-1]` — Python slice semantics, incl. negative steps),
+ *     string concat `+`/`~`, comparisons, `in`/`not in`, `and`/`or`/`not`
+ *     (short-circuit, operand-value), unary `-`, binary `**`, `+ - * / // %`,
+ *     conditional expressions (`a if c else b`), parentheses
+ *   - filters: trim/lstrip/rstrip (char-set args), upper/lower/capitalize/title,
+ *     length, string, join, first/last, default (incl. boolean kwarg), replace,
+ *     tojson (indent/sort_keys/separators/ensure_ascii kwargs, html-safe escaping),
+ *     dictsort (case_sensitive/by/reverse), min/max (attribute, case_sensitive),
+ *     map (filter-name or attribute), selectattr, items, list, int/float, safe,
+ *     sort, reverse
+ *   - `is` tests: defined/undefined/none/boolean/true/false/integer/float/number/
+ *     string/mapping/sequence/iterable/escaped/in/sameas/divisibleby/odd/even/
+ *     lower/upper (+ `not` prefix)
+ *   - builtins: `raise_exception(msg)`, `strftime_now(fmt)`, `range`, `dict`, `namespace`
+ *   - `loop.index` / `index0` / `length` / `first` / `last` / `previtem` / `nextitem`
+ *     inside for (by filtered position)
+ *   - `namespace()` (object with kwargs; `{% set ns.attr = v %}` mutates it)
  *   - special context variables: `messages` (array of the messages),
  *     `add_generation_prompt` (bool), `add_special_tokens` (bool)
+ *   - explicit `none` vs missing `undefined` are distinct: explicit `none` renders
+ *     "None" and fails iteration; missing id/attr renders "" and iterates empty.
+ *     Missing mapping keys read through attribute access resolve to `undefined`;
+ *     `.get()` returns `None` (jinja2 semantics).
  *
  * NOT supported (fails loudly with a runtime_error naming the construct):
- * macros, blocks, inheritance, function calls other than the listed filters,
- * arbitrary named filters (tojson, dictsort, ...), `namespace()`, `range`,
- * tests (`is`), and content-list messages.
+ * `{% include %}`, `{% block %}`/inheritance, arbitrary named filters, content-
+ * list messages (the server only sends string content; structured content is
+ * out of scope).
  *
- * Output for lists / objects is rendered as JSON (strings as-is, booleans as
- * True/False, numbers decimally).
+ * Output for lists / objects is rendered as a Python repr (single quotes);
+ * strings as-is; booleans as True/False; floats/doubles as python repr;
+ * numbers decimally.
  *
  * @param tmpl  The template source.
  * @param messages  Messages; must be non-empty (llama.cpp renders empty context

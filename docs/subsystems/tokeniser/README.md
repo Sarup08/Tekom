@@ -32,7 +32,7 @@ Unicode/UTF-8 toolkit.
 | `include/tekom/tokenizer/unigram_viterbi.h` / `src/tokenizer/unigram_viterbi.cpp` | HF `type:"Unigram"` core — Viterbi best path (pinned tokenizers 0.22.x `encode_optimized`). |
 | `include/tekom/tokenizer/added_token_scan.h` | Shared leftmost-longest added-token scan (0.22.2 `SpecialSegmentIterator`) used by the BPE and Unigram-Viterbi cores. |
 | `include/tekom/tokenizer/sentencepiece.h` / `src/tokenizer/sentencepiece.cpp` | SentencePiece BPE engine for binary `.model` files — self-contained: own `nmt_nfkc` normalization, BPE merge heap, byte-fallback post-pass, pinned `DecodeOptimized`. |
-| `include/tekom/tokenizer/chat_template.h` / `src/tokenizer/chat_template.cpp` | Chat-template applier (A2b) — a small Jinja-subset renderer + `build_chat_prompt` (the server's prompt builder). |
+| `include/tekom/tokenizer/chat_template.h` / `src/tokenizer/chat_template.cpp` | Chat-template applier — a Jinja2-3.1.6-semantics renderer (oracle-verified vs python jinja2) + `build_chat_prompt` (the server's prompt builder). |
 | `include/tekom/tokenizer/json_parser.h` | Standalone JSON parser used to load configs. |
 | `src/tokenizer/utf8.cpp` | `utf8_decode` / `utf8_encode` / `utf8_validate`. |
 | `src/tokenizer/{normalizer,pretokenizer,unicode_classes,unicode_normalization,bpe_tokenizer,wordpiece_tokenizer,unigram_tokenizer,sentencepiece}.cpp` | Implementations. |
@@ -514,22 +514,56 @@ this one serves the tokenizer loader only.
 
 ### 8. Chat-template applier (`chat_template.h`)
 
-`chat_template.h` / `chat_template.cpp` (A2a/A2b, 2026-11-28): a small Jinja-subset
+`chat_template.h` / `chat_template.cpp` (2026-11-28): a Jinja2-3.1.6-semantics
 renderer for the model's `tokenizer.chat_template` (embedded in the GGUF metadata
 by the llama.cpp convention, or in a sibling `tokenizer_config.json`). It renders
-`[system, user, assistant]` messages → the prompt string the server tokenizes.
+the message array → the prompt string the server tokenizes.
 
-Deliberately NOT a full Jinja port. Supported: literals, `{{ expr }}`,
-`{%- -%}` whitespace control, `{% set %}`, `{% for %}`/`{% if %}`/`{% elif %}`/
-`{% else %}`/`{% endif %}`/`{% endfor %}`, expressions (string/number/bool/none
-literals, `a.b` / `a['k']` / `a[0]` / slices `a[1:]` / `a[1:2]`, string concat
-`+`/`~`, comparisons, `in`/`not in`, `and`/`or`, `not`, `+ - * / %`, parentheses),
-`loop.index`/`index0`/`first`/`last`, and the filters `trim`/`lstrip`/`rstrip`/
-`upper`/`lower`/`length`/`join`/`first`/`last`/`replace`/`default`. Context:
-`messages` (array of objects with `role`/`content`), `add_generation_prompt`,
-`add_special_tokens`. Unsupported constructs (macros, blocks, `namespace()`,
-`tojson`, arbitrary named filters, dynamic slices with step, `is` tests) FAIL
-loudly with `std::runtime_error` naming the construct.
+Implemented surface (pinned against the jinja2 3.1.6 source; oracle-verified
+byte-identical against python jinja2 on the real GGUF chat templates
+(12/12 single-message and 11/11 multi-message, 2026-11-28):
+
+- Structural tags: `{%- set %}` (inline + `{%- set x %}...{%- endset %}` block-set),
+  `{% for %}`/`{% if %}`/`{% elif %}`/`{% else %}`/`{% endif %}`/`{% endfor %}`,
+  `{%- generation %}...{%- endgeneration %}` (transparent, HF-style),
+  `{%- macro %}/{%- endmacro %}` (positional/keyword args, defaults, recursion),
+  `{%- block %}`-family is not supported (none of the real templates need it).
+  `{# comments #}` are dropped.
+- Expressions: string/number/bool/none/list/tuple/dict literals, attribute
+  access (`.a`, dot-paths), subscript (`['k']`, `[0]`, numeric index into arrays),
+  slices (`a[1:]`, `a[::-1]` — full Python slice semantics incl. negative steps),
+  string concat `+`/`~`, comparisons (`==`/`!=`/`<`/`<=`/`>`/`>=`), `in`/`not in`,
+  `and`/`or`/`not` (short-circuit, operand-value semantics), unary `-`, binary `**`,
+  `+ - * / // %`, conditional expressions (`a if c else b`), parentheses.
+- Filters: `trim`/`lstrip`/`rstrip` (char-set args), `upper`/`lower`/`capitalize`/
+  `title`, `length`, `string`, `join`, `first`/`last`, `default` (incl.
+  `boolean=`), `replace`, `tojson` (kwargs `indent`/`sort_keys`/`separators`/
+  `ensure_ascii`, html-safe escaping, Python-style repr for non-JSON-safe values),
+  `dictsort` (`case_sensitive`/`by`/`reverse`), `min`/`max` (incl. `attribute`,
+  `case_sensitive`), `map` (filter-name or `attribute=`), `selectattr`, `items`,
+  `list`, `first`, `int`/`float`, `safe`, `sort`, `reverse`.
+- `is` tests: `defined`/`undefined`/`none`/`boolean`/`true`/`false`/`integer`/
+  `float`/`number`/`string`/`mapping`/`sequence`/`iterable`/`escaped`/`in`/`sameas`/
+  `divisibleby`/`odd`/`even`/`lower`/`upper` (+ `not` prefix).
+- Builtins: `raise_exception`, `strftime_now(fmt)`, `range`, `dict`, `namespace`,
+  `min`, `max`, `len`.
+- Context: `messages` (array of objects with `role`/`content` — string content;
+  extra keys are NOT currently passed by the renderer), `add_generation_prompt`,
+  `add_special_tokens`. Templated variables the template expects beyond that
+  (e.g. `tools`, `reasoning_effort`, `bos_token`) resolve to `undefined` — a
+  template that hard-requires them renders with empty/falsy values rather than
+  erroring. Missing mapping keys read through attribute access resolve to
+  `undefined`; `.get()` returns `None` (jinja2 semantics).
+- Loop variables: `loop.index`/`index0`/`length`/`first`/`last`/`previtem`/`nextitem`
+  (by filtered position).
+- `None`/`Undefined` distinction: explicit `none` (renders "None", fails iteration)
+  vs missing key/attribute (renders "", iterates empty). Missing mapping keys
+  return `None` through `.get()` but `Undefined` through attribute access —
+  matching jinja2.
+
+Structural tags outside the implemented set still fail loudly with
+`std::runtime_error` naming the construct (e.g. `{% include %}`).
+Unsupported arbitrary named filters/expressions fail the same way.
 
 The server calls `build_chat_prompt(template, messages)` (`src/server/server.cpp`),
 which renders through the template when one is available and returns the legacy
