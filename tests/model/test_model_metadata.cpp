@@ -279,4 +279,92 @@ TEST(bare_keys_still_work) {
     CHECK(std::abs(meta.freq_base - 10000.0f) < 1.0f);
 }
 
+// ── Test: chat_template metadata extraction (A2b) ──────────────────────
+
+TEST(chat_template_extracted_from_gguf_metadata) {
+    llama_model_config config;
+    config.model_path = "/tmp/test_chat_template_meta.gguf";
+
+    const std::string tmpl =
+        "{%- for message in messages %}"
+        "{{ '<|im_start|>' + message['role'] + '\\n' + message['content'] + '<|im_end|>\\n' }}"
+        "{%- endfor %}";
+    std::vector<std::function<void(std::ofstream&)>> kvs = {
+        [](std::ofstream& f) { write_kv_str(f, "general.architecture", "llama"); },
+        [](std::ofstream& f) { write_kv_u32(f, "llama.block_count", 4); },
+        [](std::ofstream& f) { write_kv_u32(f, "llama.embedding_length", 128); },
+        [&tmpl](std::ofstream& f) { write_kv_str(f, "tokenizer.chat_template", tmpl); },
+    };
+    write_minimal_gguf(config.model_path, kvs, 128, 50);
+
+    llama_model model(config);
+    model.load();
+
+    CHECK(model.meta().chat_template == tmpl);
+}
+
+TEST(chat_template_arch_prefixed_key) {
+    llama_model_config config;
+    config.model_path = "/tmp/test_chat_template_prefixed.gguf";
+
+    const std::string tmpl = "{%- if add_generation_prompt %}{{ '<|start|>assistant' }}{%- endif %}";
+    std::vector<std::function<void(std::ofstream&)>> kvs = {
+        [](std::ofstream& f) { write_kv_str(f, "general.architecture", "llama"); },
+        [](std::ofstream& f) { write_kv_u32(f, "llama.block_count", 4); },
+        [](std::ofstream& f) { write_kv_u32(f, "llama.embedding_length", 128); },
+        // The arch-prefixed form wins over (and is searched first)
+        [&tmpl](std::ofstream& f) { write_kv_str(f, "llama.tokenizer.chat_template", tmpl); },
+    };
+    write_minimal_gguf(config.model_path, kvs, 128, 50);
+
+    llama_model model(config);
+    model.load();
+
+    CHECK(model.meta().chat_template == tmpl);
+}
+
+TEST(chat_template_empty_when_absent) {
+    llama_model_config config;
+    config.model_path = "/tmp/test_chat_template_absent.gguf";
+
+    std::vector<std::function<void(std::ofstream&)>> kvs = {
+        [](std::ofstream& f) { write_kv_str(f, "general.architecture", "llama"); },
+        [](std::ofstream& f) { write_kv_u32(f, "llama.block_count", 4); },
+        [](std::ofstream& f) { write_kv_u32(f, "llama.embedding_length", 128); },
+    };
+    write_minimal_gguf(config.model_path, kvs, 128, 50);
+
+    llama_model model(config);
+    model.load();
+
+    CHECK(model.meta().chat_template.empty());
+}
+
+TEST(chat_template_sidecar_tokenizer_config_fallback) {
+    llama_model_config config;
+    config.model_path = "/tmp/test_chat_template_sidecar.gguf";
+
+    std::vector<std::function<void(std::ofstream&)>> kvs = {
+        [](std::ofstream& f) { write_kv_str(f, "general.architecture", "llama"); },
+        [](std::ofstream& f) { write_kv_u32(f, "llama.block_count", 4); },
+        [](std::ofstream& f) { write_kv_u32(f, "llama.embedding_length", 128); },
+    };
+    write_minimal_gguf(config.model_path, kvs, 128, 50);
+
+    // The sibling tokenizer_config.json (HF convention) supplies the template
+    // when the GGUF metadata carries none.
+    const std::string cfg_path = "/tmp/tokenizer_config.json";
+    {
+        std::ofstream cfg(cfg_path);
+        cfg << "{\"chat_template\": \"{{ messages[0]['role'] }}\"}";
+    }  // ofstream destructor flushes
+
+    llama_model model(config);
+    model.load();
+
+    CHECK(model.meta().chat_template == "{{ messages[0]['role'] }}");
+
+    std::remove(cfg_path.c_str());  // clean up the sibling file
+}
+
 TEST_MAIN();

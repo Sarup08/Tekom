@@ -32,6 +32,7 @@ Unicode/UTF-8 toolkit.
 | `include/tekom/tokenizer/unigram_viterbi.h` / `src/tokenizer/unigram_viterbi.cpp` | HF `type:"Unigram"` core — Viterbi best path (pinned tokenizers 0.22.x `encode_optimized`). |
 | `include/tekom/tokenizer/added_token_scan.h` | Shared leftmost-longest added-token scan (0.22.2 `SpecialSegmentIterator`) used by the BPE and Unigram-Viterbi cores. |
 | `include/tekom/tokenizer/sentencepiece.h` / `src/tokenizer/sentencepiece.cpp` | SentencePiece BPE engine for binary `.model` files — self-contained: own `nmt_nfkc` normalization, BPE merge heap, byte-fallback post-pass, pinned `DecodeOptimized`. |
+| `include/tekom/tokenizer/chat_template.h` / `src/tokenizer/chat_template.cpp` | Chat-template applier (A2b) — a small Jinja-subset renderer + `build_chat_prompt` (the server's prompt builder). |
 | `include/tekom/tokenizer/json_parser.h` | Standalone JSON parser used to load configs. |
 | `src/tokenizer/utf8.cpp` | `utf8_decode` / `utf8_encode` / `utf8_validate`. |
 | `src/tokenizer/{normalizer,pretokenizer,unicode_classes,unicode_normalization,bpe_tokenizer,wordpiece_tokenizer,unigram_tokenizer,sentencepiece}.cpp` | Implementations. |
@@ -191,6 +192,18 @@ file is a `.gguf` (a build error becomes the load error).
   absent): `gpt2` bos=11 eos=11; `llama` bos=1 eos=2 unk=0; `tiktoken` none;
   `bert` bos=101 eos=102 sep=102 unk=100 with `add_bos` / `add_sep` default
   true; `vocab_only` none.
+- Special-token partition (A2a — llama.cpp `tokenizer_st_partition` semantics):
+  every special id is emitted ATOMIC pre-BPE, never split by the pre-tokenizer.
+  The special set = every `tokenizer.ggml.token_type` token with attribute
+  CONTROL (3) / UNKNOWN (2) / USER_DEFINED (4), PLUS every id named in the
+  GGUF metadata id keys (bos/eos/eot/eom/unk/sep/pad/mask/cls/fim_*).
+  `tokenizer.ggml.token_type` is read in `from_gguf_file` and threaded through
+  `GgufTokenizerData.token_type`; the BPE core then scans them atomically via the
+  shared added-token trie (special=true). This is the fix for the S9 gap
+  (`<|im_start|>` must never split into plain tokens). Decode skips specials via
+  `special_ids_` when requested. Note: the GGUF has no
+  `tokenizer.ggml.special_token_ids` key — token_type + the individual id keys
+  are the real mechanism.
 - BOS plumbing: BPE takes it through the core `BPEOptions.bos_id` (id-based,
   0 allowed; the orchestrator's `add_bos` stays off there); WPM / vocab_only
   take it through the orchestrator's `add_bos_` / `sep_id_`. Decode strips a
@@ -499,6 +512,30 @@ fixtures (written with `ensure_ascii`) carry emoji and control-byte special
 tokens. The IR Safetensors parser defines its own minimal local JSON parser, so
 this one serves the tokenizer loader only.
 
+### 8. Chat-template applier (`chat_template.h`)
+
+`chat_template.h` / `chat_template.cpp` (A2a/A2b, 2026-11-28): a small Jinja-subset
+renderer for the model's `tokenizer.chat_template` (embedded in the GGUF metadata
+by the llama.cpp convention, or in a sibling `tokenizer_config.json`). It renders
+`[system, user, assistant]` messages → the prompt string the server tokenizes.
+
+Deliberately NOT a full Jinja port. Supported: literals, `{{ expr }}`,
+`{%- -%}` whitespace control, `{% set %}`, `{% for %}`/`{% if %}`/`{% elif %}`/
+`{% else %}`/`{% endif %}`/`{% endfor %}`, expressions (string/number/bool/none
+literals, `a.b` / `a['k']` / `a[0]` / slices `a[1:]` / `a[1:2]`, string concat
+`+`/`~`, comparisons, `in`/`not in`, `and`/`or`, `not`, `+ - * / %`, parentheses),
+`loop.index`/`index0`/`first`/`last`, and the filters `trim`/`lstrip`/`rstrip`/
+`upper`/`lower`/`length`/`join`/`first`/`last`/`replace`/`default`. Context:
+`messages` (array of objects with `role`/`content`), `add_generation_prompt`,
+`add_special_tokens`. Unsupported constructs (macros, blocks, `namespace()`,
+`tojson`, arbitrary named filters, dynamic slices with step, `is` tests) FAIL
+loudly with `std::runtime_error` naming the construct.
+
+The server calls `build_chat_prompt(template, messages)` (`src/server/server.cpp`),
+which renders through the template when one is available and returns the legacy
+hardcoded `role: content\n` format otherwise (demo mode, or a rendering failure —
+the failing message stays available through `render_chat_template`).
+
 ## How a computation flows
 
 ```
@@ -621,7 +658,14 @@ prompt that enters the engine passes through this pipeline.
 
 `llama_server` (`src/server/server.cpp`) routes `tokenize()`/`detokenize()` through the
 model's real tokenizer via `llama_model::tokenizer()` (`real_tokenizer()`) whenever a
-model with a loaded tokenizer is present. Tokenization therefore uses the real
+model with a loaded tokenizer is present.
+
+Chat prompt building (`/v1/chat/completions` + `/v1/messages`): when the model carries
+a chat template (`llama_model::meta().chat_template` — the embedded GGUF
+`tokenizer.chat_template` or a sibling `tokenizer_config.json`), the prompt is
+rendered through it via `build_chat_prompt` (`add_generation_prompt=true`). Otherwise —
+and on a rendering failure — the server falls back to the legacy hardcoded
+`role: content\n` format. Tokenization therefore uses the real
 BPE/WordPiece/Unigram pipeline for prompt encoding and response decoding. When no model
 is loaded the server falls back to a simplified identity/hash tokenizer (demo mode); a
 model that is loaded but has no available tokenizer raises an explicit error instead of

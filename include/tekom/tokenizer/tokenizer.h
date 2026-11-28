@@ -82,6 +82,15 @@ public:
         bool add_bos_set = false, add_bos = false;   // ...add_bos_token
         bool add_eos_set = false, add_eos = false;   // ...add_eos_token
         bool add_sep_set = false, add_sep = false;   // ...add_sep_token
+        // tokenizer.ggml.token_type: per-token attribute (llama.cpp attr:
+        // UNKNOWN=2, CONTROL=3, USER_DEFINED=4). Empty = absent (llama.cpp
+        // then treats every token as NORMAL and the partition has no typed
+        // specials — the metadata-id keys still mark tokens atomic).
+        std::vector<int32_t> token_type;
+        // Metadata-id special tokens beyond bos/unk/sep: eot/eom/pad/mask/cls/
+        // fim_* (GGUF id keys, -1 = absent). These mark ids atomic pre-BPE
+        // exactly like llama.cpp's cache_special_tokens.
+        std::vector<int32_t> special_ids;
     };
 
     /**

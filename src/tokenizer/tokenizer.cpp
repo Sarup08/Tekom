@@ -11,6 +11,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -676,6 +677,38 @@ std::unique_ptr<Tokenizer> Tokenizer::from_gguf(const GgufTokenizerData& d) {
         if (add_bos && bos) {
             opts.bos_id = *bos;
         }
+
+        // A2a — llama.cpp's tokenizer_st_partition: every special token
+        // (CONTROL / UNKNOWN / USER_DEFINED typed in the GGUF attribute array,
+        // plus every id named in the GGUF special-id keys) is emitted ATOMIC
+        // pre-BPE, never split by the pre-tokenizer. Without this, e.g. the
+        // chat-template's <|im_start|> splits into ~6 plain tokens.
+        std::set<uint32_t> special_ids_set;
+        auto mark_special = [&special_ids_set, &in_range](int32_t id) {
+            if (auto r = in_range(id)) special_ids_set.insert(*r);
+        };
+        mark_special(d.bos_id >= 0 ? d.bos_id : def_bos);
+        mark_special(d.eos_id >= 0 ? d.eos_id : def_eos);
+        mark_special(d.unk_id >= 0 ? d.unk_id : def_unk);
+        for (int32_t id : d.special_ids) mark_special(id);
+        if (!d.token_type.empty()) {
+            for (size_t i = 0; i < d.token_type.size() && i < n_tokens; ++i) {
+                const int32_t attr = d.token_type[i];
+                if (attr == 2 || attr == 3 || attr == 4) {  // UNKNOWN/CONTROL/USER_DEFINED
+                    special_ids_set.insert(static_cast<uint32_t>(i));
+                }
+            }
+        }
+        for (uint32_t id : special_ids_set) {
+            if (id >= n_tokens) continue;
+            const std::string& content = d.tokens[id];
+            if (content.empty()) continue;
+            BPEOptions::AddedToken at;
+            at.content = content;
+            at.id = id;
+            at.special = true;
+            opts.added_tokens.push_back(at);
+        }
         tok->tokenizer_ = std::make_unique<BPETokenizer>(
             std::move(vocab), std::move(merges), unk ? *unk : 0, 0,
             add_bos && static_cast<bool>(bos), std::move(opts));
@@ -786,6 +819,39 @@ std::unique_ptr<Tokenizer> Tokenizer::from_gguf_file(
     d.unk_id = id_key("tokenizer.ggml.unknown_token_id");
     d.pad_id = id_key("tokenizer.ggml.padding_token_id");
     d.sep_id = id_key("tokenizer.ggml.seperator_token_id");
+    // Extra special-id keys the partition reads (beyond bos/eos/unk/sep/pad):
+    // the llama.cpp special-token enumeration. pad/sep are already stored as
+    // scalar fields; the rest go into special_ids (deduped + validated later).
+    for (const char* key : {
+             "tokenizer.ggml.eot_token_id", "tokenizer.ggml.eom_token_id",
+             "tokenizer.ggml.mask_token_id", "tokenizer.ggml.cls_token_id",
+             "tokenizer.ggml.fim_pre_token_id", "tokenizer.ggml.fim_suf_token_id",
+             "tokenizer.ggml.fim_mid_token_id", "tokenizer.ggml.fim_pad_token_id",
+             "tokenizer.ggml.fim_rep_token_id", "tokenizer.ggml.fim_sep_token_id"}) {
+        const auto id = id_key(key);
+        if (id >= 0) d.special_ids.push_back(id);
+    }
+    if (d.pad_id >= 0) d.special_ids.push_back(d.pad_id);
+    if (d.sep_id >= 0) d.special_ids.push_back(d.sep_id);
+
+    // tokenizer.ggml.token_type: per-token attribute array (llama.cpp
+    // LLAMA_TOKEN_TYPE: UNDEFINED=0, NORMAL=1, UNKNOWN=2, CONTROL=3,
+    // USER_DEFINED=4, UNUSED=5, BYTE=6). Stored in metadata as "[a,b,c]".
+    if (auto it = meta.find("tokenizer.ggml.token_type"); it != meta.end()) {
+        const std::string& s = it->second;
+        if (s.size() >= 2 && s.front() == '[' && s.back() == ']') {
+            std::string inner = s.substr(1, s.size() - 2);
+            std::string cur;
+            for (size_t i = 0; i <= inner.size(); ++i) {
+                if (i == inner.size() || inner[i] == ',') {
+                    if (!cur.empty()) d.token_type.push_back(std::stoi(cur));
+                    cur.clear();
+                    continue;
+                }
+                cur += inner[i];
+            }
+        }
+    }
     auto [s, v] = bool_key("tokenizer.ggml.add_bos_token");
     d.add_bos_set = s; d.add_bos = v;
     std::tie(s, v) = bool_key("tokenizer.ggml.add_eos_token");

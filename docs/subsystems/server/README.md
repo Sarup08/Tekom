@@ -106,7 +106,10 @@ The fallback exists so the server still runs without a model/tokenizer file, but
 ```
 POST /v1/chat/completions
   parse_chat_request()            (also parse_anthropic_request for /v1/messages)
-    └─ build prompt_text from messages ("role: content\n")
+    └─ build prompt_text from messages (chat template via build_chat_prompt
+       when the model carries one — embedded tokenizer.chat_template or a
+       sibling tokenizer_config.json — else the hardcoded "role: content\n";
+       on a template rendering failure the legacy format is used)
   tokenize(prompt_text)           (real tokenizer if model loaded; else identity/demo)
   build llama_sampling_params    (temperature/top_p/top_k/min_p/grammar — GBNF, enforced by the sampler)
   run_inference(prompt_tokens, max_tokens, sampling)
@@ -122,6 +125,15 @@ POST /v1/chat/completions
 
 `/v1/completions` (legacy) uses the same `parse_chat_request()`: a top-level
 `"prompt"` string field sets the prompt, else the first message's content.
+
+Chat prompt building is shared by `/v1/chat/completions` and `/v1/messages`: when the
+model carries a chat template it is rendered (via `build_chat_prompt`,
+`add_generation_prompt=true`) — this is the correct chat-message format and applies
+both the model's own special-token layout and the template's generation-prompt tail.
+When the template is absent, or fails to render (unsupported construct — e.g. macros
+or `namespace()` in a rich template), the server falls back to the legacy hardcoded
+`role: content\n` format, so the server stays usable on models whose templates are
+beyond the small Jinja-subset renderer.
 `/v1/messages` uses `parse_anthropic_request()`, which tracks each
 message's role/content by position (an N-message body yields N distinct
 messages; array-form `"content"` blocks are skipped, not stringified).

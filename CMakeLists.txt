@@ -135,6 +135,7 @@ add_library(tekom_tokenizer STATIC
     src/tokenizer/wordpiece_tokenizer.cpp
     src/tokenizer/unigram_tokenizer.cpp
     src/tokenizer/sentencepiece.cpp
+    src/tokenizer/chat_template.cpp
     src/tokenizer/unigram_viterbi.cpp
     src/tokenizer/tokenizer.cpp
 )
@@ -230,6 +231,7 @@ add_library(tekom STATIC
     src/tokenizer/wordpiece_tokenizer.cpp
     src/tokenizer/unigram_tokenizer.cpp
     src/tokenizer/sentencepiece.cpp
+    src/tokenizer/chat_template.cpp
     src/tokenizer/unigram_viterbi.cpp
     src/tokenizer/tokenizer.cpp
     src/util/util.cpp

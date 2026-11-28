@@ -1,5 +1,6 @@
 #include "tekom/server/server.h"
 #include "tekom/core/log.h"
+#include "tekom/tokenizer/chat_template.h"
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <netinet/in.h>
@@ -697,6 +698,23 @@ http_response llama_server::handle_root(const http_request& /*req*/) {
     return resp;
 }
 
+// ── Chat prompt building (A2b) ────────────────────────────────────────────
+// When the model carries a chat template (llama.cpp convention: the embedded
+// tokenizer.chat_template, or a sibling tokenizer_config.json) the prompt is
+// rendered through it — the correct chat-message format. Otherwise (demo mode),
+// and on a template failure, fall back to the hardcoded role:content format.
+static std::vector<ChatTemplateMessage> to_renderer_messages(
+        const std::vector<std::map<std::string, std::string>>& messages) {
+    std::vector<ChatTemplateMessage> tmsgs;
+    for (const auto& msg : messages) {
+        auto role_it = msg.find("role");
+        auto content_it = msg.find("content");
+        if (role_it == msg.end() || content_it == msg.end()) continue;
+        tmsgs.push_back({role_it->second, content_it->second});
+    }
+    return tmsgs;
+}
+
 http_response llama_server::handle_health(const http_request& /*req*/) {
     http_response resp;
     resp.status_code = 200;
@@ -730,15 +748,10 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         return resp;
     }
 
-    // Build prompt from messages
-    std::string prompt_text;
-    for (auto& msg : chat_req.messages) {
-        auto role_it = msg.find("role");
-        auto content_it = msg.find("content");
-        if (role_it != msg.end() && content_it != msg.end()) {
-            prompt_text += role_it->second + ": " + content_it->second + "\n";
-        }
-    }
+    // Build prompt from messages (model chat template when available)
+    std::string prompt_text = build_chat_prompt(
+        model_ ? model_->meta().chat_template : "",
+        to_renderer_messages(chat_req.messages));
 
     // Tokenize (real tokenizer for a loaded model; throws if the model lacks one)
     std::vector<uint32_t> prompt_tokens;
@@ -903,15 +916,10 @@ http_response llama_server::handle_messages(const http_request& req) {
         return resp;
     }
 
-    // Build prompt from Anthropic messages
-    std::string prompt_text;
-    for (auto& msg : anthropic_req.messages) {
-        auto role_it = msg.find("role");
-        auto content_it = msg.find("content");
-        if (role_it != msg.end() && content_it != msg.end()) {
-            prompt_text += role_it->second + ": " + content_it->second + "\n";
-        }
-    }
+    // Build prompt from Anthropic messages (model chat template when available)
+    std::string prompt_text = build_chat_prompt(
+        model_ ? model_->meta().chat_template : "",
+        to_renderer_messages(anthropic_req.messages));
 
     std::vector<uint32_t> prompt_tokens;
     try {

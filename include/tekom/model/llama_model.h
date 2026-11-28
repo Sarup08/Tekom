@@ -232,6 +232,10 @@ struct llama_model_meta {
     bool rope_scaling_type = false; // false=linear, true=yarn
     std::string tokenizer_model;
     std::vector<std::string> tokenizer_pre;
+    // Chat template ("tokenizer.chat_template" GGUF key, or a sibling
+    // tokenizer_config.json's `chat_template`). The server applies it to
+    // messages instead of the hardcoded role:content format when present.
+    std::string chat_template;
 };
 
 /**

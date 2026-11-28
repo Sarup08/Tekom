@@ -3,6 +3,7 @@
 #include "tekom/ir/safetensors_parser.h"
 #include "tekom/ir/model_loader.h"
 #include "tekom/tokenizer/tokenizer.h"
+#include "tekom/tokenizer/json_parser.h"
 #include "tekom/core/quant_block.h"
 #include <fstream>
 #include <iostream>
@@ -21,6 +22,34 @@ llama_model::llama_model(const llama_model_config& config)
 llama_model::~llama_model() {
     free();
 }
+
+namespace {
+
+// Sibling tokenizer_config.json (HF convention): the no-sidecar path uses the
+// GGUF metadata's embedded chat template; a file-based tokenizer fallback reads
+// the sibling config. Returns "" when the sibling is missing or holds no
+// template — never throws (this is a best-effort metadata read).
+std::string sidecar_chat_template(const std::string& model_path) {
+    const size_t slash = model_path.rfind('/');
+    const std::string dir = (slash == std::string::npos) ? "./" : model_path.substr(0, slash + 1);
+    const std::string path = dir + "tokenizer_config.json";
+    std::ifstream in(path);
+    if (!in.is_open()) return "";
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    try {
+        const auto json = JsonParser::parse(ss.str());
+        if (json["chat_template"].is_string()) {
+            return json["chat_template"].as_string();
+        }
+    } catch (const std::exception&) {
+        // A malformed sibling is not fatal — the embedded template (or the
+        // server fallback) still works.
+    }
+    return "";
+}
+
+}  // namespace
 
 void llama_model::load() {
     std::string ext;
@@ -48,6 +77,12 @@ void llama_model::load() {
             tensor_names_.push_back(layer.name);
             weight_data_[layer.name] = std::move(layer.weight_data);
         }
+    }
+
+    // Chat template fallback: a sibling tokenizer_config.json (HF convention)
+    // when the embedded metadata carries none. GGUF's embedded template wins.
+    if (meta_.chat_template.empty()) {
+        meta_.chat_template = sidecar_chat_template(config_.model_path);
     }
 
     // B5: apply the configured LoRA adapter (if any) to the loaded weights.
@@ -520,6 +555,10 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
     if (!pre.empty()) {
         meta_.tokenizer_pre.push_back(pre);
     }
+    // Chat template: llama.cpp convention is "tokenizer.chat_template" in the
+    // GGUF metadata (bare or arch-prefixed); a sibling tokenizer_config.json
+    // (HF convention) is a fallback handled in load().
+    meta_.chat_template = get_str({"tokenizer.chat_template"}, "");
 }
 
 llama_arch llama_model::detect_architecture(const std::string& arch) const {
