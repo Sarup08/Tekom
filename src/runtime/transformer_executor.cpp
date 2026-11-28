@@ -111,6 +111,52 @@ TransformerExecutor::~TransformerExecutor() {
     reset_kv_cache();
 }
 
+// ── Embedding pipeline ────────────────────────────────────────────────────
+
+void TransformerExecutor::interleave_image_embeddings(Tensor& embeddings,
+                                                      const llama_batch& batch) {
+    if (batch.image_patches.empty()) return;
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t n_tokens = static_cast<int64_t>(batch.tokens.size());
+    if (n_tokens <= 0 || embeddings.shape().dims.size() < 2 ||
+        embeddings.shape().dims[0] != n_tokens || embeddings.shape().dims[1] != n_embd) {
+        throw std::runtime_error("interleave_image_embeddings: embedding shape mismatch");
+    }
+    float* emb_ptr = static_cast<float*>(embeddings.data_ptr());
+    for (const auto& patch : batch.image_patches) {
+        const size_t n_slots = patch.placeholder_indices.size();
+        if (patch.rows.size() != n_slots * static_cast<size_t>(n_embd)) {
+            throw std::runtime_error("interleave_image_embeddings: rows/indices mismatch "
+                                     "(got " + std::to_string(patch.rows.size()) + " floats for "
+                                     + std::to_string(n_slots) + " slots)");
+        }
+        for (size_t i = 0; i < n_slots; ++i) {
+            const int32_t slot = patch.placeholder_indices[i];
+            if (slot < 0 || slot >= n_tokens) {
+                throw std::runtime_error("interleave_image_embeddings: placeholder slot out of "
+                                         "range: " + std::to_string(slot));
+            }
+            std::memcpy(emb_ptr + static_cast<int64_t>(slot) * n_embd,
+                        patch.rows.data() + i * static_cast<size_t>(n_embd),
+                        static_cast<size_t>(n_embd) * sizeof(float));
+        }
+    }
+}
+
+Tensor TransformerExecutor::compute_embeddings(const llama_batch& batch) {
+    if (batch.n_tokens <= 0 || batch.tokens.size() != static_cast<size_t>(batch.n_tokens)) {
+        throw std::runtime_error("compute_embeddings: invalid batch (n_tokens must match tokens.size())");
+    }
+    Tensor embeddings;
+    lookup_token_embeddings(batch.tokens, embeddings);
+    interleave_image_embeddings(embeddings, batch);
+    if (graph_.embed.add_positional_embeddings) {
+        add_positional_embeddings(embeddings, batch.positions);
+    }
+    apply_embedding_post_stage(embeddings);
+    return embeddings;
+}
+
 // ── Execution Modes ──────────────────────────────────────────────────────
 
 Tensor TransformerExecutor::prefill(const llama_batch& batch) {
@@ -118,12 +164,7 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
 
     LOG_DEBUG("Prefill: %d tokens", batch.n_tokens);
 
-    Tensor embeddings = allocate_scratch({batch.n_tokens, graph_.embed.n_embd});
-    lookup_token_embeddings(batch.tokens, embeddings);
-    if (graph_.embed.add_positional_embeddings) {
-        add_positional_embeddings(embeddings, batch.positions);
-    }
-    apply_embedding_post_stage(embeddings);
+    Tensor embeddings = compute_embeddings(batch);
 
     current_positions_ = batch.positions;
     current_seq_ids_ = batch.seq_ids;
@@ -164,12 +205,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
 
     LOG_DEBUG("Decode: %d tokens", batch.n_tokens);
 
-    Tensor embeddings = allocate_scratch({batch.n_tokens, graph_.embed.n_embd});
-    lookup_token_embeddings(batch.tokens, embeddings);
-    if (graph_.embed.add_positional_embeddings) {
-        add_positional_embeddings(embeddings, batch.positions);
-    }
-    apply_embedding_post_stage(embeddings);
+    Tensor embeddings = compute_embeddings(batch);
 
     current_positions_ = batch.positions;
     current_seq_ids_ = batch.seq_ids;

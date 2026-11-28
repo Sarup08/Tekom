@@ -227,6 +227,19 @@ public:
     Tensor decode(const llama_batch& batch);
 
     /**
+     * @brief Compute the embedding tensor for a batch.
+     *
+     * Token lookup -> image-embedding interleave (batch.image_patches) ->
+     * positional embeddings -> embedding post-stage (BERT-style segment
+     * embedding + embedding norm). The same sequence prefill()/decode() run;
+     * exposed so tests can assert the interleave in isolation.
+     *
+     * @param batch Input batch (tokens, positions, seq_ids, image_patches)
+     * @return Embedding tensor [n_tokens, n_embd]
+     */
+    Tensor compute_embeddings(const llama_batch& batch);
+
+    /**
      * @brief True when the layer's "operator norm" feeds a shortconv block rather
      * than standard attention. Detected by the presence of `shortconv.in_proj`
      * in the weight set (the GGUF stores one or the other per block). Public so
@@ -846,6 +859,18 @@ private:
     DeviceType device_type() const;
 
     // ── Embedding & LM Head Operations ─────────────────────────────────
+
+    /**
+     * @brief Overwrite image placeholder token rows with vision-encoder output rows.
+     *
+     * For every VisionImagePatch in batch.image_patches, copy `rows[i * n_embd : (i+1) * n_embd]`
+     * into the embedding row at slot `placeholder_indices[i]`. The placeholder tokens' own
+     * embedding rows (from lookup_token_embeddings) are discarded.
+     *
+     * @param embeddings Embedding tensor [n_tokens, n_embd] (modified in-place)
+     * @param batch The batch carrying the image_patches payload
+     */
+    void interleave_image_embeddings(Tensor& embeddings, const llama_batch& batch);
 
     /**
      * @brief Look up token embeddings from the embedding table.

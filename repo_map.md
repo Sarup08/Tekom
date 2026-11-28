@@ -77,7 +77,9 @@ tekom/
 │   │   │   └── README.md
 │   │   ├── tokeniser/
 │   │   │   └── README.md
-│   │   └── util/
+│   │   ├── util/
+│   │   │   └── README.md
+│   │   └── vision/
 │   │       └── README.md
 │   ├── contracts/                                 # empty
 │   ├── api/                                       # empty
@@ -164,6 +166,8 @@ tekom/
 │       │   ├── unicode_classes.h      # unicode ranges
 │       │   ├── unicode_normalization.h # NFC/NFKC (CPython-algorithm port, generated tables)
 │       │   └── utf8.h                 # UTF-8 decode/encode helpers
+│       ├── vision/
+│       │   └── vision.h               # VisionModel/VisionEncoder + preprocessing helpers
 │       └── test/
 │           ├── test_common.h          # shared test framework (TestRegistry)
 │           └── synthetic_model.h      # SyntheticModel for tests/benchmarks
@@ -225,9 +229,13 @@ tekom/
 │   │   └── wordpiece_tokenizer.cpp    # WordPiece tokenizer impl
 │   ├── util/
 │   │   └── util.cpp                   # empty placeholder
+│   ├── vision/
+│   │   └── vision.cpp                 # VisionModel (load) + VisionEncoder (encode gemma4v/qwen3vl/minicpmv)
 │   └── apps/                          # empty
 │
 ├── tests/
+│   ├── vision/
+│   │   └── test_vision.cpp             # vision encoders (gemma4v/qwen3vl smokes) + executor interleave + resize/normalize unit checks
 │   ├── core/
 │   │   ├── test_batching.cpp          # ContinuousBatchScheduler: priority order/results, collect wakes on completion
 │   │   ├── test_bool.cpp              # bool dtype test

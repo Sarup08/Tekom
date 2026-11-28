@@ -475,6 +475,7 @@ void llama_batch::clear() {
     positions.clear();
     seq_ids.clear();
     logits.clear();
+    image_patches.clear();
     n_tokens = 0;
 }
 
@@ -976,6 +977,24 @@ Tensor llama_context::chunked_prefill(const llama_batch& batch) {
         for (int32_t i = start; i < end; ++i) {
             chunk.add_token(batch.tokens[static_cast<size_t>(i)],
                             batch.positions[static_cast<size_t>(i)], seq_id, (i == end - 1));
+        }
+        // Carry image patches whose slots fall inside this chunk; re-index
+        // each slot relative to the chunk.
+        for (const auto& patch : batch.image_patches) {
+            const size_t slots = patch.placeholder_indices.size();
+            if (slots == 0 || patch.rows.size() % slots != 0) {
+                throw std::runtime_error("chunked_prefill: malformed image patch");
+            }
+            const size_t n_embd = patch.rows.size() / slots;
+            VisionImagePatch sub;
+            for (size_t i = 0; i < slots; ++i) {
+                const int32_t slot = patch.placeholder_indices[i];
+                if (slot < start || slot >= end) continue;
+                sub.placeholder_indices.push_back(slot - start);
+                const size_t off = i * n_embd;
+                sub.rows.insert(sub.rows.end(), patch.rows.begin() + off, patch.rows.begin() + off + n_embd);
+            }
+            if (!sub.placeholder_indices.empty()) chunk.image_patches.push_back(std::move(sub));
         }
 
         // Forward pass for this chunk. The executor handles KV-cache block

@@ -39,6 +39,10 @@ Its public surface is the inference API:
 - `prefill(batch)` — embeddings → positional embeddings → N layers → final RMSNorm
   → LM-head projection → logits.
 - `decode(batch)` — single-token path reusing the KV cache.
+- `compute_embeddings(batch)` — the embedding-pipeline half of prefill/decode,
+  exposed publicly: token lookup → image-embedding interleave (`batch.image_patches`,
+  see vision/README.md) → positional embeddings → embedding post-stage. Tests
+  assert the interleave in isolation through this method.
 - `complete(prompt, n_predict, params)` — prefill then autoregressive decode loop.
 - `prefill_async` / `decode_async` — non-blocking variants returning an `AsyncHandle`
   with completion state and a callback; `wait()` blocks on a handle.

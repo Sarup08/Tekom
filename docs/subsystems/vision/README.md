@@ -1,0 +1,118 @@
+# Vision Subsystem (mmproj)
+
+Vision / mmproj modality: parse an `mmproj-*.gguf` file, encode an image through
+the model's vision encoder, project the result into the text model's embedding
+space, and interleave the rows with text tokens in the executor.
+
+Added 2026-11-28 (full mmproj pass). Scope: **gemma4v + qwen3vl + minicpmv** encoder
+graphs on CPU (FP32 loops, the CPU path is the reference), with the executor's
+embedding-interleave wired end to end. Metal vision kernels, real PNG/JPEG
+decoding, and the text-side arch support (gemma4 / qwen3_5) are documented
+follow-ups.
+
+## Where the code lives
+
+| File | Responsibility |
+|------|----------------|
+| `include/tekom/vision/vision.h` + `src/vision/vision.cpp` | `VisionModel` (load + spec), `VisionEncoder` (encode), `resize_bilinear` / `normalize_image`. |
+| `include/tekom/model/llama_context.h` | `VisionImagePatch` + `llama_batch::image_patches` (executor-side payload). |
+| `src/runtime/transformer_executor.cpp` | `compute_embeddings()` — token lookup → image interleave → positional → post-stage. |
+| `src/model/llama_context.cpp` | `chunked_prefill` carries `image_patches` across chunk boundaries (re-indexed + split rows). |
+| `tests/vision/test_vision.cpp` | Unit checks + real-model smoke + executor interleave. |
+
+## Pipeline
+
+```
+mmproj-*.gguf ──VisionModel::load──▶ VisionSpec + FP32 tensors
+                                    │
+in-memory RGB buffer ──▶ resize_bilinear ──▶ normalize_image
+                                    │
+                  ┌─────────────────▼──────────────────┐
+                  │  VisionEncoder::encode()            │
+                  │   gemma4v / qwen3vl / minicpmv      │
+                  │   → [output_tokens, projection_dim] │
+                  └─────────────────┬──────────────────┘
+                                    │
+                  VisionImagePatch{placeholder_indices, rows}
+                                    │
+                                    ▼
+llama_batch.image_patches ──▶ TransformerExecutor::compute_embeddings()
+                                    (placeholder rows overwritten with image rows)
+                                    │
+                                    ▼
+                       positional embeddings + post-stage + layers
+```
+
+## API
+
+```cpp
+auto model = tekom::VisionModel::load(path);   // throws on failure
+const tekom::VisionSpec& s = model.spec();
+auto& tensor = model.tensor("v.patch_embd.weight");
+
+tekom::VisionEncoder encoder(model);
+std::vector<float> out;                         // [n_tokens * projection_dim] FP32
+int n_tokens = encoder.encode(rgb, w, h, out);  // output_tokens() == n_tokens
+```
+
+The encoder is deterministic (no RNG), CPU/FP32, and allocates no GPU memory.
+
+## Encoder families (all reference-verified where a fixture exists)
+
+| Family | Verified against | Coverage |
+|--------|------------------|----------|
+| gemma4v | llama.cpp `mtmd/models/gemma4v.cpp` | Full: patch conv → 2×1.5×1 im2col → 2D NEOX rope → RMS ViT (unscaled QK-attn, per-head q/k_norm, V rms-norm) → avg-pool 3×3 → sqrt(embd) scale → std-norm → pre-proj RMSNorm → clamped linear. Projector: `mm.input_projection.weight` (with Gemma4ClippableLinear clamps). **Real-model smoke PASS** (16 tokens × 1536). |
+| qwen3vl | llama.cpp `mtmd/models/qwen3vl.cpp` | Full: temporal conv (w0+w1) → window-major tokens → learned pos-emb → m-rope (VISION, sections [16,16,16,16]) → LayerNorm ViT (fused QKV, GELU FFN) → post-LN → pixel-shuffle → MLP `mm.0`→`mm.2`. **Real-model smoke PASS** (576 tokens × 2560). Opt-in in CTest (~3.6 min/encode on CPU). |
+| minicpmv | llama.cpp `mtmd/models/minicpmv.cpp` | Partial: single-conv patch embed → LayerNorm ViT (separate q/k/v, un-gated FFN) → resampler (LayerNorm-q/kv + sinusoidal pos-embed → attention → o_proj → post norm → `resampler.proj.weight`). **NOT verified** — no local MiniCPM-V fixture, and the current reference checkout has a windowed-merger variant that this path does not cover. Synthetic-fixture pending. |
+
+## Interleave contract (executor)
+
+The batch carries `image_patches`: one patch per image. Each patch holds
+`placeholder_indices` (the batch slots of the placeholder tokens) and
+`rows` (`n_slots * n_embd` FP32 — the same width the text model expects).
+The executor substitutes the placeholder rows **after the token lookup but
+before the positional add and the post-stage**, so image rows participate in
+the same downstream math as text rows.
+
+`chunked_prefill` re-indexes image patches across chunk boundaries (re-slice
+the rows and shift the placeholder indices).
+
+## Tests
+
+- `vision_test_vision` (CTest, always on): bilinear-resize + normalize unit checks;
+  missing-file throw test; gemma4v real-model smoke (shapes/finiteness/non-uniform/
+  image-dependence/determinism); executor interleave (placeholder rows overwritten,
+  other rows real, bit-identical).
+- qwen3vl real-model smoke: **opt-in** via `TEKOM_VISION_QWEN3VL_SLOW=1`
+  (one encode is ~3.6 min on CPU — 24 layers × 2304 patches).
+- MiniCPM-V: documented skip (no local fixture).
+
+The real-model smokes are the honest verification bar for the encoders (the
+synthetic text-model interleave is the mechanism check, not an encoder check).
+
+## Known limitations (honest, not hidden)
+
+- **Text-side text arch**: no gemma4/qwen3_5 TEXT-arch support in
+  `model_graph_builder.cpp` — a full text-generation smoke with these VLMs is not
+  possible today. The real smokes cover the mmproj side (load → encode → project → shape/finite).
+- **MiniCPM-V**: no local fixture; encoder is best-effort (see table).
+- **Metal vision kernels**: not built — CPU FP32 loops only.
+- **No PNG/JPEG decode** — images are procedural gradient buffers in tests.
+- **Chunked prefill with image patches**: supported (slot re-indexed + rows
+  split), but not covered by a dedicated test.
+
+## How to run
+
+```bash
+# Default ctest (fast, gemma4v smoke included)
+ctest -R vision
+
+# Opt-in qwen3vl real-model smoke (~7 min)
+TEKOM_VISION_QWEN3VL_SLOW=1 ctest -R vision
+
+# Manual real-model smokes through the memory watcher
+/tmp/vision_smoke <path/to/mmproj-BF16.gguf>
+```
+
+Real-model runs through the engine must be launched under `scripts/memory_watcher.sh`
+(AGENTS.md step 9), same as any other model load.

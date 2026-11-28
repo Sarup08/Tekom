@@ -466,6 +466,19 @@ private:
 };
 
 /**
+ * @brief Image-embedding payload carried on a llama_batch.
+ *
+ * One patch covers ONE image in the prompt: the vision encoder produces
+ * `rows` (n_rows * n_embd FP32) and the caller places `n_rows` placeholder
+ * tokens at the matching batch slots (placeholder_indices). The executor
+ * overwrites the placeholder rows after the token lookup with these embeddings.
+ */
+struct VisionImagePatch {
+    std::vector<int32_t> placeholder_indices;  // batch slots of placeholder tokens
+    std::vector<float> rows;                   // [placeholder_indices.size() * n_embd] FP32
+};
+
+/**
  * @brief Batch container for token arrays, sequence IDs, and logits request flags.
  *
  * Corresponds to the reference implementation's llama_batch. Holds the input tokens for a single
@@ -477,6 +490,7 @@ struct llama_batch {
     std::vector<int32_t>  seq_ids;
     std::vector<bool>     logits;
     int32_t n_tokens = 0;
+    std::vector<VisionImagePatch> image_patches;  // per-image embedding insertions
 
     static llama_batch init(int32_t n_tokens_max, int32_t n_seq_max);
     void add_token(uint32_t token, int32_t pos, int32_t seq_id, bool logit);

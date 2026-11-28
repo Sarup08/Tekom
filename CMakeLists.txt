@@ -117,6 +117,7 @@ add_library(tekom_model STATIC
     src/model/llama_model.cpp
     src/model/llama_context.cpp
     src/model/model_graph_builder.cpp
+    src/vision/vision.cpp
 )
 target_link_libraries(tekom_model PRIVATE tekom_ir tekom_backend tekom_core tekom_grammar)
 
@@ -211,6 +212,7 @@ add_library(tekom STATIC
     src/model/llama_model.cpp
     src/model/llama_context.cpp
     src/model/model_graph_builder.cpp
+    src/vision/vision.cpp
     src/runtime/transformer_executor.cpp
     src/runtime/layer_scheduler.cpp
     src/runtime/metal_layer_scheduler.mm
@@ -291,7 +293,7 @@ set(TEST_OUTPUT_DIR ${CMAKE_BINARY_DIR}/tests)
 # basenames duplicated across dirs stay unique. Each file keeps its own TEST_MAIN(),
 # so each binary is self-contained and isolated for crash/leak/ASan. Replaces the
 # ~153 lines of per-test boilerplate above.
-foreach(subdir backend core integration model parser runtime server tokenizer)
+foreach(subdir backend core integration model parser runtime server tokenizer vision)
     file(GLOB _files
         tests/${subdir}/test_*.cpp
         tests/${subdir}/test_*.mm)
