@@ -61,6 +61,15 @@ ModelGraph build_model_graph(const llama_model& model) {
     // then they get no positional embeddings instead of the sinusoids that
     // silently corrupted them (at position 0 the sinusoid is [0,1,0,1,...]).
     llama_arch arch = model.meta().arch_id;
+    // gemma4 / qwen3_5: arch values are detected and recorded (Track 3) but
+    // the builder branches are not yet implemented — fail loudly rather than
+    // build a generic llama graph that would silently drop PLE, SWA, V-norm,
+    // proportional rope, recurrent layers, etc.
+    if (arch == llama_arch::GEMMA4 || arch == llama_arch::QWEN35) {
+        throw std::runtime_error(
+            "model graph builder: gemma4/qwen35 builder is not implemented yet "
+            "(Track 3) — arch detected but not supported; do not run this model");
+    }
     const bool is_gpt2 = arch == llama_arch::GPT2;
     // BERT (M7 encoder track): BertModel = GPT-2-style stages (LayerNorm,
     // GELU, learned position table) but bidirectional attention, NO final

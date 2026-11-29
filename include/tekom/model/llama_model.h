@@ -103,9 +103,14 @@ enum class llama_arch : uint8_t {
                   // every 8th layer, all-MoE, scaled norm-residual,
     KIMI_LINEAR,   // Kimi-Linear: hybrid KDA (gated delta-net) + no-RoPE MLA,
                    // leading dense FFN then MoE
-    INKLING2       // Inkling-2: looped hybrid SWA/full no-RoPE attention
+    INKLING2,      // Inkling-2: looped hybrid SWA/full no-RoPE attention
                    // (conv + relative bias + per-head sinks + depth-mixing) +
                    // situ-beta MoE, cross-pass depth control over the core
+    GEMMA4,        // Gemma-4: SWA/dense hybrid, proportional rope (full layers),
+                   // V RMS-norm, attn/ffn post-norms, PLE (per-layer embeddings),
+                   // shared-KV layers, MoE router, final logit softcap
+    QWEN35         // Qwen3.5: MRoPE (4-section) + gated-delta-net recurrent layers,
+                   // fused QKV (q=2*head_dim per head), per-layer attn routing
 };
 
 /**

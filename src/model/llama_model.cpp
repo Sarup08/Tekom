@@ -597,6 +597,11 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     // Inkling-2: the looped decoder stores arch "inkling2_loop"; the non-looped
     // base ("inkling2") shares the same executor path (loop driven by loop.*).
     if (arch == "inkling2" || arch == "inkling2_loop") return llama_arch::INKLING2;
+    // Gemma-4: the arch is stored as "gemma4" in GGUF (llama.cpp stores the arch
+    // under general.architecture as "gemma4").
+    if (arch == "gemma4") return llama_arch::GEMMA4;
+    // Qwen3.5: the arch is stored as "qwen35" (and sometimes "qwen3_5"/"qwen3.5").
+    if (arch == "qwen35" || arch == "qwen3_5" || arch == "qwen3.5") return llama_arch::QWEN35;
     return llama_arch::OTHER;
 }
 
