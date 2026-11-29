@@ -118,9 +118,11 @@ synthetic text-model interleave is the mechanism check, not an encoder check).
 
 ## Known limitations (honest, not hidden)
 
-- **Text-side text arch**: no gemma4/qwen3_5 TEXT-arch support in
-  `model_graph_builder.cpp` — a full text-generation smoke with these VLMs is not
-  possible today. The real smokes cover the mmproj side (load → encode → project → shape/finite).
+- **Text-side text arch**: gemma4/qwen3_5 are detected (enum + `detect_architecture`)
+  but the builder refuses them with a loud error — the full gemma4/qwen3_5 builder
+  branches (PLE, SWA, proportional rope, V-norm, recurrent layers, MRoPE) are not
+  implemented yet (Track 3, in progress). The real smokes cover the mmproj side
+  (load → encode → project → shape/finite).
 - **MiniCPM-V**: no local fixture; encoder is best-effort (see table).
 - **Metal vision kernels**: not built — CPU FP32 loops only.
 - **PDF decode**: no full-page rasterizer (a page with no text and at least one
