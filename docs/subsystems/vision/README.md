@@ -114,7 +114,7 @@ ctest -R vision
 TEKOM_VISION_QWEN3VL_SLOW=1 ctest -R vision
 
 # Manual real-model smokes through the memory watcher
-/tmp/vision_smoke <path/to/mmproj-BF16.gguf>
+.tmp/vision_smoke <path/to/mmproj-BF16.gguf>
 ```
 
 Real-model runs through the engine must be launched under `scripts/memory_watcher.sh`

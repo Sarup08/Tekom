@@ -67,7 +67,7 @@ If the task is ambiguous after orienting, **ask** rather than guess.
 8. **Rebuild + test:** `cd build && cmake .. && make`, then run the relevant demo/test
    plus the full suite — `cd build && ctest --output-on-failure`. Confirm 100% pass.
 9. **Memory watcher (MANDATORY for model runs):** before launching ANY program that
-   loads a real model file through the engine (a demo, a custom `/tmp/*.cpp` runner,
+   loads a real model file through the engine (a demo, a custom `.tmp/*.cpp` runner,
    or a test that `llama_model::load()`s a multi-GB GGUF/safetensors), start a memory
    watcher that kills the run if memory gets unsafe — so a leak or swap storm can't
    take the machine down. The watcher is `scripts/memory_watcher.sh`:
@@ -105,6 +105,8 @@ If the task is ambiguous after orienting, **ask** rather than guess.
 
 - **Language:** C++17, compiled with `-Wall -Wextra -Wpedantic`. Keep the build
   warning-clean.
+- **Temporary files:** all temp files go in `.tmp/` (project root, gitignored) —
+  never `/tmp` or `/private/tmp`.
 - **Namespace:** everything lives in `tekom`.
 - **One responsibility per directory/file.** Put new code where the subsystem map says it
   belongs; do not mix concerns.

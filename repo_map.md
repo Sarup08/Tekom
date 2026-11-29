@@ -87,7 +87,8 @@ tekom/
 │   ├── performance/                               # empty
 │   ├── decisions/
 │   │   ├── 0001-quant-decode-module.md
-│   │   └── 0002-vision-track-decode-metal-textarch.md
+│   │   ├── 0002-vision-track-decode-metal-textarch.md
+│   │   └── 0003-gemma4-audio-track.md
 │   ├── diagnostics/
 │   │   └── phase-6.11.10-ffn-rmsnorm.md
 │   └── reports/

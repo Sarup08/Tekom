@@ -32,3 +32,6 @@ __pycache__/
 
 # Local-only MCP config (points at localhost:8999 searxng + a personal binary path)
 .mcp.json
+
+# Local temp files (see AGENTS.md — rule: all temp files go in .tmp/, never /tmp)
+.tmp/
