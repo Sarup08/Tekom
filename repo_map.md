@@ -172,7 +172,8 @@ tekom/
 │       │   └── inflate.h              # zlib/deflate inflate (shared core; PNG/PDF)
 │       ├── vision/
 │       │   ├── vision.h               # VisionModel/VisionEncoder + preprocessing helpers
-│       │   └── image_decode.h         # PNG/JPEG decode (magic-detect decode_image)
+│       │   ├── image_decode.h         # PNG/JPEG decode (magic-detect decode_image)
+│       │   └── pdf_decode.h           # PDF decode (per-page text + images)
 │       └── test/
 │           ├── test_common.h          # shared test framework (TestRegistry)
 │           └── synthetic_model.h      # SyntheticModel for tests/benchmarks
@@ -237,13 +238,15 @@ tekom/
 │   │   └── inflate.cpp                # zlib/deflate inflate core
 │   ├── vision/
 │   │   ├── vision.cpp                 # VisionModel (load) + VisionEncoder (encode gemma4v/qwen3vl/minicpmv)
-│   │   └── image_decode.cpp           # hand-rolled PNG + baseline JPEG decode
+│   │   ├── image_decode.cpp           # hand-rolled PNG + baseline JPEG decode
+│   │   └── pdf_decode.cpp             # hand-rolled PDF decode (per-page text + images)
 │   └── apps/                          # empty
 │
 ├── tests/
 │   ├── vision/
 │   │   ├── test_vision.cpp             # vision encoders (gemma4v/qwen3vl smokes) + executor interleave + resize/normalize unit checks
-│   │   └── test_image_decode.cpp       # PNG/JPEG decode (color/palette/16-bit/filters, defensive throws, synthetic JPEG, magic-detect)
+│   │   ├── test_image_decode.cpp       # PNG/JPEG decode (color/palette/16-bit/filters, defensive throws, synthetic JPEG, magic-detect)
+│   │   └── test_pdf_decode.cpp         # PDF decode (text/TJ extraction, raw Flate + DCTDecode images, multi-page, defensive throws)
 │   ├── core/
 │   │   ├── test_batching.cpp          # ContinuousBatchScheduler: priority order/results, collect wakes on completion
 │   │   ├── test_bool.cpp              # bool dtype test

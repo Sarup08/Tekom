@@ -6,9 +6,9 @@ space, and interleave the rows with text tokens in the executor.
 
 Added 2026-11-28 (full mmproj pass). Scope: **gemma4v + qwen3vl + minicpmv** encoder
 graphs on CPU (FP32 loops, the CPU path is the reference), with the executor's
-embedding-interleave wired end to end. PNG/JPEG decoding is implemented
-(Track 1, 2026-11-29). Metal vision kernels and the text-side arch support
-(gemma4 / qwen3_5) remain documented follow-ups.
+embedding-interleave wired end to end. PNG/JPEG and PDF decoding are
+implemented (Tracks 1 + 2, 2026-11-29). Metal vision kernels and the text-side
+arch support (gemma4 / qwen3_5) remain documented follow-ups.
 
 ## Where the code lives
 
@@ -20,7 +20,8 @@ embedding-interleave wired end to end. PNG/JPEG decoding is implemented
 | `src/model/llama_context.cpp` | `chunked_prefill` carries `image_patches` across chunk boundaries (re-indexed + split rows). |
 | `tests/vision/test_vision.cpp` | Unit checks + real-model smoke + executor interleave. |
 | `include/tekom/vision/image_decode.h` + `src/vision/image_decode.cpp` | Hand-rolled PNG / baseline JPEG decode → (uint8 RGB, w, h). Magic-detect `decode_image`. |
-| `include/tekom/util/inflate.h` + `src/util/inflate.cpp` | Shared zlib/deflate inflate (RFC 1950/1951); also used by the PDF decoder (Track 2). |
+| `include/tekom/vision/pdf_decode.h` + `src/vision/pdf_decode.cpp` | Hand-rolled PDF decode → per-page text + decoded images. Full-page-image pages handed to the vision pipeline. |
+| `include/tekom/util/inflate.h` + `src/util/inflate.cpp` | Shared zlib/deflate inflate (RFC 1950/1951); used by the PNG and PDF decoders. |
 
 ## Pipeline
 
@@ -28,6 +29,7 @@ embedding-interleave wired end to end. PNG/JPEG decoding is implemented
 mmproj-*.gguf ──VisionModel::load──▶ VisionSpec + FP32 tensors
                                     │
 PNG/JPEG bytes ──▶ decode_image ──▶ in-memory RGB buffer ──▶ resize_bilinear ──▶ normalize_image
+PDF bytes ──▶ decode_pdf ──▶ per-page text + decoded images (full-page-image pages → vision pipeline)
                                     │
                   ┌─────────────────▼──────────────────┐
                   │  VisionEncoder::encode()            │
@@ -64,6 +66,14 @@ keeps the high byte); JPEG: baseline DCT (SOF0, Huffman), 8-bit, Y/Cb/Cr sub-sam
 The two formats are defensive-parsed (magic bytes, bounds-checked) and throw
 `std::runtime_error` with context on malformed input.
 
+`decode_pdf()` / `decode_pdf_file()` parse a PDF into a `PdfDocument`: per-page
+text (TJ/Tj content-stream extraction, literal strings — no ToUnicode font
+mapping, no OCR) and decoded embedded images (FlateDecode raw samples for
+DeviceRGB/Gray/CMYK, or DCTDecode JPEG via the Track-1 decoder). A page with no
+extracted text and at least one decoded image is a full-page-image (scanned) page;
+`pdf_page_image()` returns its largest image for the vision pipeline. JBIG2/
+CCITT/JPX/`Predictor`/Indexed-color images throw with context.
+
 The encoder is deterministic (no RNG), CPU/FP32, and allocates no GPU memory.
 
 ## Encoder families (all reference-verified where a fixture exists)
@@ -88,6 +98,9 @@ the rows and shift the placeholder indices).
 
 ## Tests
 
+- `vision_test_pdf_decode` (CTest, always on): 7 tests — text extraction (literal Tj,
+  TJ array, multi-page), raw FlateDecode image, DCTDecode JPEG image, full-page-image
+  detection + `pdf_page_image`, defensive-parse throws.
 - `vision_test_vision` (CTest, always on): bilinear-resize + normalize unit checks;
   missing-file throw test; gemma4v real-model smoke (shapes/finiteness/non-uniform/
   image-dependence/determinism); executor interleave (placeholder rows overwritten,
@@ -110,6 +123,11 @@ synthetic text-model interleave is the mechanism check, not an encoder check).
   possible today. The real smokes cover the mmproj side (load → encode → project → shape/finite).
 - **MiniCPM-V**: no local fixture; encoder is best-effort (see table).
 - **Metal vision kernels**: not built — CPU FP32 loops only.
+- **PDF decode**: no full-page rasterizer (a page with no text and at least one
+  decoded image is a full-page-image page; its largest image is handed to the
+  vision pipeline). JBIG2/CCITT/JPX embedded images, raw FlateDecode with
+  PNG-style predictors, indexed/ICC-based color spaces, and ToUnicode font
+  mapping all throw with context (no silent wrong output). No OCR.
 - **Chunked prefill with image patches**: supported (slot re-indexed + rows
   split) and covered by a dedicated test
   (`chunked_prefill_carry_reindexes_and_splits_rows`). The carry logic is
@@ -120,7 +138,7 @@ synthetic text-model interleave is the mechanism check, not an encoder check).
 ```bash
 # Default ctest (fast, gemma4v smoke included)
 ctest -R vision
-# (includes vision_test_image_decode — PNG/JPEG decode)
+# (includes vision_test_image_decode + vision_test_pdf_decode)
 
 # Opt-in qwen3vl real-model smoke (~7 min)
 TEKOM_VISION_QWEN3VL_SLOW=1 ctest -R vision

@@ -119,6 +119,7 @@ add_library(tekom_model STATIC
     src/model/model_graph_builder.cpp
     src/vision/vision.cpp
     src/vision/image_decode.cpp
+    src/vision/pdf_decode.cpp
 )
 target_link_libraries(tekom_model PRIVATE tekom_ir tekom_backend tekom_core tekom_grammar tekom_util)
 
@@ -216,6 +217,7 @@ add_library(tekom STATIC
     src/model/model_graph_builder.cpp
     src/vision/vision.cpp
     src/vision/image_decode.cpp
+    src/vision/pdf_decode.cpp
     src/runtime/transformer_executor.cpp
     src/runtime/layer_scheduler.cpp
     src/runtime/metal_layer_scheduler.mm
