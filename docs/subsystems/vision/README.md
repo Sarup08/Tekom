@@ -6,9 +6,9 @@ space, and interleave the rows with text tokens in the executor.
 
 Added 2026-11-28 (full mmproj pass). Scope: **gemma4v + qwen3vl + minicpmv** encoder
 graphs on CPU (FP32 loops, the CPU path is the reference), with the executor's
-embedding-interleave wired end to end. Metal vision kernels, real PNG/JPEG
-decoding, and the text-side arch support (gemma4 / qwen3_5) are documented
-follow-ups.
+embedding-interleave wired end to end. PNG/JPEG decoding is implemented
+(Track 1, 2026-11-29). Metal vision kernels and the text-side arch support
+(gemma4 / qwen3_5) remain documented follow-ups.
 
 ## Where the code lives
 
@@ -19,13 +19,15 @@ follow-ups.
 | `src/runtime/transformer_executor.cpp` | `compute_embeddings()` — token lookup → image interleave → positional → post-stage. |
 | `src/model/llama_context.cpp` | `chunked_prefill` carries `image_patches` across chunk boundaries (re-indexed + split rows). |
 | `tests/vision/test_vision.cpp` | Unit checks + real-model smoke + executor interleave. |
+| `include/tekom/vision/image_decode.h` + `src/vision/image_decode.cpp` | Hand-rolled PNG / baseline JPEG decode → (uint8 RGB, w, h). Magic-detect `decode_image`. |
+| `include/tekom/util/inflate.h` + `src/util/inflate.cpp` | Shared zlib/deflate inflate (RFC 1950/1951); also used by the PDF decoder (Track 2). |
 
 ## Pipeline
 
 ```
 mmproj-*.gguf ──VisionModel::load──▶ VisionSpec + FP32 tensors
                                     │
-in-memory RGB buffer ──▶ resize_bilinear ──▶ normalize_image
+PNG/JPEG bytes ──▶ decode_image ──▶ in-memory RGB buffer ──▶ resize_bilinear ──▶ normalize_image
                                     │
                   ┌─────────────────▼──────────────────┐
                   │  VisionEncoder::encode()            │
@@ -54,6 +56,13 @@ tekom::VisionEncoder encoder(model);
 std::vector<float> out;                         // [n_tokens * projection_dim] FP32
 int n_tokens = encoder.encode(rgb, w, h, out);  // output_tokens() == n_tokens
 ```
+
+`decode_image()` (magic-detect) / `decode_image_file()` / `decode_png()` /
+`decode_jpeg()` turn raw PNG/JPEG bytes into a `DecodedImage{ width, height, rgb }`
+(row-major uint8 RGB). PNG: color types 0/2/3/4/6, 8/16-bit (alpha dropped, 16-bit
+keeps the high byte); JPEG: baseline DCT (SOF0, Huffman), 8-bit, Y/Cb/Cr sub-sampled.
+The two formats are defensive-parsed (magic bytes, bounds-checked) and throw
+`std::runtime_error` with context on malformed input.
 
 The encoder is deterministic (no RNG), CPU/FP32, and allocates no GPU memory.
 
@@ -86,7 +95,10 @@ the rows and shift the placeholder indices).
   split across the 512-token boundary, sentinel rows).
 - qwen3vl real-model smoke: **opt-in** via `TEKOM_VISION_QWEN3VL_SLOW=1`
   (one encode is ~3.6 min on CPU — 24 layers × 2304 patches).
-- MiniCPM-V: documented skip (no local fixture).
+- `vision_test_image_decode` (CTest, always on): PNG color/palette decode,
+  defensive-parse throws (bad magic, truncated, empty), synthetic JPEG fixture
+  (64x64, PIL quality 95), magic-detect correct decoder selection, JPEG
+  defensive-parse throws.
 
 The real-model smokes are the honest verification bar for the encoders (the
 synthetic text-model interleave is the mechanism check, not an encoder check).
@@ -98,7 +110,6 @@ synthetic text-model interleave is the mechanism check, not an encoder check).
   possible today. The real smokes cover the mmproj side (load → encode → project → shape/finite).
 - **MiniCPM-V**: no local fixture; encoder is best-effort (see table).
 - **Metal vision kernels**: not built — CPU FP32 loops only.
-- **No PNG/JPEG decode** — images are procedural gradient buffers in tests.
 - **Chunked prefill with image patches**: supported (slot re-indexed + rows
   split) and covered by a dedicated test
   (`chunked_prefill_carry_reindexes_and_splits_rows`). The carry logic is
@@ -109,6 +120,7 @@ synthetic text-model interleave is the mechanism check, not an encoder check).
 ```bash
 # Default ctest (fast, gemma4v smoke included)
 ctest -R vision
+# (includes vision_test_image_decode — PNG/JPEG decode)
 
 # Opt-in qwen3vl real-model smoke (~7 min)
 TEKOM_VISION_QWEN3VL_SLOW=1 ctest -R vision

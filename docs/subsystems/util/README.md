@@ -1,53 +1,51 @@
 # Util Subsystem
 
 The util subsystem is the home for shared, framework-agnostic helper functions
-(namespacing under `tekom::util`). As of this writing it is a **stub**: the library
-target exists and is linked, but it contains no implementation yet.
+(namespacing under `tekom::util`). As of this writing it contains one
+implementation: the zlib/deflate inflate core used by the image decoder (PNG
+IDAT) and the PDF decoder (FlateDecode streams).
 
 ## Where the code lives
 
 | File | Role |
 | --- | --- |
-| `src/util/util.cpp` | The only source file. An empty stub. |
-| `CMakeLists.txt:161` | `add_library(tekom_util STATIC src/util/util.cpp)`. |
-| `CMakeLists.txt:205` | `src/util/util.cpp` is **also** listed in the main `tekom` library. |
-
-There is no `include/tekom/util/` directory and no public header.
+| `include/tekom/util/inflate.h` | Public header — `tekom::util::inflate_zlib()`. |
+| `src/util/inflate.cpp` | zlib/deflate inflate (RFC 1950/1951): stored + fixed + dynamic blocks, canonical Huffman decode. Shared by the PNG/PDF decoders. |
+| `src/util/util.cpp` | Empty stub (reserved). |
+| `CMakeLists.txt:186` | `add_library(tekom_util STATIC src/util/util.cpp src/util/inflate.cpp)`. |
+| `CMakeLists.txt:242` | Both util sources are **also** listed in the main `tekom` library. |
 
 ## Build
 
-`tekom_util` is a `STATIC` library built from the single file
-`src/util/util.cpp`. The file is compiled twice: once into `tekom_util` and once
-into the unified `tekom` library. The namespace `tekom::util` is reserved.
+`tekom_util` is a `STATIC` library built from `src/util/util.cpp` and
+`src/util/inflate.cpp`. Both files are compiled twice: once into `tekom_util` and
+once into the unified `tekom` library. The namespace `tekom::util` is used by
+inflate.
 
 ## Architecture
 
-Nothing is implemented yet. The file is:
+`inflate.cpp` implements the zlib inflate core:
 
-```cpp
-namespace tekom {
-namespace util {
-    // Utility functions will be added here
-}
-}
-```
+- LSB-first bit packing (RFC 1951 §7) with a single persistent `BitReader`.
+- Stored blocks (byte-aligned), fixed Huffman blocks, dynamic Huffman blocks.
+- Canonical Huffman decode (built by length order) with a table-driven lookup.
+- Length/distance code tables per RFC 1951 §3.2.5.
 
-The CMake comment labels it "Utilities Library", indicating the intended purpose is
-to collect small cross-subsystem utilities.
+It is dependency-free (no zlib package) and throws `std::runtime_error` with a
+useful message on malformed input (magic check, checksum mismatch, truncation).
+
+`util.cpp` is the reserved stub for future shared helpers.
 
 ## Gaps / caveats
 
-- **No code.** There is no function, constant, or header — the subsystem is a
-  placeholder for future shared helpers.
-- **Double compilation.** Because `util.cpp` is listed in both `tekom_util` and the
-  main `tekom` library, it is compiled into two static libraries. This is harmless
-  today (the translation unit is empty and namespace-scoped, so there is no
-  duplicate-symbol risk) but is worth knowing before real code is added: if the two
-  libraries are ever linked into the same executable, empty-but-defined symbols
-  could collide.
+- **Double compilation.** Because both util sources are listed in both
+  `tekom_util` and the main `tekom` library, they are compiled into two static
+  libraries. This is harmless today (the symbols are namespace-scoped and the
+  same definitions exist in both) but is worth knowing before the two libraries
+  are ever linked into the same executable with differing definitions.
 
 ## Integration
 
-None yet — `tekom::util` is not referenced elsewhere in the codebase. When
-shared helpers (string math, numeric limits, small containers) are added here, they
-can be consumed by any subsystem that links `tekom_util`.
+`tekom::util::inflate_zlib` is consumed by the vision image decoder
+(`src/vision/image_decode.cpp`) for PNG IDAT streams. The PDF decoder (Track 2)
+will reuse the same core for FlateDecode streams.

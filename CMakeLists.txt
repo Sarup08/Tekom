@@ -118,8 +118,9 @@ add_library(tekom_model STATIC
     src/model/llama_context.cpp
     src/model/model_graph_builder.cpp
     src/vision/vision.cpp
+    src/vision/image_decode.cpp
 )
-target_link_libraries(tekom_model PRIVATE tekom_ir tekom_backend tekom_core tekom_grammar)
+target_link_libraries(tekom_model PRIVATE tekom_ir tekom_backend tekom_core tekom_grammar tekom_util)
 
 # ============================================================
 # Tokenizer Library
@@ -184,6 +185,7 @@ target_link_libraries(tekom_server PRIVATE tekom_runtime)
 # ============================================================
 add_library(tekom_util STATIC
     src/util/util.cpp
+    src/util/inflate.cpp
 )
 
 # ============================================================
@@ -213,6 +215,7 @@ add_library(tekom STATIC
     src/model/llama_context.cpp
     src/model/model_graph_builder.cpp
     src/vision/vision.cpp
+    src/vision/image_decode.cpp
     src/runtime/transformer_executor.cpp
     src/runtime/layer_scheduler.cpp
     src/runtime/metal_layer_scheduler.mm
@@ -237,6 +240,7 @@ add_library(tekom STATIC
     src/tokenizer/unigram_viterbi.cpp
     src/tokenizer/tokenizer.cpp
     src/util/util.cpp
+    src/util/inflate.cpp
 )
 target_link_libraries(tekom PRIVATE ${TEKOM_LIBS})
 target_compile_definitions(tekom PUBLIC ${TEKOM_DEFS})
