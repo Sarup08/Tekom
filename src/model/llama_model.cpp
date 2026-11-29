@@ -422,6 +422,30 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
         try { return std::stoi(s); } catch (...) { return def; }
     };
 
+    auto to_int_array = [](const std::string& s) -> std::vector<int32_t> {
+        // "[1,2,3,...]" → per-element vector; a bare scalar → single-element
+        // vector; anything else → empty.
+        if (s.empty()) return {};
+        if (s[0] != '[') {
+            try { return {std::stoi(s)}; } catch (...) { return {}; }
+        }
+        std::vector<int32_t> out;
+        size_t start = 1;
+        for (size_t i = 1; i <= s.size(); ++i) {
+            if (i == s.size() || s[i] == ',' || s[i] == ']') {
+                try { out.push_back(std::stoi(s.substr(start, i - start))); }
+                catch (...) {}
+                start = i + 1;
+            }
+        }
+        return out;
+    };
+
+    auto get_int_array = [&](std::initializer_list<const char*> aliases) -> std::vector<int32_t> {
+        auto v = lookup(aliases);
+        return v ? to_int_array(*v) : std::vector<int32_t>{};
+    };
+
     auto to_float = [](const std::string& s, float def = 0.0f) -> float {
         if (s[0] == '[') {
             // Array of floats: take the first element.
@@ -487,6 +511,28 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
     // Sliding-window width (gpt-oss attention.sliding_window = 128); the builder
     // applies it to even layers, odd layers stay global. 0 = no window.
     meta_.sliding_window = get_int({"attention.sliding_window"}, 0);
+
+    // gemma4 (Track 3). The pattern/FFN are per-layer arrays — read them
+    // element-wise (the scalar to_int() would scalarize by max, which is wrong
+    // for SWA/recurrent models). Defaults leave other archs bit-identical.
+    if (meta_.arch_id == llama_arch::GEMMA4) {
+        meta_.shared_kv_layers = get_int({"attention.shared_kv_layers"}, 0);
+        meta_.sliding_window_pattern.clear();
+        meta_.sliding_window_pattern.reserve(static_cast<size_t>(meta_.n_layer));
+        auto pat_raw = get_int_array({"attention.sliding_window_pattern"});
+        for (int32_t v : pat_raw) meta_.sliding_window_pattern.push_back(v != 0);
+        meta_.key_length_swa = get_int({"attention.key_length_swa"}, 0);
+        meta_.value_length_swa = get_int({"attention.value_length_swa"}, 0);
+        meta_.rope_dimension_count = get_int({"rope.dimension_count"}, 0);
+        meta_.rope_dimension_count_swa = get_int({"rope.dimension_count_swa"}, 0);
+        meta_.rope_freq_base_swa = get_float({"rope.freq_base_swa"}, 0.0f);
+        meta_.embedding_length_per_layer_input = get_int({"embedding_length_per_layer_input"}, 0);
+        meta_.layer_ff = get_int_array({"feed_forward_length"});
+        meta_.final_logit_softcapping = get_float({"final_logit_softcapping"}, 0.0f);
+        if (meta_.layer_ff.empty() && meta_.n_ff > 0) {
+            meta_.layer_ff.assign(static_cast<size_t>(meta_.n_layer), meta_.n_ff);
+        }
+    }
     // Inkling-2 (inkling2_loop.*). Guarded by arch so other archs skip the
     // lookups; the defaults are the no-loop / no-knob values. loop.varying is a
     // GGUF bool serialized to "0"/"1", so it reads as an int.

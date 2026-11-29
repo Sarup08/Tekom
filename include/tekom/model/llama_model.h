@@ -229,6 +229,17 @@ struct llama_model_meta {
     float norm_eps = 1e-6f;   // LayerNorm epsilon (GGUF attention.layer_norm_eps)
     float freq_base = 10000.0f;
     float freq_scale = 1.0f;
+    // gemma4 (Track 3): GGUF gemma4.* keys. 1 = SWA layer, 0 = full attention.
+    // All defaults leave every other arch bit-identical.
+    int32_t shared_kv_layers = 0;                       // gemma4.attention.shared_kv_layers
+    std::vector<bool> sliding_window_pattern;           // gemma4.attention.sliding_window_pattern
+    int32_t key_length_swa = 0;                         // gemma4.attention.key_length_swa
+    int32_t value_length_swa = 0;                       // gemma4.attention.value_length_swa
+    int32_t rope_dimension_count = 0;                   // gemma4.rope.dimension_count (full layers)
+    int32_t rope_dimension_count_swa = 0;               // gemma4.rope.dimension_count_swa (SWA layers)
+    int32_t embedding_length_per_layer_input = 0;       // gemma4.embedding_length_per_layer_input (PLE)
+    float rope_freq_base_swa = 0.0f;                    // gemma4.rope.freq_base_swa
+    std::vector<int32_t> layer_ff;                      // gemma4.feed_forward_length (per-layer)
     float rope_scaling_yarn_ext_factor = -1.0f;
     float rope_scaling_yarn_attn_factor = 1.0f;
     float rope_scaling_yarn_beta_fast = 32.0f;
