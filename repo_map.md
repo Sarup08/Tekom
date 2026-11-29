@@ -86,7 +86,8 @@ tekom/
 │   ├── development/                               # empty
 │   ├── performance/                               # empty
 │   ├── decisions/
-│   │   └── 0001-quant-decode-module.md
+│   │   ├── 0001-quant-decode-module.md
+│   │   └── 0002-vision-track-decode-metal-textarch.md
 │   ├── diagnostics/
 │   │   └── phase-6.11.10-ffn-rmsnorm.md
 │   └── reports/

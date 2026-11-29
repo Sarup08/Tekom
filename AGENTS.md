@@ -90,6 +90,10 @@ If the task is ambiguous after orienting, **ask** rather than guess.
     `free()`/destructors, use-after-free).
 11. **Docs:** update `docs/` to match the change — the canonical subsystem READMEs first.
      Verify every documentation claim against the actual source before writing/updating.
+     In the same commit, record every architectural decision in `docs/decisions/` —
+     numbered sequentially (next free `NNNN-<slug>.md`) and dated — in the existing ADR
+     format (Status / Date / Deciders / Context / Decision / Consequences / Alternatives),
+     e.g. `0001-quant-decode-module.md`.
 
 ### 5. Report
 12. Report back: what changed, how it was verified (exact test counts), and any gaps,
