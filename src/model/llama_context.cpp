@@ -829,10 +829,23 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
         // below (one view / block table / allocation for the whole request).
         // n_slots sizes the paged cache for continuous batching (D6): one
         // block table per concurrent sequence, one shared on-demand pool.
+        // gemma4 (Track 3): only the owning layers (0 .. n_layer_kv_from_start-1)
+        // store KV — shared-KV layers read the reused slot. The cache is typed by
+        // the MAX head_dim across layers so flash/kernel geometry is uniform
+        // (SWA layers zero-pad their real heads up to it — see execute_attention).
+        int32_t kv_layers = static_cast<int32_t>(graph.layers.size()) * graph.loop_factor;
+        int32_t kv_head_dim = graph.layers.empty() ? 0 : graph.layers[0].attn.head_dim;
+        if (graph.gemma4.active && graph.gemma4.n_layer_kv_from_start > 0) {
+            kv_layers = graph.gemma4.n_layer_kv_from_start;
+            kv_head_dim = 0;
+            for (const LayerSpec& l : graph.layers) {
+                kv_head_dim = std::max(kv_head_dim, l.attn.head_dim);
+            }
+        }
         kv_cache_ = std::make_unique<llama_kv_cache_view>(
-            static_cast<int32_t>(graph.layers.size()) * graph.loop_factor,
+            kv_layers,
             graph.layers.empty() ? 0 : graph.layers[0].attn.n_head_kv,
-            graph.layers.empty() ? 0 : graph.layers[0].attn.head_dim,
+            kv_head_dim,
             ctx_size, 16, n_slots);
 
         // The cache type is real storage, not a label: apply whatever the

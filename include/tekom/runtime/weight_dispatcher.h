@@ -147,6 +147,23 @@ public:
     const QuantizedWeight* get_weight(const std::string& name) const;
 
     /**
+     * @brief Dequantize the raw device bytes of one named tensor into a flat
+     *        host buffer, one row per index.
+     *
+     * Rows are the outer dim (shape.dims[1]) of the tensor — identical layout
+     * to how the token_embd dequant is fed. The returned buffer is flat
+     * [row_indices.size() * shape.dims[0]] FP32. Requires the weight to be
+     * raw-only quantized (the only case gemma4's per-layer-embedding gather
+     * needs) and the raw bytes to be host-readable (CPU/Metal); throws on
+     * CUDA (raw bytes live on the device).
+     * @param name Executor name of the tensor
+     * @param row_indices Row indices (e.g. token ids) to dequantize
+     * @return Flat FP32 buffer
+     */
+    std::vector<float> dequant_rows(const std::string& name,
+                                    const std::vector<int64_t>& row_indices) const;
+
+    /**
      * @brief Check if a weight tensor is loaded.
      * @param name Weight tensor name
      * @return true if loaded

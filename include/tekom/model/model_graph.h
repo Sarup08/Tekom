@@ -148,7 +148,8 @@ struct FFNSpec {
     // (clamp(up@x,-7,7)+1)); biases on all three expert tensors).
     // GELU = plain GPT-2 FFN (h = down @ gelu(up@x + up_b) + down_b; no gate
     // tensor, biases present).
-    enum class Act { SwiGLU, SwiGLU_OAI, GELU, Situ } act = Act::SwiGLU;
+    // GeGlu = gemma4 gated GELU FFN (h = down @ (gelu(gate@x) ⊙ up@x); no biases).
+    enum class Act { SwiGLU, SwiGLU_OAI, GELU, GeGlu, Situ } act = Act::SwiGLU;
     // MoE (kind == MoE) only:
     int32_t n_experts = 0;     // routed expert count (expert-major 3D tensors)
     int32_t top_k = 0;         // experts per token
@@ -178,6 +179,11 @@ struct LayerSpec {
     NormSpec pre_norm{NormKind::RMS};  // attn/FFN stage norm (default RMS; GPT-2
                                        // sets LayerNorm — gamma+beta, no RoPE family)
     double attn_out_scale = 1.0;  // Gemma "s" factor on the attention output
+    // gemma4 (Track 3) per-layer knobs. Defaults leave every other arch untouched.
+    NormSpec attn_post_norm;      // RMS with weight, applied post O-proj (before residual)
+    NormSpec ffn_post_norm;       // RMS with weight, applied post FFN (before residual)
+    bool v_norm = false;          // weightless V RMS-norm (eps only, no weight) after V reshape
+    bool proportional_rope = false;  // full layers only: use the shared rope_freqs tensor
 };
 
 struct HeadSpec {
@@ -188,6 +194,15 @@ struct HeadSpec {
     // Soft-cap (Inkling final_logit_softcapping = 30): logits = c*tanh(l/c);
     // 0 = no softcap.
     float logit_softcap = 0.0f;
+};
+
+// gemma4 arch-wide knobs (the per-layer attention/FFN knobs live in the
+// LayerSpec; these are shared across the whole stack). active=false for every
+// other arch. See llama_model_meta for the GGUF source of each field.
+struct Gemma4Spec {
+    bool active = false;
+    int32_t ple_dim = 0;                  // per-layer embedding width (256 for E2B)
+    int32_t n_layer_kv_from_start = 0;    // first shared-KV layer (15 = n_layer - 20)
 };
 
 // Inkling-2 arch-wide knobs (the per-layer attention/FFN knobs live in the
@@ -225,6 +240,7 @@ struct ModelGraph {
     HeadSpec head;
     int32_t loop_factor = 1;        // >1 = stack repeated, weights shared (Dory)
     InklingSpec inkling;            // Inkling-2 arch-wide knobs (active only for INKLING2)
+    Gemma4Spec gemma4;              // gemma4 arch-wide knobs (active only for GEMMA4)
     // Naming axis: gguf tensor name -> executor weight name, applied by the
     // weight dispatcher after the ".weight" suffix strip. The builder fills
     // the arch's rules (base rule for every arch: tok_embeddings ->

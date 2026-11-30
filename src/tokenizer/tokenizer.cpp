@@ -451,6 +451,7 @@ struct GgufBpePreset {
     std::function<std::vector<std::string>(const std::string&)> pre_tokenizer;
     bool ignore_merges = false;
     bool add_bos = false;
+    bool raw_utf8 = false;
 };
 
 GgufBpePreset gguf_bpe_preset(const std::string& pre) {
@@ -653,13 +654,27 @@ std::unique_ptr<Tokenizer> Tokenizer::from_gguf(const GgufTokenizerData& d) {
 
     auto tok = std::make_unique<Tokenizer>();
 
-    if (d.model == "gpt2" || d.model == "llama" || d.model == "tiktoken") {
+    if (d.model == "gpt2" || d.model == "llama" || d.model == "tiktoken" ||
+        d.model == "gemma4") {
         if (d.model == "llama" && !d.scores.empty()) {
             throw std::runtime_error(
                 "Tokenizer::from_gguf: model=llama with token scores is the "
                 "Llama-4 SPM GGUF format (not supported; use the HF sidecar)");
         }
-        const GgufBpePreset preset = gguf_bpe_preset(d.pre);
+        // gemma4 is an SPM-style raw-UTF-8 BPE (pre-tokenizer splits on
+        // newlines only, escape_whitespaces normalizer escapes spaces to
+        // U+2581, merges always run). The reference sets tokenizer_pre =
+        // "gemma4" explicitly, independent of tokenizer.ggml.pre — the key
+        // is absent from gemma4 GGUFs, so the preset is forced by the model.
+        // gemma4 GGUFs carry a placeholder scores array (all -1000.0); the
+        // BPE merge loop ignores scores (ranks only), so they are dropped.
+        const bool gemma4 = d.model == "gemma4";
+        const GgufBpePreset preset = gemma4
+            ? (GgufBpePreset{gguf_split_pre({R"([^\n]+|[\n]+)"}),
+                             /*ignore_merges=*/false,
+                             /*add_bos=*/false,
+                             /*raw_utf8=*/true})
+            : gguf_bpe_preset(d.pre);
 
         // llama.cpp per-model special-id defaults (metadata overrides).
         const int32_t def_bos =
@@ -686,8 +701,16 @@ std::unique_ptr<Tokenizer> Tokenizer::from_gguf(const GgufTokenizerData& d) {
         BPEOptions opts;
         opts.pre_tokenizer = preset.pre_tokenizer;  // null = built-in LLAMA3
         opts.ignore_merges = preset.ignore_merges;
+        opts.raw_utf8 = preset.raw_utf8;
         if (add_bos && bos) {
             opts.bos_id = *bos;
+        }
+        // gemma4 (and sarvam-moe / domyn-small): escape_whitespaces — the
+        // normalizer rewrites every space to the U+2581 marker before the
+        // pre-tokenizer sees the text (llama.cpp's gemma4 pre-type).
+        if (gemma4) {
+            tok->normalizer_ = std::make_unique<ReplaceNormalizer>(
+                " ", "\xE2\x96\x81", false);
         }
 
         // A2a — llama.cpp's tokenizer_st_partition: every special token

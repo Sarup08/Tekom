@@ -7,8 +7,10 @@ space, and interleave the rows with text tokens in the executor.
 Added 2026-11-28 (full mmproj pass). Scope: **gemma4v + qwen3vl + minicpmv** encoder
 graphs on CPU (FP32 loops, the CPU path is the reference), with the executor's
 embedding-interleave wired end to end. PNG/JPEG and PDF decoding are
-implemented (Tracks 1 + 2, 2026-11-29). Metal vision kernels and the text-side
-arch support (gemma4 / qwen3_5) remain documented follow-ups.
+implemented (Tracks 1 + 2, 2026-11-29). **gemma4 text arch (Track 3, 2026-11-29)**
+landed: builder branch + executor + KV-cache geometry + raw-UTF-8 BPE tokenizer +
+real-model smoke (see `docs/subsystems/model/README.md`, `docs/decisions/0004`).
+Metal vision kernels and the qwen3_5 text-arch branch remain documented follow-ups.
 
 ## Where the code lives
 
@@ -118,11 +120,11 @@ synthetic text-model interleave is the mechanism check, not an encoder check).
 
 ## Known limitations (honest, not hidden)
 
-- **Text-side text arch**: gemma4/qwen3_5 are detected (enum + `detect_architecture`)
-  but the builder refuses them with a loud error — the full gemma4/qwen3_5 builder
-  branches (PLE, SWA, proportional rope, V-norm, recurrent layers, MRoPE) are not
-  implemented yet (Track 3, in progress). The real smokes cover the mmproj side
-  (load → encode → project → shape/finite).
+- **Text-side text arch**: gemma4 is implemented (builder + executor + KV-cache
+  geometry + raw-UTF-8 BPE tokenizer + real-model smoke — see
+  `docs/subsystems/model/README.md` and ADR 0004). qwen3_5 remains detected but
+  refused with a loud error — the builder branch (MRoPE, fused QKV, recurrent
+  layers) is not implemented yet (Track 3, in progress; no local model).
 - **MiniCPM-V**: no local fixture; encoder is best-effort (see table).
 - **Metal vision kernels**: not built — CPU FP32 loops only.
 - **PDF decode**: no full-page rasterizer (a page with no text and at least one

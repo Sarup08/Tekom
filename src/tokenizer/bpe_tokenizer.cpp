@@ -143,7 +143,8 @@ BPETokenizer::BPETokenizer(
     hf_unk_id_(opts.hf_unk_id),
     decode_join_space_(opts.decode_join_space),
     bos_id_(opts.bos_id),
-    pre_tokenizer_(std::move(opts.pre_tokenizer)) {
+    pre_tokenizer_(std::move(opts.pre_tokenizer)),
+    raw_utf8_(opts.raw_utf8) {
     if (vocab_.empty()) {
         throw std::runtime_error("BPETokenizer: vocabulary is empty");
     }
@@ -151,8 +152,9 @@ BPETokenizer::BPETokenizer(
     // The legacy (embedded-GGUF) path is byte-level BPE: every vocab piece must
     // be made of GPT-2 byte characters only. Reject a non-byte-level vocab at
     // load time instead of silently mis-decoding it later. The HF path may
-    // carry non-byte-level vocabs (that is its job), so the check is off there.
-    if (!hf_mode_) {
+    // carry non-byte-level vocabs (that is its job), so the check is off there;
+    // the SPM-style raw-UTF-8 mode is raw UTF-8 by design, same exemption.
+    if (!hf_mode_ && !raw_utf8_) {
         for (const auto& kv : vocab_) {
             size_t p = 0;
             while (p < kv.first.size()) {
@@ -216,7 +218,10 @@ BPETokenizer::BPETokenizer(
         added_tokens_.reserve(opts.added_tokens.size());
         for (const auto& at : opts.added_tokens) {
             added_tokens_.push_back(at);
-            const auto vit = vocab_.find(chars_to_bytes(at.content));
+            // raw_utf8 mode: content is raw UTF-8 (no byte encoding), so the
+            // vocab lookup is on the content as-is.
+            const std::string enc = raw_utf8_ ? at.content : chars_to_bytes(at.content);
+            const auto vit = vocab_.find(enc);
             if (vit != vocab_.end()) added_tokens_.back().id = vit->second;
         }
         // Shared leftmost-longest scan machinery (see added_token_scan.h).
@@ -641,9 +646,18 @@ std::vector<uint32_t> BPETokenizer::encode_piece(const std::string& piece) const
         pre_tokenizer_ ? pre_tokenizer_(piece) : pretokenize(piece);
     for (const auto& p : pieces) {
         if (p.empty()) continue;
-        const std::string enc = chars_to_bytes(p);
+        const std::string enc = raw_utf8_ ? p : chars_to_bytes(p);
         if (ignore_merges_) {
             // Legacy fast path: a whole piece in the vocab is emitted as-is.
+            auto it = vocab_.find(enc);
+            if (it != vocab_.end()) {
+                ids.push_back(it->second);
+                continue;
+            }
+        } else if (raw_utf8_ &&
+                   p.find_first_not_of('\n') == std::string::npos) {
+            // gemma4/MMBERT pre-type: a newline-only word is emitted as-is
+            // when it is a single vocab entry (llama.cpp PR/21343).
             auto it = vocab_.find(enc);
             if (it != vocab_.end()) {
                 ids.push_back(it->second);
@@ -717,6 +731,32 @@ std::string BPETokenizer::decode(const std::vector<uint32_t>& tokens,
             if (!first) out += " ";
             out += tok;
             first = false;
+        }
+        return out;
+    }
+    if (raw_utf8_) {
+        // SPM-style raw-UTF-8 decode: concatenate the token strings raw,
+        // re-escaping U+2581 (▁) as a plain space (llama.cpp
+        // llama_unescape_whitespace). Special-token contents are skipped by
+        // the shared per-token rule.
+        std::string out;
+        for (uint32_t id : tokens) {
+            if (id >= inv_vocab_.size()) continue;
+            const std::string& tok = inv_vocab_[id];
+            if (tok.empty()) continue;
+            if (skip_special_tokens && special_ids_.count(id)) continue;
+            // Unescape ▁ -> ' ' (literal, left-to-right).
+            size_t pos = 0;
+            std::string piece;
+            static const std::string kSpmSpace = "\xE2\x96\x81";
+            size_t last = 0;
+            while ((pos = tok.find(kSpmSpace, last)) != std::string::npos) {
+                piece.append(tok, last, pos - last);
+                piece.push_back(' ');
+                last = pos + kSpmSpace.size();
+            }
+            piece.append(tok, last);
+            out.append(piece);
         }
         return out;
     }

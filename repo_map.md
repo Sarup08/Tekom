@@ -273,6 +273,8 @@ tekom/
 │   │   ├── test_bert_encoder.cpp      # M7: BERT/encoder track (synthetic BERT through builder+executor; bge-small fixture: CLS pin, CPU<->Metal parity, non-causal vs causal, pooler math; skips without model)
 │   │   ├── test_continuous_batching.cpp # D6-P3: two concurrent temp-0 runs == serial, slot isolation, exhaustion
 │   │   ├── test_deepseek_mla_smoke.cpp  # M6: real-GGUF DeepSeek-V2-Lite smoke (MLA + MoE; finite/non-uniform logits, pinned greedy prefix, CPU<->Metal parity; skips without model / <~12 GiB headroom)
+│   │   ├── test_gemma4.cpp              # Track 3: gemma4 text arch (synthetic E2B-mirror fixture: builder spec, prefill + decode vs independent in-test reference — PLE, SWA/full hybrid, shared-KV reuse, proportional rope, V-norm, post-norms, layer_scalar, softcap)
+│   │   ├── test_gemma4_smoke.cpp       # Track 3: real-GGUF gemma-4-E2B smoke (35-layer SWA/full split, PLE=256, kv_from_start=15, finite/non-uniform logits, self-captured 16-token greedy prefix, CPU<->Metal parity; skips without model / tight memory)
 │   │   ├── test_gbnf_grammar.cpp      # GBNF parser/engine + constrained sampling
 │   │   ├── test_granite_hybrid_smoke.cpp  # M5: real-GGUF granite-4.0-h-tiny smoke (Mamba2 SSM + GQA + all-MoE; finite/non-uniform logits, pinned 16-token greedy prefix, CPU<->Metal prefill parity; skips without model / tight memory)
 │   │   ├── test_inference_e2e.cpp     # end-to-end inference test

@@ -8,7 +8,6 @@
 #include <cstring>
 
 namespace tekom {
-
 // ============================================================================
 // GpuTensorTracker Implementation
 // ============================================================================
@@ -171,6 +170,11 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     if (static_cast<int32_t>(current_seq_ids_.size()) != batch.n_tokens) {
         current_seq_ids_.assign(static_cast<size_t>(batch.n_tokens), 0);  // legacy batch: single stream
     }
+    // gemma4 (Track 3): build the per-layer embedding inputs once for the batch.
+    ple_inputs_ = Tensor();
+    if (graph_.gemma4.active) {
+        compute_gemma4_ple(batch, embeddings);
+    }
     Tensor hidden_states = embeddings;
     if (graph_.inkling.active) {
         // Inkling-2 owns its own stack + output stage (depth-mix, output_norm,
@@ -178,6 +182,7 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
         run_inkling_forward(hidden_states);
         current_positions_.clear();
         current_seq_ids_.clear();
+        ple_inputs_ = Tensor();
         return hidden_states;
     }
     for (int32_t layer_idx = 0; layer_idx < n_layers(); ++layer_idx) {
@@ -185,6 +190,7 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     }
     current_positions_.clear();
     current_seq_ids_.clear();
+    ple_inputs_ = Tensor();
 
     // BertModel (M7) has no norm after the encoder stack — skip for None.
     Tensor normed_states = hidden_states;
@@ -212,6 +218,11 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     if (static_cast<int32_t>(current_seq_ids_.size()) != batch.n_tokens) {
         current_seq_ids_.assign(static_cast<size_t>(batch.n_tokens), 0);  // legacy batch: single stream
     }
+    // gemma4 (Track 3): build the per-layer embedding inputs once for the batch.
+    ple_inputs_ = Tensor();
+    if (graph_.gemma4.active) {
+        compute_gemma4_ple(batch, embeddings);
+    }
     Tensor hidden_states = embeddings;
     if (graph_.inkling.active) {
         // Inkling-2 owns its own stack + output stage (depth-mix, output_norm,
@@ -219,6 +230,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
         run_inkling_forward(hidden_states);
         current_positions_.clear();
         current_seq_ids_.clear();
+        ple_inputs_ = Tensor();
         return hidden_states;
     }
     for (int32_t layer_idx = 0; layer_idx < n_layers(); ++layer_idx) {
@@ -226,6 +238,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     }
     current_positions_.clear();
     current_seq_ids_.clear();
+    ple_inputs_ = Tensor();
 
     // BertModel (M7) has no norm after the encoder stack — skip for None.
     Tensor normed_states = hidden_states;
@@ -410,10 +423,21 @@ void TransformerExecutor::init_kv_cache(int32_t ctx_size, const std::string& cac
     if (kv_cache_initialized_) reset_kv_cache();
 
     LOG_INFO("Initializing KV cache: ctx_size=%d, type=%s", ctx_size, cache_type.c_str());
+    // gemma4 (Track 3): owning layers only (shared-KV layers reuse the reused
+    // slot); cache typed by the MAX head_dim (SWA layers zero-pad).
+    int32_t kv_layers = n_layers();
+    int32_t kv_head_dim = graph_.layers.empty() ? 0 : graph_.layers[0].attn.head_dim;
+    if (graph_.gemma4.active && graph_.gemma4.n_layer_kv_from_start > 0) {
+        kv_layers = graph_.gemma4.n_layer_kv_from_start;
+        kv_head_dim = 0;
+        for (const LayerSpec& l : graph_.layers) {
+            kv_head_dim = std::max(kv_head_dim, l.attn.head_dim);
+        }
+    }
     kv_cache_owner_ = std::make_unique<llama_kv_cache_view>(
-        n_layers(),
+        kv_layers,
         graph_.layers.empty() ? 0 : graph_.layers[0].attn.n_head_kv,
-        graph_.layers.empty() ? 0 : graph_.layers[0].attn.head_dim,
+        kv_head_dim,
         ctx_size, block_size_);
     kv_cache_owner_->set_cache_type(cache_type);
     kv_cache_ = kv_cache_owner_.get();
@@ -519,8 +543,10 @@ void TransformerExecutor::execute_layer(
         execute_ffn(layer_idx, output, output);
     };
 
+    // gemma4 owns its own stack (host-side PLE step + post-norms + layer-out
+    // scale), so it stays on the synchronous path rather than the scheduler.
     DeviceType dev = device_type();
-    if (dev == DeviceType::CPU) {
+    if (dev == DeviceType::CPU || graph_.gemma4.active) {
         run();
     } else if (scheduler_) {
         ExecutionPlan plan = build_gpu_layer_plan(layer_idx, input, output);
@@ -529,11 +555,175 @@ void TransformerExecutor::execute_layer(
         run();
     }
 
+    // gemma4 (Track 3): per-layer PLE branch + layer-out scale — applied after
+    // the attention+FFN sublayer (+ their residuals), per the reference block.
+    if (graph_.gemma4.active) {
+        execute_gemma4_ple_layer(layer_idx, output);
+    }
+
     LOG_DEBUG("Layer %d complete (%s)", layer_idx,
               attn_kind == AttentionSpec::Kind::Shortconv ? "shortconv"
               : attn_kind == AttentionSpec::Kind::Mla ? "mla"
               : attn_kind == AttentionSpec::Kind::Ssm ? "ssm"
                : attn_kind == AttentionSpec::Kind::Kda ? "kda" : "attn");
+}
+
+void TransformerExecutor::compute_gemma4_ple(const llama_batch& batch, const Tensor& embeddings) {
+    if (!graph_.gemma4.active || graph_.gemma4.ple_dim <= 0) return;
+    const int32_t n_layer = n_layers();
+    const int32_t ple_dim = graph_.gemma4.ple_dim;
+    const int32_t ple_width = ple_dim * n_layer;
+    const int64_t n_tokens = static_cast<int64_t>(batch.tokens.size());
+    const int64_t n_embd = embeddings.shape().dims.size() >= 2 ? embeddings.shape().dims[1] : 0;
+    if (n_tokens <= 0 || n_embd <= 0) return;
+
+    // The raw PLE embedding table ([ple_dim * n_layer, n_vocab], e.g. 8960 x 262144
+    // in E2B) cannot be materialized FP32 (35x the token_embd); dequantize only
+    // the rows of the tokens in this batch. Host-readable raw bytes only —
+    // throws loudly on CUDA.
+    if (device_type() == DeviceType::CUDA) {
+        throw std::runtime_error("gemma4 PLE: per-layer embeddings are not supported "
+            "on CUDA (raw bytes are device-resident)");
+    }
+    const auto* q = weight_dispatcher_->get_weight("per_layer_token_embd");
+    if (!q) {
+        throw std::runtime_error("gemma4: per_layer_token_embd not loaded");
+    }
+    std::vector<float> gathered(static_cast<size_t>(n_tokens) * ple_width);
+    if (q->raw_gpu_tensor) {
+        std::vector<int64_t> rows(static_cast<size_t>(n_tokens));
+        for (int64_t t = 0; t < n_tokens; ++t) rows[static_cast<size_t>(t)] = batch.tokens[static_cast<size_t>(t)];
+        gathered = weight_dispatcher_->dequant_rows("per_layer_token_embd", rows);
+    } else if (q->gpu_tensor.device_type() != DeviceType::UNKNOWN) {
+        // FP32-resident (synthetic/test-hook path): full table in memory — gather
+        // the rows directly.
+        const float* table = static_cast<const float*>(q->gpu_tensor.data_ptr());
+        const int64_t n_vocab = q->shape.dims.size() >= 2 ? q->shape.dims[1] : 0;
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            const uint32_t token_id = batch.tokens[static_cast<size_t>(t)];
+            if (token_id >= static_cast<uint32_t>(n_vocab)) {
+                throw std::runtime_error("gemma4 PLE: token " + std::to_string(token_id) +
+                    " out of range (vocab " + std::to_string(n_vocab) + ")");
+            }
+            std::memcpy(gathered.data() + static_cast<size_t>(t) * ple_width,
+                        table + static_cast<size_t>(token_id) * ple_width,
+                        static_cast<size_t>(ple_width) * sizeof(float));
+        }
+    } else {
+        throw std::runtime_error("gemma4 PLE: per_layer_token_embd has no FP32 view "
+            "and no device-resident raw bytes");
+    }
+
+    // sqrt(ple_dim) scale on the gathered rows.
+    const float ple_scale = std::sqrt(static_cast<float>(ple_dim));
+    Tensor ple = allocate_scratch({n_tokens, ple_width});
+    float* ple_ptr = static_cast<float*>(ple.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t j = 0; j < ple_width; ++j)
+            ple_ptr[t * ple_width + j] = gathered[static_cast<size_t>(t) * ple_width + j] * ple_scale;
+    }
+
+    // per_layer_model_proj @ scaled embeddings (the embed-scaled input).
+    Tensor per_proj = allocate_scratch({n_tokens, ple_width});
+    float* per_proj_ptr = static_cast<float*>(per_proj.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm("per_layer_model_proj",
+                                      static_cast<const float*>(embeddings.data_ptr()),
+                                      per_proj_ptr, n_tokens, n_embd, ple_width);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+    const float proj_scale = 1.0f / std::sqrt(static_cast<float>(n_embd));
+    for (int64_t i = 0; i < n_tokens * ple_width; ++i) per_proj_ptr[i] *= proj_scale;
+
+    // RMS-norm each (token, layer) row (ple_dim wide) with per_layer_proj_norm.
+    const auto* proj_norm_w = weight_dispatcher_->get_weight("per_layer_proj_norm");
+    if (!proj_norm_w || proj_norm_w->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+        throw std::runtime_error("gemma4: per_layer_proj_norm not loaded");
+    }
+    const float* proj_norm_w_ptr = static_cast<const float*>(proj_norm_w->gpu_tensor.data_ptr());
+    backend_->begin_gpu_scope();
+    backend_->dispatch_rms_norm_with_weights(per_proj_ptr, proj_norm_w_ptr, per_proj_ptr,
+                                             n_tokens * n_layer, ple_dim, graph_.norm_eps);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+
+    const float input_scale = 1.0f / std::sqrt(2.0f);
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        float* ple_row = ple_ptr + t * ple_width;
+        float* proj_row = per_proj_ptr + t * ple_width;
+        for (int64_t j = 0; j < ple_width; ++j) ple_row[j] = (ple_row[j] + proj_row[j]) * input_scale;
+    }
+    ple_inputs_ = ple;
+}
+
+void TransformerExecutor::execute_gemma4_ple_layer(int32_t layer_idx, Tensor& hidden_states) {
+    if (!graph_.gemma4.active || ple_inputs_.shape().dims.empty()) return;
+    const int32_t ple_dim = graph_.gemma4.ple_dim;
+    const int32_t n_layer = n_layers();
+    const int64_t n_tokens = hidden_states.shape().dims[0];
+    const int64_t n_embd = hidden_states.shape().dims[1];
+    const int64_t ple_width = ple_dim * static_cast<int64_t>(n_layer);
+    const std::string prefix = layer_weight_prefix(layer_idx);
+
+    const auto* gate_w = weight_dispatcher_->get_weight(prefix + "per_layer_inp_gate");
+    const auto* proj_w = weight_dispatcher_->get_weight(prefix + "per_layer_proj");
+    const auto* post_norm_w = weight_dispatcher_->get_weight(prefix + "per_layer_post_norm");
+    if (!gate_w || !proj_w || !post_norm_w) {
+        throw std::runtime_error("gemma4: per_layer_inp_gate/proj/post_norm not loaded for layer " +
+            std::to_string(layer_idx));
+    }
+
+    // (1) cur = gelu(per_layer_inp_gate @ pe_in)  [pe_in = layer output]
+    Tensor cur = allocate_scratch({n_tokens, ple_dim});
+    float* cur_ptr = static_cast<float*>(cur.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "per_layer_inp_gate",
+                                      static_cast<const float*>(hidden_states.data_ptr()),
+                                      cur_ptr, n_tokens, n_embd, ple_dim);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+    for (int64_t i = 0; i < n_tokens * ple_dim; ++i) cur_ptr[i] = gelu(cur_ptr[i]);
+
+    // (2) cur ⊙ ple_inputs slice for this layer
+    const float* ple_ptr = static_cast<const float*>(ple_inputs_.data_ptr());
+    const size_t layer_offset = static_cast<size_t>(layer_idx) * ple_dim;
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* slice = ple_ptr + t * ple_width + layer_offset;
+        for (int64_t j = 0; j < ple_dim; ++j) cur_ptr[t * ple_dim + j] *= slice[j];
+    }
+
+    // (3) cur = per_layer_proj @ cur  → [n_tokens, n_embd]
+    Tensor proj_out = allocate_scratch({n_tokens, n_embd});
+    float* proj_ptr = static_cast<float*>(proj_out.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "per_layer_proj", cur_ptr, proj_ptr,
+                                      n_tokens, ple_dim, n_embd);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+
+    // (4) per_layer_post_norm (RMS with weight)
+    const float* norm_w = static_cast<const float*>(post_norm_w->gpu_tensor.data_ptr());
+    backend_->begin_gpu_scope();
+    backend_->dispatch_rms_norm_with_weights(proj_ptr, norm_w, proj_ptr,
+                                             n_tokens, n_embd, graph_.norm_eps);
+    backend_->end_gpu_scope();
+
+    // (5) residual add (pe_in = layer output)
+    float* h_ptr = static_cast<float*>(hidden_states.data_ptr());
+    backend_->begin_gpu_scope();
+    backend_->dispatch_add(h_ptr, proj_ptr, h_ptr, n_tokens * n_embd);
+    backend_->end_gpu_scope();
+
+    // (6) layer_scalar (layer_output_scale, optional)
+    const auto* out_scale_w = weight_dispatcher_->get_weight(prefix + "out_scale");
+    if (out_scale_w && out_scale_w->gpu_tensor.device_type() != DeviceType::UNKNOWN) {
+        const float* out_scale_ptr = static_cast<const float*>(out_scale_w->gpu_tensor.data_ptr());
+        const float s = out_scale_ptr[0];
+        if (s != 1.0f) {
+            backend_->synchronize();
+            for (int64_t i = 0; i < n_tokens * n_embd; ++i) h_ptr[i] *= s;
+        }
+    }
 }
 
 bool TransformerExecutor::is_shortconv_layer(int32_t layer_idx) const {
@@ -812,9 +1002,35 @@ void TransformerExecutor::execute_attention(
     Tensor k_attn = allocate_scratch({kv_attn_elems});
     Tensor v_attn = allocate_scratch({kv_attn_elems});
 
+    // gemma4 (Track 3): the shared KV cache is typed by the MAX head_dim across
+    // layers (512 in E2B) but SWA layers compute 256-dim heads. Zero-pad Q/K/V
+    // to the cache head_dim for the flash pass (zero rows contribute nothing),
+    // then slice the O-projection input back to the layer's real width —
+    // mathematically exact, and keeps the paged/staged kernels' uniform layout.
+    int64_t cache_head_dim = head_dim;
+    if (graph_.gemma4.active) {
+        cache_head_dim = head_dim;
+        for (const LayerSpec& l : graph_.layers) {
+            cache_head_dim = std::max(cache_head_dim, static_cast<int64_t>(l.attn.head_dim));
+        }
+    }
+    const bool gemma4_pad = graph_.gemma4.active && cache_head_dim > head_dim;
+
     embd_to_attention(q_ptr, static_cast<float*>(q_attn.data_ptr()), n_tokens, n_heads, head_dim, q_dim);
     embd_to_attention(k_ptr, static_cast<float*>(k_attn.data_ptr()), n_tokens, n_kv_heads, head_dim, kv_dim);
     embd_to_attention(v_ptr, static_cast<float*>(v_attn.data_ptr()), n_tokens, n_kv_heads, head_dim, kv_dim);
+    // gemma4: weightless V RMS-norm (per-head, eps only — no learned weight),
+    // applied post-reshape and pre-RoPE (V never gets RoPE).
+    if (layer.v_norm) {
+        float* v_data = static_cast<float*>(v_attn.data_ptr());
+        const int64_t rows = n_tokens * n_kv_heads;
+        backend_->begin_gpu_scope();
+        for (int64_t r = 0; r < rows; ++r) {
+            float* row = v_data + r * head_dim;
+            backend_->dispatch_rms_norm(row, row, head_dim, graph_.norm_eps);
+        }
+        backend_->end_gpu_scope();
+    }
     // Step 2.5: Per-head QK RMSNorm (LFM2). Applied after the QKV projection and
     // before RoPE, over each 64-dim head. No-op for archs without attn_q_norm /
     // attn_k_norm weights (the standard transformer path).
@@ -823,9 +1039,15 @@ void TransformerExecutor::execute_attention(
     // D4: when the backend advertises the capability the rotation runs on
     // the backend (Metal kernel; the CPU backend runs the reference loop);
     // otherwise the host path below (NoPE archs are a no-op on both).
+    // gemma4 proportional rope (full layers) always uses the host path — the
+    // backend yarn-rope kernel applies the standard base^(-2d/dim) table and
+    // not the shared rope_freqs tensor.
     const std::vector<int32_t>& positions = current_positions_;
-    if (layer.rope.kind != RopeSpec::Kind::None &&
-        backend_->capabilities().yarn_rope) {
+    if (layer.proportional_rope ||
+        layer.rope.kind == RopeSpec::Kind::None ||
+        !backend_->capabilities().yarn_rope) {
+        apply_rope(q_attn, k_attn, positions, n_tokens, layer);
+    } else {
         std::vector<float> freqs;
         float mscale = 1.0f;
         build_rope_freqs(layer.rope, head_dim, freqs, mscale);
@@ -833,24 +1055,76 @@ void TransformerExecutor::execute_attention(
                                      static_cast<float*>(k_attn.data_ptr()),
                                      positions.data(), n_tokens, n_heads,
                                      n_kv_heads, head_dim, freqs.data(), mscale);
-    } else {
-        apply_rope(q_attn, k_attn, positions, n_tokens, layer);
+    }
+    // gemma4: zero-pad Q/K/V rows to the cache head_dim for the flash pass.
+    const float* q_flash_ptr = static_cast<const float*>(q_attn.data_ptr());
+    const float* k_flash_ptr = static_cast<const float*>(k_attn.data_ptr());
+    const float* v_flash_ptr = static_cast<const float*>(v_attn.data_ptr());
+    Tensor q_flash, k_flash, v_flash;
+    if (gemma4_pad) {
+        const int64_t q_dim_pad = n_tokens * n_heads * cache_head_dim;
+        const int64_t kv_dim_pad = n_tokens * n_kv_heads * cache_head_dim;
+        q_flash = allocate_scratch({q_dim_pad});
+        k_flash = allocate_scratch({kv_dim_pad});
+        v_flash = allocate_scratch({kv_dim_pad});
+        float* q_dst = static_cast<float*>(q_flash.data_ptr());
+        float* k_dst = static_cast<float*>(k_flash.data_ptr());
+        float* v_dst = static_cast<float*>(v_flash.data_ptr());
+        std::fill(q_dst, q_dst + q_dim_pad, 0.0f);
+        std::fill(k_dst, k_dst + kv_dim_pad, 0.0f);
+        std::fill(v_dst, v_dst + kv_dim_pad, 0.0f);
+        const float* q_src = static_cast<const float*>(q_attn.data_ptr());
+        const float* k_src = static_cast<const float*>(k_attn.data_ptr());
+        const float* v_src = static_cast<const float*>(v_attn.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            for (int64_t h = 0; h < n_heads; ++h) {
+                std::memcpy(q_dst + (t * n_heads + h) * cache_head_dim,
+                            q_src + (t * n_heads + h) * head_dim,
+                            static_cast<size_t>(head_dim) * sizeof(float));
+            }
+            for (int64_t h = 0; h < n_kv_heads; ++h) {
+                std::memcpy(k_dst + (t * n_kv_heads + h) * cache_head_dim,
+                            k_src + (t * n_kv_heads + h) * head_dim,
+                            static_cast<size_t>(head_dim) * sizeof(float));
+                std::memcpy(v_dst + (t * n_kv_heads + h) * cache_head_dim,
+                            v_src + (t * n_kv_heads + h) * head_dim,
+                            static_cast<size_t>(head_dim) * sizeof(float));
+            }
+        }
+        q_flash_ptr = static_cast<const float*>(q_flash.data_ptr());
+        k_flash_ptr = static_cast<const float*>(k_flash.data_ptr());
+        v_flash_ptr = static_cast<const float*>(v_flash.data_ptr());
     }
     // Steps 4-5: store K/V in the per-slot KV cache, then flash attention
     // grouped by slot (D6 continuous batching) — shared with execute_mla.
-    Tensor attn_output_reshaped = allocate_scratch({n_tokens, n_heads * head_dim});
-    run_flash_with_cache(layer_idx, n_tokens, n_heads, n_kv_heads, head_dim,
-                         static_cast<const float*>(q_attn.data_ptr()),
-                         static_cast<const float*>(k_attn.data_ptr()),
-                         static_cast<const float*>(v_attn.data_ptr()),
+    // gemma4 (Track 3): shared-KV layers (>= n_layer_kv_from_start) do NOT
+    // store — the flash reads the reused layer's cached rows (13 for SWA,
+    // 14 for full — see run_flash_with_cache).
+    Tensor attn_output_reshaped = allocate_scratch({n_tokens, n_heads * cache_head_dim});
+    run_flash_with_cache(layer_idx, n_tokens, n_heads, n_kv_heads, cache_head_dim,
+                         q_flash_ptr, k_flash_ptr, v_flash_ptr,
                          static_cast<float*>(attn_output_reshaped.data_ptr()));
     // Step 6: Reshape attention output to [n_tokens, q_dim] (the projection
     // space; q_dim may be wider than n_embd for non-standard head_dim).
+    // gemma4-padded layers slice the cache_head_dim-wide tails back to the
+    // layer's real width (zero-padded dims contribute nothing to the math).
     Tensor attn_output = allocate_scratch({n_tokens, q_dim});
-    attention_to_embd(
-        static_cast<const float*>(attn_output_reshaped.data_ptr()),
-        static_cast<float*>(attn_output.data_ptr()),
-        n_tokens, n_heads, head_dim, q_dim);
+    if (gemma4_pad) {
+        const float* src = static_cast<const float*>(attn_output_reshaped.data_ptr());
+        float* dst = static_cast<float*>(attn_output.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            for (int64_t h = 0; h < n_heads; ++h) {
+                std::memcpy(dst + t * q_dim + h * head_dim,
+                            src + (t * n_heads + h) * cache_head_dim,
+                            static_cast<size_t>(head_dim) * sizeof(float));
+            }
+        }
+    } else {
+        attention_to_embd(
+            static_cast<const float*>(attn_output_reshaped.data_ptr()),
+            static_cast<float*>(attn_output.data_ptr()),
+            n_tokens, n_heads, head_dim, q_dim);
+    }
     // Step 6.5: Gated attention (optional, arch-gated by LayerSpec::attn.gate).
     // attn_out = attn_out * sigmoid(W_gate @ x_normed), where x_normed is the
     // attention input (post-attn_norm, `normed` from step 1) and W_gate projects
@@ -877,6 +1151,22 @@ void TransformerExecutor::execute_attention(
     Tensor attn_proj = allocate_scratch({n_tokens, n_embd});
     const float* attn_ptr = static_cast<const float*>(attn_output.data_ptr());
     float* proj_ptr = static_cast<float*>(attn_proj.data_ptr());
+    // gemma4 (Track 3): attn_post_norm — RMS with learned weight applied to
+    // the O-projection output, before the residual add (the reference gemma4
+    // block: attn_out = add(rms_norm(O(attn)), inpL)). No-op for every other
+    // arch (kind defaults to None).
+    auto apply_attn_post_norm = [this, &prefix, &layer_idx, n_tokens, n_embd, &attn_proj]() {
+        if (layer_spec(layer_idx).attn_post_norm.kind != NormKind::RMS) return;
+        const auto* w = weight_dispatcher_->get_weight(prefix + "attn_post_norm");
+        if (!w || w->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("attn_post_norm not loaded for layer " +
+                std::to_string(layer_idx));
+        }
+        const float* pw = static_cast<const float*>(w->gpu_tensor.data_ptr());
+        backend_->dispatch_rms_norm_with_weights(
+            static_cast<const float*>(attn_proj.data_ptr()), pw,
+            static_cast<float*>(attn_proj.data_ptr()), n_tokens, n_embd, graph_.norm_eps);
+    };
     // GPT-2's O projection has a bias (h = ln1 + o @ W_o + b_o); the QKV and
     // FFN biases are added at their sites, this one was missing, shifting the
     // attention residual of every layer by a constant vector.
@@ -889,6 +1179,7 @@ void TransformerExecutor::execute_attention(
         // here — every arch with an O bias (GPT-2, BERT) silently dropped
         // its entire attention sublayer, the output staying at the input.)
         weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+        apply_attn_post_norm();
         for (int64_t t = 0; t < n_tokens; ++t)
             for (int64_t i = 0; i < n_embd; ++i) proj_ptr[t * n_embd + i] += o_b[i];
         backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
@@ -899,6 +1190,7 @@ void TransformerExecutor::execute_attention(
             // raw input is NOT in the residual (minimax-01.cpp carries RMS(x),
             // not x, as the residual stream).
             weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+            apply_attn_post_norm();
             backend_->synchronize();
             for (int64_t i = 0; i < n_tokens * n_embd; ++i)
                 output_ptr[i] = proj_ptr[i] + graph_.residual_scale * normed_ptr[i];
@@ -907,12 +1199,14 @@ void TransformerExecutor::execute_attention(
             // dispatches — one device sync for both (no-op on CPU/CUDA).
             backend_->begin_gpu_scope();
             weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+            apply_attn_post_norm();
             backend_->dispatch_add(input_ptr2, proj_ptr, output_ptr, n_tokens * n_embd);
             backend_->end_gpu_scope();
         } else {
             // granitehybrid: out = in + s*sublayer — scale the sublayer
             // output (residual_multiplier) before the residual add.
             weight_dispatcher_->dispatch_gemm(prefix + "attn_output", attn_ptr, proj_ptr, n_tokens, q_dim, n_embd);
+            apply_attn_post_norm();
             backend_->synchronize();
             for (int64_t i = 0; i < n_tokens * n_embd; ++i)
                 proj_ptr[i] *= graph_.residual_scale;
@@ -953,10 +1247,22 @@ void TransformerExecutor::run_flash_with_cache(
             }
         }
     }
+    // gemma4 (Track 3): shared-KV layers reuse the owning layer's cache rows
+    // (n_layer_kv_from_start - 2 for SWA, -1 for full — layer 13/14 in E2B):
+    // layers at/above n_layer_kv_from_start store NOTHING and read the reused
+    // layer. Only owning layers (0..n_layer_kv_from_start-1) store KV.
+    int32_t cache_layer = layer_idx;
+    bool store_kv = true;
+    if (graph_.gemma4.active && graph_.gemma4.n_layer_kv_from_start > 0 &&
+        layer_idx >= graph_.gemma4.n_layer_kv_from_start) {
+        store_kv = false;
+        const bool swa = !layer_spec(layer_idx).attn.full_attn;
+        cache_layer = graph_.gemma4.n_layer_kv_from_start - (swa ? 2 : 1);
+    }
     // Store K/V in KV cache (per slot — D6 continuous batching).
     // Each token's KV goes to the block table of ITS slot (seq_id), so
     // concurrent sequences never share cached rows.
-    if (kv_cache_) {
+    if (kv_cache_ && store_kv) {
         for (int64_t t = 0; t < n_tokens; ++t) {
             int32_t slot = batch_slot(static_cast<size_t>(t));
             int32_t pos = positions[static_cast<size_t>(t)];
@@ -988,8 +1294,8 @@ void TransformerExecutor::run_flash_with_cache(
             // K/V are in attention layout: [n_tokens, n_kv_heads, head_dim]
             const float* k_row = k + t * n_kv_heads * head_dim;
             const float* v_row = v + t * n_kv_heads * head_dim;
-            kv_cache_->store_key(slot, pos, layer_idx, k_row);
-            kv_cache_->store_value(slot, pos, layer_idx, v_row);
+            kv_cache_->store_key(slot, pos, cache_layer, k_row);
+            kv_cache_->store_value(slot, pos, cache_layer, v_row);
         }
     }
     // FlashAttention
@@ -1146,7 +1452,7 @@ void TransformerExecutor::run_flash_with_cache(
                     &ctx,
                     1, n_heads, n_kv_heads,
                     head_dim, kv_cache_->block_size(), kv_cache_->table_tokens(),
-                    kv_cache_->n_layer(), layer_idx, kv_cache_->pool_blocks(),
+                    kv_cache_->n_layer(), cache_layer, kv_cache_->pool_blocks(),
                     attention_scale(layer_idx));
                 continue;
             }
@@ -1176,8 +1482,8 @@ void TransformerExecutor::run_flash_with_cache(
                 uint8_t* v_raw_ptr = static_cast<uint8_t*>(v_raw.data_ptr());
                 for (int64_t i = 0; i < seq_k_group; ++i) {
                     int32_t p = all_positions_s[static_cast<size_t>(i)];
-                    const uint8_t* kr = kv_cache_->raw_key_row(slot, p, layer_idx);
-                    const uint8_t* vr = kv_cache_->raw_value_row(slot, p, layer_idx);
+                    const uint8_t* kr = kv_cache_->raw_key_row(slot, p, cache_layer);
+                    const uint8_t* vr = kv_cache_->raw_value_row(slot, p, cache_layer);
                     if (!kr || !vr) {
                         throw std::runtime_error("KV cache readback failed: slot " +
                             std::to_string(slot) + " position " +
@@ -1217,8 +1523,8 @@ void TransformerExecutor::run_flash_with_cache(
                     int32_t p = all_positions_s[static_cast<size_t>(i)];
                     float* k_row = k_full_ptr + i * n_kv_heads * head_dim;
                     float* v_row = v_full_ptr + i * n_kv_heads * head_dim;
-                    if (!kv_cache_->load_key(slot, p, layer_idx, k_row) ||
-                        !kv_cache_->load_value(slot, p, layer_idx, v_row)) {
+                    if (!kv_cache_->load_key(slot, p, cache_layer, k_row) ||
+                        !kv_cache_->load_value(slot, p, cache_layer, v_row)) {
                         throw std::runtime_error("KV cache readback failed: slot " +
                             std::to_string(slot) + " position " +
                             std::to_string(p) + " has no entry (layer " +
@@ -1507,8 +1813,9 @@ void TransformerExecutor::execute_ffn(
 
     const LayerSpec& layer = layer_spec(layer_idx);
     const bool use_gelu = layer.ffn.act == FFNSpec::Act::GELU;
-    // GELU (GPT-2) has no gate projection; SwiGLU needs all four.
-    if (!ffn_norm || !up_proj || !down_proj || (!use_gelu && !gate_proj)) {
+    const bool use_geglu = layer.ffn.act == FFNSpec::Act::GeGlu;
+    // GELU (GPT-2) has no gate projection; SwiGLU/GeGlu needs all four.
+    if (!ffn_norm || !up_proj || !down_proj || (!use_gelu && !use_geglu && !gate_proj)) {
         throw std::runtime_error("FFN weights not loaded for layer " + std::to_string(layer_idx));
     }
 
@@ -1548,6 +1855,25 @@ void TransformerExecutor::execute_ffn(
                 for (int64_t i = 0; i < n_ff; ++i) hidden_ptr[t * n_ff + i] += up_b[i];
         }
         for (int64_t i = 0; i < n_tokens * n_ff; ++i) hidden_ptr[i] = gelu(hidden_ptr[i]);
+    } else if (use_geglu) {
+        // gemma4 GEGLU (LLM_FFN_GELU + LLM_FFN_PAR): gate + up GEMV, then
+        // gelu(gate) ⊙ up (the reference ggml_geglu_split: GLU_GEGLU with the
+        // split form, applied to the full gate/up tensors).
+        LOG_DEBUG("FFN: gate/up proj (geglu)");
+        Tensor gate_out = allocate_scratch({n_tokens, n_ff});
+        Tensor up_out = allocate_scratch({n_tokens, n_ff});
+        float* gate_ptr = static_cast<float*>(gate_out.data_ptr());
+        float* up_ptr = static_cast<float*>(up_out.data_ptr());
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate", normed_ptr, gate_ptr,
+                                          n_tokens, n_embd, n_ff);
+        weight_dispatcher_->dispatch_gemm(prefix + "ffn_up", normed_ptr, up_ptr,
+                                          n_tokens, n_embd, n_ff);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+        for (int64_t i = 0; i < n_tokens * n_ff; ++i) {
+            hidden_ptr[i] = gelu(gate_ptr[i]) * up_ptr[i];
+        }
     } else {
         // SwiGLU (Llama/Qwen): gate + up GEMV → swiglu.
         LOG_DEBUG("FFN: gate/up proj");
@@ -1606,6 +1932,19 @@ void TransformerExecutor::execute_ffn(
         backend_->begin_gpu_scope();
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_down", hidden_ptr, down_ptr,
                                           n_tokens, n_ff, n_embd);
+        backend_->end_gpu_scope();
+    }
+    // gemma4 (Track 3): ffn_post_norm — RMS with learned weight applied to
+    // the down-projection output, before the residual add.
+    if (layer.ffn_post_norm.kind == NormKind::RMS) {
+        const auto* w = weight_dispatcher_->get_weight(prefix + "ffn_post_norm");
+        if (!w || w->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("ffn_post_norm not loaded for layer " +
+                std::to_string(layer_idx));
+        }
+        const float* pw = static_cast<const float*>(w->gpu_tensor.data_ptr());
+        backend_->begin_gpu_scope();
+        backend_->dispatch_rms_norm_with_weights(down_ptr, pw, down_ptr, n_tokens, n_embd, graph_.norm_eps);
         backend_->end_gpu_scope();
     }
     // Residual add. granitehybrid scales the sublayer output first
@@ -3576,6 +3915,26 @@ void TransformerExecutor::apply_rope(
     std::vector<float> freqs;
     float mscale = 1.0f;
     build_rope_freqs(layer.rope, head_dim, freqs, mscale);
+    // gemma4 proportional rope: the frequencies are derived from the shared
+    // rope_freqs tensor (one factor per pair) — freqs[d] = theta^d / factors[d]
+    // where theta^d is the standard table. The full-layer rope_freqs tensor
+    // is [head_dim/2] (8 heads share it).
+    if (layer.proportional_rope) {
+        const auto* rf = weight_dispatcher_->get_weight("rope_freqs");
+        if (!rf || rf->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("proportional rope: rope_freqs weight not loaded "
+                "(gemma4 full layers)");
+        }
+        const float* factors = static_cast<const float*>(rf->gpu_tensor.data_ptr());
+        const int64_t n_ff = rf->shape.dims.empty() ? 0 : rf->shape.dims[0];
+        if (n_ff < head_dim / 2) {
+            throw std::runtime_error("proportional rope: rope_freqs width " +
+                std::to_string(n_ff) + " < head_dim/2 " + std::to_string(head_dim / 2));
+        }
+        for (int64_t d = 0; d < head_dim / 2; ++d) {
+            freqs[static_cast<size_t>(d)] /= factors[static_cast<size_t>(d)];
+        }
+    }
 
     for (int64_t t = 0; t < n_tokens; ++t) {
         const float pos = static_cast<float>(positions[static_cast<size_t>(t)]);
@@ -3996,6 +4355,15 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
         backend_->synchronize();
         for (int64_t i = 0; i < n_tokens * n_vocab; ++i)
             logits_ptr[i] /= graph_.head.logit_scale;
+    }
+
+    // Soft-cap (gemma4 final_logit_softcapping = 30, Inkling-2 30): logits
+    // = c*tanh(l/c). Skipped for every other arch (softcap stays 0.0).
+    const float cap = graph_.head.logit_softcap;
+    if (cap != 0.0f) {
+        backend_->synchronize();
+        for (int64_t i = 0; i < n_tokens * n_vocab; ++i)
+            logits_ptr[i] = cap * std::tanh(logits_ptr[i] / cap);
     }
 
     LOG_DEBUG("LM head: %d tokens, vocab=%d, embd=%d", n_tokens, n_vocab, n_embd);

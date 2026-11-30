@@ -469,6 +469,12 @@ private:
     // execute_attention stores K/V per slot and groups attention per slot.
     std::vector<int32_t> current_seq_ids_;
 
+    // gemma4 (Track 3) PLE: the per-layer input projections [n_tokens, ple_dim * n_layer]
+    // (gather by token id + sqrt(ple_dim) scale + per_layer_model_proj + RMS-norm +
+    // 1/sqrt(2) scale), computed once per batch by the prefill/decode drivers and
+    // read by execute_gemma4_ple_layer. Empty for non-gemma4 graphs.
+    Tensor ple_inputs_;
+
     // SSM (granitehybrid) persistent per-layer state, indexed by layer_idx:
     // ssm_states_[l] = [dt_rank, ssm_state, d_head] FP32 scan state (zero at
     // start), ssm_conv_tails_[l] = (ssm_conv_k - 1) * conv_dim conv tail.
@@ -525,6 +531,31 @@ private:
      * @param output Output tensor [batch, seq_len, n_embd]
      */
     void execute_layer(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Execute a gemma4 per-layer PLE step + layer-out scale (Track 3).
+     *
+     * After the attention+FFN sublayer (+ their residuals): the per-layer
+     * embedding branch (gelu(W_gate @ hidden) ⊙ ple_slice, W_proj, RMS-norm,
+     * residual add) is applied, then the optional layer_output_scale (out_scale)
+     * multiplies the layer output. No-op for non-gemma4 graphs.
+     * @param layer_idx Layer index
+     * @param hidden_states Layer output [n_tokens, n_embd] (modified in-place)
+     */
+    void execute_gemma4_ple_layer(int32_t layer_idx, Tensor& hidden_states);
+
+    /**
+     * @brief Build the gemma4 PLE per-layer input projections [n_tokens, ple_dim * n_layer].
+     *
+     * Gathers per_layer_token_embd rows by token id (sqrt(ple_dim) scale),
+     * projects the (already embed-scaled) embeddings by per_layer_model_proj
+     * (1/sqrt(n_embd) scale), RMS-normalizes each (token, layer) 256-row with
+     * per_layer_proj_norm, adds, and scales by 1/sqrt(2). Stored in ple_inputs_
+     * for execute_gemma4_ple_layer. No-op for non-gemma4 graphs.
+     * @param batch The batch (for the token ids)
+     * @param embeddings Scaled embedding rows [n_tokens, n_embd]
+     */
+    void compute_gemma4_ple(const llama_batch& batch, const Tensor& embeddings);
 
     /**
      * @brief Execute attention sub-layer with fused RMSNorm+QKV projection.

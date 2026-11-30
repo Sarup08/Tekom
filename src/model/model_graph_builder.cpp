@@ -61,13 +61,12 @@ ModelGraph build_model_graph(const llama_model& model) {
     // then they get no positional embeddings instead of the sinusoids that
     // silently corrupted them (at position 0 the sinusoid is [0,1,0,1,...]).
     llama_arch arch = model.meta().arch_id;
-    // gemma4 / qwen3_5: arch values are detected and recorded (Track 3) but
-    // the builder branches are not yet implemented — fail loudly rather than
-    // build a generic llama graph that would silently drop PLE, SWA, V-norm,
-    // proportional rope, recurrent layers, etc.
-    if (arch == llama_arch::GEMMA4 || arch == llama_arch::QWEN35) {
+    // qwen3_5: arch values are detected and recorded (Track 3) but the builder
+    // branch is not yet implemented — fail loudly rather than build a generic
+    // llama graph that would silently drop MRoPE / recurrent layers.
+    if (arch == llama_arch::QWEN35) {
         throw std::runtime_error(
-            "model graph builder: gemma4/qwen35 builder is not implemented yet "
+            "model graph builder: qwen35 builder is not implemented yet "
             "(Track 3) — arch detected but not supported; do not run this model");
     }
     const bool is_gpt2 = arch == llama_arch::GPT2;
@@ -98,6 +97,19 @@ ModelGraph build_model_graph(const llama_model& model) {
     // Inkling-2: looped hybrid SWA/full no-RoPE attention + situ-beta MoE, with
     // cross-pass depth control over the looped core band (see InklingSpec).
     const bool is_inkling = arch == llama_arch::INKLING2;
+    // gemma4 (Track 3): SWA/full hybrid, shared-KV layers, PLE (per-layer
+    // embeddings), proportional rope (full layers), V RMS-norm, attn/ffn
+    // post-norms, layer-out scale, and a final logit soft-cap. Per-layer
+    // attention/FFN specs are filled in the loop below.
+    const bool is_gemma4 = arch == llama_arch::GEMMA4;
+    if (is_gemma4) {
+        graph.embed.scale = std::sqrt(static_cast<float>(n_embd));
+        graph.head.logit_softcap = model.meta().final_logit_softcapping;
+        graph.gemma4.active = true;
+        graph.gemma4.ple_dim = model.meta().embedding_length_per_layer_input;
+        graph.gemma4.n_layer_kv_from_start =
+            n_layer - model.meta().shared_kv_layers;
+    }
     if (is_granite) {
         graph.embed.scale = model.meta().embedding_scale;
         graph.residual_scale = model.meta().residual_scale;
@@ -217,6 +229,44 @@ ModelGraph build_model_graph(const llama_model& model) {
             layer.attn.kv_lora_rank =
                 static_cast<int32_t>(kva->shape[1]) - layer.attn.qk_rope_dim;
             layer.attn.n_head_kv = n_head;
+        }
+
+        // gemma4: SWA vs full per the layer's sliding-window pattern
+        // (1 = sliding-window layer, 0 = full attention). SWA layers use
+        // key_length_swa (the Q width), full layers use rope.dimension_count
+        // (identical values for gemma4). The per-layer head_dim comes from
+        // the rope/key-length metadata (not the layer-0 O tensor, which is
+        // SWA-width). SWA layers attend only the last `sliding_window` keys
+        // (standard RoPE with freq_base_swa); full layers use proportional
+        // RoPE via the shared rope_freqs tensor (freq_base). Attention is
+        // scaled by 1.0 (no pre-attn scaling).
+        if (is_gemma4) {
+            const auto& meta = model.meta();
+            const bool swa = meta.sliding_window_pattern.empty()
+                ? false
+                : (i < static_cast<int32_t>(meta.sliding_window_pattern.size()) &&
+                   meta.sliding_window_pattern[static_cast<size_t>(i)]);
+            const int32_t rope_dim = swa
+                ? (meta.key_length_swa > 0 ? meta.key_length_swa
+                                          : meta.rope_dimension_count_swa)
+                : meta.rope_dimension_count;
+            if (rope_dim > 0) layer.attn.head_dim = rope_dim;
+            layer.attn.window = swa ? meta.sliding_window : 0;
+            layer.attn.full_attn = !swa;
+            layer.attn.scale = 1.0f;
+            layer.rope = rope;
+            layer.rope.base = swa ? meta.rope_freq_base_swa : meta.freq_base;
+            layer.attn.causal = true;
+            layer.v_norm = true;
+            layer.proportional_rope = !swa;
+            layer.attn_post_norm = NormSpec{NormKind::RMS};
+            layer.ffn_post_norm = NormSpec{NormKind::RMS};
+            if (!meta.layer_ff.empty() &&
+                i < static_cast<int32_t>(meta.layer_ff.size())) {
+                layer.ffn.n_ff = meta.layer_ff[static_cast<size_t>(i)];
+            }
+            // GEGLU FFN (LLM_FFN_GELU + LLM_FFN_PAR: gelu(gate) ⊙ up).
+            layer.ffn.act = FFNSpec::Act::GeGlu;
         }
 
         // GPT-2 stage specs (see the arch-gated block above). BERT reuses the
@@ -455,6 +505,18 @@ ModelGraph build_model_graph(const llama_model& model) {
     // and reads it under the ".bias" spelling.
     if (is_kimi_linear) {
         graph.name_map["ssm_dt.bias"] = "ssm_dt";
+    }
+
+    // gemma4: per-block norm/scale/PLE tensors keep their GGUF spellings; add
+    // the executor-side renames so the executor can fetch attn/ffn post-norms,
+    // the layer-out scale, and the per-layer embedding weights.
+    if (is_gemma4) {
+        graph.name_map["post_attention_norm"] = "attn_post_norm";
+        graph.name_map["post_ffw_norm"] = "ffn_post_norm";
+        graph.name_map["layer_output_scale"] = "out_scale";
+        graph.name_map["inp_gate"] = "per_layer_inp_gate";
+        graph.name_map["proj"] = "per_layer_proj";
+        graph.name_map["post_norm"] = "per_layer_post_norm";
     }
 
     return graph;

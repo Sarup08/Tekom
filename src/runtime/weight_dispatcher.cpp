@@ -474,6 +474,46 @@ const QuantizedWeight* WeightDispatcher::get_weight(const std::string& name) con
     return nullptr;
 }
 
+std::vector<float> WeightDispatcher::dequant_rows(
+    const std::string& name, const std::vector<int64_t>& row_indices) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = weights_.find(name);
+    if (it == weights_.end()) {
+        throw std::runtime_error("Weight not found: " + name);
+    }
+    const QuantizedWeight& qw = it->second;
+    if (!qw.raw_gpu_tensor) {
+        throw std::runtime_error("dequant_rows: '" + name +
+            "' is not raw-only quantized (no device bytes)");
+    }
+    if (qw.shape.dims.size() != 2) {
+        throw std::runtime_error("dequant_rows: '" + name +
+            "' is not a 2D [K, N] tensor");
+    }
+    const int64_t K = qw.shape.dims[0];
+    const int64_t N = qw.shape.dims[1];
+    QuantType qt = static_cast<QuantType>(static_cast<uint8_t>(qw.quant_type));
+    if (!can_dequant(qt)) {
+        throw std::runtime_error("dequant_rows: no dequant for quant type " +
+            std::to_string(static_cast<int>(qw.quant_type)));
+    }
+    QuantLayout L = quant_layout(qt);
+    const int64_t n_blocks = (K + L.qk - 1) / L.qk;
+    const int64_t n_rows = static_cast<int64_t>(row_indices.size());
+    std::vector<float> out(static_cast<size_t>(n_rows) * static_cast<size_t>(K));
+    const uint8_t* raw = static_cast<const uint8_t*>(qw.raw_gpu_tensor->data_ptr());
+    for (int64_t r = 0; r < n_rows; ++r) {
+        const int64_t row_idx = row_indices[static_cast<size_t>(r)];
+        if (row_idx < 0 || row_idx >= N) {
+            throw std::runtime_error("dequant_rows: row " + std::to_string(row_idx) +
+                " out of range (N=" + std::to_string(N) + ")");
+        }
+        dequant_into(raw + static_cast<size_t>(row_idx) * n_blocks * L.block_bytes,
+                     out.data() + static_cast<size_t>(r) * K, qw.quant_type, 1, K);
+    }
+    return out;
+}
+
 bool WeightDispatcher::has_weight(const std::string& name) const {
     std::lock_guard<std::mutex> lock(mutex_);
     return weights_.find(name) != weights_.end();

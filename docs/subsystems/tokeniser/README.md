@@ -163,10 +163,25 @@ file is a `.gguf` (a build error becomes the load error).
   - `gpt2` / `llama` / `tiktoken` → byte-level BPE with a preset pre-tokenizer
     (below). `model=llama` with a non-empty `tokenizer.ggml.scores` array is the
     Llama-4 SPM GGUF format → throw (use the HF sidecar).
+  - `gemma4` → raw-UTF-8 BPE (see below). gemma4 GGUFs carry a placeholder
+    `tokenizer.ggml.scores` array (all -1000.0); the BPE merge loop uses merge
+    ranks only, so it is dropped. The gemma4 preset is forced by the model
+    (the reference sets `tokenizer_pre = "gemma4"` explicitly; the key is
+    absent from gemma4 GGUFs).
   - `bert` → WordPiece WPM, see the WordPiece core section (phantom-space
     greedy raw-subword matching, llama.cpp reference).
   - `vocab_only` → legacy flat vocab: each UTF-8 code point maps to its token
     (llama.cpp dropped this type); an absent code point throws.
+- **gemma4 raw-UTF-8 BPE** (2026-11-29): `BPEOptions.raw_utf8` — pieces and
+  merges run over raw UTF-8 (no GPT-2 byte encoding), the byte-level vocab
+  check is skipped (raw UTF-8 by design), the pre-tokenizer is the newline
+  split `[^\n]+|[\n]+` (spaces are escaped to U+2581 by a pre-tokenizer
+  normalizer upstream — `ReplaceNormalizer(" ", "\xE2\x96\x81", false)`),
+  `ignore_merges = false` (the merge loop always runs), and a newline-only
+  word that is a single vocab entry is emitted as-is (the gemma4 fix of
+  llama.cpp PR/21343). decode concatenates raw UTF-8 with U+2581 re-escaped as
+  plain spaces (`llama_unescape_whitespace`). This is the gemma4 /
+  granite-embed-multi-311m pre-type.
   - Empty token list, unknown model, or unknown `pre` → throw.
 - Pre-preset map (llama.cpp's pre-tokenizer selection, pinned at main):
   - `llama-bpe` / `llama3` / `llama-v3` / `falcon3` / `falcon-h1` / `midm-2.0` /
@@ -603,23 +618,13 @@ token IDs (uint32_t)
   JSON path resolves the missing piece per char (see the `BPEOptions`
   section). The 0.22.2 wheel rejects such files at load ("Token `ac` out of
   vocabulary"), so the corner is only reachable on files the wheel won't load.
-- **GGUF-embedded BPE does not atomize added special tokens.** The GGUF path
-  (`from_gguf`) builds a plain merge-driven `BPETokenizer` — the added-token
-  leftmost-longest scan (`added_token_scan`) only runs when the HF sidecar
-  path installs added specs, which it is the only one that does. For Qwen2/3
-  GGUFs (`model=gpt2`, `pre=qwen2`, `ignore_merges=false`) the chat-template
-  markers are post-training added tokens with no merge chain in the embedded
-  merge list (verified on Qwen3-0.6B: `im_start` id 151644 / `im_end` 151645
-  are in the 151936-token vocab, but none of the `<|…|>` merge pairs exists in
-  the 151387 merges), so they BPE-split into six plain tokens each (`im_start`
-  → `27 91 318 4906 91 29`). llama.cpp keeps them atomic via a per-model
-  CONTROL-attribute token set + a pre-BPE partition of the input
-  (`llm_vocab::impl::tokenizer_st_partition`, llama-vocab.cpp:3255; per-model
-  attribute assignment at :2709-2853). Effect: templated Qwen prompts never
-  reach the model in the form it was trained on — the 2026-11-11 Qwen3-0.6B
-  smoke produces fluent-but-degenerate output (forward-pass math itself is
-  oracle-pinned; this is a tokenization gap, not a math bug). Fix shape: a
-  per-model special-token partition (or the HF added-scan) on the GGUF path.
+- **GGUF-embedded BPE atomizes special tokens** (fixed 2026-11-28, A2a): every
+  CONTROL / UNKNOWN / USER_DEFINED typed token plus every GGUF-named special id
+  is emitted ATOMIC pre-BPE (the added-token trie), so Qwen2/3's `<|im_start|>`
+  no longer BPE-splits. Caveat noted in the A2a section: `tokenizer.ggml.normalizer`
+  is ignored; `clean_spaces` / per-model normalizers are not applied on the
+  BPE path. (Superseded from the 2026-11-11 era gap entry; the remaining known
+  gaps are in the list below.)
 - **The tiktoken preset patterns/specials are engine constants only on the
   GGUF-embedded path.** The HF `tokenizer.json` path fully supports tiktoken
   files (see the BPE `BPEOptions` section); `from_gguf` wires the cl100k

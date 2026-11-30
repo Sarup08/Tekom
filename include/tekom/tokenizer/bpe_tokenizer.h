@@ -52,6 +52,12 @@ struct BPEOptions {
     /// encode() prepends this ID directly instead of resolving the "<s>"
     /// vocab string (llama.cpp behavior: the id comes from metadata).
     std::optional<uint32_t> bos_id;
+    /// SPM-style raw-UTF-8 mode (gemma4/granite-embed-multi-311m): pieces and
+    /// merges run over raw UTF-8 (NO GPT-2 byte encoding), the vocab check is
+    /// skipped, and decode emits raw UTF-8 with U+2581 (▁) re-escaped as plain
+    /// spaces. The pre-tokenizer is newline-split (`[^\n]+|[\n]+`) and the
+    /// normalizer escapes spaces to ▁ upstream (llama.cpp's gemma4 pre-type).
+    bool raw_utf8 = false;
     /// One HF added token.
     struct AddedToken {
         std::string content;
@@ -232,6 +238,7 @@ private:
     std::optional<uint32_t> hf_unk_id_;
     bool decode_join_space_;
     std::optional<uint32_t> bos_id_;
+    bool raw_utf8_ = false;
     size_t vocab_size_ = 0;
     /// Pluggable pre-tokenizer (HF `pre_tokenizer`); null = built-in
     /// LLAMA3 scanner (legacy path)
