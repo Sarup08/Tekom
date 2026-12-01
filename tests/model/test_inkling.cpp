@@ -864,6 +864,53 @@ TEST(inkling_matches_reference) {
     }
 }
 
+// Decode-path test: tekom executor vs the reference forward for a 5-token
+// sequence — prefill 4 tokens, then decode the greedy argmax as the 5th token.
+TEST(inkling_decode_matches_reference) {
+    auto model = make_inkling_model();
+    const std::vector<uint32_t> toks = {1, 2, 3, 4};
+
+    CpuBackend cpu;
+    Tensor p_logits;
+    {
+        ModelGraph graph = build_model_graph(*model);
+        auto kv = std::make_unique<llama_kv_cache_view>(
+            static_cast<int32_t>(graph.layers.size()) * graph.loop_factor,
+            graph.layers[0].attn.n_head_kv, graph.layers[0].attn.head_dim, 64, 16, 1);
+        TransformerExecutor executor(graph, 64, kv->block_size(), &cpu,
+                                     std::shared_ptr<IMemoryAllocator>(cpu.allocator(),
+                                                                        [](IMemoryAllocator*) {}));
+        executor.load_weights(*model);
+        executor.attach_kv_cache(kv.get());
+
+        llama_batch b = llama_batch::init(static_cast<int32_t>(toks.size()), 1);
+        for (size_t i = 0; i < toks.size(); ++i)
+            b.add_token(toks[i], static_cast<int32_t>(i), 0, true);
+        p_logits = executor.prefill(b);
+        const int64_t nv = p_logits.shape().size() / static_cast<int64_t>(toks.size());
+        const float* last = static_cast<const float*>(p_logits.data_ptr()) + (4 - 1) * nv;
+        uint32_t next = 0;
+        float best = -1e30f;
+        for (int64_t i = 0; i < nv; ++i)
+            if (last[i] > best) { best = last[i]; next = static_cast<uint32_t>(i); }
+
+        llama_batch d = llama_batch::init(1, 1);
+        d.add_token(next, 4, 0, true);
+        Tensor logits = executor.decode(d);
+        std::vector<float> got(static_cast<const float*>(logits.data_ptr()),
+                               static_cast<const float*>(logits.data_ptr()) + logits.shape().size());
+        std::vector<uint32_t> toks5 = {1, 2, 3, 4, next};
+        std::vector<float> want = inkling_reference(*model, toks5);
+        const int64_t nv_r = want.size() / 5;
+        const float* wlast = want.data() + 4 * nv_r;
+        double max_err = 0.0;
+        for (int64_t i = 0; i < nv; ++i)
+            max_err = std::max(max_err, std::abs(static_cast<double>(got[i]) - static_cast<double>(wlast[i])));
+        std::cout << "  inkling decode max err vs reference: " << max_err << std::endl;
+        CHECK(max_err < 1e-3);
+    }
+}
+
 TEST(inkling_builder_spec) {
     auto model = make_inkling_model();
     ModelGraph graph = build_model_graph(*model);
