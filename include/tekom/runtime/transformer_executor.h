@@ -505,6 +505,14 @@ private:
     std::vector<std::vector<float>> kda_states_;
     std::vector<std::vector<float>> kda_conv_tails_;
 
+    // Qwen3.5 (Track 3) persistent per-layer state, indexed by layer_idx:
+    // qwen35_states_[l] = [num_v_heads, d, d] FP32 (the per-v-head delta-rule
+    // S_h matrix), qwen35_conv_tails_[l] = (conv_k-1)·conv_channels (the
+    // causal-conv tail for the fused Q|K|V buffer, oldest first). Zero at
+    // start; both reset when a batch's minimum position is 0 (new sequence).
+    std::vector<std::vector<float>> qwen35_states_;
+    std::vector<std::vector<float>> qwen35_conv_tails_;
+
     // Inkling-2 (inkling2_loop) persistent per-SLOT state. n_slots = 48 = 24
     // physical + (n_passes-1)*(core_end-core_start) re-runs; a slot's weights
     // come from its PHYSICAL layer (layer_phys), but each slot keeps its own KV
@@ -665,6 +673,25 @@ private:
      * @param output Output tensor [n_tokens, n_embd] (block result)
      */
     void execute_kda(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Qwen3.5 gated-delta-net (recurrent) block. RMS(attn_norm) →
+     *        fused attn_qkv + attn_gate + ssm_beta/ssm_alpha projections →
+     *        gate = softplus(alpha+dt_bias)·ssm_a (per v-head), beta =
+     *        sigmoid(ssm_beta) → causal depthwise conv over the fused
+     *        [Q|K|V] buffer (siLU, persistent tail) → L2-norm q/k per head →
+     *        per-v-head delta-rule recurrence (s *= exp(gate);
+     *        sk = sᵀk; d = (v−skᵀ)·β; s += k⊗d; o = sᵀ(q/√d)) →
+     *        rms_norm(o, ssm_norm)·silu(z) → W_out. Standard residual add.
+     *        Prefill is a sequential per-token scan (token t reads token t-1's
+     *        state), like execute_kda. Host recurrence on unified memory;
+     *        GEMMs on the backend.
+     *
+     * @param layer_idx Layer index (recurrent block)
+     * @param input Input tensor [n_tokens, n_embd]
+     * @param output Output tensor [n_tokens, n_embd] (block result)
+     */
+    void execute_qwen35_recr(int32_t layer_idx, const Tensor& input, Tensor& output);
 
    /**
     * @brief Inkling-2 (inkling2_loop) looped forward: prelude [loop_start..) →

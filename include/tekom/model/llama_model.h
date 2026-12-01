@@ -240,6 +240,17 @@ struct llama_model_meta {
     int32_t embedding_length_per_layer_input = 0;       // gemma4.embedding_length_per_layer_input (PLE)
     float rope_freq_base_swa = 0.0f;                    // gemma4.rope.freq_base_swa
     std::vector<int32_t> layer_ff;                      // gemma4.feed_forward_length (per-layer)
+    // Qwen3.5 (Track 3): GGUF qwen35.* keys. All defaults leave every other
+    // arch bit-identical. n_layer is trunk-only (block_count - nextn).
+    int32_t rope_dimension_count_qwen35 = 0;            // qwen35.rope.dimension_count (n_rot)
+    std::vector<int32_t> rope_sections;                 // qwen35.rope.dimension_sections (4)
+    int32_t full_attention_interval = 4;                // qwen35.full_attention_interval
+    int32_t key_length = 0;                             // qwen35.attention.key_length (full-attn width)
+    int32_t value_length = 0;                           // qwen35.attention.value_length
+    int32_t ssm_conv_k = 0;                             // qwen35.ssm.conv_kernel
+    int32_t ssm_state = 0;                              // qwen35.ssm.state_size (head dim)
+    int32_t ssm_time_step_rank = 0;                     // qwen35.ssm.time_step_rank (v-head count)
+    int32_t nextn_predict_layers = 0;                   // qwen35.nextn_predict_layers (MTP, out of scope)
     float rope_scaling_yarn_ext_factor = -1.0f;
     float rope_scaling_yarn_attn_factor = 1.0f;
     float rope_scaling_yarn_beta_fast = 32.0f;

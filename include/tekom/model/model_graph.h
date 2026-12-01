@@ -45,6 +45,11 @@ struct RopeSpec {
     double beta_fast = 32.0;
     double beta_slow = 1.0;
     int32_t orig_ctx = 0;      // context length the base frequencies target
+    // Qwen3.5 (IMROPE): rotate only the first n_rot dims with NeoX pairing
+    // (j, j + n_rot/2) instead of consecutive pairing over the full head_dim.
+    // n_rot <= 0 = rotate the whole head_dim (default, consecutive pairing).
+    int32_t n_rot = 0;
+    bool neox_pairs = false;
 };
 
 struct EmbedSpec {
@@ -86,7 +91,12 @@ struct AttentionSpec {
     //   Q/K/V, L2-normed q/k, a per-head d×d state run as a gated delta-rule
     //   recurrence (S = S·diag(exp g); S += k⊗(β·(v−Sᵀk)); o = Sᵀ·(q/√d)), then
     //   an o_norm·sigmoid(gate) output. No RoPE, no KV cache.
-    enum class Kind { Softmax, Shortconv, Mla, Ssm, LinearLa, Kda, Inkling } kind = Kind::Softmax;
+    // Qwen35Recr = Qwen3.5 gated delta net: causal depthwise conv over the fused
+    //   Q|K|V buffer, per-v-head scalar gate (softplus(alpha+dt)*ssm_a), L2-norm
+    //   on q/k, a per-v-head [d×d] state run as the gated delta-rule recurrence
+    //   (s *= exp g; sk = sᵀk; d = (v−sk)·β; s += k⊗d; o = sᵀ(q/√d)), then a
+    //   z-gated RMS-normed output. No RoPE, no KV cache.
+    enum class Kind { Softmax, Shortconv, Mla, Ssm, LinearLa, Kda, Inkling, Qwen35Recr } kind = Kind::Softmax;
     int32_t n_head = 0;
     int32_t n_head_kv = 0;
     int32_t head_dim = 0;  // Softmax/Shortconv: per-head dim. Mla: q/k width
@@ -136,6 +146,21 @@ struct AttentionSpec {
     bool full_attn = false;  // true = full-context layer (relative bias + per-head
                              // qk/rel clips + dynamic conv proj + QKV inp-norms);
                              // false = sliding-window layer (window = sliding_window)
+    // Qwen3.5 full-attention layers (kind == Softmax): a SINGLE fused
+    //   attn_q weight [n_embd, 2*head_dim*n_head] holds Q and the
+    //   sigmoid gate (per head: [Q(head_dim)|gate(head_dim)]). qkv_fused is
+    //   for GPT-2-style [Q|K|V] rows and does NOT apply. The gate is applied
+    //   to the attention output before the O projection (attn_out * sigmoid(gate)).
+    bool fused_q_gate = false;
+    // KV-cache slot for this layer (-1 = the layer carries no KV cache;
+    // recurrent layers, or any layer whose kind never touches the cache).
+    // Full-attention layers in hybrid stacks get a dense 0..N-1 slot index.
+    int32_t kv_slot = -1;
+    // Qwen3.5 recurrent layers (kind == Qwen35Recr), shape-derived by the builder:
+    int32_t recr_k_heads = 0;   // num_k_heads (ssm_group_count; 16 in Qwen3.5-4B)
+    int32_t recr_v_heads = 0;   // num_v_heads (ssm_time_step_rank; 32 in Qwen3.5-4B)
+    int32_t recr_head_dim = 0;  // per-head dim d (ssm_state_size; 128 in Qwen3.5-4B)
+    int32_t recr_conv_k = 0;    // causal conv kernel width (ssm_conv_kernel; 4)
 };
 
 struct FFNSpec {
@@ -205,6 +230,18 @@ struct Gemma4Spec {
     int32_t n_layer_kv_from_start = 0;    // first shared-KV layer (15 = n_layer - 20)
 };
 
+// Qwen3.5 arch-wide knobs (the per-layer attention/FFN knobs live in the
+// LayerSpec; these are shared across the whole stack). active=false for every
+// other arch. See llama_model_meta for the GGUF source of each field.
+struct Qwen35Spec {
+    bool active = false;
+    int32_t rope_dimension_count = 0;     // n_rot (rotated dims; 64 in Qwen3.5-4B)
+    std::vector<int32_t> rope_sections;   // [t, h, w, e] (4 sections; [11,11,10,0])
+    int32_t full_attention_interval = 4;  // every 4th layer is full attention
+    int32_t key_length = 0;               // full-attention head_dim (256)
+    int32_t value_length = 0;             // full-attention head_dim (256)
+};
+
 // Inkling-2 arch-wide knobs (the per-layer attention/FFN knobs live in the
 // LayerSpec; these are shared across the whole stack). active=false for every
 // other arch. See llama_model_meta for the GGUF source of each field.
@@ -241,6 +278,7 @@ struct ModelGraph {
     int32_t loop_factor = 1;        // >1 = stack repeated, weights shared (Dory)
     InklingSpec inkling;            // Inkling-2 arch-wide knobs (active only for INKLING2)
     Gemma4Spec gemma4;              // gemma4 arch-wide knobs (active only for GEMMA4)
+    Qwen35Spec qwen35;              // qwen3.5 arch-wide knobs (active only for QWEN35)
     // Naming axis: gguf tensor name -> executor weight name, applied by the
     // weight dispatcher after the ".weight" suffix strip. The builder fills
     // the arch's rules (base rule for every arch: tok_embeddings ->

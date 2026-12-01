@@ -533,6 +533,28 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
             meta_.layer_ff.assign(static_cast<size_t>(meta_.n_layer), meta_.n_ff);
         }
     }
+    // Qwen3.5 (Track 3). The trunk block count is block_count -
+    // nextn_predict_layers (the MTP block is detected but not run); like
+    // gemma4, every field reads the qwen35.* keys (with the arch-prefixed
+    // lookup already in place).
+    if (meta_.arch_id == llama_arch::QWEN35) {
+        meta_.nextn_predict_layers = get_int({"nextn_predict_layers"}, 0);
+        meta_.n_layer = std::max(0, meta_.n_layer - meta_.nextn_predict_layers);
+        meta_.rope_dimension_count_qwen35 = get_int({"rope.dimension_count"}, 0);
+        auto sections_raw = get_int_array({"rope.dimension_sections"});
+        // The reference reads 4 sections (temporal/height/width/extra), e.g.
+        // [11,11,10,0]; a short/absent array falls back to all-zeros.
+        meta_.rope_sections.assign(4, 0);
+        for (int32_t i = 0; i < 4 && i < static_cast<int32_t>(sections_raw.size()); ++i) {
+            meta_.rope_sections[static_cast<size_t>(i)] = sections_raw[static_cast<size_t>(i)];
+        }
+        meta_.full_attention_interval = get_int({"full_attention_interval"}, 4);
+        meta_.key_length = get_int({"attention.key_length"}, 0);
+        meta_.value_length = get_int({"attention.value_length"}, 0);
+        meta_.ssm_conv_k = get_int({"ssm.conv_kernel"}, 0);
+        meta_.ssm_state = get_int({"ssm.state_size"}, 0);
+        meta_.ssm_time_step_rank = get_int({"ssm.time_step_rank"}, 0);
+    }
     // Inkling-2 (inkling2_loop.*). Guarded by arch so other archs skip the
     // lookups; the defaults are the no-loop / no-knob values. loop.varying is a
     // GGUF bool serialized to "0"/"1", so it reads as an int.

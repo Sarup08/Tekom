@@ -842,9 +842,27 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
                 kv_head_dim = std::max(kv_head_dim, l.attn.head_dim);
             }
         }
+        // Qwen3.5 (Track 3): recurrent layers carry no KV cache — the full
+        // layers are sparse (every 4th) and get a dense 0..N-1 kv_slot, so
+        // the cache view holds one slot per full-attention layer. The cache
+        // is typed by the MAX head_dim across those layers.
+        int32_t kv_head_kv = graph.layers.empty() ? 0 : graph.layers[0].attn.n_head_kv;
+        if (graph.qwen35.active) {
+            kv_layers = 0;
+            kv_head_dim = 0;
+            kv_head_kv = 0;
+            for (const LayerSpec& l : graph.layers) {
+                if (l.attn.kind == AttentionSpec::Kind::Softmax &&
+                    l.attn.kv_slot >= 0) {
+                    kv_layers = std::max(kv_layers, l.attn.kv_slot + 1);
+                    kv_head_dim = std::max(kv_head_dim, l.attn.head_dim);
+                    kv_head_kv = std::max(kv_head_kv, l.attn.n_head_kv);
+                }
+            }
+        }
         kv_cache_ = std::make_unique<llama_kv_cache_view>(
             kv_layers,
-            graph.layers.empty() ? 0 : graph.layers[0].attn.n_head_kv,
+            kv_head_kv,
             kv_head_dim,
             ctx_size, 16, n_slots);
 

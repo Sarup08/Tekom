@@ -61,14 +61,11 @@ ModelGraph build_model_graph(const llama_model& model) {
     // then they get no positional embeddings instead of the sinusoids that
     // silently corrupted them (at position 0 the sinusoid is [0,1,0,1,...]).
     llama_arch arch = model.meta().arch_id;
-    // qwen3_5: arch values are detected and recorded (Track 3) but the builder
-    // branch is not yet implemented — fail loudly rather than build a generic
-    // llama graph that would silently drop MRoPE / recurrent layers.
-    if (arch == llama_arch::QWEN35) {
-        throw std::runtime_error(
-            "model graph builder: qwen35 builder is not implemented yet "
-            "(Track 3) — arch detected but not supported; do not run this model");
-    }
+    // qwen3_5 (Track 3): MRoPE (NeoX pairing over the first n_rot dims) +
+    // gated-delta-net recurrent layers + fused Q+gate full attention + dense
+    // SILU FFN. Per-layer routing by weight presence (ssm_conv1d -> recurrent,
+    // attn_q -> full attention), like the other hybrid archs.
+    const bool is_qwen35 = arch == llama_arch::QWEN35;
     const bool is_gpt2 = arch == llama_arch::GPT2;
     // BERT (M7 encoder track): BertModel = GPT-2-style stages (LayerNorm,
     // GELU, learned position table) but bidirectional attention, NO final
@@ -109,6 +106,17 @@ ModelGraph build_model_graph(const llama_model& model) {
         graph.gemma4.ple_dim = model.meta().embedding_length_per_layer_input;
         graph.gemma4.n_layer_kv_from_start =
             n_layer - model.meta().shared_kv_layers;
+    }
+    // Qwen3.5 (Track 3): no arch-wide scale knobs; the per-layer attention/FFN
+    // specs are filled in the loop below.
+    if (is_qwen35) {
+        const auto& meta = model.meta();
+        graph.qwen35.active = true;
+        graph.qwen35.rope_dimension_count = meta.rope_dimension_count_qwen35;
+        graph.qwen35.rope_sections = meta.rope_sections;
+        graph.qwen35.full_attention_interval = meta.full_attention_interval;
+        graph.qwen35.key_length = meta.key_length;
+        graph.qwen35.value_length = meta.value_length;
     }
     if (is_granite) {
         graph.embed.scale = model.meta().embedding_scale;
@@ -169,6 +177,9 @@ ModelGraph build_model_graph(const llama_model& model) {
         rope.orig_ctx = model.rope_orig_ctx();
     }
 
+    // Qwen3.5: full-attention layers get a dense 0..N-1 KV-cache slot
+    // (recurrent layers carry none) — one shared counter across the loop.
+    int32_t next_kv_slot = 0;
     for (int32_t i = 0; i < n_layer; ++i) {
         const std::string prefix = "blk." + std::to_string(i) + ".";
         LayerSpec& layer = graph.layers[static_cast<size_t>(i)];
@@ -267,6 +278,64 @@ ModelGraph build_model_graph(const llama_model& model) {
             }
             // GEGLU FFN (LLM_FFN_GELU + LLM_FFN_PAR: gelu(gate) ⊙ up).
             layer.ffn.act = FFNSpec::Act::GeGlu;
+        }
+
+        // Qwen3.5 (Track 3): per-layer routing by weight presence — a layer
+        // with ssm_conv1d is a gated delta-net recurrent layer; otherwise a
+        // full-attention layer. Full layers carry the fused Q+gate attn_q
+        // weight (per head: [Q(head_dim)|gate(head_dim)]), NeoX-paired MRoPE
+        // (first n_rot dims), QK RMS norms, and a dense SwiGLU FFN.
+        if (is_qwen35) {
+            const auto& meta = model.meta();
+            const bool recurrent = has_tensor(model, prefix + "ssm_conv1d");
+            // Every qwen3.5 layer has post_attention_norm loaded as the FFN
+            // stage norm (name_map below); no attn_post_norm on the attn side.
+            layer.attn.full_attn = !recurrent;
+            if (recurrent) {
+                layer.attn.kind = AttentionSpec::Kind::Qwen35Recr;
+                layer.attn.n_head = 0;
+                layer.attn.n_head_kv = 0;
+                layer.attn.head_dim = 0;
+                layer.attn.recr_k_heads = meta.ssm_group_count > 0
+                    ? meta.ssm_group_count : 1;
+                layer.attn.recr_v_heads = meta.ssm_time_step_rank;
+                layer.attn.recr_head_dim = meta.ssm_state;
+                layer.attn.recr_conv_k = meta.ssm_conv_k;
+                layer.rope.kind = RopeSpec::Kind::None;
+                layer.qk_norm.kind = NormKind::None;
+                layer.attn.gate = false;
+                layer.attn.qkv_fused = false;
+                layer.attn.fused_q_gate = false;
+                layer.attn.kv_slot = -1;  // no KV cache
+                layer.ffn.act = FFNSpec::Act::SwiGLU;
+            } else {
+                layer.attn.kind = AttentionSpec::Kind::Softmax;
+                layer.attn.fused_q_gate = true;
+                layer.attn.n_head = n_head;
+                layer.attn.n_head_kv = n_head_kv;
+                // Full-attention head_dim from metadata (attention.key_length),
+                // not the layer-0 O tensor (which is recurrent and has none).
+                layer.attn.head_dim = meta.key_length > 0 ? meta.key_length
+                                                          : head_dim;
+                layer.attn.causal = true;
+                layer.attn.scale = 0.0f;  // 1/sqrt(head_dim)
+                layer.attn.gate = false;  // gate comes from the fused attn_q
+                layer.attn.qkv_fused = false;
+                if (has_tensor(model, prefix + "attn_q_norm") &&
+                    has_tensor(model, prefix + "attn_k_norm")) {
+                    layer.qk_norm.kind = NormKind::RMS;
+                }
+                // MRoPE: NeoX pairing over the first n_rot dims (the text
+                // collapse of the reference's IMROPE); everything else
+                // untouched. Scaling defaults to standard.
+                layer.rope = rope;
+                layer.rope.n_rot = meta.rope_dimension_count_qwen35;
+                layer.rope.neox_pairs = true;
+                // KV slot: dense 0..N-1 across the full layers only, so the
+                // cache view holds one slot per full-attention layer.
+                layer.attn.kv_slot = next_kv_slot++;
+                layer.ffn.act = FFNSpec::Act::SwiGLU;
+            }
         }
 
         // GPT-2 stage specs (see the arch-gated block above). BERT reuses the
@@ -505,6 +574,13 @@ ModelGraph build_model_graph(const llama_model& model) {
     // and reads it under the ".bias" spelling.
     if (is_kimi_linear) {
         graph.name_map["ssm_dt.bias"] = "ssm_dt";
+    }
+
+    // qwen3.5: the pre-FFN norm is stored as post_attention_norm (the FFN
+    // stage norm loads it as ffn_norm), like gpt-oss. Attention biases keep
+    // the literal ".bias" name.
+    if (is_qwen35) {
+        graph.name_map["post_attention_norm"] = "ffn_norm";
     }
 
     // gemma4: per-block norm/scale/PLE tensors keep their GGUF spellings; add

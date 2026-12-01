@@ -434,9 +434,26 @@ void TransformerExecutor::init_kv_cache(int32_t ctx_size, const std::string& cac
             kv_head_dim = std::max(kv_head_dim, l.attn.head_dim);
         }
     }
+    // Qwen3.5 (Track 3): recurrent layers carry no KV cache — the full layers
+    // are sparse and get a dense 0..N-1 kv_slot; the cache holds one slot per
+    // full-attention layer, typed by the MAX head_dim across those layers.
+    int32_t kv_head_kv = graph_.layers.empty() ? 0 : graph_.layers[0].attn.n_head_kv;
+    if (graph_.qwen35.active) {
+        kv_layers = 0;
+        kv_head_dim = 0;
+        kv_head_kv = 0;
+        for (const LayerSpec& l : graph_.layers) {
+            if (l.attn.kind == AttentionSpec::Kind::Softmax &&
+                l.attn.kv_slot >= 0) {
+                kv_layers = std::max(kv_layers, l.attn.kv_slot + 1);
+                kv_head_dim = std::max(kv_head_dim, l.attn.head_dim);
+                kv_head_kv = std::max(kv_head_kv, l.attn.n_head_kv);
+            }
+        }
+    }
     kv_cache_owner_ = std::make_unique<llama_kv_cache_view>(
         kv_layers,
-        graph_.layers.empty() ? 0 : graph_.layers[0].attn.n_head_kv,
+        kv_head_kv,
         kv_head_dim,
         ctx_size, block_size_);
     kv_cache_owner_->set_cache_type(cache_type);
@@ -538,6 +555,8 @@ void TransformerExecutor::execute_layer(
             execute_linear_la(layer_idx, input, output);
         else if (attn_kind == AttentionSpec::Kind::Kda)
             execute_kda(layer_idx, input, output);
+        else if (attn_kind == AttentionSpec::Kind::Qwen35Recr)
+            execute_qwen35_recr(layer_idx, input, output);
         else
             execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
@@ -565,7 +584,8 @@ void TransformerExecutor::execute_layer(
               attn_kind == AttentionSpec::Kind::Shortconv ? "shortconv"
               : attn_kind == AttentionSpec::Kind::Mla ? "mla"
               : attn_kind == AttentionSpec::Kind::Ssm ? "ssm"
-               : attn_kind == AttentionSpec::Kind::Kda ? "kda" : "attn");
+               : attn_kind == AttentionSpec::Kind::Kda ? "kda"
+               : attn_kind == AttentionSpec::Kind::Qwen35Recr ? "qwen35recr" : "attn");
 }
 
 void TransformerExecutor::compute_gemma4_ple(const llama_batch& batch, const Tensor& embeddings) {
@@ -759,6 +779,8 @@ ExecutionPlan TransformerExecutor::build_gpu_layer_plan(
             execute_linear_la(layer_idx, input, output);
         else if (attn_kind == AttentionSpec::Kind::Kda)
             execute_kda(layer_idx, input, output);
+        else if (attn_kind == AttentionSpec::Kind::Qwen35Recr)
+            execute_qwen35_recr(layer_idx, input, output);
         else
             execute_attention(layer_idx, input, output);
         execute_ffn(layer_idx, output, output);
@@ -879,9 +901,11 @@ void TransformerExecutor::execute_attention(
         throw std::runtime_error("Invalid attention dims: n_kv_heads=" +
             std::to_string(n_kv_heads) + " head_dim=" + std::to_string(head_dim));
     }
-    // Fail loudly if the derived head_dim disagrees with the actual Q weight width
-    // (q_proj weight is [n_embd, n_heads*head_dim] innermost-first -> dims[1]=q_dim).
-    if (q_proj && q_proj->shape.dims.size() >= 2 && q_proj->shape.dims[1] != q_dim) {
+    // Qwen3.5 full-attention layers (fused_q_gate): attn_q is ONE weight
+    // [n_embd, 2*head_dim*n_head] holding per-head [Q(head_dim)|gate(head_dim)]
+    // — its width is 2*q_dim, not q_dim.
+    if (!layer.attn.fused_q_gate && q_proj &&
+        q_proj->shape.dims.size() >= 2 && q_proj->shape.dims[1] != q_dim) {
         throw std::runtime_error("Q projection width mismatch: weight=" +
             std::to_string(q_proj->shape.dims[1]) + " != n_heads*head_dim=" + std::to_string(q_dim));
     }
@@ -897,6 +921,16 @@ void TransformerExecutor::execute_attention(
     Tensor q_out = allocate_scratch({n_tokens, q_dim});
     Tensor k_out = allocate_scratch({n_tokens, kv_dim});
     Tensor v_out = allocate_scratch({n_tokens, kv_dim});
+    // Qwen3.5 fused Q+gate: the fused attn_q weight yields a per-head
+    // [Q(head_dim)|gate(head_dim)] block; the Q part lands in q_out and the
+    // gate part in gate_out (applied to the attention output at step 6.5).
+    const bool fused_qg = layer.attn.fused_q_gate;
+    Tensor gate_out;
+    float* gate_ptr = nullptr;
+    if (fused_qg) {
+        gate_out = allocate_scratch({n_tokens, q_dim});
+        gate_ptr = static_cast<float*>(gate_out.data_ptr());
+    }
 
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
     float* q_ptr = static_cast<float*>(q_out.data_ptr());
@@ -970,12 +1004,43 @@ void TransformerExecutor::execute_attention(
         // (no host read of an in-scope output in between), so they share one
         // device sync — no-op on backends without scope batching.
         backend_->begin_gpu_scope();
-        for (const QkvProj& p : projs) {
-            int64_t out_dim = (p.name == std::string("attn_q")) ? q_dim : kv_dim;
-            weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
-                                              n_tokens, n_embd, out_dim);
+        if (fused_qg) {
+            // Qwen3.5: one fused attn_q weight [n_embd, 2*q_dim] with per-head
+            // [Q(head_dim)|gate(head_dim)] blocks. Project the full width,
+            // then split into q_out + gate_out (the gate is consumed at step
+            // 6.5, well after this scope).
+            const int64_t qg_dim = 2 * q_dim;
+            Tensor qg = allocate_scratch({n_tokens, qg_dim});
+            float* qg_ptr = static_cast<float*>(qg.data_ptr());
+            weight_dispatcher_->dispatch_gemm(prefix + "attn_q", normed_ptr, qg_ptr,
+                                              n_tokens, n_embd, qg_dim);
+            // K/V projections share the scope (no host read in between).
+            for (const QkvProj& p : projs) {
+                if (p.name == std::string("attn_q")) continue;
+                weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
+                                                  n_tokens, n_embd, kv_dim);
+            }
+            backend_->end_gpu_scope();
+            for (int64_t t = 0; t < n_tokens; ++t) {
+                const float* row = qg_ptr + t * qg_dim;
+                float* q_row = q_ptr + t * q_dim;
+                float* gate_row = gate_ptr + t * q_dim;
+                for (int64_t h = 0; h < n_heads; ++h) {
+                    const float* head = row + (h * 2 * head_dim);
+                    std::memcpy(q_row + h * head_dim, head,
+                                static_cast<size_t>(head_dim) * sizeof(float));
+                    std::memcpy(gate_row + h * head_dim, head + head_dim,
+                                static_cast<size_t>(head_dim) * sizeof(float));
+                }
+            }
+        } else {
+            for (const QkvProj& p : projs) {
+                int64_t out_dim = (p.name == std::string("attn_q")) ? q_dim : kv_dim;
+                weight_dispatcher_->dispatch_gemm(prefix + p.name, normed_ptr, p.out,
+                                                  n_tokens, n_embd, out_dim);
+            }
+            backend_->end_gpu_scope();
         }
-        backend_->end_gpu_scope();
         // BERT (M7): the split Q/K/V projections carry biases (attn_q.bias
         // etc.) — the fused GPT-2 path above handles its own. Host add, same
         // pattern; null for every bias-less arch.
@@ -1045,6 +1110,7 @@ void TransformerExecutor::execute_attention(
     const std::vector<int32_t>& positions = current_positions_;
     if (layer.proportional_rope ||
         layer.rope.kind == RopeSpec::Kind::None ||
+        layer.rope.n_rot > 0 ||
         !backend_->capabilities().yarn_rope) {
         apply_rope(q_attn, k_attn, positions, n_tokens, layer);
     } else {
@@ -1132,19 +1198,28 @@ void TransformerExecutor::execute_attention(
     // Reference: llama.cpp gated-attention archs (muse-spark, qwen35 dense
     // blocks) — the gate is a linear projection of the attention INPUT, not of
     // the attention output. No-op for archs without an attn_gate weight.
-    if (layer.attn.gate) {
+    //
+    // Qwen3.5 full layers (fused_q_gate): the gate comes from the fused attn_q
+    // projection (already split into gate_out at step 1) — per-head
+    // [Q(head_dim)|gate(head_dim)] blocks. Same elementwise rule.
+    if (fused_qg) {
+        float* attn_out = static_cast<float*>(attn_output.data_ptr());
+        for (int64_t i = 0; i < n_tokens * q_dim; ++i) {
+            attn_out[i] *= 1.0f / (1.0f + std::exp(-gate_ptr[i]));
+        }
+    } else if (layer.attn.gate) {
         const auto* gate_w = weight_dispatcher_->get_weight(prefix + "attn_gate");
         if (!gate_w) {
             throw std::runtime_error("attn_gate weight not loaded for layer " +
                 std::to_string(layer_idx));
         }
-        Tensor gate_out = allocate_scratch({n_tokens, q_dim});
-        float* gate_ptr = static_cast<float*>(gate_out.data_ptr());
-        weight_dispatcher_->dispatch_gemm(prefix + "attn_gate", normed_ptr, gate_ptr,
+        Tensor gate_out = allocate_scratch({n_tokens, q_dim});  // shadows the split buffer (unused here)
+        float* gate_ptr2 = static_cast<float*>(gate_out.data_ptr());
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_gate", normed_ptr, gate_ptr2,
                                           n_tokens, n_embd, q_dim);
         float* attn_out = static_cast<float*>(attn_output.data_ptr());
         for (int64_t i = 0; i < n_tokens * q_dim; ++i) {
-            attn_out[i] *= 1.0f / (1.0f + std::exp(-gate_ptr[i]));
+            attn_out[i] *= 1.0f / (1.0f + std::exp(-gate_ptr2[i]));
         }
     }
     // Step 7: Output projection — attn_output weight maps q_dim -> n_embd.
@@ -1253,6 +1328,14 @@ void TransformerExecutor::run_flash_with_cache(
     // layer. Only owning layers (0..n_layer_kv_from_start-1) store KV.
     int32_t cache_layer = layer_idx;
     bool store_kv = true;
+    if (graph_.qwen35.active) {
+        // Qwen3.5: full-attention layers get a dense 0..N-1 KV slot via the builder.
+        cache_layer = layer_spec(layer_idx).attn.kv_slot;
+        if (cache_layer < 0) {
+            throw std::runtime_error("qwen35 full-attention layer " +
+                std::to_string(layer_idx) + " has no kv_slot");
+        }
+    }
     if (graph_.gemma4.active && graph_.gemma4.n_layer_kv_from_start > 0 &&
         layer_idx >= graph_.gemma4.n_layer_kv_from_start) {
         store_kv = false;
@@ -3614,6 +3697,286 @@ void TransformerExecutor::execute_kda(
     LOG_DEBUG("Kda layer %d complete", layer_idx);
 }
 
+void TransformerExecutor::execute_qwen35_recr(
+    int32_t layer_idx,
+    const Tensor& input,
+    Tensor& output)
+{
+    LOG_DEBUG("Qwen35Recr layer %d start", layer_idx);
+    std::string prefix = layer_weight_prefix(layer_idx);
+    const AttentionSpec& spec = layer_spec(layer_idx).attn;
+
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t n_k_heads = spec.recr_k_heads;    // ssm_group_count (16)
+    const int64_t n_v_heads = spec.recr_v_heads;   // ssm_time_step_rank (32)
+    const int64_t hd = spec.recr_head_dim;          // ssm_state_size (128)
+    const int64_t conv_k = spec.recr_conv_k;        // ssm_conv_kernel (4)
+    if (n_k_heads <= 0 || n_v_heads <= 0 || hd <= 0 || conv_k <= 1) {
+        throw std::runtime_error("Qwen35Recr layer " + std::to_string(layer_idx) +
+            " has invalid dims (k_heads/v_heads/head_dim/conv_k = " +
+            std::to_string(n_k_heads) + "/" + std::to_string(n_v_heads) + "/" +
+            std::to_string(hd) + "/" + std::to_string(conv_k) + ")");
+    }
+    const int64_t key_dim = n_k_heads * hd;         // 2048
+    const int64_t value_dim = n_v_heads * hd;       // 4096
+    const int64_t conv_channels = key_dim * 2 + value_dim;  // 8192
+    const int64_t n_tokens = input.shape().dims[0];
+    const float eps = graph_.norm_eps;
+
+    const auto* attn_norm = weight_dispatcher_->get_weight(prefix + "attn_norm");
+    const auto* wqkv = weight_dispatcher_->get_weight(prefix + "attn_qkv");
+    const auto* wz = weight_dispatcher_->get_weight(prefix + "attn_gate");
+    const auto* wbeta = weight_dispatcher_->get_weight(prefix + "ssm_beta");
+    const auto* walpha = weight_dispatcher_->get_weight(prefix + "ssm_alpha");
+    const auto* wconv = weight_dispatcher_->get_weight(prefix + "ssm_conv1d");
+    const auto* wdt = weight_dispatcher_->get_weight(prefix + "ssm_dt.bias");
+    const auto* wa = weight_dispatcher_->get_weight(prefix + "ssm_a");
+    const auto* wonrm = weight_dispatcher_->get_weight(prefix + "ssm_norm");
+    const auto* wo = weight_dispatcher_->get_weight(prefix + "ssm_out");
+    if (!attn_norm || !wqkv || !wz || !wbeta || !walpha || !wconv || !wdt || !wa ||
+        !wonrm || !wo) {
+        throw std::runtime_error("Qwen35Recr weights not loaded for layer " +
+            std::to_string(layer_idx));
+    }
+    auto require_fp32 = [](const char* nm, const QuantizedWeight* w) {
+        if (w->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error(std::string(nm) +
+                " has no FP32 view (quantized qwen3.5 conv/norm weights are not supported)");
+        }
+    };
+    require_fp32("ssm_conv1d", wconv);
+    require_fp32("ssm_dt.bias", wdt);
+    require_fp32("ssm_a", wa);
+    require_fp32("ssm_norm", wonrm);
+
+    // Persistent per-layer state (delta-rule S_h + conv tail), reset on a
+    // batch that starts at position 0 (new sequence).
+    if (static_cast<int32_t>(qwen35_states_.size()) < static_cast<int32_t>(n_layers()))
+        qwen35_states_.resize(static_cast<size_t>(n_layers()));
+    if (static_cast<int32_t>(qwen35_conv_tails_.size()) < static_cast<int32_t>(n_layers()))
+        qwen35_conv_tails_.resize(static_cast<size_t>(n_layers()));
+    std::vector<float>& S = qwen35_states_[static_cast<size_t>(layer_idx)];
+    std::vector<float>& tails = qwen35_conv_tails_[static_cast<size_t>(layer_idx)];
+    const size_t s_sz = static_cast<size_t>(n_v_heads) * static_cast<size_t>(hd) *
+                        static_cast<size_t>(hd);
+    if (S.empty()) S.assign(s_sz, 0.0f);
+    const size_t tail_sz = static_cast<size_t>(conv_k - 1) * static_cast<size_t>(conv_channels);
+    if (tails.empty()) tails.assign(tail_sz, 0.0f);
+    const std::vector<int32_t>& positions = current_positions_;
+    int32_t min_pos = positions.empty() ? 0 : positions[0];
+    for (int32_t p : positions) min_pos = std::min(min_pos, p);
+    if (min_pos == 0) {
+        std::fill(S.begin(), S.end(), 0.0f);
+        std::fill(tails.begin(), tails.end(), 0.0f);
+    }
+
+    // 1. Stage norm (attn_norm).
+    const float* input_ptr = static_cast<const float*>(input.data_ptr());
+    Tensor normed = allocate_scratch({n_tokens, n_embd});
+    float* normed_ptr = static_cast<float*>(normed.data_ptr());
+    apply_stage_norm(layer_spec(layer_idx).pre_norm, input_ptr,
+                     static_cast<const float*>(attn_norm->gpu_tensor.data_ptr()),
+                     nullptr, normed_ptr, n_tokens, n_embd);
+
+    // 2. Projections (all on the normed input).
+    Tensor qkv_pre = allocate_scratch({n_tokens, conv_channels});
+    Tensor z_buf = allocate_scratch({n_tokens, value_dim});
+    Tensor beta_raw = allocate_scratch({n_tokens, n_v_heads});
+    Tensor alpha_raw = allocate_scratch({n_tokens, n_v_heads});
+    float* qkv_ptr = static_cast<float*>(qkv_pre.data_ptr());
+    float* z_ptr = static_cast<float*>(z_buf.data_ptr());
+    float* beta_ptr = static_cast<float*>(beta_raw.data_ptr());
+    float* alpha_ptr = static_cast<float*>(alpha_raw.data_ptr());
+    {
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_qkv", normed_ptr, qkv_ptr,
+            n_tokens, n_embd, conv_channels);
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_gate", normed_ptr, z_ptr,
+            n_tokens, n_embd, value_dim);
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_beta", normed_ptr, beta_ptr,
+            n_tokens, n_embd, n_v_heads);
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_alpha", normed_ptr, alpha_ptr,
+            n_tokens, n_embd, n_v_heads);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+    }
+
+    // 3. gate = softplus(alpha + dt_bias) * ssm_a (per v-head scalar);
+    //    beta = sigmoid(raw). Host read of the (already dequantized) alpha/beta
+    //    rows on the freshly-synced output is safe.
+    const float* A_w = static_cast<const float*>(wa->gpu_tensor.data_ptr());
+    const float* dtb = static_cast<const float*>(wdt->gpu_tensor.data_ptr());
+    auto softplus = [](float x) { return x > 20.0f ? x : std::log1pf(std::expf(x)); };
+    auto sigmoid = [](float x) { return 1.0f / (1.0f + std::expf(-x)); };
+    std::vector<float> gates_tok(static_cast<size_t>(n_tokens) * static_cast<size_t>(n_v_heads));
+    std::vector<float> betas_tok(static_cast<size_t>(n_tokens) * static_cast<size_t>(n_v_heads));
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t h = 0; h < n_v_heads; ++h) {
+            const float g = A_w[h] * softplus(alpha_ptr[t * n_v_heads + h] + dtb[h]);
+            const float b = sigmoid(beta_ptr[t * n_v_heads + h]);
+            gates_tok[t * n_v_heads + h] = g;
+            betas_tok[t * n_v_heads + h] = b;
+        }
+    }
+
+    // 4. Causal depthwise conv1d over the fused [Q|K|V] buffer + siLU.
+    //    conv kernel is [conv_k, 1, conv_channels] innermost-first: tap j,
+    //    channel c at conv_w[j + c * conv_k].
+    const float* conv_w = static_cast<const float*>(wconv->gpu_tensor.data_ptr());
+    const int64_t pre_conv = conv_channels;
+    Tensor qconv = allocate_scratch({n_tokens * key_dim});
+    Tensor kconv = allocate_scratch({n_tokens * key_dim});
+    Tensor vconv = allocate_scratch({n_tokens * value_dim});
+    float* qconv_ptr = static_cast<float*>(qconv.data_ptr());
+    float* kconv_ptr = static_cast<float*>(kconv.data_ptr());
+    float* vconv_ptr = static_cast<float*>(vconv.data_ptr());
+    float* tail = tails.data();
+    const auto silu = [](float x) { return x / (1.0f + std::expf(-x)); };
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* pre = qkv_ptr + t * pre_conv;
+        // conv → per-channel accumulator, silu → split into q/k/v
+        // (q: channels [0, key_dim), k: [key_dim, 2*key_dim), v: [2*key_dim, conv_channels))
+        float* q_dst = qconv_ptr + t * key_dim;
+        float* k_dst = kconv_ptr + t * key_dim;
+        float* v_dst = vconv_ptr + t * value_dim;
+        for (int64_t c = 0; c < conv_channels; ++c) {
+            float acc = 0.0f;
+            for (int64_t j = 0; j < conv_k; ++j) {
+                const float rowj = (j < conv_k - 1) ? tail[j * pre_conv + c] : pre[c];
+                acc += conv_w[j + c * conv_k] * rowj;
+            }
+            acc = silu(acc);
+            // split
+            if (c < key_dim) q_dst[c] = acc;
+            else if (c < 2 * key_dim) k_dst[c - key_dim] = acc;
+            else v_dst[c - 2 * key_dim] = acc;
+        }
+        // push the pre-conv row into the tail (oldest first): shift the oldest
+        // (conv_k - 2) rows, then append the current row at the last slot.
+        for (int64_t j = 0; j < conv_k - 2; ++j) {
+            for (int64_t c = 0; c < conv_channels; ++c)
+                tail[j * pre_conv + c] = tail[(j + 1) * pre_conv + c];
+        }
+        for (int64_t c = 0; c < conv_channels; ++c)
+            tail[(conv_k - 2) * pre_conv + c] = pre[c];
+    }
+
+    // 5. Per (token, v-head): L2-norm q/k (over the head dim), the 1/sqrt(hd)
+    //    query scale folded into the recurrence (q = l2n(x)/sqrt(hd)), then the
+    //    gated delta-rule scan.
+    // L2-norm each head row (q over key_dim → k_heads, k over key_dim → k_heads).
+    // The reference's build_gdn_l2_norm is x / sqrt(Σx² + eps) (the 1/sqrt(n)
+    // scale from rms_norm(x, eps/n)·1/sqrt(n) cancels).
+    auto l2_norm_rows = [eps, hd](float* buf, int64_t n_heads, int64_t n_tokens) {
+        for (int64_t r = 0; r < n_tokens * n_heads; ++r) {
+            float* row = buf + r * hd;
+            double s = 0.0;
+            for (int64_t i = 0; i < hd; ++i)
+                s += static_cast<double>(row[i]) * static_cast<double>(row[i]);
+            const float norm = std::sqrt(static_cast<float>(s) + eps);
+            for (int64_t i = 0; i < hd; ++i) row[i] /= norm;
+        }
+    };
+    l2_norm_rows(qconv_ptr, n_k_heads, n_tokens);
+    l2_norm_rows(kconv_ptr, n_k_heads, n_tokens);
+
+    const float q_scale = 1.0f / std::sqrt(static_cast<float>(hd));
+    // The attention-side result [n_tokens, value_dim] lives in a scratch —
+    // the output buffer is [n_tokens, n_embd] and only ever holds the final
+    // post-O-projection residual.
+    Tensor attn_out = allocate_scratch({n_tokens, value_dim});
+    float* out_ptr = static_cast<float*>(attn_out.data_ptr());
+
+    // per-head scratch (q/k repeated from k-heads to v-heads)
+    std::vector<float> q_tmp(static_cast<size_t>(hd));
+    std::vector<float> k_tmp(static_cast<size_t>(hd));
+    std::vector<double> sk_acc(static_cast<size_t>(hd));
+    const int64_t k_rep_mult = n_v_heads / n_k_heads;
+
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const float* q_t = qconv_ptr + t * key_dim;
+        const float* k_t = kconv_ptr + t * key_dim;
+        const float* v_t = vconv_ptr + t * value_dim;
+        float* orow = out_ptr + t * value_dim;
+        const float* beta_t = betas_tok.data() + t * n_v_heads;
+        const float* gate_t = gates_tok.data() + t * n_v_heads;
+
+        for (int64_t h = 0; h < n_v_heads; ++h) {
+            // repeat the k-head (q/k: 16 k-heads -> 32 v-heads; head 2i and 2i+1 share)
+            const int64_t k_head = h / k_rep_mult;
+            float* q_tmp_ptr = q_tmp.data();
+            float* k_tmp_ptr = k_tmp.data();
+            for (int64_t i = 0; i < hd; ++i) {
+                q_tmp_ptr[i] = q_t[k_head * hd + i] * q_scale;
+                k_tmp_ptr[i] = k_t[k_head * hd + i];
+            }
+            const float b = beta_t[h];
+            const float g = gate_t[h];
+            const float decay = std::exp(g);
+            float* S_h = S.data() + static_cast<size_t>(h) * hd * hd;
+            // exp decay
+            for (int64_t i = 0; i < hd; ++i)
+                for (int64_t j = 0; j < hd; ++j)
+                    S_h[i * hd + j] *= decay;
+            // sk = s^T k  (sk[j] = sum_i s[i,j] k[i])
+            for (int64_t j = 0; j < hd; ++j) {
+                double acc = 0.0;
+                for (int64_t i = 0; i < hd; ++i)
+                    acc += static_cast<double>(S_h[i * hd + j]) * static_cast<double>(k_tmp_ptr[i]);
+                sk_acc[j] = acc;
+            }
+            // d = (v - sk) * beta
+            for (int64_t j = 0; j < hd; ++j) {
+                const float v_j = v_t[h * hd + j];
+                const float d_j = (v_j - static_cast<float>(sk_acc[j])) * b;
+                for (int64_t i = 0; i < hd; ++i)
+                    S_h[i * hd + j] += k_tmp_ptr[i] * d_j;
+            }
+            // o = s^T q  (o[j] = sum_i s[i,j] q[i])
+            for (int64_t j = 0; j < hd; ++j) {
+                double acc = 0.0;
+                for (int64_t i = 0; i < hd; ++i)
+                    acc += static_cast<double>(S_h[i * hd + j]) * static_cast<double>(q_tmp_ptr[i]);
+                orow[h * hd + j] = static_cast<float>(acc);
+            }
+        }
+
+        // z-gated output: rms_norm(o, ssm_norm) * silu(z).
+        const float* onrm = static_cast<const float*>(wonrm->gpu_tensor.data_ptr());
+        const float* z_t = z_ptr + t * value_dim;
+        for (int64_t h = 0; h < n_v_heads; ++h) {
+            double ss = 0.0;
+            for (int64_t i = 0; i < hd; ++i) {
+                const float o = orow[h * hd + i];
+                ss += static_cast<double>(o) * static_cast<double>(o);
+            }
+            const float rms = 1.0f / std::sqrt(static_cast<float>(ss / static_cast<double>(hd)) + eps);
+            for (int64_t i = 0; i < hd; ++i) {
+                const float o = orow[h * hd + i] * rms * onrm[i];
+                const float z = z_t[h * hd + i];
+                orow[h * hd + i] = o * (z / (1.0f + std::expf(-z)));
+            }
+        }
+    }
+
+    // 6. O projection + standard residual add.
+    Tensor outp = allocate_scratch({n_tokens, n_embd});
+    float* op = static_cast<float*>(outp.data_ptr());
+    float* output_ptr = static_cast<float*>(output.data_ptr());
+    {
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "ssm_out", out_ptr, op,
+            n_tokens, value_dim, n_embd);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+    }
+    const float* input_ptr2 = static_cast<const float*>(input.data_ptr());
+    for (int64_t i = 0; i < n_tokens * n_embd; ++i)
+        output_ptr[i] = op[i] + input_ptr2[i];
+
+    LOG_DEBUG("Qwen35Recr layer %d complete", layer_idx);
+}
+
 void TransformerExecutor::apply_qk_norm(int32_t layer_idx, Tensor& q, Tensor& k, int64_t n_tokens) {
     std::string prefix = layer_weight_prefix(layer_idx);
     const auto* q_norm = weight_dispatcher_->get_weight(prefix + "attn_q_norm");
@@ -3895,6 +4258,61 @@ void TransformerExecutor::apply_rope(
             std::to_string(k_expected) + " got " + std::to_string(k_actual));
     }
 
+    float* q_data = static_cast<float*>(q.data_ptr());
+    float* k_data = static_cast<float*>(k.data_ptr());
+
+    // Qwen3.5 (IMROPE): rotate only the first rope.n_rot dims with NeoX pairing
+    // (pair j = dims (j, j + n_rot/2)), angle = pos * base^(-2j/n_rot). The text
+    // collapse of the reference's IMROPE — t/h/w all use the shared position and
+    // the e section is absent (sections[3] == 0), so the interleaved sections
+    // reduce to standard NeoX rotation. The remaining head_dim dims are untouched.
+    if (layer.rope.n_rot > 0 && layer.rope.neox_pairs) {
+        const int64_t n_rot = layer.rope.n_rot;
+        if (n_rot % 2 != 0 || n_rot > head_dim) {
+            throw std::runtime_error("apply_rope: n_rot must be even and <= head_dim");
+        }
+        std::vector<float> freqs(static_cast<size_t>(n_rot / 2), 0.0f);
+        for (int64_t d = 0; d < n_rot / 2; ++d) {
+            freqs[static_cast<size_t>(d)] = std::pow(layer.rope.base,
+                                                     -2.0f * static_cast<float>(d) /
+                                                         static_cast<float>(n_rot)) *
+                                                 layer.rope.scale;
+        }
+        // The magnitude scale is the YaRN mscale when YaRN is in play (the
+        // standard path multiplies cos/sin by mscale; qwen3.5 uses standard).
+        float mscale = 1.0f;
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            const float pos = static_cast<float>(positions[static_cast<size_t>(t)]);
+            // Q heads
+            for (int64_t h = 0; h < n_heads_q; ++h) {
+                float* q_head = q_data + (t * n_heads_q + h) * head_dim;
+                for (int64_t d = 0; d < n_rot / 2; ++d) {
+                    const float angle = pos * freqs[static_cast<size_t>(d)];
+                    const float cos_val = std::cos(angle) * mscale;
+                    const float sin_val = std::sin(angle) * mscale;
+                    float q0 = q_head[d];
+                    float q1 = q_head[d + n_rot / 2];
+                    q_head[d] = q0 * cos_val - q1 * sin_val;
+                    q_head[d + n_rot / 2] = q1 * cos_val + q0 * sin_val;
+                }
+            }
+            // K heads
+            for (int64_t h = 0; h < n_heads_k; ++h) {
+                float* k_head = k_data + (t * n_heads_k + h) * head_dim;
+                for (int64_t d = 0; d < n_rot / 2; ++d) {
+                    const float angle = pos * freqs[static_cast<size_t>(d)];
+                    const float cos_val = std::cos(angle) * mscale;
+                    const float sin_val = std::sin(angle) * mscale;
+                    float k0 = k_head[d];
+                    float k1 = k_head[d + n_rot / 2];
+                    k_head[d] = k0 * cos_val - k1 * sin_val;
+                    k_head[d + n_rot / 2] = k1 * cos_val + k0 * sin_val;
+                }
+            }
+        }
+        return;
+    }
+
     // Q and K are in attention layout: [n_tokens, n_heads, head_dim]
     // RoPE uses the convention llama.cpp applies to LLM_ARCH_LLAMA and
     // LLM_ARCH_MINICPM ("normal RoPE, operating on pairs of consecutive
@@ -3905,8 +4323,6 @@ void TransformerExecutor::apply_rope(
     // multi-key score is corrupted (on MiniCPM5-1B " Paris" dropped to
     // rank ~28k). Consecutive pairing matches llama.cpp v0.4.1 top-20
     // logprobs on all 5 prefill rows within 0.003 (verified 2026-11-02).
-    float* q_data = static_cast<float*>(q.data_ptr());
-    float* k_data = static_cast<float*>(k.data_ptr());
 
     // Per-pair frequency table + magnitude scale (standard / NTK / YaRN —
     // see build_rope_freqs). Host fallback for backends that don't
