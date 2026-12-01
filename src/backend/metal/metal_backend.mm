@@ -8,13 +8,14 @@
 #include <iostream>
 #include <map>
 #include <mutex>
+#include <cstdlib>
+#include <cmath>
+#include <cstring>
 #include <string>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include <cmath>
-#include <cstring>
 
 namespace tekom {
 
@@ -2962,6 +2963,18 @@ public:
     explicit MetalMemoryAllocator(id<MTLDevice> device)
         : device_(device)
     {
+        // Optional lifetime cap on allocated bytes (env override, bytes) — the
+        // watcher kills the process on system pressure, but this gives the
+        // allocator itself a clean failure mode. Never set: unlimited.
+        const char* env = std::getenv("TEKOM_METAL_MAX_ALLOC");
+        if (env && *env) {
+            try {
+                max_alloc_bytes_ = std::stoull(env);
+            } catch (...) {
+                std::cerr << "[MetalMemoryAllocator] ignoring malformed TEKOM_METAL_MAX_ALLOC: "
+                          << env << std::endl;
+            }
+        }
     }
 
     ~MetalMemoryAllocator() override = default;
@@ -2986,11 +2999,18 @@ public:
                 }
             }
             if (!buffer) {
+                if (max_alloc_bytes_ != 0 && live_bytes_ + size_bytes > max_alloc_bytes_) {
+                    std::cerr << "[MetalMemoryAllocator] max allocation reached: "
+                              << live_bytes_ << " + " << size_bytes
+                              << " > " << max_alloc_bytes_ << " bytes" << std::endl;
+                    throw std::bad_alloc();
+                }
                 buffer = [device_ newBufferWithLength:size_bytes
                                              options:MTLResourceStorageModeShared];
                 if (!buffer) {
                     throw std::bad_alloc();
                 }
+                live_bytes_ += size_bytes;
                 ptr = [buffer contents];
             }
             // A pooled buffer holds its previous user's bytes, but a fresh
@@ -3040,6 +3060,8 @@ private:
     id<MTLDevice> device_;
     std::mutex mutex_;
     std::map<void*, id<MTLBuffer>> buffers_;
+    size_t max_alloc_bytes_ = 0;  // 0 = unlimited
+    size_t live_bytes_ = 0;       // total bytes ever allocated (pool retained)
     // Free-list pool keyed by byte length: a released buffer is kept here (not
     // released) so the next same-size allocate reuses the same MTLBuffer. Each
     // GPU-touched MTLBuffer otherwise leaves an unreclaimable driver graphics

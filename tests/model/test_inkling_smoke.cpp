@@ -184,6 +184,13 @@ BackendRun run_backend(IBackend* backend, IMemoryAllocator* backend_alloc,
 
     TransformerExecutor executor(graph, kCtxSize, kv->block_size(), backend, allocator);
     executor.load_weights(*model);
+    // A5: weights are now resident on the device — the WeightDispatcher owns
+    // its copies (device buffers + the shared dequant scratch). Release the
+    // host-side tensor data (quantized raw_data + FP32 weight_data_) so the
+    // host copy is not a second full copy next to the device upload. meta_
+    // (dims/vocab) and the tokenizer are untouched, so the prefill/decode below
+    // still work.
+    model->free();
     executor.attach_kv_cache(kv.get());
 
     const ITokenizer* tok = model->tokenizer();
