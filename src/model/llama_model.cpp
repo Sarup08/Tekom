@@ -10,10 +10,17 @@
 #include <algorithm>
 #include <cstring>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <stdexcept>
 
 namespace tekom {
+
+
+static bool is_zero_copy_enabled() {
+    const char* env = std::getenv("TEKOM_ZERO_COPY_WEIGHTS");
+    return env != nullptr && (std::strcmp(env, "1") == 0 || std::strcmp(env, "true") == 0);
+}
 
 llama_model::llama_model(const llama_model_config& config)
     : config_(config) {
@@ -108,8 +115,12 @@ void llama_model::parse_gguf() {
     }
     extract_metadata(gguf_meta);
 
-    // Parse full GGUF for tensor data (all shards merged, file order kept)
-    auto ir_graph = GgufParser::parse_shards(config_.model_path);
+    // Parse full GGUF for tensor data (all shards merged, file order kept).
+    // Opt-in zero-copy path: keep the mmap alive and borrow the raw bytes
+    // instead of copying them into host RAM (memory-constrained machines).
+    // Default (unset) is the eager path, byte-identical.
+    const bool zero_copy = config_.zero_copy || is_zero_copy_enabled();
+    auto ir_graph = GgufParser::parse_shards(config_.model_path, zero_copy);
     for (auto& layer : ir_graph.layers) {
         llama_tensor_info info;
         info.name = layer.name;
@@ -714,7 +725,7 @@ void llama_model::release_tensor(const std::string& name) {
     }
     auto info = tensor_infos_.find(name);
     if (info != tensor_infos_.end()) {
-        std::vector<uint8_t>().swap(info->second.raw_data);
+        info->second.raw_data.clear();
     }
 }
 

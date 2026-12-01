@@ -20,6 +20,7 @@ enum {
     OPT_MIN_P,
     OPT_REPEAT_PEN,
     OPT_TURBO_QUANT,
+    OPT_ZERO_COPY,
 };
 
 void sigint_handler(int /*sig*/) {
@@ -50,6 +51,8 @@ void print_usage(const char* prog) {
               << "                            'turbo' = TurboQuant codebook KV (~3 bits/elem; needs power-of-two head_dim)\n"
               << "      --turbo-quant <t>     KV quant used during prefill: bf16, fp16, f16, int8, int4 (default: f32 = full precision)\n"
               << "      --no-mmap             Do not memory-map model file\n"
+              << "      --zero-copy          Borrow raw weights from a live mmap (no host copy; opt-in).\n"
+              << "                            Env var TEKOM_ZERO_COPY_WEIGHTS=1 also enables it.\n"
               << "      --mlock               Lock model in RAM, preventing OS swapping\n"
               << "\n"
               << "Server Network & Security:\n"
@@ -114,6 +117,7 @@ int main(int argc, char* argv[]) {
         {"kv-cache-type",      required_argument, 0, 'k'},
         {"turbo-quant",        required_argument, 0, OPT_TURBO_QUANT},
         {"no-mmap",            no_argument,       0, 'N'},
+        {"zero-copy",           no_argument,       0, OPT_ZERO_COPY},
         {"mlock",              no_argument,       0, OPT_MLOCK},
         {"api-key",            required_argument, 0, 'A'},
         {"path",               required_argument, 0, 'W'},
@@ -192,6 +196,9 @@ int main(int argc, char* argv[]) {
                 break;
             case 'N':
                 config.no_mmap = true;
+                break;
+            case OPT_ZERO_COPY:
+                config.zero_copy = true;
                 break;
             case OPT_MLOCK:
                 config.mlock = true;

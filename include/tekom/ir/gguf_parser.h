@@ -4,6 +4,7 @@
 #include <memory>
 #include <map>
 #include "tekom/ir/ir.h"
+#include "tekom/ir/raw_bytes.h"
 #include "tekom/core/tensor.h"
 
 namespace tekom {
@@ -27,7 +28,7 @@ public:
      * @param filepath Path to .gguf file
      * @return IRGraph ready for execution with weight tensors pre-loaded
      */
-    static IRGraph parse(const std::string& filepath);
+    static IRGraph parse(const std::string& filepath, bool zero_copy = false);
 
     /**
      * @brief Resolve a (possibly sharded) GGUF path to its full shard set.
@@ -52,7 +53,7 @@ public:
      * than one shard is an error. `outputs` is the last tensor in the merged
      * order (the logits convention).
      */
-    static IRGraph parse_shards(const std::string& filepath);
+    static IRGraph parse_shards(const std::string& filepath, bool zero_copy = false);
 
     /**
      * @brief Get model metadata after parsing.
@@ -153,7 +154,8 @@ private:
             size_t size;
             // Raw bytes as stored in the gguf file, preserved verbatim so the
             // backend can run a matching GEMV kernel instead of dequantizing.
-            std::vector<uint8_t> raw_data;
+            // Owned (eager) or borrowed (zero-copy).
+            RawBytes raw_data;
         };
         std::vector<TensorInfo> tensors;
     };

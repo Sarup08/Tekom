@@ -231,6 +231,8 @@ public:
         // KV cache storage type: f32 (default), f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1, turbo
         std::string kv_cache_type = "f32";
         bool no_mmap = false;
+        // Opt-in zero-copy weight loading (borrow weights from mmap; no host copy).
+        bool zero_copy = false;
         bool mlock = false;
 
         // ── Server Network & Security ───────────────────────────────

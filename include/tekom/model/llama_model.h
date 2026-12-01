@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <stdexcept>
+#include "tekom/ir/raw_bytes.h"
 #include "tekom/core/types.h"
 #include "tekom/core/tensor.h"
 #include "tekom/core/memory.h"
@@ -132,6 +133,9 @@ struct llama_model_config {
     uint64_t seed = 1234;
     bool memory_f16 = true;
     bool no_mmap = false;
+    // Opt-in zero-copy weight loading: borrow raw bytes from a live mmap instead
+    // of copying them into host RAM. Env var TEKOM_ZERO_COPY_WEIGHTS=1 also works.
+    bool zero_copy = false;
     bool mlock = false;
     float rope_freq_base = 10000.0f;
     float rope_freq_scale = 1.0f;
@@ -154,7 +158,8 @@ struct llama_tensor_info {
     size_t offset = 0;
     size_t size = 0;
     // Raw quantized bytes as stored in the gguf file, preserved verbatim.
-    std::vector<uint8_t> raw_data;
+    // Owned (eager) or borrowed (zero-copy).
+    tekom::RawBytes raw_data;
 };
 
 /**

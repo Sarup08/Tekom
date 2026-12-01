@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include "tekom/core/types.h"
+#include "tekom/ir/raw_bytes.h"
 
 namespace tekom {
 
@@ -42,8 +43,8 @@ struct IRLayer {
 
     // Raw quantized bytes as stored in the gguf file, preserved verbatim so the
     // backend can run a matching GEMV kernel instead of dequantizing to FP32.
-    // Empty for non-quantized weights.
-    std::vector<uint8_t> raw_data;
+    // Owned (eager) or borrowed (zero-copy); empty for non-quantized weights.
+    RawBytes raw_data;
     QuantType quant = QuantType::FP32;
 };
 

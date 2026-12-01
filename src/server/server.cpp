@@ -149,6 +149,7 @@ void llama_server::start_async() {
         model_config.flash_attn = config_.flash_attn;
         model_config.kv_cache_type = config_.kv_cache_type;
         model_config.ctx_size = config_.ctx_size;
+        model_config.zero_copy = config_.zero_copy;
 
         model_ = std::make_shared<llama_model>(model_config);
         model_->load();

@@ -23,7 +23,7 @@ struct MappedFile {
     void* data = MAP_FAILED;
     size_t size = 0;
 
-    MappedFile(const std::string& filepath) {
+    explicit MappedFile(const std::string& filepath) {
         fd = open(filepath.c_str(), O_RDONLY);
         if (fd == -1) throw std::runtime_error("Cannot open GGUF file: " + filepath);
         struct stat sb;
@@ -232,9 +232,12 @@ std::vector<std::string> GgufParser::list_tensors(const std::string& filepath) {
     return names;
 }
 
-IRGraph GgufParser::parse(const std::string& filepath) {
-    MappedFile file(filepath);
-    auto parsed = parse_header(file.bytes(), file.size);
+IRGraph GgufParser::parse(const std::string& filepath, bool zero_copy) {
+    // Shared ownership: eager mode copies raw bytes eagerly and never borrows;
+    // zero-copy mode keeps the mmap alive inside each tensor's borrowed RawBytes
+    // so the borrowed slices stay valid after parse() returns.
+    auto file = std::make_shared<MappedFile>(filepath);
+    auto parsed = parse_header(file->bytes(), file->size);
 
     IRGraph graph;
     graph.name = "gguf_model";
@@ -269,19 +272,19 @@ IRGraph GgufParser::parse(const std::string& filepath) {
         // Read tensor data. Per the GGUF spec the table offset is RELATIVE to the
         // tensor data section (parsed.tensor_data_start), not to the file start.
         size_t base = parsed.tensor_data_start;
-        if (base > file.size || t.offset > file.size - base) {
+        if (base > file->size || t.offset > file->size - base) {
             throw std::runtime_error("Tensor data start exceeds file size: " + t.name +
                 " (data_start=" + std::to_string(base) +
                 ", offset=" + std::to_string(t.offset) +
-                ", file_size=" + std::to_string(file.size) + ")");
+                ", file_size=" + std::to_string(file->size) + ")");
         }
-        if (t.size > file.size - base - t.offset) {
+        if (t.size > file->size - base - t.offset) {
             throw std::runtime_error("Tensor data exceeds file size: " + t.name +
                 " (offset=" + std::to_string(t.offset) +
                 ", size=" + std::to_string(t.size) +
-                ", file_size=" + std::to_string(file.size) + ")");
+                ", file_size=" + std::to_string(file->size) + ")");
         }
-        const uint8_t* tensor_data = file.bytes() + base + t.offset;
+        const uint8_t* tensor_data = file->bytes() + base + t.offset;
 
         layer.quant = static_cast<QuantType>(static_cast<uint8_t>(t.quant));
         layer.weight_shape = t.shape;
@@ -303,7 +306,15 @@ IRGraph GgufParser::parse(const std::string& filepath) {
             LOG_INFO("Parsed tensor '%s': %lld elements, FP32 %zu bytes",
                      layer.name.c_str(), (long long)nelem, layer.weight_data.size() * 4);
         } else if (can_dequant(layer.quant)) {
-            layer.raw_data.assign(tensor_data, tensor_data + t.size);
+            if (zero_copy) {
+                // Borrow the file's bytes: no host copy, the mmap is kept alive
+                // by the owner shared_ptr inside the borrowed RawBytes.
+                layer.raw_data.borrowed = tensor_data;
+                layer.raw_data.borrowed_size = t.size;
+                layer.raw_data.owner = file;
+            } else {
+                layer.raw_data.owned.assign(tensor_data, tensor_data + t.size);
+            }
             LOG_INFO("Parsed tensor '%s': %lld elements, %zu bytes raw (quantized, no FP32 copy)",
                      layer.name.c_str(), (long long)nelem, t.size);
         } else {
@@ -708,11 +719,11 @@ std::vector<std::string> GgufParser::resolve_shards(const std::string& filepath)
     return shards;
 }
 
-IRGraph GgufParser::parse_shards(const std::string& filepath) {
+IRGraph GgufParser::parse_shards(const std::string& filepath, bool zero_copy) {
     const std::vector<std::string> shards = resolve_shards(filepath);
-    IRGraph graph = parse(shards.front());
+    IRGraph graph = parse(shards.front(), zero_copy);
     for (size_t s = 1; s < shards.size(); ++s) {
-        IRGraph shard = parse(shards[s]);
+        IRGraph shard = parse(shards[s], zero_copy);
         for (auto& [key, value] : shard.shape_bindings) {
             graph.shape_bindings.emplace(key, value);  // first shard wins
         }
