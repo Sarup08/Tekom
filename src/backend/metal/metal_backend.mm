@@ -404,6 +404,42 @@ kernel void matmul_kernel(
 }
 )METAL";
 
+// Vision encoder clamped matmul: same one-output-element-per-thread scheme as
+// matmul_kernel, with per-element input clamps (x in [inp_min, inp_max]) and a
+// final output clamp [out_min, out_max]. Used by the gemma4v encoders (every
+// Gemma-4 weight is Gemma4ClippableLinear). B is [K, N] row-major.
+static const char* MATMUL_CLAMPED_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void matmul_clamped_kernel(
+    device const float* A [[buffer(0)]],
+    device const float* B [[buffer(1)]],
+    device float* Out [[buffer(2)]],
+    constant const int& M [[buffer(3)]],
+    constant const int& K [[buffer(4)]],
+    constant const int& N [[buffer(5)]],
+    constant const float& inp_min [[buffer(6)]],
+    constant const float& inp_max [[buffer(7)]],
+    constant const float& out_min [[buffer(8)]],
+    constant const float& out_max [[buffer(9)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    int row = gid / N;
+    int col = gid % N;
+
+    if (row >= M) return;
+
+    float sum = 0.0f;
+    for (int k = 0; k < K; ++k) {
+        float x = A[row * K + k];
+        x = clamp(x, inp_min, inp_max);
+        sum += x * B[k * N + col];
+    }
+    Out[row * N + col] = clamp(sum, out_min, out_max);
+}
+)METAL";
+
 // Q3: FP32 GEMV for N == 1 (the decode shape). The generic matmul kernel is
 // one output element per thread, which degenerates to one thread per row
 // streaming the full K here; this is the D5 split-K pattern instead — one
@@ -3158,6 +3194,7 @@ void MetalBackend::initialize_hardware() {
         {MUL_SHADER_SOURCE, "mul_kernel", "mul"},
         {FILL_SHADER_SOURCE, "fill_kernel", "fill"},
         {MATMUL_SHADER_SOURCE, "matmul_kernel", "matmul"},
+        {MATMUL_CLAMPED_SHADER_SOURCE, "matmul_clamped_kernel", "matmul_clamped"},
         {RMS_NORM_SHADER_SOURCE, "rms_norm_kernel", "rms_norm"},
         {RMS_NORM_WITH_WEIGHTS_SHADER_SOURCE, "rms_norm_with_weights_kernel", "rms_norm_with_weights"},
         {SWIGLU_SHADER_SOURCE, "swiglu_kernel", "swiglu"},
@@ -4277,6 +4314,85 @@ void MetalBackend::dispatch_rms_norm(const float* x, float* y, int64_t hidden_di
         std::memcpy(y, (const float*)y_buffer.contents, y_size);
     }
 
+}
+
+void MetalBackend::dispatch_matmul_clamped(const float* A, const float* B, float* C,
+                                           int64_t M, int64_t K, int64_t N,
+                                           float inp_min, float inp_max,
+                                           float out_min, float out_max) {
+    if (!command_queue_ || !allocator_) {
+        std::cerr << "[MetalBackend] MatMulClamped: Backend not initialized." << std::endl;
+        return;
+    }
+
+    if (pipeline_cache_.empty()) {
+        initialize_hardware();
+    }
+
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("matmul_clamped");
+    if (!pipeline) {
+        std::cerr << "[MetalBackend] MatMulClamped: Pipeline creation failed." << std::endl;
+        return;
+    }
+
+    id<MTLCommandBuffer> command_buffer = [command_queue_->get() commandBuffer];
+    if (!command_buffer) {
+        std::cerr << "[MetalBackend] MatMulClamped: Failed to create command buffer." << std::endl;
+        return;
+    }
+
+    id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+    if (!encoder) {
+        std::cerr << "[MetalBackend] MatMulClamped: Failed to create compute encoder." << std::endl;
+        return;
+    }
+
+    size_t a_size = M * K * sizeof(float);
+    size_t b_size = K * N * sizeof(float);
+    size_t c_size = M * N * sizeof(float);
+
+    id<MTLDevice> device = command_queue_->device();
+    id<MTLBuffer> a_buffer = wrap_buffer(device, A, a_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> b_buffer = wrap_buffer(device, B, b_size, allocator_.get(), scope_active_);
+    id<MTLBuffer> c_buffer = wrap_buffer(device, C, c_size, allocator_.get(), scope_active_);
+
+    [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
+    [encoder setBuffer:a_buffer offset:0 atIndex:0];
+    [encoder setBuffer:b_buffer offset:0 atIndex:1];
+    [encoder setBuffer:c_buffer offset:0 atIndex:2];
+
+    int m_int = (int)M;
+    int k_int = (int)K;
+    int n_int = (int)N;
+    float inp_min_f = inp_min;
+    float inp_max_f = inp_max;
+    float out_min_f = out_min;
+    float out_max_f = out_max;
+    [encoder setBytes:&m_int length:sizeof(int) atIndex:3];
+    [encoder setBytes:&k_int length:sizeof(int) atIndex:4];
+    [encoder setBytes:&n_int length:sizeof(int) atIndex:5];
+    [encoder setBytes:&inp_min_f length:sizeof(float) atIndex:6];
+    [encoder setBytes:&inp_max_f length:sizeof(float) atIndex:7];
+    [encoder setBytes:&out_min_f length:sizeof(float) atIndex:8];
+    [encoder setBytes:&out_max_f length:sizeof(float) atIndex:9];
+
+    MTLSize threadgroup_size = MTLSizeMake(1, 1, 1);
+    MTLSize grid_size = MTLSizeMake(M * N, 1, 1);
+    [encoder dispatchThreads:grid_size threadsPerThreadgroup:threadgroup_size];
+
+    [encoder endEncoding];
+    [command_buffer commit];
+    if (scope_active_) {
+        pending_scope_buffers_.push_back((__bridge_retained void*)command_buffer);
+    } else {
+        [command_buffer waitUntilCompleted];
+    }
+
+    // Zero-copy (wrap_buffer): only the misaligned copy-fallback needs a memcpy.
+    if (c_buffer.contents != (const void*)C) {
+        if (scope_active_) [command_buffer waitUntilCompleted];
+        std::memcpy(C, (const float*)c_buffer.contents, c_size);
+    }
 }
 
 void MetalBackend::dispatch_rms_norm_with_weights(const float* x, const float* weights, float* y,

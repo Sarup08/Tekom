@@ -25,6 +25,9 @@
 #include "tekom/model/model_graph.h"
 #include "tekom/backend/cpu/cpu_backend.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
+#ifdef HAVE_METAL
+#include "tekom/backend/metal/metal_backend.h"
+#endif
 #include "tekom/test/synthetic_model.h"
 #include "tekom/test/test_graph.h"
 #include "tekom/test/test_common.h"
@@ -85,7 +88,7 @@ struct EncodeResult {
     std::vector<float> out;
 };
 
-void check_encode_output(const VisionModel& model, const VisionEncoder& encoder,
+void check_encode_output(const VisionModel& model, VisionEncoder& encoder,
                          const std::vector<uint8_t>& img, const char* tag) {
     std::vector<float> out;
     int n = encoder.encode(img.data(), kImageW, kImageH, out);
@@ -247,6 +250,91 @@ TEST(qwen3vl_mmproj_smoke) {
 
     // Determinism is verified manually (bitwise identical across runs); a
     // third 3.6-minute encode is not worth it here.
+}
+
+TEST(gemma4v_metal_parity) {
+    // CPU vs Metal parity for the gemma4v encoder (ADR 0002 decision 2). The two
+    // paths share the same fp32 math but differ in accumulation order/method
+    // (Metal GEMMs/RMS-norms/flash-attention vs the CPU loops), so the outputs
+    // must agree within a tolerance, not bit-for-bit.
+    const char* env = std::getenv("TEKOM_VISION_GEMMA4V");
+    const std::string path = env ? env : kDefaultGemma4Path;
+    if (!file_exists(path)) {
+        std::cout << "  SKIP: gemma4v mmproj not found (" << path
+                  << "); set TEKOM_VISION_GEMMA4V to run this test" << std::endl;
+        return;
+    }
+#ifdef HAVE_METAL
+    if (!MetalBackend::is_available()) {
+        std::cout << "  SKIP: Metal unavailable on this machine" << std::endl;
+        return;
+    }
+    auto model = VisionModel::load(path);
+    auto cpu_encoder = VisionEncoder(model, false);
+    auto metal_encoder = VisionEncoder(model, true);
+
+    std::vector<float> cpu_out, metal_out;
+    cpu_encoder.encode(gradient_image("r").data(), kImageW, kImageH, cpu_out);
+    metal_encoder.encode(gradient_image("r").data(), kImageW, kImageH, metal_out);
+
+    CHECK(cpu_out.size() == metal_out.size());
+    CHECK(cpu_out.size() > 0);
+    double diff = rms_diff(cpu_out, metal_out);
+    double max_abs = 0.0;
+    for (size_t i = 0; i < cpu_out.size(); ++i)
+        max_abs = std::max(max_abs, (double)std::abs(cpu_out[i] - metal_out[i]));
+    std::cout << "  gemma4v CPU-vs-Metal: rms_diff=" << diff << " max_abs=" << max_abs << std::endl;
+    // Honest fp32-vs-fp32 tolerance: both paths use the same math but different
+    // accumulation orders (Metal GEMMs/flash-attention/RMS-norms vs the CPU
+    // loops). On the gemma4v fixture this is rms_diff ~9e-4, max_abs ~6e-3;
+    // a layout bug (head-major vs token-major) would show up orders of magnitude
+    // bigger.
+    CHECK(max_abs < 1e-2);
+#else
+    std::cout << "  SKIP: Metal not built (no HAVE_METAL)" << std::endl;
+#endif
+}
+
+TEST(qwen3vl_metal_parity) {
+    // Opt-in (TEKOM_VISION_QWEN3VL_SLOW=1): one CPU encode is ~3.6 min on this
+    // CPU (24 layers x 2304 patches); the Metal encode is much faster.
+    const char* slow = std::getenv("TEKOM_VISION_QWEN3VL_SLOW");
+    if (!slow || std::strcmp(slow, "1") != 0) {
+        std::cout << "  SKIP: qwen3vl Metal parity is opt-in (TEKOM_VISION_QWEN3VL_SLOW=1); "
+                  << "one encode is ~3.6 min on CPU" << std::endl;
+        return;
+    }
+    const char* env = std::getenv("TEKOM_VISION_QWEN3VL");
+    const std::string path = env ? env : kDefaultQwen3Path;
+    if (!file_exists(path)) {
+        std::cout << "  SKIP: qwen3vl mmproj not found (" << path
+                  << "); set TEKOM_VISION_QWEN3VL to run this test" << std::endl;
+        return;
+    }
+#ifdef HAVE_METAL
+    if (!MetalBackend::is_available()) {
+        std::cout << "  SKIP: Metal unavailable on this machine" << std::endl;
+        return;
+    }
+    auto model = VisionModel::load(path);
+    auto cpu_encoder = VisionEncoder(model, false);
+    auto metal_encoder = VisionEncoder(model, true);
+
+    std::vector<float> cpu_out, metal_out;
+    cpu_encoder.encode(gradient_image("g").data(), kImageW, kImageH, cpu_out);
+    metal_encoder.encode(gradient_image("g").data(), kImageW, kImageH, metal_out);
+
+    CHECK(cpu_out.size() == metal_out.size());
+    CHECK(cpu_out.size() > 0);
+    double diff = rms_diff(cpu_out, metal_out);
+    double max_abs = 0.0;
+    for (size_t i = 0; i < cpu_out.size(); ++i)
+        max_abs = std::max(max_abs, (double)std::abs(cpu_out[i] - metal_out[i]));
+    std::cout << "  qwen3vl CPU-vs-Metal: rms_diff=" << diff << " max_abs=" << max_abs << std::endl;
+    CHECK(max_abs < 1e-2);
+#else
+    std::cout << "  SKIP: Metal not built (no HAVE_METAL)" << std::endl;
+#endif
 }
 
 TEST(minicpmv_documented_skip) {

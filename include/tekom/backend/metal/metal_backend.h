@@ -202,6 +202,15 @@ public:
     void dispatch_matmul_nk(const float* A, const float* B_nk, float* C,
                             int64_t M, int64_t K, int64_t N) override;
 
+    /**
+     * @brief Matrix multiply with per-element input clamp + final output clamp
+     *        (Gemma-4 ClippableLinear semantics). B is [K, N] row-major.
+     */
+    void dispatch_matmul_clamped(const float* A, const float* B, float* C,
+                                 int64_t M, int64_t K, int64_t N,
+                                 float inp_min, float inp_max,
+                                 float out_min, float out_max);
+
     // ── D1: Quantized-Weight Dequant + Transpose (M>1 GEMM) ────────────
 
     /**

@@ -10,7 +10,11 @@ embedding-interleave wired end to end. PNG/JPEG and PDF decoding are
 implemented (Tracks 1 + 2, 2026-11-29). **gemma4 text arch (Track 3, 2026-11-29)**
 landed: builder branch + executor + KV-cache geometry + raw-UTF-8 BPE tokenizer +
 real-model smoke (see `docs/subsystems/model/README.md`, `docs/decisions/0004`).
-Metal vision kernels and the qwen3_5 text-arch branch remain documented follow-ups.
+**Metal vision kernels (Track 4, 2026-12-01)** landed: the heavy loops of all three
+encoders (patch-embed conv, Q/K/V + O projections, unmasked attention, FFN,
+projector) dispatch onto MetalBackend when the encoder is constructed with
+`use_metal=true` (opt-in, capability-gated; CPU default is byte identical).
+qwen3_5 text arch (Track 3, 2026-11-30) also landed.
 
 ## Where the code lives
 
@@ -56,10 +60,15 @@ auto model = tekom::VisionModel::load(path);   // throws on failure
 const tekom::VisionSpec& s = model.spec();
 auto& tensor = model.tensor("v.patch_embd.weight");
 
-tekom::VisionEncoder encoder(model);
-std::vector<float> out;                         // [n_tokens * projection_dim] FP32
-int n_tokens = encoder.encode(rgb, w, h, out);  // output_tokens() == n_tokens
+tekom::VisionEncoder encoder(model);                    // pure CPU (default)
+// tekom::VisionEncoder encoder_metal(model, /*use_metal=*/true);  // opt-in Metal
+std::vector<float> out;                                 // [n_tokens * projection_dim] FP32
+int n_tokens = encoder.encode(rgb, w, h, out);          // output_tokens() == n_tokens
 ```
+
+`use_metal=true` routes the encoder's heavy loops onto MetalBackend (capability-gated:
+Metal unavailable → pure-CPU fallback with a stderr warning; the CPU path is byte
+identical either way).
 
 `decode_image()` (magic-detect) / `decode_image_file()` / `decode_png()` /
 `decode_jpeg()` turn raw PNG/JPEG bytes into a `DecodedImage{ width, height, rgb }`
@@ -76,7 +85,9 @@ extracted text and at least one decoded image is a full-page-image (scanned) pag
 `pdf_page_image()` returns its largest image for the vision pipeline. JBIG2/
 CCITT/JPX/`Predictor`/Indexed-color images throw with context.
 
-The encoder is deterministic (no RNG), CPU/FP32, and allocates no GPU memory.
+The encoder is deterministic (no RNG) and FP32-resident. On the default pure-CPU path it
+allocates no GPU memory; with `use_metal=true` it routes the heavy ops onto the Metal
+device (all kernels are `dispatch_*`-style calls that commit + wait synchronously).
 
 ## Encoder families (all reference-verified where a fixture exists)
 
@@ -110,6 +121,12 @@ the rows and shift the placeholder indices).
   split across the 512-token boundary, sentinel rows).
 - qwen3vl real-model smoke: **opt-in** via `TEKOM_VISION_QWEN3VL_SLOW=1`
   (one encode is ~3.6 min on CPU — 24 layers × 2304 patches).
+- `gemma4v_metal_parity` (CTest, always on): CPU vs Metal gemma4v encode of the same
+  image must agree (rms ~9e-4, max_abs ~6e-3 observed; tolerance 1e-2) — the Metal
+  path's shared primitives (matmul/clamped-matmul/flash-attention/weighted RMS-norm)
+  are exercised end to end.
+- `qwen3vl_metal_parity`: same check for qwen3vl, also opt-in via the same env var
+  (memory-heavy — excluded from this machine's ctest gate).
 - `vision_test_image_decode` (CTest, always on): PNG color/palette decode,
   defensive-parse throws (bad magic, truncated, empty), synthetic JPEG fixture
   (64x64, PIL quality 95), magic-detect correct decoder selection, JPEG
@@ -120,13 +137,22 @@ synthetic text-model interleave is the mechanism check, not an encoder check).
 
 ## Known limitations (honest, not hidden)
 
-- **Text-side text arch**: gemma4 is implemented (builder + executor + KV-cache
-  geometry + raw-UTF-8 BPE tokenizer + real-model smoke — see
-  `docs/subsystems/model/README.md` and ADR 0004). qwen3_5 remains detected but
-  refused with a loud error — the builder branch (MRoPE, fused QKV, recurrent
-  layers) is not implemented yet (Track 3, in progress; no local model).
+- **Text-side text arch**: gemma4 and qwen3_5 are implemented (builder + executor +
+  KV-cache geometry + real-model smoke — see `docs/subsystems/model/README.md` and
+  ADR 0004/0005).
 - **MiniCPM-V**: no local fixture; encoder is best-effort (see table).
-- **Metal vision kernels**: not built — CPU FP32 loops only.
+- **Metal vision kernels**: built (Track 4). Heavy ops (patch-embed conv, Q/K/V + O
+  projections, unmasked attention, FFN, projector, weighted RMS-norms) dispatch onto
+  MetalBackend kernels when `use_metal=true`; host ops (im2col build, rope, LayerNorm,
+  elementwise GELU/GeGLU, pixel-shuffle, avg-pool, sinusoidal pos-embed) stay on host.
+  CPU behavior is byte-identical (the pure-CPU path is unchanged). Opt-in + capability-gated:
+  with Metal unavailable the encoder falls back to the pure-CPU path with a stderr warning.
+  Parity is pinned in tests (tolerance-based, same pattern as the executor's Metal tests):
+  `gemma4v_metal_parity` (always on), `qwen3vl_metal_parity` (opt-in, ~4 min, memory-heavy —
+  excluded from this machine's ctest gate; qwen3vl smoke is likewise opt-in).
+  MiniCPM-V (no local fixture) is documented unverified for the Metal path too — the
+  shared primitives are pinned by gemma4v parity, but the minicpmv-specific ops are not
+  fixture-verified here.
 - **PDF decode**: no full-page rasterizer (a page with no text and at least one
   decoded image is a full-page-image page; its largest image is handed to the
   vision pipeline). JBIG2/CCITT/JPX embedded images, raw FlateDecode with

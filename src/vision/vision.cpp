@@ -7,16 +7,22 @@
  *      (im2col+GEMM) -> [per-arch] positional params -> N x ViT block ->
  *      per-arch pool/merge -> projector -> output rows.
  *
- * Numerics: CPU FP32 loops (the CPU backend is tekom's reference). No Metal
- * vision kernels yet — the graphs are CPU-only by design; the output can be
- * interleaved with the text-path embeddings and run through the executor as
- * today (which supports CPU + Metal text paths).
+ * Numerics: CPU FP32 loops (the CPU backend is tekom's reference). When Metal
+ * is enabled (VisionEncoder's use_metal flag, capability-gated), the heavy
+ * loops dispatch onto MetalBackend kernels; host-side ops (im2col build, rope,
+ * elementwise GELU, pixel-shuffle, avg-pool, sinusoidal pos-embed, RMS/LayerNorm
+ * for LayerNorm paths) stay on host. The pure-CPU path is byte-identical.
  */
 
 #include "tekom/vision/vision.h"
 #include "tekom/ir/gguf_parser.h"
+#ifdef HAVE_METAL
+#include "tekom/backend/metal/metal_backend.h"
+#endif
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <memory>
@@ -43,7 +49,7 @@ inline float gelu_tanh(float x) {
  * layout, where ne[0] = K and ne[1] = N is exactly [K, N] with the inner dim
  * being the contraction); out is [M, N] row-major.
  */
-void matmul(const float* x, size_t M, size_t K, const float* W, size_t N, float* out) {
+void matmul_cpu(const float* x, size_t M, size_t K, const float* W, size_t N, float* out) {
     for (size_t m = 0; m < M; ++m) {
         float* out_m = out + m * N;
         const float* x_m = x + m * K;
@@ -57,9 +63,9 @@ void matmul(const float* x, size_t M, size_t K, const float* W, size_t N, float*
 }
 
 /** Same as matmul + optional clamp before and after the GEMM (Gemma-4). */
-void matmul_clamped(const float* x, size_t M, size_t K, const float* W, size_t N,
-                    float inp_min, float inp_max, float out_min, float out_max,
-                    float* out) {
+void matmul_clamped_cpu(const float* x, size_t M, size_t K, const float* W, size_t N,
+                        float inp_min, float inp_max, float out_min, float out_max,
+                        float* out) {
     for (size_t m = 0; m < M; ++m) {
         float* out_m = out + m * N;
         const float* x_m = x + m * K;
@@ -80,7 +86,7 @@ void matmul_clamped(const float* x, size_t M, size_t K, const float* W, size_t N
  * [n, d] RMS-norm along the d axis. Returns new tensor [n, d].
  * (Weighted, per the reference build_norm with RMS norm.)
  */
-std::vector<float> rms_norm_rows(const float* x, size_t n, size_t d, const float* w, float eps) {
+std::vector<float> rms_norm_rows_cpu(const float* x, size_t n, size_t d, const float* w, float eps) {
     std::vector<float> out(n * d);
     for (size_t i = 0; i < n; ++i) {
         double sum = 0.0;
@@ -90,6 +96,104 @@ std::vector<float> rms_norm_rows(const float* x, size_t n, size_t d, const float
     }
     return out;
 }
+
+/**
+ * Unmasked (non-causal) scaled-dot-product attention over every head, token-major:
+ * q/k/v/out are [n_tokens, n_head * d_head]. Softmax is per query row (max-subtracted,
+ * in-place on scores). Byte-identical to the inline per-head loops this helper replaces.
+ */
+void attention_cpu(const float* q, const float* k, const float* v, float* out,
+                   size_t n_q, size_t n_kv, size_t n_head, size_t d_head, float scale) {
+    std::vector<float> scores(n_q * n_kv);
+    for (size_t hh = 0; hh < n_head; ++hh) {
+        for (size_t i = 0; i < n_q; ++i) {
+            for (size_t j = 0; j < n_kv; ++j) {
+                float s = 0.0f;
+                const float* qp = q + (i * n_head + hh) * d_head;
+                const float* kp = k + (j * n_head + hh) * d_head;
+                for (size_t d = 0; d < d_head; ++d) s += qp[d] * kp[d];
+                scores[i * n_kv + j] = s * scale;
+            }
+        }
+        for (size_t i = 0; i < n_q; ++i) {
+            float* row = scores.data() + i * n_kv;
+            float maxv = *std::max_element(row, row + n_kv);
+            float sum = 0.0f;
+            for (size_t j = 0; j < n_kv; ++j) { row[j] = std::exp(row[j] - maxv); sum += row[j]; }
+            for (size_t j = 0; j < n_kv; ++j) row[j] /= sum;
+        }
+        for (size_t i = 0; i < n_q; ++i) {
+            for (size_t d = 0; d < d_head; ++d) {
+                float s = 0.0f;
+                for (size_t j = 0; j < n_kv; ++j) s += scores[i * n_kv + j] * v[(j * n_head + hh) * d_head + d];
+                out[(i * n_head + hh) * d_head + d] = s;
+            }
+        }
+    }
+}
+
+/**
+ * Heavy-op dispatcher: routes each encoder op to a Metal kernel when `metal`
+ * is non-null (opt-in, capability-gated), otherwise runs the exact CPU reference
+ * (byte-identical to the pre-Metal implementation).
+ *
+ * Layout assumptions (matching the CPU reference):
+ *   matmul / matmul_clamped: W is [K, N] row-major (ne[0] = K inner)
+ *   matmul_nk:               W is [N, K] row-major (patch-embed layout)
+ *   attention:               q/k/v/out are [n_tokens, n_head * d_head]
+ *   rms_norm_rows:           x/out are [n, d]
+ */
+struct Ops {
+    MetalBackend* metal = nullptr;  // nullptr = pure-CPU path
+
+    void matmul(const float* x, size_t M, size_t K, const float* W, size_t N, float* out) const {
+#ifdef HAVE_METAL
+        if (metal) { metal->dispatch_matmul(x, W, out, M, K, N); return; }
+#endif
+        matmul_cpu(x, M, K, W, N, out);
+    }
+
+    void matmul_nk(const float* x, size_t M, size_t K, const float* W, size_t N, float* out) const {
+#ifdef HAVE_METAL
+        if (metal) { metal->dispatch_matmul_nk(x, W, out, M, K, N); return; }
+#endif
+        for (size_t m = 0; m < M; ++m) {
+            for (size_t n = 0; n < N; ++n) {
+                float sum = 0.0f;
+                for (size_t k = 0; k < K; ++k) sum += x[m * K + k] * W[n * K + k];
+                out[m * N + n] = sum;
+            }
+        }
+    }
+
+    void matmul_clamped(const float* x, size_t M, size_t K, const float* W, size_t N,
+                        float inp_min, float inp_max, float out_min, float out_max,
+                        float* out) const {
+#ifdef HAVE_METAL
+        if (metal) { metal->dispatch_matmul_clamped(x, W, out, M, K, N, inp_min, inp_max, out_min, out_max); return; }
+#endif
+        matmul_clamped_cpu(x, M, K, W, N, inp_min, inp_max, out_min, out_max, out);
+    }
+
+    void rms_norm_rows(const float* x, size_t n, size_t d, const float* w, float eps, float* out) const {
+#ifdef HAVE_METAL
+        if (metal && w) { metal->dispatch_rms_norm_with_weights(x, w, out, n, d, eps); return; }
+#endif
+        auto t = rms_norm_rows_cpu(x, n, d, w, eps);
+        std::memcpy(out, t.data(), n * d * sizeof(float));
+    }
+
+    void attention(const float* q, const float* k, const float* v, float* out,
+                   size_t n_q, size_t n_kv, size_t n_head, size_t d_head, float scale) const {
+#ifdef HAVE_METAL
+        if (metal) {
+            metal->dispatch_flash_attention(q, k, v, out, 1, n_head, n_head, n_q, n_kv, d_head, scale, false);
+            return;
+        }
+#endif
+        attention_cpu(q, k, v, out, n_q, n_kv, n_head, d_head, scale);
+    }
+};
 
 std::vector<float> layer_norm_rows(const float* x, size_t n, size_t d, const float* w, const float* b, float eps) {
     std::vector<float> out(n * d);
@@ -454,8 +558,20 @@ struct ViTLayer {
 
 // ──────────────────────────── VisionEncoder ctor ────────────────────────────
 
-VisionEncoder::VisionEncoder(const VisionModel& model)
+VisionEncoder::VisionEncoder(const VisionModel& model, bool use_metal)
     : model_(model), spec_(model.spec()) {
+#ifdef HAVE_METAL
+    if (use_metal) {
+        if (MetalBackend::is_available()) {
+            metal_ = std::make_unique<MetalBackend>();
+        } else {
+            std::cerr << "[VisionEncoder] use_metal=true but Metal is unavailable; "
+                      << "falling back to the pure-CPU path" << std::endl;
+        }
+    }
+#else
+    (void)use_metal;
+#endif
     // derive head dim
     (void)0;
     if (spec_.head_count <= 0) {
@@ -483,11 +599,18 @@ VisionEncoder::VisionEncoder(const VisionModel& model)
     }
 }
 
+VisionEncoder::~VisionEncoder() = default;
+
 
 // ──────────────────────────── gemma4v ────────────────────────────
 
-void VisionEncoder::encode_gemma4v(const float* resized, size_t grid, std::vector<float>& out) const {
+void VisionEncoder::encode_gemma4v(const float* resized, size_t grid, std::vector<float>& out) {
     const VisionModel& model = model_;
+#ifdef HAVE_METAL
+    Ops ops{metal_.get()};
+#else
+    Ops ops{nullptr};
+#endif
     const VisionSpec& spec = spec_;
     const size_t n_embd = static_cast<size_t>(spec.embedding_length);
     const size_t n_head = static_cast<size_t>(spec.head_count);
@@ -506,25 +629,47 @@ void VisionEncoder::encode_gemma4v(const float* resized, size_t grid, std::vecto
 
     // ── 1. patch embed (img -> patches), with the 2x-1 scale ──
     const auto& patch_w = model.tensor("v.patch_embd.weight").data;
+    const size_t patch_in = patch * patch * 3;
     std::vector<float> tokens(static_cast<size_t>(n_patches) * n_embd);
-    for (size_t py = 0; py < grid_size; ++py) {
-        for (size_t px = 0; px < grid_size; ++px) {
-            size_t t_idx = py * grid_size + px;
-            size_t img_x = px * patch;
-            size_t img_y = py * patch;
-            for (size_t n = 0; n < n_embd; ++n) {
-                const float* pw = patch_w.data() + n * (patch * patch * 3);
-                float sum = 0.0f;
+    if (ops.metal) {
+        // im2col on host (small), the GEMM itself on Metal.
+        std::vector<float> im2col(n_patches * patch_in);
+        for (size_t py = 0; py < grid_size; ++py) {
+            for (size_t px = 0; px < grid_size; ++px) {
+                size_t t_idx = py * grid_size + px;
+                size_t img_x = px * patch;
+                size_t img_y = py * patch;
                 for (size_t h = 0; h < patch; ++h) {
                     for (size_t w = 0; w < patch; ++w) {
                         for (size_t c = 0; c < 3; ++c) {
                             float raw = resized[((img_y + h) * static_cast<size_t>(spec.image_size) + (img_x + w)) * 3 + c];
-                            float scaled = raw * 2.0f - 1.0f;
-                            sum += scaled * pw[w + patch * h + patch * patch * c];
+                            im2col[t_idx * patch_in + (w + patch * h + patch * patch * c)] = raw * 2.0f - 1.0f;
                         }
                     }
                 }
-                tokens[t_idx * n_embd + n] = sum;
+            }
+        }
+        ops.matmul_nk(im2col.data(), n_patches, patch_in, patch_w.data(), n_embd, tokens.data());
+    } else {
+        for (size_t py = 0; py < grid_size; ++py) {
+            for (size_t px = 0; px < grid_size; ++px) {
+                size_t t_idx = py * grid_size + px;
+                size_t img_x = px * patch;
+                size_t img_y = py * patch;
+                for (size_t n = 0; n < n_embd; ++n) {
+                    const float* pw = patch_w.data() + n * (patch * patch * 3);
+                    float sum = 0.0f;
+                    for (size_t h = 0; h < patch; ++h) {
+                        for (size_t w = 0; w < patch; ++w) {
+                            for (size_t c = 0; c < 3; ++c) {
+                                float raw = resized[((img_y + h) * static_cast<size_t>(spec.image_size) + (img_x + w)) * 3 + c];
+                                float scaled = raw * 2.0f - 1.0f;
+                                sum += scaled * pw[w + patch * h + patch * patch * c];
+                            }
+                        }
+                    }
+                    tokens[t_idx * n_embd + n] = sum;
+                }
             }
         }
     }
@@ -558,7 +703,8 @@ void VisionEncoder::encode_gemma4v(const float* resized, size_t grid, std::vecto
     for (size_t il = 0; il < n_layer; ++il) {
         // ln1: RMS norm
         auto ln1_w = layer_weight(il, "ln1.weight").data;
-        std::vector<float> cur = rms_norm_rows(inp_l.data(), n_patches, n_embd, ln1_w.data(), eps);
+        std::vector<float> cur(n_patches * n_embd);
+        ops.rms_norm_rows(inp_l.data(), n_patches, n_embd, ln1_w.data(), eps, cur.data());
 
         // Q/K/V (separate; no bias)
         auto q_w = layer_weight(il, "attn_q.weight").data;
@@ -569,24 +715,24 @@ void VisionEncoder::encode_gemma4v(const float* resized, size_t grid, std::vecto
         {
             auto it = clamps.find("v.blk." + std::to_string(il) + ".attn_q.weight");
             if (it != clamps.end()) {
-                matmul_clamped(cur.data(), n_patches, n_embd, q_w.data(), n_embd,
-                               it->second[0], it->second[1], it->second[2], it->second[3], q.data());
+                ops.matmul_clamped(cur.data(), n_patches, n_embd, q_w.data(), n_embd,
+                                   it->second[0], it->second[1], it->second[2], it->second[3], q.data());
             } else {
-                matmul(cur.data(), n_patches, n_embd, q_w.data(), n_embd, q.data());
+                ops.matmul(cur.data(), n_patches, n_embd, q_w.data(), n_embd, q.data());
             }
             it = clamps.find("v.blk." + std::to_string(il) + ".attn_k.weight");
             if (it != clamps.end()) {
-                matmul_clamped(cur.data(), n_patches, n_embd, k_w.data(), n_embd,
-                               it->second[0], it->second[1], it->second[2], it->second[3], k.data());
+                ops.matmul_clamped(cur.data(), n_patches, n_embd, k_w.data(), n_embd,
+                                   it->second[0], it->second[1], it->second[2], it->second[3], k.data());
             } else {
-                matmul(cur.data(), n_patches, n_embd, k_w.data(), n_embd, k.data());
+                ops.matmul(cur.data(), n_patches, n_embd, k_w.data(), n_embd, k.data());
             }
             it = clamps.find("v.blk." + std::to_string(il) + ".attn_v.weight");
             if (it != clamps.end()) {
-                matmul_clamped(cur.data(), n_patches, n_embd, v_w.data(), n_embd,
-                               it->second[0], it->second[1], it->second[2], it->second[3], v.data());
+                ops.matmul_clamped(cur.data(), n_patches, n_embd, v_w.data(), n_embd,
+                                   it->second[0], it->second[1], it->second[2], it->second[3], v.data());
             } else {
-                matmul(cur.data(), n_patches, n_embd, v_w.data(), n_embd, v.data());
+                ops.matmul(cur.data(), n_patches, n_embd, v_w.data(), n_embd, v.data());
             }
         }
 
@@ -623,57 +769,29 @@ void VisionEncoder::encode_gemma4v(const float* resized, size_t grid, std::vecto
             }
         }
 
-        // attention (non-causal, no mask) — per head
+        // attention (non-causal, no mask) — unified dispatch (Metal or CPU)
         std::vector<float> attn_out(n_patches * n_embd, 0.0f);
-        for (size_t hh = 0; hh < n_head; ++hh) {
-            // scores [n_patches x n_patches]
-            std::vector<float> scores(n_patches * n_patches, 0.0f);
-            for (size_t i = 0; i < n_patches; ++i) {
-                for (size_t j = 0; j < n_patches; ++j) {
-                    float s = 0.0f;
-                    for (size_t d = 0; d < d_head; ++d) {
-                        s += q_h[(i * n_head + hh) * d_head + d] * k_h[(j * n_head + hh) * d_head + d];
-                    }
-                    scores[i * n_patches + j] = s * kq_scale;
-                }
-            }
-            // softmax per row
-            for (size_t i = 0; i < n_patches; ++i) {
-                float* row = scores.data() + i * n_patches;
-                float maxv = *std::max_element(row, row + n_patches);
-                float sum = 0.0f;
-                for (size_t j = 0; j < n_patches; ++j) { row[j] = std::exp(row[j] - maxv); sum += row[j]; }
-                for (size_t j = 0; j < n_patches; ++j) row[j] /= sum;
-            }
-            // weighted sum of V
-            for (size_t i = 0; i < n_patches; ++i) {
-                for (size_t d = 0; d < d_head; ++d) {
-                    float s = 0.0f;
-                    for (size_t j = 0; j < n_patches; ++j) {
-                        s += scores[i * n_patches + j] * v_h[(j * n_head + hh) * d_head + d];
-                    }
-                    attn_out[(i * n_head + hh) * d_head + d] = s;
-                }
-            }
-        }
+        ops.attention(q_h.data(), k_h.data(), v_h.data(), attn_out.data(),
+                      n_patches, n_patches, n_head, d_head, kq_scale);
 
         // O proj + attn post-norm + residual
         auto o_it = clamps.find("v.blk." + std::to_string(il) + ".attn_out.weight");
         std::vector<float> o_out(n_patches * n_embd);
         if (o_it != clamps.end()) {
-            matmul_clamped(attn_out.data(), n_patches, n_embd, o_w.data(), n_embd,
-                           o_it->second[0], o_it->second[1], o_it->second[2], o_it->second[3], o_out.data());
+            ops.matmul_clamped(attn_out.data(), n_patches, n_embd, o_w.data(), n_embd,
+                               o_it->second[0], o_it->second[1], o_it->second[2], o_it->second[3], o_out.data());
         } else {
-            matmul(attn_out.data(), n_patches, n_embd, o_w.data(), n_embd, o_out.data());
+            ops.matmul(attn_out.data(), n_patches, n_embd, o_w.data(), n_embd, o_out.data());
         }
         auto attn_post = layer_weight(il, "attn_post_norm.weight").data;
-        std::vector<float> o_normed = rms_norm_rows(o_out.data(), n_patches, n_embd, attn_post.data(), eps);
+        std::vector<float> o_normed(n_patches * n_embd);
+        ops.rms_norm_rows(o_out.data(), n_patches, n_embd, attn_post.data(), eps, o_normed.data());
         for (size_t i = 0; i < n_patches * n_embd; ++i) o_normed[i] += inp_l[i];
         inp_l = o_normed;
 
         // ln2
         auto ln2_w = layer_weight(il, "ln2.weight").data;
-        cur = rms_norm_rows(inp_l.data(), n_patches, n_embd, ln2_w.data(), eps);
+        ops.rms_norm_rows(inp_l.data(), n_patches, n_embd, ln2_w.data(), eps, cur.data());
 
         // FFN: up + gate → GeGLU → down (GELU with gate)
         auto up_w = layer_weight(il, "ffn_up.weight").data;
@@ -684,28 +802,29 @@ void VisionEncoder::encode_gemma4v(const float* resized, size_t grid, std::vecto
         auto gate_it = clamps.find("v.blk." + std::to_string(il) + ".ffn_gate.weight");
         auto down_it = clamps.find("v.blk." + std::to_string(il) + ".ffn_down.weight");
         if (up_it != clamps.end()) {
-            matmul_clamped(cur.data(), n_patches, n_embd, up_w.data(), n_ff,
-                           up_it->second[0], up_it->second[1], up_it->second[2], up_it->second[3], up.data());
+            ops.matmul_clamped(cur.data(), n_patches, n_embd, up_w.data(), n_ff,
+                               up_it->second[0], up_it->second[1], up_it->second[2], up_it->second[3], up.data());
         } else {
-            matmul(cur.data(), n_patches, n_embd, up_w.data(), n_ff, up.data());
+            ops.matmul(cur.data(), n_patches, n_embd, up_w.data(), n_ff, up.data());
         }
         if (gate_it != clamps.end()) {
-            matmul_clamped(cur.data(), n_patches, n_embd, gate_w.data(), n_ff,
-                           gate_it->second[0], gate_it->second[1], gate_it->second[2], gate_it->second[3], gate.data());
+            ops.matmul_clamped(cur.data(), n_patches, n_embd, gate_w.data(), n_ff,
+                               gate_it->second[0], gate_it->second[1], gate_it->second[2], gate_it->second[3], gate.data());
         } else {
-            matmul(cur.data(), n_patches, n_embd, gate_w.data(), n_ff, gate.data());
+            ops.matmul(cur.data(), n_patches, n_embd, gate_w.data(), n_ff, gate.data());
         }
         // geglu: tmp = gelu(gate) * up
         for (size_t i = 0; i < n_patches * n_ff; ++i) gate[i] = gelu_tanh(gate[i]) * up[i];
         std::vector<float> down(n_patches * n_embd);
         if (down_it != clamps.end()) {
-            matmul_clamped(gate.data(), n_patches, n_ff, down_w.data(), n_embd,
-                           down_it->second[0], down_it->second[1], down_it->second[2], down_it->second[3], down.data());
+            ops.matmul_clamped(gate.data(), n_patches, n_ff, down_w.data(), n_embd,
+                               down_it->second[0], down_it->second[1], down_it->second[2], down_it->second[3], down.data());
         } else {
-            matmul(gate.data(), n_patches, n_ff, down_w.data(), n_embd, down.data());
+            ops.matmul(gate.data(), n_patches, n_ff, down_w.data(), n_embd, down.data());
         }
         auto ffn_post = layer_weight(il, "ffn_post_norm.weight").data;
-        std::vector<float> dn = rms_norm_rows(down.data(), n_patches, n_embd, ffn_post.data(), eps);
+        std::vector<float> dn(n_patches * n_embd);
+        ops.rms_norm_rows(down.data(), n_patches, n_embd, ffn_post.data(), eps, dn.data());
         for (size_t i = 0; i < n_patches * n_embd; ++i) dn[i] += inp_l[i];
         inp_l = dn;
     }
@@ -742,25 +861,31 @@ void VisionEncoder::encode_gemma4v(const float* resized, size_t grid, std::vecto
     }
 
     // ── 6. pre-projection RMSNorm + projector (clamped linear) ──
-    std::vector<float> proj = rms_norm_rows(pooled.data(), out_grid * out_grid, n_embd, nullptr, eps);
+    std::vector<float> proj(out_grid * out_grid * n_embd);
+    ops.rms_norm_rows(pooled.data(), out_grid * out_grid, n_embd, nullptr, eps, proj.data());
     const auto& mm_w = model.tensor("mm.input_projection.weight").data;
     const size_t proj_dim = static_cast<size_t>(spec.projection_dim);
     std::vector<float> projector_clamps = clamps_for_projector(model);
     std::vector<float> out_final(out_grid * out_grid * proj_dim);
     if (projector_clamps.size() == 4) {
-        matmul_clamped(proj.data(), out_grid * out_grid, n_embd, mm_w.data(), proj_dim,
-                      projector_clamps[0], projector_clamps[1], projector_clamps[2], projector_clamps[3],
-                      out_final.data());
+        ops.matmul_clamped(proj.data(), out_grid * out_grid, n_embd, mm_w.data(), proj_dim,
+                           projector_clamps[0], projector_clamps[1], projector_clamps[2], projector_clamps[3],
+                           out_final.data());
     } else {
-        matmul(proj.data(), out_grid * out_grid, n_embd, mm_w.data(), proj_dim, out_final.data());
+        ops.matmul(proj.data(), out_grid * out_grid, n_embd, mm_w.data(), proj_dim, out_final.data());
     }
     out = out_final;
 }
 
 // ──────────────────────────── qwen3vl ────────────────────────────
 
-void VisionEncoder::encode_qwen3vl(const float* resized, size_t grid, std::vector<float>& out) const {
+void VisionEncoder::encode_qwen3vl(const float* resized, size_t grid, std::vector<float>& out) {
     const VisionModel& model = model_;
+#ifdef HAVE_METAL
+    Ops ops{metal_.get()};
+#else
+    Ops ops{nullptr};
+#endif
     const VisionSpec& spec = spec_;
     const size_t n_embd = static_cast<size_t>(spec.embedding_length);
     const size_t n_head = static_cast<size_t>(spec.head_count);
@@ -779,36 +904,66 @@ void VisionEncoder::encode_qwen3vl(const float* resized, size_t grid, std::vecto
     const auto& w1 = model.tensor("v.patch_embd.weight.1");
     const auto& patch_bias = model.tensor("v.patch_embd.bias");
     const size_t patch_in = patch * patch * 3;
-    auto conv_patch_embed = [&](const VisionTensor& w, size_t py, size_t px, const float* img) {
-        std::vector<float> conv_out(n_embd, 0.0f);
-        const float* wd = w.data.data();
-        for (size_t h = 0; h < patch; ++h) {
-            for (size_t w = 0; w < patch; ++w) {
-                for (size_t c = 0; c < 3; ++c) {
-                    float actual = img[((py * patch + h) * static_cast<size_t>(spec.image_size) + (px * patch + w)) * 3 + c];
-                    for (size_t n = 0; n < n_embd; ++n) {
-                        conv_out[n] += actual * wd[w + patch * h + patch * patch * c + n * patch_in];
+    // Token layout: window-major (2x2 blocks, (dy,dx) sub-order).
+    const size_t block_grid = grid_size / 2;
+    std::vector<float> tokens(n_patches * n_embd);
+    if (ops.metal) {
+        // im2col on host (small), the two GEMMs on Metal.
+        std::vector<float> im2col(n_patches * patch_in);
+        for (size_t by = 0; by < block_grid; ++by) {
+            for (size_t bx = 0; bx < block_grid; ++bx) {
+                for (size_t dy = 0; dy < 2; ++dy) {
+                    for (size_t dx = 0; dx < 2; ++dx) {
+                        size_t py = by * 2 + dy;
+                        size_t px = bx * 2 + dx;
+                        size_t t_idx = (by * block_grid + bx) * 4 + dy * 2 + dx;
+                        for (size_t h = 0; h < patch; ++h) {
+                            for (size_t w = 0; w < patch; ++w) {
+                                for (size_t c = 0; c < 3; ++c) {
+                                    float actual = resized[((py * patch + h) * static_cast<size_t>(spec.image_size) + (px * patch + w)) * 3 + c];
+                                    im2col[t_idx * patch_in + (w + patch * h + patch * patch * c)] = actual;
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        return conv_out;
-    };
-    // Token layout: window-major (2x2 blocks, (dy,dx) sub-order).
-    const size_t block_grid = grid_size / 2;
-    std::vector<float> tokens(n_patches * n_embd);
-    for (size_t by = 0; by < block_grid; ++by) {
-        for (size_t bx = 0; bx < block_grid; ++bx) {
-            size_t block = by * block_grid + bx;
-            for (size_t dy = 0; dy < 2; ++dy) {
-                for (size_t dx = 0; dx < 2; ++dx) {
-                    size_t py = by * 2 + dy;
-                    size_t px = bx * 2 + dx;
-                    size_t t_idx = block * 4 + dy * 2 + dx;
-                    auto a = conv_patch_embed(w0, py, px, resized);
-                    auto b = conv_patch_embed(w1, py, px, resized);
-                    for (size_t n = 0; n < n_embd; ++n) {
-                        tokens[t_idx * n_embd + n] = a[n] + b[n] + patch_bias.data[n];
+        std::vector<float> a(n_patches * n_embd), b(n_patches * n_embd);
+        ops.matmul_nk(im2col.data(), n_patches, patch_in, w0.data.data(), n_embd, a.data());
+        ops.matmul_nk(im2col.data(), n_patches, patch_in, w1.data.data(), n_embd, b.data());
+        for (size_t i = 0; i < n_patches * n_embd; ++i) {
+            tokens[i] = a[i] + b[i] + patch_bias.data[i % n_embd];
+        }
+    } else {
+        auto conv_patch_embed = [&](const VisionTensor& w, size_t py, size_t px, const float* img) {
+            std::vector<float> conv_out(n_embd, 0.0f);
+            const float* wd = w.data.data();
+            for (size_t h = 0; h < patch; ++h) {
+                for (size_t w = 0; w < patch; ++w) {
+                    for (size_t c = 0; c < 3; ++c) {
+                        float actual = img[((py * patch + h) * static_cast<size_t>(spec.image_size) + (px * patch + w)) * 3 + c];
+                        for (size_t n = 0; n < n_embd; ++n) {
+                            conv_out[n] += actual * wd[w + patch * h + patch * patch * c + n * patch_in];
+                        }
+                    }
+                }
+            }
+            return conv_out;
+        };
+        for (size_t by = 0; by < block_grid; ++by) {
+            for (size_t bx = 0; bx < block_grid; ++bx) {
+                size_t block = by * block_grid + bx;
+                for (size_t dy = 0; dy < 2; ++dy) {
+                    for (size_t dx = 0; dx < 2; ++dx) {
+                        size_t py = by * 2 + dy;
+                        size_t px = bx * 2 + dx;
+                        size_t t_idx = block * 4 + dy * 2 + dx;
+                        auto a = conv_patch_embed(w0, py, px, resized);
+                        auto b = conv_patch_embed(w1, py, px, resized);
+                        for (size_t n = 0; n < n_embd; ++n) {
+                            tokens[t_idx * n_embd + n] = a[n] + b[n] + patch_bias.data[n];
+                        }
                     }
                 }
             }
@@ -858,7 +1013,7 @@ void VisionEncoder::encode_qwen3vl(const float* resized, size_t grid, std::vecto
         auto qkv_b = layer_weight(il, "attn_qkv.bias").data;
         const size_t qkv_out = 3 * n_embd;
         std::vector<float> qkv(static_cast<size_t>(n_patches) * qkv_out);
-        matmul(cur.data(), n_patches, n_embd, qkv_w.data(), qkv_out, qkv.data());
+        ops.matmul(cur.data(), n_patches, n_embd, qkv_w.data(), qkv_out, qkv.data());
         for (size_t i = 0; i < n_patches; ++i) {
             for (size_t n = 0; n < qkv_out; ++n) qkv[i * qkv_out + n] += qkv_b[n];
         }
@@ -876,43 +1031,16 @@ void VisionEncoder::encode_qwen3vl(const float* resized, size_t grid, std::vecto
         // m-rope on Q, K
         mrope_apply(q.data(), k.data(), n_patches, n_head, d_head, h_of, w_of, theta_scale);
 
-        // attention (non-causal)
+        // attention (non-causal) — unified dispatch (Metal or CPU)
         std::vector<float> attn_out(n_patches * n_embd, 0.0f);
-        for (size_t hh = 0; hh < n_head; ++hh) {
-            std::vector<float> scores(n_patches * n_patches, 0.0f);
-            for (size_t i = 0; i < n_patches; ++i) {
-                for (size_t j = 0; j < n_patches; ++j) {
-                    float s = 0.0f;
-                    const float* qp = q.data() + (i * n_head + hh) * d_head;
-                    const float* kp = k.data() + (j * n_head + hh) * d_head;
-                    for (size_t d = 0; d < d_head; ++d) s += qp[d] * kp[d];
-                    scores[i * n_patches + j] = s * kq_scale;
-                }
-            }
-            for (size_t i = 0; i < n_patches; ++i) {
-                float* row = scores.data() + i * n_patches;
-                float maxv = *std::max_element(row, row + n_patches);
-                float sum = 0.0f;
-                for (size_t j = 0; j < n_patches; ++j) { row[j] = std::exp(row[j] - maxv); sum += row[j]; }
-                for (size_t j = 0; j < n_patches; ++j) row[j] /= sum;
-            }
-            for (size_t i = 0; i < n_patches; ++i) {
-                for (size_t d = 0; d < d_head; ++d) {
-                    float s = 0.0f;
-                    for (size_t j = 0; j < n_patches; ++j) {
-                        const float* vp = v.data() + (j * n_head + hh) * d_head;
-                        s += scores[i * n_patches + j] * vp[d];
-                    }
-                    attn_out[(i * n_head + hh) * d_head + d] = s;
-                }
-            }
-        }
+        ops.attention(q.data(), k.data(), v.data(), attn_out.data(),
+                      n_patches, n_patches, n_head, d_head, kq_scale);
 
         // O proj
         auto o_w = layer_weight(il, "attn_out.weight").data;
         auto o_b = layer_weight(il, "attn_out.bias").data;
         std::vector<float> o_out(static_cast<size_t>(n_patches) * n_embd);
-        matmul(attn_out.data(), n_patches, n_embd, o_w.data(), n_embd, o_out.data());
+        ops.matmul(attn_out.data(), n_patches, n_embd, o_w.data(), n_embd, o_out.data());
         for (size_t i = 0; i < n_patches; ++i) {
             for (size_t n = 0; n < n_embd; ++n) o_out[i * n_embd + n] += o_b[n];
         }
@@ -930,13 +1058,13 @@ void VisionEncoder::encode_qwen3vl(const float* resized, size_t grid, std::vecto
         auto down_w = layer_weight(il, "ffn_down.weight").data;
         auto down_b = layer_weight(il, "ffn_down.bias").data;
         std::vector<float> up(static_cast<size_t>(n_patches) * n_ff);
-        matmul(cur.data(), n_patches, n_embd, up_w.data(), n_ff, up.data());
+        ops.matmul(cur.data(), n_patches, n_embd, up_w.data(), n_ff, up.data());
         for (size_t i = 0; i < n_patches; ++i) {
             for (size_t n = 0; n < n_ff; ++n) up[i * n_ff + n] += up_b[n];
         }
         for (auto& val : up) val = gelu_tanh(val);
         std::vector<float> down(static_cast<size_t>(n_patches) * n_embd);
-        matmul(up.data(), n_patches, n_ff, down_w.data(), n_embd, down.data());
+        ops.matmul(up.data(), n_patches, n_ff, down_w.data(), n_embd, down.data());
         for (size_t i = 0; i < n_patches; ++i) {
             for (size_t n = 0; n < n_embd; ++n) down[i * n_embd + n] += down_b[n];
         }
@@ -969,14 +1097,14 @@ void VisionEncoder::encode_qwen3vl(const float* resized, size_t grid, std::vecto
     const auto& mm2_w = model.tensor("mm.2.weight").data;
     const auto& mm2_b = model.tensor("mm.2.bias").data;
     std::vector<float> mlp_tmp(static_cast<size_t>(out_patches) * (n_embd * merge_factor));
-    matmul(shuffled.data(), out_patches, n_embd * merge_factor, mm0_w.data(), n_embd * merge_factor, mlp_tmp.data());
+    ops.matmul(shuffled.data(), out_patches, n_embd * merge_factor, mm0_w.data(), n_embd * merge_factor, mlp_tmp.data());
     for (size_t i = 0; i < out_patches; ++i) {
         for (size_t n = 0; n < n_embd * merge_factor; ++n) mlp_tmp[i * (n_embd * merge_factor) + n] += mm0_b[n];
     }
     for (auto& val : mlp_tmp) val = gelu_tanh(val);
     const size_t proj_dim = static_cast<size_t>(spec.projection_dim);
     std::vector<float> out_final(static_cast<size_t>(out_patches) * proj_dim);
-    matmul(mlp_tmp.data(), out_patches, n_embd * merge_factor, mm2_w.data(), proj_dim, out_final.data());
+    ops.matmul(mlp_tmp.data(), out_patches, n_embd * merge_factor, mm2_w.data(), proj_dim, out_final.data());
     for (size_t i = 0; i < out_patches; ++i) {
         for (size_t n = 0; n < proj_dim; ++n) out_final[i * proj_dim + n] += mm2_b[n];
     }
@@ -985,8 +1113,13 @@ void VisionEncoder::encode_qwen3vl(const float* resized, size_t grid, std::vecto
 
 // ──────────────────────────── minicpmv ────────────────────────────
 
-void VisionEncoder::encode_minicpmv(const float* resized, size_t grid, std::vector<float>& out) const {
+void VisionEncoder::encode_minicpmv(const float* resized, size_t grid, std::vector<float>& out) {
     const VisionModel& model = model_;
+#ifdef HAVE_METAL
+    Ops ops{metal_.get()};
+#else
+    Ops ops{nullptr};
+#endif
     const VisionSpec& spec = spec_;
     const size_t n_embd = static_cast<size_t>(spec.embedding_length);
     const size_t n_head = static_cast<size_t>(spec.head_count);
@@ -1003,21 +1136,40 @@ void VisionEncoder::encode_minicpmv(const float* resized, size_t grid, std::vect
     const auto& patch_w = model.tensor("v.patch_embd.weight");
     const size_t patch_in = patch * patch * 3;
     std::vector<float> tokens(n_patches * n_embd);
-    for (size_t py = 0; py < grid_size; ++py) {
-        for (size_t px = 0; px < grid_size; ++px) {
-            size_t t_idx = py * grid_size + px;
-            const float* wd = patch_w.data.data();
-            for (size_t n = 0; n < n_embd; ++n) {
-                float sum = 0.0f;
+    if (ops.metal) {
+        // im2col on host (small), the GEMM itself on Metal.
+        std::vector<float> im2col(n_patches * patch_in);
+        for (size_t py = 0; py < grid_size; ++py) {
+            for (size_t px = 0; px < grid_size; ++px) {
+                size_t t_idx = py * grid_size + px;
                 for (size_t h = 0; h < patch; ++h) {
                     for (size_t w = 0; w < patch; ++w) {
                         for (size_t c = 0; c < 3; ++c) {
                             float actual = resized[((py * patch + h) * static_cast<size_t>(spec.image_size) + (px * patch + w)) * 3 + c];
-                            sum += actual * wd[w + patch * h + patch * patch * c + n * patch_in];
+                            im2col[t_idx * patch_in + (w + patch * h + patch * patch * c)] = actual;
                         }
                     }
                 }
-                tokens[static_cast<size_t>(t_idx) * n_embd + n] = sum;
+            }
+        }
+        ops.matmul_nk(im2col.data(), n_patches, patch_in, patch_w.data.data(), n_embd, tokens.data());
+    } else {
+        for (size_t py = 0; py < grid_size; ++py) {
+            for (size_t px = 0; px < grid_size; ++px) {
+                size_t t_idx = py * grid_size + px;
+                const float* wd = patch_w.data.data();
+                for (size_t n = 0; n < n_embd; ++n) {
+                    float sum = 0.0f;
+                    for (size_t h = 0; h < patch; ++h) {
+                        for (size_t w = 0; w < patch; ++w) {
+                            for (size_t c = 0; c < 3; ++c) {
+                                float actual = resized[((py * patch + h) * static_cast<size_t>(spec.image_size) + (px * patch + w)) * 3 + c];
+                                sum += actual * wd[w + patch * h + patch * patch * c + n * patch_in];
+                            }
+                        }
+                    }
+                    tokens[static_cast<size_t>(t_idx) * n_embd + n] = sum;
+                }
             }
         }
     }
@@ -1050,48 +1202,22 @@ void VisionEncoder::encode_minicpmv(const float* resized, size_t grid, std::vect
         std::vector<float> q(static_cast<size_t>(n_patches) * n_embd, 0.0f);
         std::vector<float> k(static_cast<size_t>(n_patches) * n_embd, 0.0f);
         std::vector<float> v(static_cast<size_t>(n_patches) * n_embd, 0.0f);
-        matmul(cur.data(), n_patches, n_embd, q_w.data(), n_embd, q.data());
-        matmul(cur.data(), n_patches, n_embd, k_w.data(), n_embd, k.data());
-        matmul(cur.data(), n_patches, n_embd, v_w.data(), n_embd, v.data());
+        ops.matmul(cur.data(), n_patches, n_embd, q_w.data(), n_embd, q.data());
+        ops.matmul(cur.data(), n_patches, n_embd, k_w.data(), n_embd, k.data());
+        ops.matmul(cur.data(), n_patches, n_embd, v_w.data(), n_embd, v.data());
         if (!q_b.empty()) for (size_t i = 0; i < n_patches; ++i) for (size_t n = 0; n < n_embd; ++n) q[static_cast<size_t>(i)*n_embd+n] += q_b[n];
         if (!k_b.empty()) for (size_t i = 0; i < n_patches; ++i) for (size_t n = 0; n < n_embd; ++n) k[static_cast<size_t>(i)*n_embd+n] += k_b[n];
         if (!v_b.empty()) for (size_t i = 0; i < n_patches; ++i) for (size_t n = 0; n < n_embd; ++n) v[static_cast<size_t>(i)*n_embd+n] += v_b[n];
 
-        // attention (non-causal)
+        // attention (non-causal) — unified dispatch (Metal or CPU)
         std::vector<float> attn_out(static_cast<size_t>(n_patches) * n_embd, 0.0f);
-        for (size_t hh = 0; hh < n_head; ++hh) {
-            std::vector<float> scores(static_cast<size_t>(n_patches) * n_patches, 0.0f);
-            for (size_t i = 0; i < n_patches; ++i) {
-                for (size_t j = 0; j < n_patches; ++j) {
-                    float s = 0.0f;
-                    const float* qp = q.data() + (i * n_head + hh) * d_head;
-                    const float* kp = k.data() + (j * n_head + hh) * d_head;
-                    for (size_t d = 0; d < d_head; ++d) s += qp[d] * kp[d];
-                    scores[i * n_patches + j] = s * kq_scale;
-                }
-            }
-            for (size_t i = 0; i < n_patches; ++i) {
-                float* row = scores.data() + static_cast<size_t>(i) * n_patches;
-                float maxv = *std::max_element(row, row + n_patches);
-                float sum = 0.0f;
-                for (size_t j = 0; j < n_patches; ++j) { row[j] = std::exp(row[j] - maxv); sum += row[j]; }
-                for (size_t j = 0; j < n_patches; ++j) row[j] /= sum;
-            }
-            for (size_t i = 0; i < n_patches; ++i) {
-                for (size_t d = 0; d < d_head; ++d) {
-                    float s = 0.0f;
-                    for (size_t j = 0; j < n_patches; ++j) {
-                        s += scores[i * n_patches + j] * v[(j * n_head + hh) * d_head + d];
-                    }
-                    attn_out[(i * n_head + hh) * d_head + d] = s;
-                }
-            }
-        }
+        ops.attention(q.data(), k.data(), v.data(), attn_out.data(),
+                      n_patches, n_patches, n_head, d_head, kq_scale);
 
         auto o_w = layer_weight(il, "attn_out.weight").data;
         auto o_b = layer_weight(il, "attn_out.bias").data;
         std::vector<float> o_out(static_cast<size_t>(n_patches) * n_embd);
-        matmul(attn_out.data(), n_patches, n_embd, o_w.data(), n_embd, o_out.data());
+        ops.matmul(attn_out.data(), n_patches, n_embd, o_w.data(), n_embd, o_out.data());
         if (!o_b.empty()) for (size_t i = 0; i < n_patches; ++i) for (size_t n = 0; n < n_embd; ++n) o_out[static_cast<size_t>(i)*n_embd+n] += o_b[n];
         for (size_t i = 0; i < n_patches * n_embd; ++i) o_out[i] += inp_l[i];
         inp_l = o_out;
@@ -1115,11 +1241,11 @@ void VisionEncoder::encode_minicpmv(const float* resized, size_t grid, std::vect
             std::swap(up_b, down_b);
         }
         std::vector<float> up(static_cast<size_t>(n_patches) * n_ff);
-        matmul(cur.data(), n_patches, n_embd, up_w.data(), n_ff, up.data());
+        ops.matmul(cur.data(), n_patches, n_embd, up_w.data(), n_ff, up.data());
         if (!up_b.empty()) for (size_t i = 0; i < n_patches; ++i) for (size_t n = 0; n < n_ff; ++n) up[static_cast<size_t>(i)*n_ff+n] += up_b[n];
         for (auto& v : up) v = gelu_tanh(v);
         std::vector<float> down(static_cast<size_t>(n_patches) * n_embd);
-        matmul(up.data(), n_patches, n_ff, down_w.data(), n_embd, down.data());
+        ops.matmul(up.data(), n_patches, n_ff, down_w.data(), n_embd, down.data());
         if (!down_b.empty()) for (size_t i = 0; i < n_patches; ++i) for (size_t n = 0; n < n_embd; ++n) down[static_cast<size_t>(i)*n_embd+n] += down_b[n];
         for (size_t i = 0; i < n_patches * n_embd; ++i) down[i] += inp_l[i];
         inp_l = down;
@@ -1163,7 +1289,7 @@ void VisionEncoder::encode_minicpmv(const float* resized, size_t grid, std::vect
     q_rows = layer_norm_rows(q_rows.data(), num_query, n_upd_proj, ln_q_w.data(), ln_q_b.data(), eps);
     // v [n_embd_proj, n_pos] — norm
     std::vector<float> v(static_cast<size_t>(n_patches) * n_upd_proj);
-    matmul(inp_l.data(), n_patches, n_embd, kv_w.data(), n_upd_proj, v.data());
+    ops.matmul(inp_l.data(), n_patches, n_embd, kv_w.data(), n_upd_proj, v.data());
     v = layer_norm_rows(v.data(), n_patches, n_upd_proj, ln_kv_w.data(), ln_kv_b.data(), eps);
 
     // k = v + sinusoidal pos embed
@@ -1206,64 +1332,38 @@ void VisionEncoder::encode_minicpmv(const float* resized, size_t grid, std::vect
     std::vector<float> k_proj(static_cast<size_t>(n_patches) * d_head_proj * n_head_proj, 0.0f);
     std::vector<float> v_proj(static_cast<size_t>(n_patches) * d_head_proj * n_head_proj, 0.0f);
     std::vector<float> q_out(static_cast<size_t>(num_query) * (n_head_proj * d_head_proj));
-    matmul(q_rows.data(), num_query, n_upd_proj, attn_q_w.data(), n_head_proj * d_head_proj, q_out.data());
+    ops.matmul(q_rows.data(), num_query, n_upd_proj, attn_q_w.data(), n_head_proj * d_head_proj, q_out.data());
     for (size_t p = 0; p < num_query; ++p) for (size_t n = 0; n < n_head_proj * d_head_proj; ++n) q_out[p*(n_head_proj*d_head_proj)+n] += attn_q_b[n];
 
     std::vector<float> k_out(static_cast<size_t>(n_patches) * (n_head_proj * d_head_proj), 0.0f);
-    matmul(k.data(), n_patches, n_upd_proj, attn_k_w.data(), n_head_proj * d_head_proj, k_out.data());
+    ops.matmul(k.data(), n_patches, n_upd_proj, attn_k_w.data(), n_head_proj * d_head_proj, k_out.data());
     for (size_t p = 0; p < n_patches; ++p) for (size_t n = 0; n < n_head_proj * d_head_proj; ++n) k_out[p*(n_head_proj*d_head_proj)+n] += attn_k_b[n];
 
     std::vector<float> v_out(static_cast<size_t>(n_patches) * (n_head_proj * d_head_proj), 0.0f);
-    matmul(v.data(), n_patches, n_upd_proj, attn_v_w.data(), n_head_proj * d_head_proj, v_out.data());
+    ops.matmul(v.data(), n_patches, n_upd_proj, attn_v_w.data(), n_head_proj * d_head_proj, v_out.data());
     for (size_t p = 0; p < n_patches; ++p) for (size_t n = 0; n < n_head_proj * d_head_proj; ++n) v_out[p*(n_head_proj*d_head_proj)+n] += attn_v_b[n];
 
-    // attention: Q[num_query] (n_head_proj heads), K/V [n_pos]
+    // attention: Q[num_query] (n_head_proj heads), K/V [n_pos] — unified dispatch
     const float kq_scale_res = 1.0f / std::sqrt(static_cast<float>(d_head_proj));
     std::vector<float> out_res(static_cast<size_t>(num_query) * (n_head_proj * d_head_proj), 0.0f);
-    for (size_t hh = 0; hh < n_head_proj; ++hh) {
-        std::vector<float> scores(static_cast<size_t>(num_query) * n_patches, 0.0f);
-        for (size_t i = 0; i < num_query; ++i) {
-            for (size_t j = 0; j < n_patches; ++j) {
-                float s = 0.0f;
-                const float* qp = q_out.data() + (i * n_head_proj + hh) * d_head_proj;
-                const float* kp = k_out.data() + (j * n_head_proj + hh) * d_head_proj;
-                for (size_t d = 0; d < d_head_proj; ++d) s += qp[d] * kp[d];
-                scores[i * n_patches + j] = s * kq_scale_res;
-            }
-        }
-        for (size_t i = 0; i < num_query; ++i) {
-            float* row = scores.data() + static_cast<size_t>(i) * n_patches;
-            float maxv = *std::max_element(row, row + n_patches);
-            float sum = 0.0f;
-            for (size_t j = 0; j < n_patches; ++j) { row[j] = std::exp(row[j] - maxv); sum += row[j]; }
-            for (size_t j = 0; j < n_patches; ++j) row[j] /= sum;
-        }
-        for (size_t i = 0; i < num_query; ++i) {
-            for (size_t d = 0; d < d_head_proj; ++d) {
-                float s = 0.0f;
-                for (size_t j = 0; j < n_patches; ++j) {
-                    s += scores[i * n_patches + j] * v_out[(j * n_head_proj + hh) * d_head_proj + d];
-                }
-                out_res[(i * n_head_proj + hh) * d_head_proj + d] = s;
-            }
-        }
-    }
+    ops.attention(q_out.data(), k_out.data(), v_out.data(), out_res.data(),
+                  num_query, n_patches, n_head_proj, d_head_proj, kq_scale_res);
 
     // out proj + norm + projector
     std::vector<float> attn_proj(static_cast<size_t>(num_query) * n_upd_proj);
-    matmul(out_res.data(), num_query, n_head_proj * d_head_proj, attn_o_w.data(), n_upd_proj, attn_proj.data());
+    ops.matmul(out_res.data(), num_query, n_head_proj * d_head_proj, attn_o_w.data(), n_upd_proj, attn_proj.data());
     for (size_t p = 0; p < num_query; ++p) for (size_t n = 0; n < n_upd_proj; ++n) attn_proj[p*n_upd_proj+n] += attn_o_b[n];
     attn_proj = layer_norm_rows(attn_proj.data(), num_query, n_upd_proj, ln_post_w.data(), ln_post_b.data(), eps);
 
     const size_t proj_dim = static_cast<size_t>(spec.projection_dim);
     std::vector<float> out_final(num_query * proj_dim);
-    matmul(attn_proj.data(), num_query, n_upd_proj, proj_w.data(), proj_dim, out_final.data());
+    ops.matmul(attn_proj.data(), num_query, n_upd_proj, proj_w.data(), proj_dim, out_final.data());
     out = out_final;
 }
 
 // ──────────────────────────── encode() ────────────────────────────
 
-int VisionEncoder::encode(const uint8_t* rgb, int width, int height, std::vector<float>& out) const {
+int VisionEncoder::encode(const uint8_t* rgb, int width, int height, std::vector<float>& out) {
     out.clear();
     if (rgb == nullptr || width <= 0 || height <= 0) {
         throw std::runtime_error("VisionEncoder::encode: invalid image");
