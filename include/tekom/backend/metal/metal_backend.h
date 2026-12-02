@@ -334,6 +334,13 @@ private:
     };
     std::vector<GemvFallbackEntry> gemv_fallback_cache_;
 
+    // Shared lookup tables for the 9 IQ kernels (built once, lazily). These must
+    // outlive every dispatch's committed command buffer — in GPU-scope mode the
+    // kernels run asynchronously past the dispatch's return, so a function-local
+    // table vector would dangle. The tables are static constants, so a member
+    // built once is correct and cheap.
+    std::vector<uint8_t> iq_tables_;
+
     // Pipeline cache for compiled shaders (opaque pointers)
     std::unordered_map<std::string, void*> pipeline_cache_;
     std::mutex pipeline_mutex_;

@@ -5605,11 +5605,9 @@ void MetalBackend::dispatch_gemv_q8_1_raw(const uint8_t* A, const float* x, floa
 }
 
 // One shared lookup-tables buffer for all 9 IQ kernels (GEMV and D1
-// dequant+transpose): grids concatenated at the IQ_T_* offsets. Rebuilt each
-// call (34 KB memcpy into the vector); wrap_buffer wraps it zero-copy and the
-// dispatch waits before returning, so `tables` outlives the buffer.
-// ponytail: hoist to a retained MTLBuffer member if profiling shows this
-// per-call cost matters — buffer binding stays unchanged.
+// dequant+transpose): grids concatenated at the IQ_T_* offsets. Built once
+// into a MetalBackend member (the dispatch may run asynchronously in scope
+// mode, so the tables must outlive the dispatch call).
 static std::vector<uint8_t> build_iq_tables() {
     std::vector<uint8_t> tables(IQ_TABLES_TOTAL);
     std::memcpy(tables.data() + IQ_T_KMASK,   kmask_iq2xs,   sizeof(kmask_iq2xs));
@@ -5665,8 +5663,10 @@ void MetalBackend::dispatch_gemv_iq_raw(const char* pipeline_name, QuantType qua
     id<MTLBuffer> y_buffer = wrap_buffer(device, y, y_size, allocator_.get(), scope_active_);
 
     // One shared lookup-tables buffer for all 9 IQ kernels (buffer(3)).
-    std::vector<uint8_t> tables = build_iq_tables();
-    id<MTLBuffer> grids_buffer = wrap_buffer(device, tables.data(), tables.size(), allocator_.get(), scope_active_);
+    // Member (lazy-built): the tables must outlive the committed command
+    // buffer, which runs asynchronously in scope mode.
+    if (iq_tables_.empty()) iq_tables_ = build_iq_tables();
+    id<MTLBuffer> grids_buffer = wrap_buffer(device, iq_tables_.data(), iq_tables_.size(), allocator_.get(), scope_active_);
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
     [encoder setBuffer:a_buffer offset:0 atIndex:0];
@@ -5953,13 +5953,13 @@ void MetalBackend::dispatch_dequant_transpose(const uint8_t* raw_nk, QuantType q
     id<MTLBuffer> out_buffer = wrap_buffer(device, out_kn, out_size, allocator_.get(), scope_active_);
 
     // IQ family: the shared lookup-tables buffer sits at [[1]], shifting
-    // Out/N/K to buffers (2)/(3)/(4). `tables` must outlive waitUntilCompleted
-    // below — wrap_buffer is a zero-copy reference to its memory.
-    std::vector<uint8_t> tables;
+    // Out/N/K to buffers (2)/(3)/(4). `iq_tables_` is a member that outlives the
+    // committed command buffer — in scope mode the kernel runs asynchronously
+    // past this function's return, so a function-local `tables` would dangle.
     id<MTLBuffer> tables_buffer = nil;
     if (is_iq) {
-        tables = build_iq_tables();
-        tables_buffer = wrap_buffer(device, tables.data(), tables.size(), allocator_.get(), scope_active_);
+        if (iq_tables_.empty()) iq_tables_ = build_iq_tables();
+        tables_buffer = wrap_buffer(device, iq_tables_.data(), iq_tables_.size(), allocator_.get(), scope_active_);
     }
 
     [encoder setComputePipelineState:(id<MTLComputePipelineState>)pipeline];
