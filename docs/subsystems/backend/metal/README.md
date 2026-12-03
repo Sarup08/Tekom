@@ -281,7 +281,7 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 | GEMV Q2_K / Q3_K / Q4_K / Q5_K / Q6_K / Q8_K raw-A | `gemv_q2_k_raw_kernel` / `gemv_q3_k_raw_kernel` / `gemv_q4_k_raw_kernel` / `gemv_q5_k_raw_kernel` / `gemv_q6_k_raw_kernel` / `gemv_q8_k_raw_kernel` |
 | GEMV Q4_1 / Q5_0 / Q5_1 / Q8_1 raw-A | `gemv_q4_1_raw_kernel` / `gemv_q5_0_raw_kernel` / `gemv_q5_1_raw_kernel` / `gemv_q8_1_raw_kernel` |
 | GEMV IQ (9 types) raw-A | `gemv_iq4xs_raw_kernel` / `gemv_iq4nl_raw_kernel` / `gemv_iq3s_raw_kernel` / `gemv_iq3xxs_raw_kernel` / `gemv_iq2xs_raw_kernel` / `gemv_iq2xxs_raw_kernel` / `gemv_iq2s_raw_kernel` / `gemv_iq1s_raw_kernel` / `gemv_iq1m_raw_kernel` |
-| Dequant+transpose (22 types, M>1) | `dequant_transpose_q4_0_kernel` / `..._q8_0` / `..._fp8_e5m2` / `..._q2_k` / `..._q3_k` / `..._q4_k` / `..._q5_k` / `..._q6_k` / `..._q8_k` / `..._q4_1` / `..._q5_0` / `..._q5_1` / `..._q8_1` / `..._iq2xxs` / `..._iq2xs` / `..._iq2s` / `..._iq3xxs` / `..._iq3s` / `..._iq1s` / `..._iq1m` / `..._iq4nl` / `..._iq4xs` |
+| Dequant+transpose (24 types, M>1) | `dequant_transpose_q4_0_kernel` / `..._q8_0` / `..._fp8_e5m2` / `..._q2_k` / `..._q3_k` / `..._q4_k` / `..._q5_k` / `..._q6_k` / `..._q8_k` / `..._q4_1` / `..._q5_0` / `..._q5_1` / `..._q8_1` / `..._q2_0` / `..._nvfp4` / `..._iq2xxs` / `..._iq2xs` / `..._iq2s` / `..._iq3xxs` / `..._iq3s` / `..._iq1s` / `..._iq1m` / `..._iq4nl` / `..._iq4xs` |
 | FlashAttention-2 | `flash_attention_v2` |
 | FlashAttention-2, quantized KV (D3) | `flash_attention_quant` |
 | Paged Attention | `paged_attention_v1` |
