@@ -6113,7 +6113,8 @@ KernelCapability MetalBackend::capabilities() const {
     // Q8_0/Q4_0/FP8_E5M2, dequant+matmul fallback for everything decodable),
     // so the dispatcher can route single-token GEMV here.
     caps.gemv = true;
-    // D1: fused dequant+transpose kernels for the 22 GEMV-covered quant types,
+    // D1: fused dequant+transpose kernels for the 24 fused types (22
+    // GEMV-covered + Q2_0 and NVFP4, which have no raw-A GEMV kernel),
     // and the b_is_nk matmul path (native [N,K] weights need no host transpose).
     caps.dequant_weight = true;
     caps.matmul_nk = true;

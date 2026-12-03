@@ -248,8 +248,9 @@ buffer (same tables, same offsets as the IQ GEMV kernels). `out_kn` is zero-copy
 wrapped like every other dispatch; the host vector that owns any table/scratch
 memory must outlive `waitUntilCompleted`.
 
-The 22 types with a raw-A GEMV kernel (Q4_0, Q8_0, FP8_E5M2, the six K
-super-blocks, Q4_1/Q5_0/Q5_1/Q8_1, and the 9 IQ types) advertise
+The 24 types with a fused dequant+transpose kernel (the 22 raw-A GEMV
+types — Q4_0, Q8_0, FP8_E5M2, the six K super-blocks, Q4_1/Q5_0/Q5_1/Q8_1, and
+the 9 IQ types — plus Q2_0 and NVFP4, which have no raw-A GEMV kernel) advertise
 `supports_dequant_transpose(quant) == true`; everything else returns false so the
 `WeightDispatcher` keeps its CPU dequant + host-transpose path. `capabilities()`
 adds `dequant_weight = true` and `matmul_nk = true`. The latter backs
@@ -257,7 +258,7 @@ adds `dequant_weight = true` and `matmul_nk = true`. The latter backs
 constant and reads B as `[N,K]` directly, so FP32-resident weights no longer pay
 a host K×N transpose either.
 
-Covered by `metal_dequant_transpose_all_types` (all 22 types bit-exact vs
+Covered by `metal_dequant_transpose_all_types` (all 24 types bit-exact vs
 `dequant_element` + host transpose), `metal_dequant_transpose_supports_caps`,
 and `metal_matmul_nk_parity` in `tests/runtime/test_metal_quant_gemv.cpp`.
 

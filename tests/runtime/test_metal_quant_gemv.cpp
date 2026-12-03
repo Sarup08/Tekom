@@ -283,6 +283,41 @@ static std::vector<uint8_t> make_q8_1(int n_rows, int n_cols) {
     return buf;
 }
 
+// Q2_0: {f16 d; u8 qs[16]} 18 B / 64 elems; qs byte i packs the 2-bit codes for
+// elems 4i..4i+3 (00=-1, 01=0, 10=+1, 11=+2).
+static std::vector<uint8_t> make_q2_0(int n_rows, int n_cols) {
+    const int blocks = (n_cols + 63) / 64;
+    std::vector<uint8_t> buf(static_cast<size_t>(n_rows) * blocks * 18);
+    for (int r = 0; r < n_rows; ++r) {
+        for (int b = 0; b < blocks; ++b) {
+            size_t base = (static_cast<size_t>(r) * blocks + b) * 18;
+            put_f16(buf, base, 0.1f + 0.1f * static_cast<float>((r + b) % 4));
+            for (int i = 0; i < 16; ++i) {
+                buf[base + 2 + i] = static_cast<uint8_t>(
+                    (rng() % 4) | ((rng() % 4) << 2) | ((rng() % 4) << 4) | ((rng() % 4) << 6));
+            }
+        }
+    }
+    return buf;
+}
+
+// NVFP4: {u8 d[4] (UE4M3); u8 qs[32]} 36 B / 64 elems; d[s] scales sub-block s
+// (16 elems), qs[s*8 + j] packs two E2M1 codes (low nibble -> elem j, high ->
+// elem j+8). Scale bytes are written directly as valid UE4M3 (exp=7, man varies).
+static std::vector<uint8_t> make_nvfp4(int n_rows, int n_cols) {
+    const int blocks = (n_cols + 63) / 64;
+    std::vector<uint8_t> buf(static_cast<size_t>(n_rows) * blocks * 36);
+    for (int r = 0; r < n_rows; ++r) {
+        for (int b = 0; b < blocks; ++b) {
+            size_t base = (static_cast<size_t>(r) * blocks + b) * 36;
+            for (int s = 0; s < 4; ++s)
+                buf[base + s] = static_cast<uint8_t>(0x3C + ((r + b + s) % 4));
+            for (int i = 0; i < 32; ++i) buf[base + 4 + i] = static_cast<uint8_t>(rng());
+        }
+    }
+    return buf;
+}
+
 // ── Phase 5: IQ builders ──
 // For every IQ type the grid/sign/scale bytes are safe to fill with arbitrary
 // random bytes: each table index is constructed from masked bits whose range can
@@ -753,10 +788,11 @@ static std::vector<float> cpu_dequant_transpose_ref(QuantType q,
     return out;
 }
 
-// D1: every Metal-GEMV quant type must dequant + transpose bit-exactly on the
-// GPU (the fused kernel is a 1:1 port of dequant_element — same f16 reads, same
-// float op order). K-family and IQ types use n_cols=300 (full + partial
-// 256-elem block); the rest use 100 (full + partial 32-elem block).
+// D1: every fused-transpose type (24) must dequant + transpose bit-exactly on
+// the GPU (the fused kernel is a 1:1 port of dequant_element — same f16 reads,
+// same float op order). K-family and IQ types use n_cols=300 (full + partial
+// 256-elem block); Q2_0/NVFP4 use 100 (full + partial 64-elem block); the rest
+// use 100 (full + partial 32-elem block).
 TEST(metal_dequant_transpose_all_types) {
     if (!MetalBackend::is_available()) {
         std::cout << "  SKIP: Metal not available on this machine" << std::endl;
@@ -776,6 +812,8 @@ TEST(metal_dequant_transpose_all_types) {
         {QuantType::Q5_0, "Q5_0", make_q5_0, 100},
         {QuantType::Q5_1, "Q5_1", make_q5_1, 100},
         {QuantType::Q8_1, "Q8_1", make_q8_1, 100},
+        {QuantType::Q2_0, "Q2_0", make_q2_0, 100},
+        {QuantType::NVFP4, "NVFP4", make_nvfp4, 100},
         {QuantType::Q2_K, "Q2_K", make_q2_k, 300},
         {QuantType::Q3_K, "Q3_K", make_q3_k, 300},
         {QuantType::Q4_K, "Q4_K", make_q4_k, 300},
@@ -811,7 +849,7 @@ TEST(metal_dequant_transpose_all_types) {
     }
 }
 
-// D1: capability matrix — the 22 fused types advertise support; decodable
+// D1: capability matrix — the 24 fused types advertise support; decodable
 // types without a fused kernel (and undecodable type bytes) do not, so the
 // dispatcher keeps their CPU dequant path instead of throwing.
 TEST(metal_dequant_transpose_supports_caps) {
@@ -831,6 +869,7 @@ TEST(metal_dequant_transpose_supports_caps) {
         QuantType::Q8_K,   QuantType::IQ2_XXS, QuantType::IQ2_XS, QuantType::IQ2_S,
         QuantType::IQ3_XXS, QuantType::IQ3_S,  QuantType::IQ1_S,  QuantType::IQ1_M,
         QuantType::IQ4_NL, QuantType::IQ4_XS,
+        QuantType::Q2_0,   QuantType::NVFP4,
     };
     for (QuantType q : covered) {
         REQUIRE(backend.supports_dequant_transpose(q));
