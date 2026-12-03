@@ -2701,6 +2701,97 @@ kernel void dequant_transpose_iq4xs_kernel(
 }
 )METAL";
 
+// Q2_0: {f16 d; u8 qs[16]} 18B/64, 2-bit — 1:1 MSL port of the CPU dequant_element
+// case (quant_block.cpp). Code grid: 00=-1, 01=0, 10=+1, 11=+2.
+static const std::string DEQUANT_Q2_0_SHADER_SOURCE = DEQUANT_F16_HELPER + R"METAL(
+kernel void dequant_transpose_q2_0_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 63) / 64;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 18;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 18;
+        float scale = f16_to_float((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        for (int i = 0; i < 64 && b * 64 + i < K; ++i) {
+            uint8_t q = (blk[2 + (i >> 2)] >> ((i & 3) * 2)) & 0x03;
+            Out[(size_t)(b * 64 + i) * N + gid] = (float)((int)q - 1) * scale;
+        }
+    }
+}
+)METAL";
+
+// NVFP4: 4 x 16-elem sub-blocks per 64-elem block, {u8 d[4]; u8 qs[32]} 36B/64.
+// 1:1 MSL port of the CPU dequant_element case (ue4m3 decode + doubled E2M1 codebook).
+static const char* DEQUANT_NVFP4_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+// Unsigned E4M3 (UE4M3) scale decode used by NVFP4: E4M3FN value * 0.5,
+// matching tekom::ue4m3_to_float (quant_block.cpp).
+static inline float ue4m3_to_float(uint8_t b) {
+    if (b == 0u || b == 0x7Fu) return 0.0f;
+    uint32_t exp = (b >> 3) & 0xFu;
+    uint32_t man = b & 0x7u;
+    float raw;
+    if (exp == 0u) {
+        raw = ldexp((float)man, -9);
+    } else {
+        raw = ldexp(1.0f + (float)man / 8.0f, (int)exp - 7);
+    }
+    return raw * 0.5f;
+}
+
+// Doubled OCP E2M1 codebook (kvalues = 2 * E2M1_float), 16 entries.
+static inline float kvalues_fp4(uint32_t code) {
+    switch (code & 0xFu) {
+        case 0: return 0.0f;
+        case 1: return 1.0f;
+        case 2: return 2.0f;
+        case 3: return 3.0f;
+        case 4: return 4.0f;
+        case 5: return 6.0f;
+        case 6: return 8.0f;
+        case 7: return 12.0f;
+        case 8: return 0.0f;
+        case 9: return -1.0f;
+        case 10: return -2.0f;
+        case 11: return -3.0f;
+        case 12: return -4.0f;
+        case 13: return -6.0f;
+        case 14: return -8.0f;
+        case 15: return -12.0f;
+    }
+    return 0.0f;
+}
+
+kernel void dequant_transpose_nvfp4_kernel(
+    constant const uint8_t* A [[buffer(0)]],
+    device float* Out [[buffer(1)]],
+    constant const int& N [[buffer(2)]],
+    constant const int& K [[buffer(3)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    if (gid >= N) return;
+    int blocks = (K + 63) / 64;
+    constant const uint8_t* row = A + (size_t)gid * blocks * 36;
+    for (int b = 0; b < blocks; ++b) {
+        constant const uint8_t* blk = row + b * 36;
+        for (int i = 0; i < 64 && b * 64 + i < K; ++i) {
+            int s = i / 16, r = i % 16;
+            float d = ue4m3_to_float(blk[s]);
+            uint8_t q = blk[4 + s * 8 + (r % 8)];
+            uint32_t code = (r < 8) ? (q & 0x0Fu) : (q >> 4);
+            Out[(size_t)(b * 64 + i) * N + gid] = kvalues_fp4(code) * d;
+        }
+    }
+}
+)METAL";
+
 static const char* PAGED_ATTN_V1_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
@@ -3267,6 +3358,8 @@ void MetalBackend::initialize_hardware() {
         {DEQUANT_IQ1_M_SHADER_SOURCE.c_str(), "dequant_transpose_iq1m_kernel", "dequant_iq1m"},
         {DEQUANT_IQ4_NL_SHADER_SOURCE.c_str(), "dequant_transpose_iq4nl_kernel", "dequant_iq4nl"},
         {DEQUANT_IQ4_XS_SHADER_SOURCE.c_str(), "dequant_transpose_iq4xs_kernel", "dequant_iq4xs"},
+        {DEQUANT_Q2_0_SHADER_SOURCE.c_str(), "dequant_transpose_q2_0_kernel", "dequant_q2_0"},
+        {DEQUANT_NVFP4_SHADER_SOURCE, "dequant_transpose_nvfp4_kernel", "dequant_nvfp4"},
     };
     for (const auto& k : kernels) {
         compile_pipeline(k.source, k.function_name, k.cache_key);
@@ -5867,6 +5960,8 @@ bool MetalBackend::supports_dequant_transpose(QuantType quant) const {
         case QuantType::Q5_0:
         case QuantType::Q5_1:
         case QuantType::Q8_1:
+        case QuantType::NVFP4:
+        case QuantType::Q2_0:
         case QuantType::IQ2_XXS:
         case QuantType::IQ2_XS:
         case QuantType::IQ2_S:
@@ -5902,6 +5997,8 @@ void MetalBackend::dispatch_dequant_transpose(const uint8_t* raw_nk, QuantType q
         case QuantType::Q5_0:    pipeline_name = "dequant_q5_0"; break;
         case QuantType::Q5_1:    pipeline_name = "dequant_q5_1"; break;
         case QuantType::Q8_1:    pipeline_name = "dequant_q8_1"; break;
+        case QuantType::NVFP4:   pipeline_name = "dequant_nvfp4"; break;
+        case QuantType::Q2_0:    pipeline_name = "dequant_q2_0"; break;
         case QuantType::IQ2_XXS: pipeline_name = "dequant_iq2xxs"; is_iq = true; break;
         case QuantType::IQ2_XS:  pipeline_name = "dequant_iq2xs";  is_iq = true; break;
         case QuantType::IQ2_S:   pipeline_name = "dequant_iq2s";   is_iq = true; break;
