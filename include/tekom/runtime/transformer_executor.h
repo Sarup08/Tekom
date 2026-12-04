@@ -513,6 +513,12 @@ private:
     std::vector<std::vector<float>> qwen35_states_;
     std::vector<std::vector<float>> qwen35_conv_tails_;
 
+    // Qwen4 (qwen4exp) HyperConnections wide residual state, indexed by
+    // layer_idx: qwen4_hc_[l] = [hc, n_tokens, n_embd] FP32. Layer 0
+    // initializes from the token embedding; each layer reads the previous
+    // layer's state and writes its own. Reset on new sequence (min_pos==0).
+    std::vector<std::vector<float>> qwen4_hc_;
+
     // Inkling-2 (inkling2_loop) persistent per-SLOT state. n_slots = 48 = 24
     // physical + (n_passes-1)*(core_end-core_start) re-runs; a slot's weights
     // come from its PHYSICAL layer (layer_phys), but each slot keeps its own KV
@@ -692,6 +698,18 @@ private:
      * @param output Output tensor [n_tokens, n_embd] (block result)
      */
     void execute_qwen35_recr(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    /**
+     * @brief Qwen4 (qwen4exp) layer: HC wide residual + attn/SSM + MoE.
+     *
+     * Owns the full layer forward: hc_mix → attn/SSM → hc_combine → hc_mix
+     * → MoE(+shared) → hc_combine. The HC residual [hc, n_tokens, n_embd]
+     * persists across layers in qwen4_hc_ (layer 0 initializes from the
+     * embedding; each layer reads the previous layer's state). The fused
+     * hc_down_inject [hc_dim, hc_lr+hc] is GEMM'd as one and the output
+     * split into down + inject columns.
+     */
+    void execute_qwen4_layer(int32_t layer_idx, const Tensor& input, Tensor& output);
 
    /**
     * @brief Inkling-2 (inkling2_loop) looped forward: prelude [loop_start..) →
