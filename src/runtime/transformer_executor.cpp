@@ -170,6 +170,20 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     if (static_cast<int32_t>(current_seq_ids_.size()) != batch.n_tokens) {
         current_seq_ids_.assign(static_cast<size_t>(batch.n_tokens), 0);  // legacy batch: single stream
     }
+    // Qwen4 PLE: record the batch tokens and update the per-sequence token
+    // history (the n-gram hash reads predecessors from positions p-1, …).
+    if (graph_.qwen4.active) {
+        current_tokens_ = batch.tokens;
+        for (int32_t t = 0;
+             t < batch.n_tokens && t < static_cast<int32_t>(batch.tokens.size()); ++t) {
+            const int32_t seq = current_seq_ids_[static_cast<size_t>(t)];
+            const int32_t pos = current_positions_[static_cast<size_t>(t)];
+            auto& hist = qwen4_token_hist_[seq];
+            if (static_cast<int32_t>(hist.size()) <= pos)
+                hist.resize(static_cast<size_t>(pos) + 1, 0);
+            hist[static_cast<size_t>(pos)] = batch.tokens[static_cast<size_t>(t)];
+        }
+    }
     // gemma4 (Track 3): build the per-layer embedding inputs once for the batch.
     ple_inputs_ = Tensor();
     if (graph_.gemma4.active) {
@@ -283,6 +297,20 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     current_seq_ids_ = batch.seq_ids;
     if (static_cast<int32_t>(current_seq_ids_.size()) != batch.n_tokens) {
         current_seq_ids_.assign(static_cast<size_t>(batch.n_tokens), 0);  // legacy batch: single stream
+    }
+    // Qwen4 PLE: record the batch tokens and update the per-sequence token
+    // history (the n-gram hash reads predecessors from positions p-1, …).
+    if (graph_.qwen4.active) {
+        current_tokens_ = batch.tokens;
+        for (int32_t t = 0;
+             t < batch.n_tokens && t < static_cast<int32_t>(batch.tokens.size()); ++t) {
+            const int32_t seq = current_seq_ids_[static_cast<size_t>(t)];
+            const int32_t pos = current_positions_[static_cast<size_t>(t)];
+            auto& hist = qwen4_token_hist_[seq];
+            if (static_cast<int32_t>(hist.size()) <= pos)
+                hist.resize(static_cast<size_t>(pos) + 1, 0);
+            hist[static_cast<size_t>(pos)] = batch.tokens[static_cast<size_t>(t)];
+        }
     }
     // gemma4 (Track 3): build the per-layer embedding inputs once for the batch.
     ple_inputs_ = Tensor();
@@ -4350,27 +4378,51 @@ void TransformerExecutor::execute_qwen4_layer(
                 const int64_t ple_head_dim = q4.ple_head_dim;
                 const int64_t n_heads = q4.ple_n_heads;
                 const int64_t emb_width = ple_head_dim * n_heads;
-                // Hash: mixed = XOR_j(ctx[j] * multipliers[j]); row = mixed % vocab[h] + offset[h].
-                // For the first pass, use the batch tokens directly (no KV-cache
-                // predecessor lookup — the synthetic test has single-token context).
+                const int64_t per_gram = q4.ple_heads_per_ngram;
+                // N-gram hash → engram row indices. mixed = XOR_j(ctx[j]*m[j])
+                // over the n-gram window; row = mixed % vocab[h] + offset[h].
+                // Heads [0, per_gram) hash the 2-gram, [per_gram, 2*per_gram)
+                // the 3-gram, … A missing/EOS predecessor cuts the window
+                // (everything at/after it reads EOS); ctx[0] is the token itself.
                 std::vector<int32_t> rows(static_cast<size_t>(n_tokens) * static_cast<size_t>(n_heads));
                 const int64_t n_gram = q4.ple_ngram_size;
                 const int32_t eos = q4.ple_eos_token_id;
-                // Get tokens from the current batch (via current_positions_ as a proxy;
-                // the actual tokens are in the batch, but we don't have direct access
-                // here. For the synthetic test, use position as a token proxy.
-                // PONYTAIL: real token access needs the batch; deferred to synthetic test
-                // wiring. For now, use a simple hash of positions.
-                for (int64_t t = 0; t < n_tokens; ++t) {
-                    const int64_t tok = (t < static_cast<int64_t>(positions.size()))
-                        ? positions[static_cast<size_t>(t)] : 0;
-                    for (int64_t h = 0; h < n_heads; ++h) {
-                        // Simple hash for the first pass (real: XOR of n-gram * multipliers).
-                        const int64_t mixed = tok * 6364136223846793005LL + h + 1442695040888963407LL;
-                        const int64_t vocab = q4.ple_head_vocab_sizes[static_cast<size_t>(h)];
-                        const int64_t offset = q4.ple_head_offsets[static_cast<size_t>(h)];
-                        rows[static_cast<size_t>(t) * n_heads + h] =
-                            static_cast<int32_t>((mixed % vocab) + offset);
+                for (int64_t i = 0; i < n_tokens; ++i) {
+                    const int32_t seq = (i < static_cast<int64_t>(current_seq_ids_.size()))
+                        ? current_seq_ids_[static_cast<size_t>(i)] : 0;
+                    const int32_t p = (i < static_cast<int64_t>(positions.size()))
+                        ? positions[static_cast<size_t>(i)] : 0;
+                    const auto& hist = qwen4_token_hist_[seq];
+                    auto tok_at = [&](int64_t pos) -> int64_t {
+                        return (pos >= 0 && pos < static_cast<int64_t>(hist.size()))
+                            ? static_cast<int64_t>(hist[static_cast<size_t>(pos)]) : -1;
+                    };
+                    std::vector<int64_t> ctx(static_cast<size_t>(n_gram), eos);
+                    ctx[0] = (i < static_cast<int64_t>(current_tokens_.size()))
+                        ? static_cast<int64_t>(current_tokens_[static_cast<size_t>(i)]) : 0;
+                    bool cut = false;
+                    for (int64_t s = 1; s < n_gram; ++s) {
+                        const int64_t t = tok_at(p - s);
+                        cut = cut || t < 0 || t == eos;
+                        ctx[static_cast<size_t>(s)] = cut ? eos : t;
+                    }
+                    for (int64_t n = 2; n <= n_gram; ++n) {
+                        uint64_t mixed = static_cast<uint64_t>(ctx[0]) *
+                            static_cast<uint64_t>(q4.ple_layer_multipliers[0]);
+                        for (int64_t j = 1; j < n; ++j)
+                            mixed ^= static_cast<uint64_t>(ctx[static_cast<size_t>(j)]) *
+                                     static_cast<uint64_t>(
+                                         q4.ple_layer_multipliers[static_cast<size_t>(j)]);
+                        const int64_t base = (n - 2) * per_gram;
+                        for (int64_t g = 0; g < per_gram; ++g) {
+                            const int64_t h = base + g;
+                            if (h >= n_heads) break;
+                            rows[static_cast<size_t>(i) * n_heads + h] = static_cast<int32_t>(
+                                mixed % static_cast<uint64_t>(
+                                    q4.ple_head_vocab_sizes[static_cast<size_t>(h)]) +
+                                static_cast<uint64_t>(
+                                    q4.ple_head_offsets[static_cast<size_t>(h)]));
+                        }
                     }
                 }
                 // Gather: emb [n_tokens, emb_width].
@@ -4432,61 +4484,122 @@ void TransformerExecutor::execute_qwen4_layer(
                         for (int64_t d = 0; d < n_embd; ++d) ro[d] = ri[d] * rms * nk_w[s * n_embd + d];
                     }
 
-                // query = grouped_norm(hidden, ple_norm_query). hidden = hc_in (the
-                // current HC state, mean over streams). For the first pass, use the
-                // mean of all streams as the "hidden" query.
-                Tensor hidden_t = allocate_scratch({n_tokens, n_embd});
+                // query = grouped_norm(hidden, ple_norm_query); hidden = the HC
+                // residual (per-stream). Reshape hc_in [hc, n_tokens, n_embd] to
+                // the [n_tokens, hc_dim] layout the grouped norm reads.
+                const int64_t ple_idx = static_cast<int64_t>(
+                    std::find(q4.ple_layers.begin(), q4.ple_layers.end(), layer_idx) -
+                    q4.ple_layers.begin());
+                auto grouped_norm = [&](const float* in, const float* gamma, float* out) {
+                    for (int64_t t = 0; t < n_tokens; ++t)
+                        for (int64_t s = 0; s < hc; ++s) {
+                            const float* ri = in + t * hc_dim + s * n_embd;
+                            float* ro = out + t * hc_dim + s * n_embd;
+                            double ss = 0.0;
+                            for (int64_t d = 0; d < n_embd; ++d)
+                                ss += static_cast<double>(ri[d]) * ri[d];
+                            const float rms = 1.0f / std::sqrt(static_cast<float>(ss / n_embd) + eps);
+                            for (int64_t d = 0; d < n_embd; ++d)
+                                ro[d] = ri[d] * rms * gamma[s * n_embd + d];
+                        }
+                };
+                Tensor hidden_t = allocate_scratch({n_tokens, hc_dim});
                 float* hid_ptr = static_cast<float*>(hidden_t.data_ptr());
                 for (int64_t t = 0; t < n_tokens; ++t)
-                    for (int64_t d = 0; d < n_embd; ++d) {
-                        float acc = 0.0f;
-                        for (int64_t s = 0; s < hc; ++s)
-                            acc += hc_in[(s * n_tokens + t) * n_embd + d];
-                        hid_ptr[t * n_embd + d] = acc * inv_hc;
-                    }
-                const float* nq_w = static_cast<const float*>(ple_nq_w->gpu_tensor.data_ptr());
+                    for (int64_t s = 0; s < hc; ++s)
+                        std::memcpy(hid_ptr + t * hc_dim + s * n_embd,
+                                    hc_in + (s * n_tokens + t) * n_embd,
+                                    static_cast<size_t>(n_embd) * sizeof(float));
                 Tensor query_t = allocate_scratch({n_tokens, hc_dim});
                 float* q_ptr2 = static_cast<float*>(query_t.data_ptr());
-                for (int64_t t = 0; t < n_tokens; ++t)
-                    for (int64_t s = 0; s < hc; ++s) {
-                        const float* ri = hid_ptr + t * n_embd;  // same hidden for all streams
-                        float* ro = q_ptr2 + t * hc_dim + s * n_embd;
-                        double ss = 0.0;
-                        for (int64_t d = 0; d < n_embd; ++d) ss += static_cast<double>(ri[d]) * ri[d];
-                        const float rms = 1.0f / std::sqrt(static_cast<float>(ss / n_embd) + eps);
-                        for (int64_t d = 0; d < n_embd; ++d) ro[d] = ri[d] * rms * nq_w[s * n_embd + d];
-                    }
+                grouped_norm(hid_ptr,
+                             static_cast<const float*>(ple_nq_w->gpu_tensor.data_ptr()),
+                             q_ptr2);
 
-                // Signed-sqrt sigmoid gate: s = sum(key*query)/sqrt(n_embd),
-                // gate = sigmoid(sgn(s)*sqrt(|s|)). Per (token, stream, dim).
-                // gated = value_broadcast * gate. Then grouped norm + conv + SiLU.
-                // For the first pass, compute the gate and add gated to the HC state.
+                // Per-stream signed-sqrt sigmoid gate: s[s,t] = sum_d
+                // key[s,t,d]*query[s,t,d] / sqrt(n_embd); gate = sigmoid(sgn(s)
+                // * sqrt(|s|)). gated[d,s,t] = value[t,d] * gate[s,t] (the value
+                // broadcasts across the hc streams).
                 const float inv_sqrt_embd = 1.0f / std::sqrt(static_cast<float>(n_embd));
                 Tensor gated_t = allocate_scratch({n_tokens, hc_dim});
                 float* gated_ptr = static_cast<float*>(gated_t.data_ptr());
                 for (int64_t t = 0; t < n_tokens; ++t)
-                    for (int64_t s = 0; s < hc; ++s)
-                        for (int64_t d = 0; d < n_embd; ++d) {
-                            const float k = kn_ptr[t * hc_dim + s * n_embd + d];
-                            const float q = q_ptr2[t * hc_dim + s * n_embd + d];
-                            float sv = k * q * inv_sqrt_embd;
-                            // sum over d would be the reference (sum_rows), but for
-                            // the first pass use per-element (approximation).
-                            const float mag = std::sqrt(std::max(std::abs(sv), 1e-6f));
-                            const float g = sigmoid(std::signbit(sv) ? -mag : mag);
-                            // value broadcast: val[t, d] (same for all streams)
+                    for (int64_t s = 0; s < hc; ++s) {
+                        double dot = 0.0;
+                        for (int64_t d = 0; d < n_embd; ++d)
+                            dot += static_cast<double>(kn_ptr[t * hc_dim + s * n_embd + d]) *
+                                   q_ptr2[t * hc_dim + s * n_embd + d];
+                        const float sv = static_cast<float>(dot) * inv_sqrt_embd;
+                        const float mag = std::sqrt(std::max(std::abs(sv), 1e-6f));
+                        const float g = sigmoid(std::signbit(sv) ? -mag : mag);
+                        for (int64_t d = 0; d < n_embd; ++d)
                             gated_ptr[t * hc_dim + s * n_embd + d] = val_ptr[t * n_embd + d] * g;
-                        }
+                    }
 
-                // Add gated to the HC residual (broadcast: each stream gets gated[s]).
+                // Dilated depthwise causal conv + SiLU over the grouped-normed
+                // gated value: out[t] = sum_k w[k] * normed[t-(K-1-k)*dilation]
+                // (dilation = ngram_size), read from a rolling history of
+                // (K-1)*dilation rows (qwen4_ple_conv_state_, reset on new seq).
+                const int64_t kern = q4.ple_conv_kernel;
+                const int64_t dil = n_gram;
+                const int64_t hist_rows = (kern - 1) * dil;
+                if (static_cast<int32_t>(qwen4_ple_conv_state_.size()) <
+                    static_cast<int32_t>(q4.ple_layers.size()))
+                    qwen4_ple_conv_state_.resize(q4.ple_layers.size());
+                std::vector<float>& cstate =
+                    qwen4_ple_conv_state_[static_cast<size_t>(ple_idx)];
+                const size_t cstate_sz =
+                    static_cast<size_t>(hist_rows) * static_cast<size_t>(hc_dim);
+                if (min_pos == 0 || cstate.empty()) cstate.assign(cstate_sz, 0.0f);
+
+                Tensor normed_t = allocate_scratch({n_tokens, hc_dim});
+                float* normed_ptr = static_cast<float*>(normed_t.data_ptr());
+                grouped_norm(gated_ptr,
+                             static_cast<const float*>(ple_nc_w->gpu_tensor.data_ptr()),
+                             normed_ptr);
+
+                // ple_conv1d is [kern, hc_dim] innermost-first: tap k, channel c
+                // at cw[k + c*kern].
+                const float* cw = static_cast<const float*>(ple_conv_w->gpu_tensor.data_ptr());
+                Tensor conv_out_t = allocate_scratch({n_tokens, hc_dim});
+                float* conv_out_ptr = static_cast<float*>(conv_out_t.data_ptr());
+                for (int64_t t = 0; t < n_tokens; ++t) {
+                    const float* nrow = normed_ptr + t * hc_dim;
+                    float* crow = conv_out_ptr + t * hc_dim;
+                    for (int64_t c = 0; c < hc_dim; ++c) {
+                        float acc = 0.0f;
+                        for (int64_t k = 0; k < kern; ++k) {
+                            // Tap k reads (K-1-k)*dil back. The state holds
+                            // positions [t-hist_rows, t-1]; position
+                            // t-(K-1-k)*dil sits at state row k*dil (k=K-1 is the
+                            // current row, read from nrow). Early tokens read the
+                            // zero-padded state.
+                            const float src = (k == kern - 1)
+                                ? nrow[c]
+                                : cstate[static_cast<size_t>(k * dil) * hc_dim + c];
+                            acc += cw[k + c * kern] * src;
+                        }
+                        crow[c] = silu(acc);
+                    }
+                    // Shift the rolling history: drop the oldest row, append nrow.
+                    if (hist_rows > 0) {
+                        std::memmove(cstate.data(), cstate.data() + hc_dim,
+                                     static_cast<size_t>(hist_rows - 1) * hc_dim * sizeof(float));
+                        std::memcpy(cstate.data() + static_cast<size_t>(hist_rows - 1) * hc_dim,
+                                    nrow, static_cast<size_t>(hc_dim) * sizeof(float));
+                    }
+                }
+
+                // Add (gated + conv_out) to the HC residual (the reference
+                // returns hidden + gated + conv_out).
                 for (int64_t t = 0; t < n_tokens; ++t)
                     for (int64_t s = 0; s < hc; ++s) {
                         float* stream = hc_state.data() + (s * n_tokens + t) * n_embd;
                         const float* g_row = gated_ptr + t * hc_dim + s * n_embd;
-                        for (int64_t d = 0; d < n_embd; ++d) stream[d] += g_row[d];
+                        const float* c_row = conv_out_ptr + t * hc_dim + s * n_embd;
+                        for (int64_t d = 0; d < n_embd; ++d)
+                            stream[d] += g_row[d] + c_row[d];
                     }
-                // NOTE: dilated conv + SiLU + ple_norm_conv deferred (needs conv
-                // state persistence). The gated value add is the main signal.
             }
         }
     }

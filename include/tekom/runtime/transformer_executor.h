@@ -519,6 +519,20 @@ private:
     // layer's state and writes its own. Reset on new sequence (min_pos==0).
     std::vector<std::vector<float>> qwen4_hc_;
 
+    // Qwen4 PLE: the current batch's token ids (set by prefill/decode, read by
+    // the PLE n-gram hash) + a per-sequence token history indexed by absolute
+    // position (the n-gram context reads positions p, p-1, …, p-(ngram-1);
+    // decode needs the predecessors from earlier steps). Both persist across
+    // prefill/decode for one generation.
+    std::vector<uint32_t> current_tokens_;
+    std::map<int32_t, std::vector<uint32_t>> qwen4_token_hist_;
+
+    // Qwen4 PLE dilated-conv state, indexed by the PLE layer's position in
+    // q4.ple_layers: [(ple_conv_kernel-1)*ngram_size, hc_dim] FP32 — the rolling
+    // history of grouped-normed gated-value rows (oldest first) the dilated
+    // depthwise causal conv reads. Zero at start; reset on new sequence.
+    std::vector<std::vector<float>> qwen4_ple_conv_state_;
+
     // Inkling-2 (inkling2_loop) persistent per-SLOT state. n_slots = 48 = 24
     // physical + (n_passes-1)*(core_end-core_start) re-runs; a slot's weights
     // come from its PHYSICAL layer (layer_phys), but each slot keeps its own KV
