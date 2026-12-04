@@ -15,20 +15,18 @@
 //   for a human coherence check.
 //
 //   HONESTY — the CPU<->Metal parity gate is deliberately NOT a bitwise check for
-//   this arch. Looped hybrids (3 passes x 12 core layers through depth-mix +
-//   loop control) amplify per-kernel fp32 drift exponentially: the CPU and Metal
-//   legs start near-identical (embed bit-identical) yet drift by ~23 absolute
-//   after the 3 passes (prefill max_abs ~23.5 vs a hard 1e-3 gate, ~0/8 first
-//   tokens identical at the first decoded step). A 1e-3 absolute gate like the
-//   non-looped archs (gemma4) is numerically unreachable AND says nothing about
-//   whether the model is computing something sensible. The gates below check:
-//   (a) the CPU leg is sane (finite, non-uniform, builder sanity — hard gates),
-//   (b) the Metal leg produces finite logits of the same order — hard gate,
-//   (c) the diff is reported honestly (max_abs, RMS) — informational only.
-//   The decoded text is printed; a coherent continuation is a strong signal the
-//   mix/control/conv/relative-position/situ-MoE/loop-pass machinery is wired
-//   correctly. Note the real continuation is NOT coherent English on this
-//   fixture (IQ1_M weak-quant + loop) — it is not a pass criterion either.
+//   this arch. The gates check: (a) the CPU leg is sane (finite, non-uniform,
+//   builder sanity — hard gates), (b) the Metal leg produces finite logits of the
+//   same order — hard gate, (c) the diff is reported honestly (max_abs, RMS) —
+//   informational only. The decoded text is printed for a human coherence check.
+//   NOTE (2026-12-04): the per-expert MoE weight-scale fix (execute_ffn_moe now
+//   applies ffn_gate_up_exps.scale / ffn_down_exps.scale) made the real
+//   continuation COHERENT — "The capital of France is" -> " Paris. The capital of
+//   the..." (top-1 " Paris"), matching the upstream oracle. The earlier "~23
+//   absolute CPU<->Metal drift + non-coherent continuation" was a symptom of the
+//   un-scaled expert weights blowing the MoE output to ~1e6 (activations far from
+//   O(1) amplified per-kernel fp32 drift); with sane activations the drift should
+//   be far tighter — re-verify the Metal parity on a workstation (>12 GiB free).
 //
 //   Skips (passes) when the model file is absent so CTest stays green on
 //   machines without the fixture. Run the binary directly (with the memory

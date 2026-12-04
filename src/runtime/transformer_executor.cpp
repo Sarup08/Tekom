@@ -2257,6 +2257,25 @@ void TransformerExecutor::execute_ffn_moe(
                         sizeof(float));
     }
 
+    // Per-expert weight scales (Inkling-2). The GGUF stores ffn_gate_up_exps.scale
+    // and ffn_down_exps.scale ([n_experts] FP32); upstream applies them as the
+    // expert GEMM weight scale (ggml_mul_mat_id_ext w_s). The raw dequant of the
+    // IQ1_S / Q2_0 experts is ~20000x too large without them — they must be
+    // applied or the situ saturates and the MoE output blows up. Optional: absent
+    // for archs without per-expert scales (the FP32 synthetic test never has one).
+    const auto* gu_scale_w =
+        weight_dispatcher_->get_weight(prefix + "ffn_gate_up_exps.scale");
+    const auto* dn_scale_w =
+        weight_dispatcher_->get_weight(prefix + "ffn_down_exps.scale");
+    const float* gu_scale =
+        (gu_scale_w && gu_scale_w->gpu_tensor.device_type() != DeviceType::UNKNOWN)
+            ? static_cast<const float*>(gu_scale_w->gpu_tensor.data_ptr())
+            : nullptr;
+    const float* dn_scale =
+        (dn_scale_w && dn_scale_w->gpu_tensor.device_type() != DeviceType::UNKNOWN)
+            ? static_cast<const float*>(dn_scale_w->gpu_tensor.data_ptr())
+            : nullptr;
+
     // Step 5: routed experts, expert-major. Each expert sees exactly the
     // tokens that routed to it (one batched GEMM set per expert); its output
     // is scaled per token and added to moe_out.
@@ -2291,6 +2310,19 @@ void TransformerExecutor::execute_ffn_moe(
                                                      x_e_ptr, up_e_ptr, m_e, n_embd, n_ff);
         }
         backend_->end_gpu_scope();
+        // Per-expert weight scale on the gate_up output, applied BEFORE the
+        // (nonlinear) situ — upstream folds it into the expert GEMM (w_s).
+        if (gu_scale) {
+            const float s = gu_scale[static_cast<size_t>(e)];
+            if (gate_up_fused) {
+                for (int64_t i = 0; i < m_e * 2 * n_ff; ++i) gu_e_ptr[i] *= s;
+            } else {
+                for (int64_t i = 0; i < m_e * n_ff; ++i) {
+                    gate_e_ptr[i] *= s;
+                    up_e_ptr[i] *= s;
+                }
+            }
+        }
         // Per-expert gate/up bias (gpt-oss): host-side add to the drained GEMM
         // output (the scope above completed, so gate/up are final in unified
         // memory — same pattern as the out_e scatter-add below).
@@ -2319,6 +2351,11 @@ void TransformerExecutor::execute_ffn_moe(
                                                  h_e_ptr, out_e_ptr, m_e, n_ff, n_embd);
         backend_->end_gpu_scope();
         backend_->synchronize();  // host scatter-add reads out_e
+        // Per-expert weight scale on the down output (upstream w_s on the expert GEMM).
+        if (dn_scale) {
+            const float s = dn_scale[static_cast<size_t>(e)];
+            for (int64_t i = 0; i < m_e * n_embd; ++i) out_e_ptr[i] *= s;
+        }
         const float* db = down_exp_b ? down_exp_b + e * n_embd : nullptr;
         for (int64_t j = 0; j < m_e; ++j) {
             const auto& tok = sel[static_cast<size_t>(j)];
