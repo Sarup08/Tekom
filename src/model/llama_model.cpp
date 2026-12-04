@@ -457,6 +457,29 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
         return v ? to_int_array(*v) : std::vector<int32_t>{};
     };
 
+    // int64 array (qwen4exp.ple.layer_multipliers exceed int32; std::stoi would
+    // overflow). Same "[a,b,c]" / bare-scalar shape as to_int_array.
+    auto to_int64_array = [](const std::string& s) -> std::vector<int64_t> {
+        if (s.empty()) return {};
+        if (s[0] != '[') {
+            try { return {std::stoll(s)}; } catch (...) { return {}; }
+        }
+        std::vector<int64_t> out;
+        size_t start = 1;
+        for (size_t i = 1; i <= s.size(); ++i) {
+            if (i == s.size() || s[i] == ',' || s[i] == ']') {
+                try { out.push_back(std::stoll(s.substr(start, i - start))); }
+                catch (...) {}
+                start = i + 1;
+            }
+        }
+        return out;
+    };
+    auto get_int64_array = [&](std::initializer_list<const char*> aliases) -> std::vector<int64_t> {
+        auto v = lookup(aliases);
+        return v ? to_int64_array(*v) : std::vector<int64_t>{};
+    };
+
     auto to_float = [](const std::string& s, float def = 0.0f) -> float {
         if (s[0] == '[') {
             // Array of floats: take the first element.
@@ -565,6 +588,49 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
         meta_.ssm_conv_k = get_int({"ssm.conv_kernel"}, 0);
         meta_.ssm_state = get_int({"ssm.state_size"}, 0);
         meta_.ssm_time_step_rank = get_int({"ssm.time_step_rank"}, 0);
+    }
+    // Qwen4 (qwen4exp). Trunk = block_count - nextn_predict_layers (the MTP block
+    // is detected but not run, like qwen35). qwen4 shares qwen3.5's MRoPE fields
+    // + the ssm/full-attention/MoE keys; the new knobs are HyperConnections
+    // (hc_count/hc_low_rank widen the residual), the QSA indexer + compress
+    // ratios, and the PLE n-gram hash embeddings (engram). recurrent_layers marks
+    // each layer 1 = gated delta-net SSM, 0 = full attention. layer_multipliers
+    // exceed int32, so they read through the int64 array helper.
+    if (meta_.arch_id == llama_arch::QWEN4) {
+        meta_.nextn_predict_layers = get_int({"nextn_predict_layers"}, 0);
+        meta_.n_layer = std::max(0, meta_.n_layer - meta_.nextn_predict_layers);
+        // MRoPE: qwen4 shares qwen3.5's section layout (n_rot + 4 sections).
+        meta_.rope_dimension_count_qwen35 = get_int({"rope.dimension_count"}, 0);
+        auto sections_raw = get_int_array({"rope.dimension_sections"});
+        meta_.rope_sections.assign(4, 0);
+        for (int32_t i = 0; i < 4 && i < static_cast<int32_t>(sections_raw.size()); ++i) {
+            meta_.rope_sections[static_cast<size_t>(i)] = sections_raw[static_cast<size_t>(i)];
+        }
+        meta_.full_attention_interval = get_int({"full_attention_interval"}, 4);
+        meta_.key_length = get_int({"attention.key_length"}, 0);
+        meta_.value_length = get_int({"attention.value_length"}, 0);
+        meta_.ssm_conv_k = get_int({"ssm.conv_kernel"}, 0);
+        meta_.ssm_state = get_int({"ssm.state_size"}, 0);
+        meta_.ssm_time_step_rank = get_int({"ssm.time_step_rank"}, 0);
+        meta_.ssm_inner_size = get_int({"ssm.inner_size"}, 0);
+        meta_.hc_count = get_int({"hyper_connection.count"}, 1);
+        meta_.hc_low_rank = get_int({"hyper_connection.low_rank"}, 0);
+        meta_.indexer_head_count = get_int({"attention.indexer.head_count"}, 0);
+        meta_.indexer_key_length = get_int({"attention.indexer.key_length"}, 0);
+        meta_.indexer_top_k = get_int({"attention.indexer.top_k"}, 0);
+        meta_.compress_ratios = get_int_array({"attention.compress_ratios"});
+        meta_.recurrent_layers = get_int_array({"attention.recurrent_layers"});
+        meta_.expert_shared_ff = get_int({"expert_shared_feed_forward_length"}, 0);
+        meta_.embedding_length_per_layer_input = get_int({"embedding_length_per_layer_input"}, 0);
+        meta_.ple_ngram_size = get_int({"ple.ngram_size"}, 0);
+        meta_.ple_heads_per_ngram = get_int({"ple.heads_per_ngram"}, 0);
+        meta_.ple_conv_kernel = get_int({"ple.conv_kernel"}, 0);
+        meta_.ple_eos_token_id = get_int({"ple.eos_token_id"}, 0);
+        meta_.ple_image_token_id = get_int({"ple.image_token_id"}, 0);
+        meta_.ple_layers = get_int_array({"ple.layers"});
+        meta_.ple_head_offsets = get_int_array({"ple.head_offsets"});
+        meta_.ple_head_vocab_sizes = get_int_array({"ple.head_vocab_sizes"});
+        meta_.ple_layer_multipliers = get_int64_array({"ple.layer_multipliers"});
     }
     // Inkling-2 (inkling2_loop.*). Guarded by arch so other archs skip the
     // lookups; the defaults are the no-loop / no-knob values. loop.varying is a
@@ -681,6 +747,9 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     if (arch == "gemma4") return llama_arch::GEMMA4;
     // Qwen3.5: the arch is stored as "qwen35" (and sometimes "qwen3_5"/"qwen3.5").
     if (arch == "qwen35" || arch == "qwen3_5" || arch == "qwen3.5") return llama_arch::QWEN35;
+    // Qwen4: the experimental Qwen4 arch is stored as "qwen4exp" (llama.cpp
+    // LLM_ARCH_QWEN4EXP); "qwen4" is accepted as an alias.
+    if (arch == "qwen4exp" || arch == "qwen4") return llama_arch::QWEN4;
     return llama_arch::OTHER;
 }
 

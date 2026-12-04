@@ -110,8 +110,11 @@ enum class llama_arch : uint8_t {
     GEMMA4,        // Gemma-4: SWA/dense hybrid, proportional rope (full layers),
                    // V RMS-norm, attn/ffn post-norms, PLE (per-layer embeddings),
                    // shared-KV layers, MoE router, final logit softcap
-    QWEN35         // Qwen3.5: MRoPE (4-section) + gated-delta-net recurrent layers,
+    QWEN35,        // Qwen3.5: MRoPE (4-section) + gated-delta-net recurrent layers,
                    // fused QKV (q=2*head_dim per head), per-layer attn routing
+    QWEN4          // Qwen4 (qwen4exp): HyperConnections wide residual + hybrid
+                   // gated-delta-net SSM / QSA-indexed full attention + PLE n-gram
+                   // engram embeddings + MoE with a shared expert
 };
 
 /**
@@ -256,6 +259,34 @@ struct llama_model_meta {
     int32_t ssm_state = 0;                              // qwen35.ssm.state_size (head dim)
     int32_t ssm_time_step_rank = 0;                     // qwen35.ssm.time_step_rank (v-head count)
     int32_t nextn_predict_layers = 0;                   // qwen35.nextn_predict_layers (MTP, out of scope)
+    // Qwen4 (qwen4exp) arch-specific knobs (GGUF qwen4exp.* keys; defaults leave
+    // every other arch untouched). qwen4 REUSES qwen3.5's MRoPE fields
+    // (rope_dimension_count_qwen35 / rope_sections), full_attention_interval,
+    // key/value_length, ssm_conv_k/state/time_step_rank, nextn_predict_layers,
+    // and embedding_length_per_layer_input; ssm_group_count / expert_count /
+    // expert_used_count / expert_ff are read globally. The new knobs below are
+    // HyperConnections (hc_count streams widen the residual to hc_count*n_embd),
+    // the QSA sparse-attention indexer + per-layer compress ratios, and the PLE
+    // n-gram hash embeddings that gather from the per_layer_token_embd engram.
+    int32_t hc_count = 1;                  // qwen4exp.hyper_connection.count (residual streams)
+    int32_t hc_low_rank = 0;               // qwen4exp.hyper_connection.low_rank
+    int32_t indexer_head_count = 0;        // qwen4exp.attention.indexer.head_count
+    int32_t indexer_key_length = 0;        // qwen4exp.attention.indexer.key_length
+    int32_t indexer_top_k = 0;             // qwen4exp.attention.indexer.top_k
+    int32_t ssm_inner_size = 0;            // qwen4exp.ssm.inner_size (d_inner)
+    int32_t expert_shared_ff = 0;          // qwen4exp.expert_shared_feed_forward_length
+    std::vector<int32_t> recurrent_layers; // qwen4exp.attention.recurrent_layers (1=SSM, 0=full attn)
+    std::vector<int32_t> compress_ratios;  // qwen4exp.attention.compress_ratios (QSA block; 0=none)
+    // PLE n-gram hash embeddings (gather from the per_layer_token_embd engram):
+    int32_t ple_ngram_size = 0;            // qwen4exp.ple.ngram_size
+    int32_t ple_heads_per_ngram = 0;       // qwen4exp.ple.heads_per_ngram
+    int32_t ple_conv_kernel = 0;           // qwen4exp.ple.conv_kernel
+    int32_t ple_eos_token_id = 0;          // qwen4exp.ple.eos_token_id
+    int32_t ple_image_token_id = 0;        // qwen4exp.ple.image_token_id
+    std::vector<int32_t> ple_layers;       // qwen4exp.ple.layers (PLE layer indices)
+    std::vector<int32_t> ple_head_offsets; // qwen4exp.ple.head_offsets (engram row starts)
+    std::vector<int32_t> ple_head_vocab_sizes; // qwen4exp.ple.head_vocab_sizes
+    std::vector<int64_t> ple_layer_multipliers; // qwen4exp.ple.layer_multipliers (exceed int32)
     float rope_scaling_yarn_ext_factor = -1.0f;
     float rope_scaling_yarn_attn_factor = 1.0f;
     float rope_scaling_yarn_beta_fast = 32.0f;
