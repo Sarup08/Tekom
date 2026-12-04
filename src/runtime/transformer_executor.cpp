@@ -2377,6 +2377,30 @@ void TransformerExecutor::execute_ffn_moe(
         weight_dispatcher_->dispatch_gemm(prefix + "ffn_down_shexp", h_sh_ptr,
                                           moe_ptr, n_tokens, sw, n_embd);
         backend_->end_gpu_scope();
+        backend_->synchronize();
+        // Qwen4: the shared expert has a sigmoid gate (ffn_gate_inp_shexp @
+        // input → one scalar per token → multiply). Other archs leave the
+        // shared expert unweighted.
+        if (graph_.qwen4.active) {
+            const auto* sh_gate_w = weight_dispatcher_->get_weight(
+                prefix + "ffn_gate_inp_shexp");
+            if (sh_gate_w) {
+                Tensor sh_gate = allocate_scratch({n_tokens, 1});
+                float* sh_gate_ptr = static_cast<float*>(sh_gate.data_ptr());
+                backend_->begin_gpu_scope();
+                weight_dispatcher_->dispatch_gemm(prefix + "ffn_gate_inp_shexp",
+                                                  normed_ptr, sh_gate_ptr,
+                                                  n_tokens, n_embd, 1);
+                backend_->end_gpu_scope();
+                backend_->synchronize();
+                auto sigmoid = [](float x) { return 1.0f / (1.0f + std::expf(-x)); };
+                for (int64_t t = 0; t < n_tokens; ++t) {
+                    const float g = sigmoid(sh_gate_ptr[t]);
+                    for (int64_t i = 0; i < n_embd; ++i)
+                        moe_ptr[t * n_embd + i] *= g;
+                }
+            }
+        }
     } else {
         std::memset(moe_ptr, 0,
                     static_cast<size_t>(n_tokens) * static_cast<size_t>(n_embd) *
