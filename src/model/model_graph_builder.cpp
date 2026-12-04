@@ -66,6 +66,10 @@ ModelGraph build_model_graph(const llama_model& model) {
     // SILU FFN. Per-layer routing by weight presence (ssm_conv1d -> recurrent,
     // attn_q -> full attention), like the other hybrid archs.
     const bool is_qwen35 = arch == llama_arch::QWEN35;
+    // qwen4 (qwen4exp): HyperConnections wide residual + hybrid gated-delta-net
+    // SSM / QSA-indexed full attention + PLE n-gram engram + MoE with a shared
+    // expert. Per-layer routing by the recurrent_layers metadata array.
+    const bool is_qwen4 = arch == llama_arch::QWEN4;
     const bool is_gpt2 = arch == llama_arch::GPT2;
     // BERT (M7 encoder track): BertModel = GPT-2-style stages (LayerNorm,
     // GELU, learned position table) but bidirectional attention, NO final
@@ -117,6 +121,39 @@ ModelGraph build_model_graph(const llama_model& model) {
         graph.qwen35.full_attention_interval = meta.full_attention_interval;
         graph.qwen35.key_length = meta.key_length;
         graph.qwen35.value_length = meta.value_length;
+    }
+    // Qwen4 (qwen4exp): the arch-wide HC / QSA-indexer / PLE-engram / MRoPE
+    // knobs. The per-layer SSM/full-attention routing + MoE spec are filled in
+    // the layer loop below.
+    if (is_qwen4) {
+        const auto& meta = model.meta();
+        graph.qwen4.active = true;
+        graph.qwen4.hc_count = meta.hc_count;
+        graph.qwen4.hc_low_rank = meta.hc_low_rank;
+        graph.qwen4.indexer_head_count = meta.indexer_head_count;
+        graph.qwen4.indexer_key_length = meta.indexer_key_length;
+        graph.qwen4.indexer_top_k = meta.indexer_top_k;
+        // QSA uses one compress ratio for the whole model; take the first nonzero.
+        for (int32_t r : meta.compress_ratios) {
+            if (r > 0) { graph.qwen4.compress_ratio = r; break; }
+        }
+        graph.qwen4.ple_ngram_size = meta.ple_ngram_size;
+        graph.qwen4.ple_heads_per_ngram = meta.ple_heads_per_ngram;
+        graph.qwen4.ple_n_heads =
+            (meta.ple_ngram_size - 1) * meta.ple_heads_per_ngram;
+        graph.qwen4.ple_head_dim = meta.embedding_length_per_layer_input;
+        graph.qwen4.ple_conv_kernel = meta.ple_conv_kernel;
+        graph.qwen4.ple_eos_token_id = meta.ple_eos_token_id;
+        graph.qwen4.ple_image_token_id = meta.ple_image_token_id;
+        graph.qwen4.ple_layers = meta.ple_layers;
+        graph.qwen4.ple_head_offsets = meta.ple_head_offsets;
+        graph.qwen4.ple_head_vocab_sizes = meta.ple_head_vocab_sizes;
+        graph.qwen4.ple_layer_multipliers = meta.ple_layer_multipliers;
+        graph.qwen4.rope_dimension_count = meta.rope_dimension_count_qwen35;
+        graph.qwen4.rope_sections = meta.rope_sections;
+        graph.qwen4.full_attention_interval = meta.full_attention_interval;
+        graph.qwen4.key_length = meta.key_length;
+        graph.qwen4.value_length = meta.value_length;
     }
     if (is_granite) {
         graph.embed.scale = model.meta().embedding_scale;
@@ -335,6 +372,65 @@ ModelGraph build_model_graph(const llama_model& model) {
                 // cache view holds one slot per full-attention layer.
                 layer.attn.kv_slot = next_kv_slot++;
                 layer.ffn.act = FFNSpec::Act::SwiGLU;
+            }
+        }
+
+        // Qwen4 (qwen4exp): per-layer routing by the recurrent_layers metadata
+        // array (1 = gated delta-net SSM, 0 = full attention); fall back to the
+        // full-attention interval when the array is absent. SSM layers carry no
+        // RoPE / KV cache; full-attention layers carry the fused Q+gate attn_q,
+        // QK RMS norms, NeoX-paired MRoPE, and a dense KV slot.
+        if (is_qwen4) {
+            const auto& meta = model.meta();
+            bool recurrent;
+            if (!meta.recurrent_layers.empty() &&
+                i < static_cast<int32_t>(meta.recurrent_layers.size())) {
+                recurrent = meta.recurrent_layers[static_cast<size_t>(i)] != 0;
+            } else {
+                const int32_t interval =
+                    meta.full_attention_interval > 0 ? meta.full_attention_interval : 4;
+                recurrent = (i + 1) % interval != 0;
+            }
+            if (recurrent) {
+                layer.attn.kind = AttentionSpec::Kind::Qwen4Recr;
+                layer.attn.n_head = 0;
+                layer.attn.n_head_kv = 0;
+                layer.attn.head_dim = 0;
+                layer.attn.recr_k_heads = meta.ssm_group_count > 0 ? meta.ssm_group_count : 1;
+                layer.attn.recr_v_heads = meta.ssm_time_step_rank;
+                layer.attn.recr_head_dim = meta.ssm_state;
+                layer.attn.recr_conv_k = meta.ssm_conv_k;
+                layer.rope.kind = RopeSpec::Kind::None;
+                layer.qk_norm.kind = NormKind::None;
+                layer.attn.gate = false;
+                layer.attn.fused_q_gate = false;
+                layer.attn.kv_slot = -1;  // no KV cache
+                layer.ffn.act = FFNSpec::Act::SwiGLU;
+            } else {
+                layer.attn.kind = AttentionSpec::Kind::Softmax;
+                layer.attn.fused_q_gate = true;  // attn_q is [Q|gate] per head
+                layer.attn.n_head = n_head;
+                layer.attn.n_head_kv = n_head_kv;
+                layer.attn.head_dim = meta.key_length > 0 ? meta.key_length : head_dim;
+                layer.attn.causal = true;
+                layer.attn.scale = 0.0f;  // 1/sqrt(head_dim)
+                layer.attn.gate = false;
+                layer.attn.qkv_fused = false;
+                if (has_tensor(model, prefix + "attn_q_norm") &&
+                    has_tensor(model, prefix + "attn_k_norm")) {
+                    layer.qk_norm.kind = NormKind::RMS;
+                }
+                layer.rope = rope;
+                layer.rope.n_rot = meta.rope_dimension_count_qwen35;
+                layer.rope.neox_pairs = true;
+                layer.attn.kv_slot = next_kv_slot++;
+                layer.ffn.act = FFNSpec::Act::SwiGLU;
+            }
+            // MoE: the ffn_gate_exps detection above set kind/experts/top_k/
+            // shared_width; qwen4 routes by softmax over the top-k logits.
+            if (layer.ffn.kind == FFNSpec::Kind::MoE) {
+                layer.ffn.route_softmax = true;
+                layer.ffn.expert_weights_scale = meta.expert_weights_scale;
             }
         }
 

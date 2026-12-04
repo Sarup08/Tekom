@@ -364,4 +364,108 @@ TEST(builder_gpt_oss_spec) {
     CHECK(g.name_map.at("ffn_down_exps.bias") == "ffn_down_exps_b");
 }
 
+// ── Qwen4 (qwen4exp): HC/QSA/PLE arch spec + SSM/full-attn routing ──────
+TEST(builder_qwen4_spec) {
+    auto model = std::make_shared<llama_model>(llama_model_config{});
+    // 4 layers, MoE on every layer (separate gate/up experts + a shared expert).
+    // Sizing: n_embd 8, n_head 2, n_head_kv 1, per-expert width 8, 4 experts,
+    // shared width 8, full-attn head_dim (key_length) 8.
+    const int32_t n_embd = 8, n_experts = 4, n_ff_exp = 8, n_ff_sh = 8;
+    for (int i = 0; i < 4; ++i) {
+        const std::string p = "blk." + std::to_string(i) + ".";
+        model->set_weight_data(p + "ffn_gate_exps", {n_embd, n_ff_exp, n_experts},
+                               zeros(n_embd * n_ff_exp * n_experts));
+        model->set_weight_data(p + "ffn_gate_shexp", {n_embd, n_ff_sh},
+                               zeros(n_embd * n_ff_sh));
+    }
+    // The full-attn layer (2) carries the QK norms -> qk_norm RMS.
+    model->set_weight_data("blk.2.attn_q_norm", {8}, zeros(8));
+    model->set_weight_data("blk.2.attn_k_norm", {8}, zeros(8));
+
+    llama_model_meta m = base_meta(llama_arch::QWEN4, 4);
+    m.hc_count = 2;
+    m.hc_low_rank = 4;
+    m.indexer_head_count = 2;
+    m.indexer_key_length = 8;
+    m.indexer_top_k = 16;
+    m.compress_ratios = {0, 0, 4, 0};
+    m.ple_ngram_size = 3;
+    m.ple_heads_per_ngram = 2;
+    m.embedding_length_per_layer_input = 8;
+    m.ple_conv_kernel = 4;
+    m.ple_layers = {1};
+    m.ple_head_offsets = {0, 8, 16, 24};
+    m.ple_head_vocab_sizes = {8, 8, 8, 8};
+    m.ple_layer_multipliers = {3, 5, 7};
+    m.ssm_group_count = 2;
+    m.ssm_time_step_rank = 4;
+    m.ssm_state = 8;
+    m.ssm_conv_k = 4;
+    m.key_length = 8;
+    m.value_length = 8;
+    m.rope_dimension_count_qwen35 = 4;
+    m.rope_sections = {1, 1, 2, 0};
+    m.full_attention_interval = 4;
+    m.expert_count = 4;
+    m.expert_used_count = 2;
+    m.expert_ff = 8;
+    m.expert_shared_ff = 8;
+    m.recurrent_layers = {1, 1, 0, 1};  // layers 0,1,3 SSM; layer 2 full-attn
+    model->set_meta(m);
+
+    ModelGraph g = build_model_graph(*model);
+    CHECK(g.layers.size() == 4);
+    // Arch-wide spec.
+    CHECK(g.qwen4.active == true);
+    CHECK(g.qwen4.hc_count == 2);
+    CHECK(g.qwen4.hc_low_rank == 4);
+    CHECK(g.qwen4.indexer_top_k == 16);
+    CHECK(g.qwen4.compress_ratio == 4);          // first nonzero compress ratio
+    CHECK(g.qwen4.ple_n_heads == 4);             // (3-1)*2
+    CHECK(g.qwen4.ple_head_dim == 8);
+    CHECK(g.qwen4.ple_layers.size() == 1 && g.qwen4.ple_layers[0] == 1);
+    CHECK(g.qwen4.rope_dimension_count == 4);
+    CHECK(g.qwen4.key_length == 8);
+    // Routing: the recurrent_layers array drives SSM vs full-attn.
+    for (int i : {0, 1, 3}) {
+        const LayerSpec& l = g.layers[i];
+        CHECK(l.attn.kind == AttentionSpec::Kind::Qwen4Recr);
+        CHECK(l.attn.kv_slot == -1);
+        CHECK(l.rope.kind == RopeSpec::Kind::None);
+        CHECK(l.attn.recr_k_heads == 2);
+        CHECK(l.attn.recr_v_heads == 4);
+        CHECK(l.attn.recr_head_dim == 8);
+        CHECK(l.attn.recr_conv_k == 4);
+    }
+    const LayerSpec& full = g.layers[2];
+    CHECK(full.attn.kind == AttentionSpec::Kind::Softmax);
+    CHECK(full.attn.fused_q_gate == true);
+    CHECK(full.attn.head_dim == 8);              // key_length
+    CHECK(full.attn.kv_slot == 0);               // the only full-attn layer
+    CHECK(full.qk_norm.kind == NormKind::RMS);
+    CHECK(full.rope.kind == RopeSpec::Kind::RoPE);
+    CHECK(full.rope.n_rot == 4);
+    CHECK(full.rope.neox_pairs == true);
+    // MoE on every layer: separate gate/up + shared, softmax gating.
+    for (const LayerSpec& l : g.layers) {
+        CHECK(l.ffn.kind == FFNSpec::Kind::MoE);
+        CHECK(l.ffn.n_experts == 4);
+        CHECK(l.ffn.top_k == 2);
+        CHECK(l.ffn.n_ff == 8);
+        CHECK(l.ffn.shared_width == 8);
+        CHECK(l.ffn.route_softmax == true);
+        CHECK(l.ffn.act == FFNSpec::Act::SwiGLU);
+    }
+
+    // Interval fallback: with recurrent_layers absent, full attention lands on
+    // (i+1) % interval == 0 (layer 3 for interval 4); the rest are SSM.
+    llama_model_meta m2 = m;
+    m2.recurrent_layers.clear();
+    model->set_meta(m2);
+    ModelGraph g2 = build_model_graph(*model);
+    CHECK(g2.layers[3].attn.kind == AttentionSpec::Kind::Softmax);
+    CHECK(g2.layers[0].attn.kind == AttentionSpec::Kind::Qwen4Recr);
+    CHECK(g2.layers[2].attn.kind == AttentionSpec::Kind::Qwen4Recr);
+}
+
 TEST_MAIN();

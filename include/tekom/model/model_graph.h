@@ -96,7 +96,7 @@ struct AttentionSpec {
     //   on q/k, a per-v-head [d×d] state run as the gated delta-rule recurrence
     //   (s *= exp g; sk = sᵀk; d = (v−sk)·β; s += k⊗d; o = sᵀ(q/√d)), then a
     //   z-gated RMS-normed output. No RoPE, no KV cache.
-    enum class Kind { Softmax, Shortconv, Mla, Ssm, LinearLa, Kda, Inkling, Qwen35Recr } kind = Kind::Softmax;
+    enum class Kind { Softmax, Shortconv, Mla, Ssm, LinearLa, Kda, Inkling, Qwen35Recr, Qwen4Recr } kind = Kind::Softmax;
     int32_t n_head = 0;
     int32_t n_head_kv = 0;
     int32_t head_dim = 0;  // Softmax/Shortconv: per-head dim. Mla: q/k width
@@ -242,6 +242,47 @@ struct Qwen35Spec {
     int32_t value_length = 0;             // full-attention head_dim (256)
 };
 
+// Qwen4 (qwen4exp) arch-wide knobs (the per-layer attention/FFN knobs live in
+// the LayerSpec; these are shared across the whole stack). active=false for
+// every other arch. See llama_model_meta for the GGUF source of each field.
+struct Qwen4Spec {
+    bool active = false;
+    // HyperConnections: the residual is hc_count parallel streams of n_embd
+    // (wide: 4*2048 = 8192), initialized as hc copies of the token embedding.
+    // Each sublayer mixes the streams (grouped RMSNorm + down/SiLU/up gate +
+    // mean) and scatters back (2*sigmoid(inject) broadcast add).
+    int32_t hc_count = 1;
+    int32_t hc_low_rank = 0;
+    // QSA sparse attention (full-attention layers): the indexer scores blocks of
+    // compress_ratio cells via a pooled key; top_k selects blocks + the tail.
+    // One compress ratio for the whole model (the reference requires it).
+    int32_t indexer_head_count = 0;
+    int32_t indexer_key_length = 0;
+    int32_t indexer_top_k = 0;
+    int32_t compress_ratio = 0;       // QSA block size (0 = no QSA layer)
+    // PLE n-gram hash embeddings: each token gathers ple_n_heads rows of the
+    // per_layer_token_embd engram via a host-side int64 XOR hash, then a
+    // key/value project + grouped-norm + signed-sqrt sigmoid gate + dilated
+    // depthwise conv, added to the residual at the PLE layers.
+    int32_t ple_ngram_size = 0;
+    int32_t ple_heads_per_ngram = 0;
+    int32_t ple_n_heads = 0;          // (ngram_size - 1) * heads_per_ngram
+    int32_t ple_head_dim = 0;         // embedding_length_per_layer_input
+    int32_t ple_conv_kernel = 0;
+    int32_t ple_eos_token_id = 0;
+    int32_t ple_image_token_id = 0;
+    std::vector<int32_t> ple_layers;               // the PLE layer indices
+    std::vector<int32_t> ple_head_offsets;         // engram row-range starts
+    std::vector<int32_t> ple_head_vocab_sizes;     // engram row-range sizes
+    std::vector<int64_t> ple_layer_multipliers;    // n-gram hash multipliers
+    // MRoPE + full-attention geometry (mirrored onto each full layer's rope spec).
+    int32_t rope_dimension_count = 0;   // n_rot (rotated dims)
+    std::vector<int32_t> rope_sections; // [t, h, w, e] (4 sections)
+    int32_t full_attention_interval = 4;
+    int32_t key_length = 0;             // full-attention head_dim
+    int32_t value_length = 0;
+};
+
 // Inkling-2 arch-wide knobs (the per-layer attention/FFN knobs live in the
 // LayerSpec; these are shared across the whole stack). active=false for every
 // other arch. See llama_model_meta for the GGUF source of each field.
@@ -279,6 +320,7 @@ struct ModelGraph {
     InklingSpec inkling;            // Inkling-2 arch-wide knobs (active only for INKLING2)
     Gemma4Spec gemma4;              // gemma4 arch-wide knobs (active only for GEMMA4)
     Qwen35Spec qwen35;              // qwen3.5 arch-wide knobs (active only for QWEN35)
+    Qwen4Spec qwen4;                // qwen4 arch-wide knobs (active only for QWEN4)
     // Naming axis: gguf tensor name -> executor weight name, applied by the
     // weight dispatcher after the ".weight" suffix strip. The builder fills
     // the arch's rules (base rule for every arch: tok_embeddings ->
