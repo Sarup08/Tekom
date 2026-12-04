@@ -491,7 +491,7 @@ GgufBpePreset gguf_bpe_preset(const std::string& pre) {
             R"([一-龥ࠀ-一가-퟿]+)",
             R"(\p{N}+)",
         });
-    } else if (pre == "qwen35") {
+    } else if (pre == "qwen35" || pre == "qwen4") {
         p.pre_tokenizer = gguf_split_pre({
             R"((?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)",
         });
