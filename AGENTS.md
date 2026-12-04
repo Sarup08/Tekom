@@ -143,6 +143,11 @@ Spend a little time *before* coding on the best way to tackle the problem, what 
 - **Commit after every checkpoint / major implementation.** When a coherent,
   verified increment is complete (implementation done, build clean, tests
   passing), commit it — don't leave major finished work uncommitted.
+- **Land finished work on the release branch; branch off for new work.** Merge a
+  completed, verified increment into the release branch (`release-1`). Start any
+  new major implementation or testing on a **new branch** cut from the release
+  branch, and do that work there — don't pile unrelated new work onto the
+  release branch or an already-landed feature branch.
 - Keep changes scoped to the task; avoid tangential modifications.
 
 ---
