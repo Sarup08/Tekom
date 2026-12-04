@@ -4218,12 +4218,13 @@ void TransformerExecutor::execute_qwen4_layer(
     // For layer > 0 on a continuing sequence: copy from the previous layer's
     // state (which was updated in-place by the previous layer's call).
     const float* hc_in = hc_state.data();
-    if (layer_idx > 0 && min_pos != 0) {
-        // The previous layer's state is the input to this layer.
-        hc_in = qwen4_hc_[static_cast<size_t>(layer_idx - 1)].data();
-        // If sizes differ (shouldn't, but defensive), fall back to own state.
-        if (qwen4_hc_[static_cast<size_t>(layer_idx - 1)].size() != hc_sz)
-            hc_in = hc_state.data();
+    if (layer_idx > 0) {
+        // This layer's HC state starts as a copy of the previous layer's output.
+        const auto& prev = qwen4_hc_[static_cast<size_t>(layer_idx - 1)];
+        if (prev.size() == hc_sz && !prev.empty()) {
+            hc_state = prev;  // copy the previous layer's updated state
+        }
+        hc_in = hc_state.data();
     }
 
     // ── hc_mix helper ───────────────────────────────────────────────────
