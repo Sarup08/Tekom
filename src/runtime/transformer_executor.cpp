@@ -1454,11 +1454,11 @@ void TransformerExecutor::run_flash_with_cache(
     // layer. Only owning layers (0..n_layer_kv_from_start-1) store KV.
     int32_t cache_layer = layer_idx;
     bool store_kv = true;
-    if (graph_.qwen35.active) {
-        // Qwen3.5: full-attention layers get a dense 0..N-1 KV slot via the builder.
+    if (graph_.qwen35.active || graph_.qwen4.active) {
+        // Qwen3.5/Qwen4: full-attention layers get a dense 0..N-1 KV slot.
         cache_layer = layer_spec(layer_idx).attn.kv_slot;
         if (cache_layer < 0) {
-            throw std::runtime_error("qwen35 full-attention layer " +
+            throw std::runtime_error("qwen35/qwen4 full-attention layer " +
                 std::to_string(layer_idx) + " has no kv_slot");
         }
     }
@@ -4571,15 +4571,31 @@ void TransformerExecutor::execute_qwen4_layer(
         // QK norm (RMS per head).
         apply_qk_norm(layer_idx, q_actual, k_buf, n_tokens);
 
-        // MRoPE (NeoX pairing over first n_rot dims).
-        // TODO: apply MRoPE. For now, skip (dense attention without rope).
+        // MRoPE (NeoX pairing over first n_rot dims) — same as qwen35.
+        apply_rope(q_actual, k_buf, current_positions_, n_tokens, layer);
 
-        // Flash attention through the KV cache (dense causal, GQA).
-        // TODO: wire into run_flash_with_cache. For now, zero the output.
-        std::memset(block_ptr, 0, static_cast<size_t>(n_tokens) * n_embd * sizeof(float));
+        // Reshape to attention layout [n_tokens, n_heads, head_dim] for flash.
+        // Q is already [n_tokens, n_head*head_dim] = attention layout.
+        // K/V are [n_tokens, n_kv_heads*head_dim] = attention layout.
+        Tensor attn_out_reshaped = allocate_scratch({n_tokens, n_head * head_dim});
+        run_flash_with_cache(layer_idx, n_tokens, n_head, n_head_kv, head_dim,
+                             static_cast<const float*>(q_actual.data_ptr()),
+                             static_cast<const float*>(k_buf.data_ptr()),
+                             static_cast<const float*>(v_buf.data_ptr()),
+                             static_cast<float*>(attn_out_reshaped.data_ptr()));
 
-        // Output gate: attn_out * sigmoid(gate). (Deferred until attn runs.)
-        // O projection. (Deferred.)
+        // Output gate: attn_out * sigmoid(gate) (fused from attn_q).
+        float* ao_ptr2 = static_cast<float*>(attn_out_reshaped.data_ptr());
+        for (int64_t i = 0; i < n_tokens * n_head * head_dim; ++i)
+            ao_ptr2[i] *= sigmoid(qg_ptr[i]);
+
+        // O projection: [n_tokens, n_head*head_dim] → [n_tokens, n_embd].
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "attn_output",
+                                          static_cast<const float*>(attn_out_reshaped.data_ptr()),
+                                          block_ptr, n_tokens, n_head * head_dim, n_embd);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
     }
 
     // hc_combine for the attention/SSM output.
