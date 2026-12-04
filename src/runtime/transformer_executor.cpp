@@ -192,9 +192,75 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     current_seq_ids_.clear();
     ple_inputs_ = Tensor();
 
+    // Qwen4: the final hc_mix IS the output norm (no separate output_norm).
+    // Collapse the wide HC state [hc, n_tokens, n_embd] → [n_tokens, n_embd]
+    // using output_hc_{norm,down,up} (no inject — the head mix has none).
+    if (graph_.qwen4.active && !qwen4_hc_.empty()) {
+        const int64_t n_embd = graph_.embed.n_embd;
+        const int64_t hc = graph_.qwen4.hc_count;
+        const int64_t hc_dim = hc * n_embd;
+        const int64_t hc_lr = graph_.qwen4.hc_low_rank;
+        const int64_t n_tokens = batch.n_tokens;
+        const float eps = graph_.norm_eps;
+        const float inv_hc = 1.0f / static_cast<float>(hc);
+        auto sigmoid = [](float x) { return 1.0f / (1.0f + std::expf(-x)); };
+        auto silu = [](float x) { return x / (1.0f + std::expf(-x)); };
+
+        const float* hc_data = qwen4_hc_.back().data();
+        // Grouped RMSNorm.
+        const auto* norm_w = weight_dispatcher_->get_weight("output_hc_norm");
+        const auto* down_w = weight_dispatcher_->get_weight("output_hc_down");
+        const auto* up_w = weight_dispatcher_->get_weight("output_hc_up");
+        if (!norm_w || !down_w || !up_w)
+            throw std::runtime_error("qwen4: output_hc_{norm,down,up} not loaded");
+        const float* nw = static_cast<const float*>(norm_w->gpu_tensor.data_ptr());
+
+        Tensor xn = allocate_scratch({n_tokens, hc_dim});
+        float* xn_ptr = static_cast<float*>(xn.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            for (int64_t s = 0; s < hc; ++s) {
+                const float* ri = hc_data + (s * n_tokens + t) * n_embd;
+                float* ro = xn_ptr + t * hc_dim + s * n_embd;
+                double ss = 0.0;
+                for (int64_t d = 0; d < n_embd; ++d) ss += static_cast<double>(ri[d]) * ri[d];
+                const float rms = 1.0f / std::sqrt(static_cast<float>(ss / n_embd) + eps);
+                for (int64_t d = 0; d < n_embd; ++d) ro[d] = ri[d] * rms * nw[s * n_embd + d];
+            }
+        }
+        // down → SiLU(/hc) → up → sigmoid gate → mean.
+        Tensor lo = allocate_scratch({n_tokens, hc_lr});
+        float* lo_ptr = static_cast<float*>(lo.data_ptr());
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm("output_hc_down", xn_ptr, lo_ptr, n_tokens, hc_dim, hc_lr);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+        for (int64_t i = 0; i < n_tokens * hc_lr; ++i) lo_ptr[i] = silu(lo_ptr[i] * inv_hc);
+
+        Tensor gate_buf = allocate_scratch({n_tokens, hc_dim});
+        float* gate_ptr = static_cast<float*>(gate_buf.data_ptr());
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm("output_hc_up", lo_ptr, gate_ptr, n_tokens, hc_lr, hc_dim);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+
+        Tensor mixed = allocate_scratch({n_tokens, n_embd});
+        float* mix_ptr = static_cast<float*>(mixed.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            for (int64_t d = 0; d < n_embd; ++d) {
+                float acc = 0.0f;
+                for (int64_t s = 0; s < hc; ++s)
+                    acc += xn_ptr[t * hc_dim + s * n_embd + d] *
+                           sigmoid(gate_ptr[t * hc_dim + s * n_embd + d]);
+                mix_ptr[t * n_embd + d] = acc * inv_hc;
+            }
+        }
+        hidden_states = std::move(mixed);
+        qwen4_hc_.clear();  // free the wide state
+    }
+
     // BertModel (M7) has no norm after the encoder stack — skip for None.
     Tensor normed_states = hidden_states;
-    if (graph_.final_norm.kind != NormKind::None) {
+    if (graph_.final_norm.kind != NormKind::None && !graph_.qwen4.active) {
         normed_states = apply_final_rms_norm(hidden_states);
     }
     Tensor logits = project_lm_head(normed_states);
@@ -240,9 +306,64 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     current_seq_ids_.clear();
     ple_inputs_ = Tensor();
 
+    // Qwen4: final hc_mix = output norm (same as prefill).
+    if (graph_.qwen4.active && !qwen4_hc_.empty()) {
+        const int64_t n_embd = graph_.embed.n_embd;
+        const int64_t hc = graph_.qwen4.hc_count;
+        const int64_t hc_dim = hc * n_embd;
+        const int64_t hc_lr = graph_.qwen4.hc_low_rank;
+        const int64_t n_tokens = batch.n_tokens;
+        const float eps = graph_.norm_eps;
+        const float inv_hc = 1.0f / static_cast<float>(hc);
+        auto sigmoid = [](float x) { return 1.0f / (1.0f + std::expf(-x)); };
+        auto silu = [](float x) { return x / (1.0f + std::expf(-x)); };
+        const float* hc_data = qwen4_hc_.back().data();
+        const auto* norm_w = weight_dispatcher_->get_weight("output_hc_norm");
+        const auto* down_w = weight_dispatcher_->get_weight("output_hc_down");
+        const auto* up_w = weight_dispatcher_->get_weight("output_hc_up");
+        if (!norm_w || !down_w || !up_w)
+            throw std::runtime_error("qwen4: output_hc_{norm,down,up} not loaded");
+        const float* nw = static_cast<const float*>(norm_w->gpu_tensor.data_ptr());
+        Tensor xn = allocate_scratch({n_tokens, hc_dim});
+        float* xn_ptr = static_cast<float*>(xn.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t)
+            for (int64_t s = 0; s < hc; ++s) {
+                const float* ri = hc_data + (s * n_tokens + t) * n_embd;
+                float* ro = xn_ptr + t * hc_dim + s * n_embd;
+                double ss = 0.0;
+                for (int64_t d = 0; d < n_embd; ++d) ss += static_cast<double>(ri[d]) * ri[d];
+                const float rms = 1.0f / std::sqrt(static_cast<float>(ss / n_embd) + eps);
+                for (int64_t d = 0; d < n_embd; ++d) ro[d] = ri[d] * rms * nw[s * n_embd + d];
+            }
+        Tensor lo = allocate_scratch({n_tokens, hc_lr});
+        float* lo_ptr = static_cast<float*>(lo.data_ptr());
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm("output_hc_down", xn_ptr, lo_ptr, n_tokens, hc_dim, hc_lr);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+        for (int64_t i = 0; i < n_tokens * hc_lr; ++i) lo_ptr[i] = silu(lo_ptr[i] * inv_hc);
+        Tensor gate_buf = allocate_scratch({n_tokens, hc_dim});
+        float* gate_ptr = static_cast<float*>(gate_buf.data_ptr());
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm("output_hc_up", lo_ptr, gate_ptr, n_tokens, hc_lr, hc_dim);
+        backend_->end_gpu_scope();
+        backend_->synchronize();
+        Tensor mixed = allocate_scratch({n_tokens, n_embd});
+        float* mix_ptr = static_cast<float*>(mixed.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t)
+            for (int64_t d = 0; d < n_embd; ++d) {
+                float acc = 0.0f;
+                for (int64_t s = 0; s < hc; ++s)
+                    acc += xn_ptr[t * hc_dim + s * n_embd + d] * sigmoid(gate_ptr[t * hc_dim + s * n_embd + d]);
+                mix_ptr[t * n_embd + d] = acc * inv_hc;
+            }
+        hidden_states = std::move(mixed);
+        qwen4_hc_.clear();
+    }
+
     // BertModel (M7) has no norm after the encoder stack — skip for None.
     Tensor normed_states = hidden_states;
-    if (graph_.final_norm.kind != NormKind::None) {
+    if (graph_.final_norm.kind != NormKind::None && !graph_.qwen4.active) {
         normed_states = apply_final_rms_norm(hidden_states);
     }
     Tensor logits = project_lm_head(normed_states);
@@ -438,7 +559,7 @@ void TransformerExecutor::init_kv_cache(int32_t ctx_size, const std::string& cac
     // are sparse and get a dense 0..N-1 kv_slot; the cache holds one slot per
     // full-attention layer, typed by the MAX head_dim across those layers.
     int32_t kv_head_kv = graph_.layers.empty() ? 0 : graph_.layers[0].attn.n_head_kv;
-    if (graph_.qwen35.active) {
+    if (graph_.qwen35.active || graph_.qwen4.active) {
         kv_layers = 0;
         kv_head_dim = 0;
         kv_head_kv = 0;
