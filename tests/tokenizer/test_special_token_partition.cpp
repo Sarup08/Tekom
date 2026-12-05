@@ -39,7 +39,10 @@ Tokenizer::GgufTokenizerData mini_data(std::vector<int32_t> token_type = {}) {
 // 1. token_type array: CONTROL-marked tokens partition atomically, NORMAL tokens
 //    do not.
 TEST(gguf_control_type_partition_atomic) {
-    auto d = mini_data({3 /*CONTROL*/, 3, 1, 1, 1});  // im_start/im_end CONTROL
+    // im_end must be declared CONTROL: the engine marks metadata-declared
+    // special ids only (upstream parity) — per-model defaults no longer
+    // make undeclared ids atomic.
+    auto d = mini_data({3 /*CONTROL*/, 3, 3, 1, 1});  // im_start/im_end CONTROL
     auto t = Tokenizer::from_gguf(d);
     REQUIRE(t != nullptr);
 
@@ -109,6 +112,36 @@ TEST(gguf_special_id_out_of_range_ignored) {
     const auto ids = t->encode("hello");   // unchanged
     CHECK(ids.size() == 2u);
     CHECK(ids[1] == 3u);
+}
+
+// 6. Regression — the per-model DEFAULT bos/eos ids must NOT be marked
+//    special. gpt2 defaults bos/eos to 11; in modern vocabs id 11 is an
+//    ordinary byte-level piece (",") — marking it atomic split every comma
+//    out of its BPE chunk (qwen4 oracle parity: upstream merged "`," into
+//    one token, tekom emitted "`" + atomic ","). Upstream builds its atomic
+//    cache from the token_type attributes alone; metadata-DECLARED ids still
+//    get marked (cases 1-5 cover those paths).
+TEST(gguf_default_special_ids_not_atomic) {
+    Tokenizer::GgufTokenizerData d;
+    d.model = "gpt2";
+    d.pre = "qwen4";  // regex preset chunks "x`," as ["x", "`,"]
+    // index 11 = "," — the gpt2 default bos/eos id. 1 = "`", 12 = "`,".
+    d.tokens = {"x", "`", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9",
+                "t10", ",", "`,"};
+    d.merges = {"` ,"};  // ("`", ",") — the merge the bug prevented
+    d.bos_id = -1;       // metadata absent -> default 11 applies, must not mark
+    d.eos_id = -1;
+    d.unk_id = -1;
+    auto t = Tokenizer::from_gguf(d);
+    REQUIRE(t != nullptr);
+
+    // "x`," -> chunks ["x", "`,"] -> merge "`"+"," -> id 12. With the bug,
+    // the atomic "," (id 11 = default bos) split it into [0, 1, 11].
+    const auto ids = t->encode("x`,");
+    CHECK(ids.size() == 2u);
+    CHECK(ids[0] == 0u);   // "x"
+    CHECK(ids[1] == 12u);  // "`," merged — not "," split out
+    CHECK(t->decode(ids) == "x`,");
 }
 
 }  // namespace

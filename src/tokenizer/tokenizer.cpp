@@ -722,9 +722,17 @@ std::unique_ptr<Tokenizer> Tokenizer::from_gguf(const GgufTokenizerData& d) {
         auto mark_special = [&special_ids_set, &in_range](int32_t id) {
             if (auto r = in_range(id)) special_ids_set.insert(*r);
         };
-        mark_special(d.bos_id >= 0 ? d.bos_id : def_bos);
-        mark_special(d.eos_id >= 0 ? d.eos_id : def_eos);
-        mark_special(d.unk_id >= 0 ? d.unk_id : def_unk);
+        // Metadata-DECLARED special ids only — never the per-model defaults.
+        // Upstream builds its atomic special-token cache from the GGUF
+        // token_type attributes alone (llama-vocab.cpp cache_special_tokens);
+        // the gpt2 default bos/eos id 11 is a NORMAL byte-level piece (",")
+        // in modern vocabs, and marking it atomic split every comma out of
+        // its BPE chunk (qwen4 oracle parity: upstream merged "`," into one
+        // token, tekom emitted "`" + atomic ","). The defaults still feed the
+        // BOS/EOS-append logic above — that matches upstream's usage.
+        mark_special(d.bos_id);
+        mark_special(d.eos_id);
+        mark_special(d.unk_id);
         for (int32_t id : d.special_ids) mark_special(id);
         if (!d.token_type.empty()) {
             for (size_t i = 0; i < d.token_type.size() && i < n_tokens; ++i) {
