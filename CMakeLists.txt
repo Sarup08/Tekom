@@ -169,6 +169,7 @@ set(TEKOM_RUNTIME_SOURCES
     src/runtime/transformer_executor.cpp
     src/runtime/executor_attention.cpp
     src/runtime/kpool_cache.cpp
+    src/runtime/qsa_selection.cpp
     src/runtime/executor_recurrent.cpp
     src/runtime/executor_qwen4.cpp
     src/runtime/executor_inkling.cpp
@@ -244,6 +245,7 @@ add_library(tekom STATIC
     src/runtime/transformer_executor.cpp
     src/runtime/executor_attention.cpp
     src/runtime/kpool_cache.cpp
+    src/runtime/qsa_selection.cpp
     src/runtime/executor_recurrent.cpp
     src/runtime/executor_qwen4.cpp
     src/runtime/executor_inkling.cpp
