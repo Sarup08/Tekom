@@ -58,14 +58,24 @@ if(ENABLE_METAL)
 
         if(METAL_FRAMEWORK AND MPS_FRAMEWORK)
             find_library(FOUNDATION_FRAMEWORK Foundation)
-            list(APPEND TEKOM_BACKEND_SOURCES src/backend/metal/metal_backend.mm)
+            # metal_backend.mm split (QSA task #9): shader sources + the kernel
+            # registry, and the dispatch methods by concern. All are .mm and all
+            # need ARC (see the note below).
+            list(APPEND TEKOM_BACKEND_SOURCES
+                src/backend/metal/metal_backend.mm
+                src/backend/metal/metal_shaders.mm
+                src/backend/metal/metal_dispatch_attn.mm
+                src/backend/metal/metal_dispatch_ops.mm
+                src/backend/metal/metal_dispatch_gemv.mm)
             # ARC: every dispatch function allocates its per-call MTLBuffers as
             # locals. Without ARC those are never released — a prefill leaked
             # several GiB of GPU buffers (watched: IOAccelerator grew to 5.7G).
             # The void* pipeline_cache_ entries are managed explicitly via
             # __bridge_retained (compile_pipeline) / __bridge_transfer (dtor).
-            set_source_files_properties(src/backend/metal/metal_backend.mm
-                PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+            foreach(_metal_src metal_backend metal_shaders metal_dispatch_attn metal_dispatch_ops metal_dispatch_gemv)
+                set_source_files_properties(src/backend/metal/${_metal_src}.mm
+                    PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+            endforeach()
             list(APPEND TEKOM_LIBS ${METAL_FRAMEWORK} ${MPS_FRAMEWORK} ${FOUNDATION_FRAMEWORK} objc)
             list(APPEND TEKOM_DEFS HAVE_METAL=1)
             message(STATUS "Metal framework configured natively.")
@@ -157,6 +167,14 @@ target_link_libraries(tekom_grammar PRIVATE tekom_tokenizer)
 # ============================================================
 set(TEKOM_RUNTIME_SOURCES
     src/runtime/transformer_executor.cpp
+    src/runtime/executor_attention.cpp
+    src/runtime/executor_recurrent.cpp
+    src/runtime/executor_qwen4.cpp
+    src/runtime/executor_inkling.cpp
+    src/runtime/executor_ffn.cpp
+    src/runtime/executor_common.cpp
+    src/runtime/executor_embeddings.cpp
+    src/runtime/executor_gemma4.cpp
     src/runtime/layer_scheduler.cpp
     src/runtime/weight_dispatcher.cpp
 )
@@ -206,6 +224,10 @@ add_library(tekom STATIC
     src/backend/cuda/cuda_backend.cpp
     src/backend/gpu_backend.cpp
     src/backend/metal/metal_backend.mm
+    src/backend/metal/metal_shaders.mm
+    src/backend/metal/metal_dispatch_attn.mm
+    src/backend/metal/metal_dispatch_ops.mm
+    src/backend/metal/metal_dispatch_gemv.mm
     src/ir/onnx_parser.cpp
     src/ir/ir_executor.cpp
     src/ir/gguf_parser.cpp
@@ -219,6 +241,14 @@ add_library(tekom STATIC
     src/vision/image_decode.cpp
     src/vision/pdf_decode.cpp
     src/runtime/transformer_executor.cpp
+    src/runtime/executor_attention.cpp
+    src/runtime/executor_recurrent.cpp
+    src/runtime/executor_qwen4.cpp
+    src/runtime/executor_inkling.cpp
+    src/runtime/executor_ffn.cpp
+    src/runtime/executor_common.cpp
+    src/runtime/executor_embeddings.cpp
+    src/runtime/executor_gemma4.cpp
     src/runtime/layer_scheduler.cpp
     src/runtime/metal_layer_scheduler.mm
     src/runtime/metal_layer_scheduler_factory.mm

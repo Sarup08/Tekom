@@ -356,6 +356,10 @@ private:
     // Compile a single-function kernel into pipeline_cache_; logs the MSL
     // compiler message to stderr on any failure (no throws).
     void compile_pipeline(const char* source, const char* function_name, const char* cache_key);
+
+    // metal_shaders.mm owns the embedded MSL sources + the kernel table and
+    // compiles them through this backend (task #9 split of metal_backend.mm).
+    friend void register_all_pipelines(MetalBackend&);
 };
 
 } // namespace tekom

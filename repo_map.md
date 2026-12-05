@@ -196,7 +196,12 @@ tekom/
 │   │   │   ├── cuda_backend.cpp       # CUDA backend impl
 │   │   │   └── cuda_kernels.cu        # CUDA kernel impls
 │   │   └── metal/
-│   │       └── metal_backend.mm       # Metal backend impl
+│   │       ├── metal_backend.mm       # Metal backend core (device, pipelines, scopes)
+│   │       ├── metal_dispatch_attn.mm # attention dispatch (flash + paged + quant-KV)
+│   │       ├── metal_dispatch_gemv.mm # quantized GEMV + dequant-transpose dispatch
+│   │       ├── metal_dispatch_ops.mm  # elementwise/matmul/norm/swiglu/rope dispatch
+│   │       ├── metal_internal.h       # shared internals (queue/allocator, wrap_buffer, IQ offsets)
+│   │       └── metal_shaders.mm       # embedded MSL sources + pipeline registry
 │   ├── ir/
 │   │   ├── gguf_parser.cpp            # GGUF parser impl
 │   │   ├── hf_cache_resolver.cpp      # HF cache resolver impl
@@ -211,10 +216,18 @@ tekom/
 │   │   └── llama_model.cpp            # model load + arch handling
 │   ├── runtime/
 │   │   ├── cuda_layer_scheduler.cpp   # CUDA scheduler impl
+│   │   ├── executor_attention.cpp     # executor: attention (rope, flash, MLA)
+│   │   ├── executor_common.cpp        # executor: shared helpers (norms, scratch, weights)
+│   │   ├── executor_embeddings.cpp    # executor: embeddings + final norm + LM head
+│   │   ├── executor_ffn.cpp           # executor: dense FFN + MoE
+│   │   ├── executor_gemma4.cpp        # executor: Gemma-4 PLE
+│   │   ├── executor_inkling.cpp       # executor: Inkling-2 looped layer
+│   │   ├── executor_qwen4.cpp         # executor: Qwen4 layer (HC + SSM + MoE + PLE)
+│   │   ├── executor_recurrent.cpp     # executor: recurrent layers (SSM/KDA/GDN/shortconv)
 │   │   ├── layer_scheduler.cpp        # scheduler base impl
 │   │   ├── metal_layer_scheduler_factory.mm # table-driven Metal device init
 │   │   ├── metal_layer_scheduler.mm   # Metal scheduler impl
-│   │   ├── transformer_executor.cpp   # transformer executor impl
+│   │   ├── transformer_executor.cpp   # executor driver (prefill/decode/async, KV cache)
 │   │   └── weight_dispatcher.cpp      # weight dispatcher impl
 │   ├── server/
 │   │   ├── main_server.cpp            # server executable main()

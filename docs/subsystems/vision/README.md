@@ -22,7 +22,7 @@ qwen3_5 text arch (Track 3, 2026-11-30) also landed.
 |------|----------------|
 | `include/tekom/vision/vision.h` + `src/vision/vision.cpp` | `VisionModel` (load + spec), `VisionEncoder` (encode), `resize_bilinear` / `normalize_image`. |
 | `include/tekom/model/llama_context.h` | `VisionImagePatch` + `llama_batch::image_patches` (executor-side payload). |
-| `src/runtime/transformer_executor.cpp` | `compute_embeddings()` — token lookup → image interleave → positional → post-stage. |
+| `src/runtime/executor_embeddings.cpp` | `compute_embeddings()` — token lookup → image interleave → positional → post-stage. |
 | `src/model/llama_context.cpp` | `chunked_prefill` carries `image_patches` across chunk boundaries (re-indexed + split rows). |
 | `tests/vision/test_vision.cpp` | Unit checks + real-model smoke + executor interleave. |
 | `include/tekom/vision/image_decode.h` + `src/vision/image_decode.cpp` | Hand-rolled PNG / baseline JPEG decode → (uint8 RGB, w, h). Magic-detect `decode_image`. |

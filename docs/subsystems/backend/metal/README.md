@@ -9,7 +9,12 @@ available.
 
 | File | Role |
 | --- | --- |
-| `src/backend/metal/metal_backend.mm` | The `MetalBackend` class (Objective-C++): device setup, pipeline compilation, memory allocation, and the dispatch methods that launch compute kernels. Also holds the MSL shader sources as embedded raw-string literals. |
+| `src/backend/metal/metal_backend.mm` | The `MetalBackend` class (Objective-C++): device setup, pipeline compilation, the zero-copy buffer wrap, GPU scopes, availability/sync. |
+| `src/backend/metal/metal_shaders.mm` | All embedded MSL shader sources (raw-string literals) + `register_all_pipelines()` — the kernel table `initialize_hardware()` compiles. |
+| `src/backend/metal/metal_dispatch_attn.mm` | Attention dispatch: flash attention (FP32 + quant-KV), paged attention. |
+| `src/backend/metal/metal_dispatch_ops.mm` | Elementwise/matmul/norm/swiglu/rope dispatch (add, mul, fill, matmul, rms_norm, swiglu, yarn_rope, fused ops). |
+| `src/backend/metal/metal_dispatch_gemv.mm` | Quantized GEMV dispatch + fused dequant+transpose. |
+| `src/backend/metal/metal_internal.h` | Backend-internal shared decls: `MetalCommandQueue`, `MetalMemoryAllocator`, `wrap_buffer`, the IQ table-offset contract. Only the backend's own .mm files include it. |
 | `include/tekom/backend/metal/metal_backend.h` | Public `MetalBackend` declaration. |
 
 ## Build
@@ -22,15 +27,15 @@ cmake -DENABLE_METAL=ON ..   # ENABLE_METAL defaults to ON on Apple platforms
 
 `cmake/Metal.cmake` / `CMakeLists.txt` locate the `Metal`, `MPS`
 (MetalPerformanceShaders), and `Foundation` frameworks. If all are found they set
-`HAVE_METAL` and link the frameworks plus `objc`. Only `metal_backend.mm` is
-compiled. On non-Apple platforms the backend is stubbed out and the factory falls
-back to CPU.
+`HAVE_METAL` and link the frameworks plus `objc`. All five backend `.mm` files
+are compiled, each with `-fobjc-arc`. On non-Apple platforms the backend is
+stubbed out and the factory falls back to CPU.
 
 ## Architecture
 
 The backend is a thin orchestration layer over the Metal compute pipeline. The
-math lives in the shaders; the `.mm` file only sets up pipelines, buffers, and
-dispatch. Three components make it up:
+math lives in the shaders; the backend `.mm` files only set up pipelines,
+buffers, and dispatch. Three components make it up:
 
 ### 1. `MetalCommandQueue` (RAII)
 
@@ -78,7 +83,8 @@ The main entry point. Responsibilities:
 - **`capabilities()`** — advertises every op for which an MSL kernel exists,
   including `gemv` (see "Quantized GEMV dispatch" below).
 - **Zero-copy dispatch buffers** — every dispatch argument is wrapped as an
-  `MTLBuffer` by the file-local `wrap_buffer`: a pointer that is exactly the base
+  `MTLBuffer` by `wrap_buffer` (defined in `metal_backend.mm`, declared in
+  `metal_internal.h` for the dispatch TUs): a pointer that is exactly the base
   of an allocator-owned buffer reuses that buffer's `MTLBuffer` object (fast path,
   `MetalMemoryAllocator::find_buffer`); foreign CPU pointers (scratch
   `std::vector`s, test buffers) are wrapped with `newBufferWithBytesNoCopy` on
@@ -91,12 +97,13 @@ The main entry point. Responsibilities:
 
 ## Shader compilation
 
-The shaders are **embedded as C++ raw-string literals** (`R"METAL(...)"`) at the top
-of `metal_backend.mm` (the IQ-family sources prepend a shared `IQ_PROLOG`). Each is
+The shaders are **embedded as C++ raw-string literals** (`R"METAL(...)"`) in
+`metal_shaders.mm` (the IQ-family sources prepend a shared `IQ_PROLOG`). Each is
 compiled at runtime with `[device newLibraryWithSource:options:error:]` and the
 resulting `MTLComputePipelineState` is cached in `pipeline_cache_`.
 
-- `initialize_hardware()` iterates a table of all kernels
+- `initialize_hardware()` calls `register_all_pipelines()` (`metal_shaders.mm`),
+  which iterates a table of all kernels
   (add, mul, fill, matmul, rms_norm, rms_norm_with_weights, swiglu, swiglu_oai, yarn_rope,
   gemv_fp32, gemv_fp8_e5m2, gemv_q4_0_raw/gemv_q8_0_raw, gemv_q2_k/q3_k/q4_k/q5_k/q6_k/q8_k,
   gemv_q4_1/q5_0/q5_1/q8_1, gemv_iq2xxs/iq2xs/iq2s/iq3xxs/iq3s/iq1s/iq1m/iq4nl/iq4xs,

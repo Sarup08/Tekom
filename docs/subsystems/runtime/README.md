@@ -10,7 +10,7 @@ active `IBackend` (CUDA, Metal, or the CPU fallback). It is what
 
 | File | Role |
 | --- | --- |
-| `include/tekom/runtime/transformer_executor.h` + `src/runtime/transformer_executor.cpp` | `TransformerExecutor` — the forward-pass orchestrator. |
+| `include/tekom/runtime/transformer_executor.h` + `src/runtime/transformer_executor.cpp` | `TransformerExecutor` — the forward-pass orchestrator (driver: prefill/decode/async, KV cache, layer dispatch). The concern implementations live in `src/runtime/executor_{attention,recurrent,qwen4,inkling,ffn,common,embeddings,gemma4}.cpp` — a mechanical split of the former monolith; every function is a member declared in the header. |
 | `include/tekom/runtime/layer_scheduler.h` + `src/runtime/layer_scheduler.cpp` | `LayerExecutionScheduler` interface, `ExecutionPlan`/`LayerOp`, `create_layer_scheduler()` factory. |
 | `include/tekom/runtime/cuda_layer_scheduler.h` | `CudaLayerScheduler` (CUDA streams + events). |
 | `include/tekom/runtime/metal_layer_scheduler.h` + `src/runtime/metal_layer_scheduler.mm` | `MetalLayerScheduler` (synchronous in-order runner on the backend's queue). |
