@@ -256,6 +256,7 @@ BackendRun run_backend(IBackend* backend, IMemoryAllocator* backend_alloc,
     params.min_p = 0.0f;
 
     std::vector<uint32_t> tokens;
+    Tensor dl;  // kept alive across iterations — cur points into its buffer
     const float* cur = last;
     for (int i = 0; i < kDecodeSteps; ++i) {
         llama_sampler s(params);
@@ -264,7 +265,7 @@ BackendRun run_backend(IBackend* backend, IMemoryAllocator* backend_alloc,
         tokens.push_back(next);
         llama_batch d = llama_batch::init(1, 1);
         d.add_token(next, prompt_len + i, 0, true);
-        Tensor dl = executor.decode(d); // 1 token -> 1 row
+        dl = executor.decode(d); // 1 token -> 1 row
         cur = static_cast<const float*>(dl.data_ptr());
     }
     return {std::move(prefill_row), std::move(tokens)};

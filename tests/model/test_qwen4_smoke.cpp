@@ -185,7 +185,7 @@ void check_graph_sanity(const ModelGraph& g) {
             CHECK(L.attn.n_head == 16);
             CHECK(L.attn.n_head_kv == 2);
             CHECK(L.attn.fused_q_gate);
-            CHECK(L.attn.kv_slot == static_cast<int32_t>(i / 4 - 1));
+            CHECK(L.attn.kv_slot == static_cast<int32_t>((i - 3) / 4));
             CHECK(L.qk_norm.kind == NormKind::RMS);
             CHECK(L.rope.n_rot == 64);
             CHECK(L.rope.neox_pairs);
@@ -279,6 +279,7 @@ BackendRun run_backend(IBackend* backend, IMemoryAllocator* backend_alloc,
     params.min_p = 0.0f;
 
     std::vector<uint32_t> tokens;
+    Tensor dl;  // kept alive across iterations — cur points into its buffer
     const float* cur = last;
     for (int i = 0; i < kDecodeSteps; ++i) {
         llama_sampler s(params);
@@ -287,10 +288,12 @@ BackendRun run_backend(IBackend* backend, IMemoryAllocator* backend_alloc,
         tokens.push_back(next);
         llama_batch d = llama_batch::init(1, 1);
         d.add_token(next, prompt_len + i, 0, true);
-        Tensor dl = executor.decode(d); // 1 token -> 1 row
+        dl = executor.decode(d); // 1 token -> 1 row
         cur = static_cast<const float*>(dl.data_ptr());
     }
-    return {std::move(prefill_row), std::move(tokens), tok->decode(tokens)};
+    // decode BEFORE moving tokens (list-init evaluates left-to-right)
+    std::string text = tok->decode(tokens);
+    return {std::move(prefill_row), std::move(tokens), std::move(text)};
 }
 
 // Finite + non-uniform: a real LM head over a real prompt is far from uniform;
