@@ -16,6 +16,8 @@ active `IBackend` (CUDA, Metal, or the CPU fallback). It is what
 | `include/tekom/runtime/metal_layer_scheduler.h` + `src/runtime/metal_layer_scheduler.mm` | `MetalLayerScheduler` (synchronous in-order runner on the backend's queue). |
 | `src/runtime/metal_layer_scheduler_factory.mm` | Metal scheduler construction. |
 | `include/tekom/runtime/weight_dispatcher.h` + `src/runtime/weight_dispatcher.cpp` | `WeightDispatcher` — quantization-aware weight management. |
+| `include/tekom/runtime/kpool_cache.h` + `src/runtime/kpool_cache.cpp` | `KpoolCache` — per-layer QSA indexer pool state (pooled keys + in-progress block staging; ADR 0009). |
+| `include/tekom/runtime/qsa_selection.h` + `src/runtime/qsa_selection.cpp` | QSA lightning-indexer scores + top-k/tail selection mask (executor-free, unit-tested). |
 
 ## Build
 

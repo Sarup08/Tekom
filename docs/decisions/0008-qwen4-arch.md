@@ -19,7 +19,8 @@ novel subsystems not present in any existing tekom arch:
    (attn_qkv_gate, ssm_beta_alpha).
 3. **QSA sparse attention (indexer):** full-attention layers score blocks of
    compress_ratio=4 cells via a pooled key; top_k=2048 selects blocks. The
-   indexer mirrors the attn KV cache (k-pool). Deferred (new cache structure).
+   indexer mirrors the attn KV cache (k-pool). Deferred at the time (new
+   cache structure); implemented 2026-12-05 — see ADR 0009.
 4. **PLE n-gram engram embeddings:** layer 1 gathers rows from a 20.5B-element
    per_layer_token_embd table via a host-side int64 XOR hash of the n-gram
    context, then key/value project + grouped-norm + signed-sqrt sigmoid gate +
@@ -54,11 +55,14 @@ novel subsystems not present in any existing tekom arch:
    shared with qwen35's init path.
 7. **PLE:** engram row gather (FP32 path for synthetic; raw-bytes path for
    real model) + key/value projection + grouped norm + signed-sqrt gate.
-   Dilated conv + real n-gram hash deferred.
+   Dilated conv + real n-gram hash: implemented post-ADR (e3cff50).
 8. **Tokenizer:** `pre=qwen4` maps to the qwen35 pre-tokenizer regex (the
    reference has no separate QWEN4 pre-type; qwen4 uses the same
    `\p{L}\p{M}` pattern).
-9. **QSA indexer:** DEFERRED (new k-pool cache structure, significant).
+9. **QSA indexer:** IMPLEMENTED 2026-12-05 — executor-owned `KpoolCache`
+   (ADR 0009) + `qsa_selection` (lightning scores + top-k/tail keep mask) +
+   the additive-mask `dispatch_flash_attention` (separate Metal masked
+   kernel). Supersedes the original deferral.
 10. **MTP (nextn_predict_layers=1):** DEFERRED (auxiliary).
 
 ## Consequences
@@ -70,8 +74,10 @@ novel subsystems not present in any existing tekom arch:
   layouts). The executor uses the REAL GGUF names (dumped via gguf-py).
 - The PLE engram (11 GiB) is memory-blocked on this machine; the synthetic
   test uses a small table. The real-model smoke needs a workstation (≥24 GiB).
-- QSA sparse attention is deferred; full-attn layers currently run dense
-  causal attention (correct but slower than the reference's sparse path).
+- QSA sparse attention: implemented 2026-12-05 (ADR 0009) — full-attn layers
+  with `compress_ratios[i] > 0` run the indexer + masked attention; ratio-0
+  layers keep the dense causal path. Host-side selection ceiling noted in
+  `qsa_selection.cpp`; the real-model smoke (workstation) still deferred.
 
 ## Alternatives
 

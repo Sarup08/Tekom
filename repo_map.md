@@ -145,6 +145,8 @@ tekom/
 │       │   └── llama_scheduler.h      # request scheduling (llama_request/scheduler)
 │       ├── runtime/
 │       │   ├── transformer_executor.h # transformer forward-pass executor
+│       │   ├── kpool_cache.h          # QSA indexer k-pool state (ADR 0009)
+│       │   ├── qsa_selection.h        # QSA lightning scores + selection mask
 │       │   ├── layer_scheduler.h      # LayerExecutionScheduler base + LayerOp
 │       │   ├── cuda_layer_scheduler.h # CUDA layer scheduler
 │       │   ├── metal_layer_scheduler.h # Metal layer scheduler
@@ -228,6 +230,8 @@ tekom/
 │   │   ├── metal_layer_scheduler_factory.mm # table-driven Metal device init
 │   │   ├── metal_layer_scheduler.mm   # Metal scheduler impl
 │   │   ├── transformer_executor.cpp   # executor driver (prefill/decode/async, KV cache)
+│   │   ├── kpool_cache.cpp            # QSA indexer k-pool state impl (ADR 0009)
+│   │   ├── qsa_selection.cpp          # QSA lightning scores + selection impl
 │   │   └── weight_dispatcher.cpp      # weight dispatcher impl
 │   ├── server/
 │   │   ├── main_server.cpp            # server executable main()
