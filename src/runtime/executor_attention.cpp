@@ -558,7 +558,8 @@ void TransformerExecutor::run_flash_with_cache(
     const float* q,
     const float* k,
     const float* v,
-    float* out)
+    float* out,
+    const float* mask)
 {
     // Token t's slot: its seq_id from the batch (0 = the historical
     // single-stream path; out-of-range falls back to 0, matching the
@@ -682,6 +683,11 @@ void TransformerExecutor::run_flash_with_cache(
         for (int32_t s = 0; s < n_slots; ++s) {
             if (!tokens_by_slot[static_cast<size_t>(s)].empty()) n_groups++;
         }
+        if (mask && n_groups > 1) {
+            throw std::runtime_error(
+                "QSA mask: multi-slot batches are not supported (single-stream "
+                "shared-state ceiling — see ADR 0009)");
+        }
         // Single group: the fill and the attention dispatch form a GPU island
         // (one device sync) — the KV staging between them touches only
         // host-resident cache rows and fresh scratch. Multi-group runs stay
@@ -765,7 +771,7 @@ void TransformerExecutor::run_flash_with_cache(
                 scatter = true;
             }
 
-            if (n_s == 1 && n_groups == 1 &&
+            if (n_s == 1 && n_groups == 1 && mask == nullptr &&
                 backend_->capabilities().paged_attention_cache &&
                 kv_cache_->cache_quant_type() == QuantType::FP32 &&
                 head_dim <= 128 &&
@@ -797,7 +803,7 @@ void TransformerExecutor::run_flash_with_cache(
 
             if (backend_->capabilities().flash_attention_quant &&
                 kv_cache_->cache_quant_type() != QuantType::TURBO &&
-                attn_window == 0 && !attn_sinks_on) {
+                attn_window == 0 && !attn_sinks_on && mask == nullptr) {
                 // D3: keep K/V in cache-type storage through the attention
                 // kernel. Stage ONE compact raw buffer — [seq_k, n_kv_heads,
                 // head_dim] in the cache-type encoding — one memcpy per row
@@ -841,7 +847,8 @@ void TransformerExecutor::run_flash_with_cache(
                     attention_scale(layer_idx), causal,
                     all_positions_s.data());
             } else {
-                // Backends without a quantized-KV kernel (CUDA) keep the old
+                // Backends without a quantized-KV kernel (CUDA), or any masked
+                // QSA call (the quant kernel has no mask input), keep the old
                 // path: build full FP32 K/V tensors by reading from the KV
                 // cache.
                 int64_t full_kv_elems = seq_k_group * n_kv_heads * head_dim;
@@ -878,7 +885,7 @@ void TransformerExecutor::run_flash_with_cache(
                     1, n_heads, n_kv_heads,
                     n_s, seq_k_group, head_dim,
                     attention_scale(layer_idx), causal,
-                    all_positions_s.data(), attn_window, attn_sinks);
+                    all_positions_s.data(), attn_window, attn_sinks, mask);
             }
             if (scatter) {
                 for (int64_t i = 0; i < n_s; ++i) {
@@ -902,7 +909,7 @@ void TransformerExecutor::run_flash_with_cache(
             1, n_heads, n_kv_heads,
             n_tokens, n_tokens, head_dim,
             attention_scale(layer_idx), causal,
-            nullptr, attn_window, attn_sinks);
+            nullptr, attn_window, attn_sinks, mask);
     }
 }
 

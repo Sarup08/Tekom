@@ -2,6 +2,7 @@
 // Qwen4 layer (hyper-connections, SSM gate, MoE+shared, PLE engram) concern of the executor. Mechanical move, no behavior change;
 // every function here is a member declared in transformer_executor.h.
 #include "tekom/runtime/transformer_executor.h"
+#include "tekom/runtime/qsa_selection.h"
 #include "tekom/core/ops.h"
 #include "tekom/core/log.h"
 #include <iostream>
@@ -619,7 +620,16 @@ void TransformerExecutor::execute_qwen4_layer(
         backend_->synchronize();
     } else {
         // Full attention: fused Q+gate, QK norm, MRoPE, output gate, O proj.
-        // TODO: QSA indexer + k-pool (deferred). For now, dense causal attn.
+        // QSA layers (attn.qsa_compress > 0): the indexer scores the pooled
+        // blocks and the selection builds the keep mask that replaces dense
+        // causal selection (run_flash_with_cache's mask param). Other full
+        // layers: dense causal as before.
+        Tensor qsa_mask;
+        const float* mask_ptr = nullptr;
+        if (layer.attn.qsa_compress > 0) {
+            qsa_mask = qsa_select(layer_idx, cur_ptr, n_tokens, min_pos);
+            mask_ptr = static_cast<const float*>(qsa_mask.data_ptr());
+        }
         const int64_t n_head = layer.attn.n_head;
         const int64_t n_head_kv = layer.attn.n_head_kv;
         const int64_t head_dim = layer.attn.head_dim;
@@ -678,7 +688,8 @@ void TransformerExecutor::execute_qwen4_layer(
                              static_cast<const float*>(q_actual.data_ptr()),
                              static_cast<const float*>(k_buf.data_ptr()),
                              static_cast<const float*>(v_buf.data_ptr()),
-                             static_cast<float*>(attn_out_reshaped.data_ptr()));
+                             static_cast<float*>(attn_out_reshaped.data_ptr()),
+                             mask_ptr);
 
         // Output gate: attn_out * sigmoid(gate) (fused from attn_q).
         float* ao_ptr2 = static_cast<float*>(attn_out_reshaped.data_ptr());
@@ -721,6 +732,164 @@ void TransformerExecutor::execute_qwen4_layer(
                 static_cast<size_t>(n_tokens) * n_embd * sizeof(float));
 
     LOG_DEBUG("Qwen4 layer %d complete", layer_idx);
+}
+
+// ── QSA (qwen4 sparse attention): indexer + selection ────────────────────
+// Reference: qwen4exp.cpp build_qsa_sel + ggml_lightning_indexer (semantics
+// confirmed in .plan.md step 0; the selection math lives in qsa_selection.cpp,
+// ADR 0009 for the cache). Single stream: one cell pushed per token, in
+// sequence order; the mask covers the staged kv range [0, first_cell + n_tokens).
+
+Tensor TransformerExecutor::qsa_select(int32_t layer_idx, const float* cur_ptr,
+                                       int64_t n_tokens, int32_t min_pos) {
+    const LayerSpec& layer = layer_spec(layer_idx);
+    const Qwen4Spec& q4 = graph_.qwen4;
+    const std::string prefix = layer_weight_prefix(layer_idx);
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t n_idx_h = q4.indexer_head_count;
+    const int64_t idx_dim = q4.indexer_key_length;
+    const int64_t kpool = layer.attn.qsa_compress;
+    const int64_t n_rot = layer.rope.n_rot;
+
+    if (n_idx_h <= 0 || idx_dim <= 0 || kpool <= 0) {
+        throw std::runtime_error("qwen4 QSA layer " + std::to_string(layer_idx) +
+            ": indexer/kpool spec incomplete (head_count=" + std::to_string(n_idx_h) +
+            ", key_length=" + std::to_string(idx_dim) + ", compress=" +
+            std::to_string(kpool) + ")");
+    }
+
+    // Per-layer k-pool state (ADR 0009); a new sequence resets it, like the
+    // HC/SSM states.
+    if (qwen4_kpool_.size() < static_cast<size_t>(n_layers()))
+        qwen4_kpool_.resize(static_cast<size_t>(n_layers()));
+    if (!qwen4_kpool_[static_cast<size_t>(layer_idx)])
+        qwen4_kpool_[static_cast<size_t>(layer_idx)] = std::make_unique<KpoolCache>(
+            static_cast<int32_t>(kpool), static_cast<int32_t>(idx_dim));
+    KpoolCache& cache = *qwen4_kpool_[static_cast<size_t>(layer_idx)];
+    if (min_pos == 0) cache.reset();
+
+    const auto* k_proj = weight_dispatcher_->get_weight(prefix + "indexer.k_proj");
+    const auto* q_proj = weight_dispatcher_->get_weight(prefix + "indexer.q_proj");
+    const auto* k_norm_w = weight_dispatcher_->get_weight(prefix + "indexer.k_norm");
+    const auto* q_norm_w = weight_dispatcher_->get_weight(prefix + "indexer.q_norm");
+    if (!k_proj || !q_proj || !k_norm_w || !q_norm_w) {
+        throw std::runtime_error("qwen4 QSA indexer weights not loaded for layer " +
+            std::to_string(layer_idx));
+    }
+    const float* k_gamma = static_cast<const float*>(k_norm_w->gpu_tensor.data_ptr());
+    const float* q_gamma = static_cast<const float*>(q_norm_w->gpu_tensor.data_ptr());
+
+    // Raw indexer keys + indexer queries from the block input (the same `cur`
+    // the attention q/k/v project from). One island, then the host-side norm/
+    // rotation/pooling below reads both buffers.
+    Tensor k_raw = allocate_scratch({n_tokens, idx_dim});
+    Tensor q_idx = allocate_scratch({n_tokens, n_idx_h * idx_dim});
+    float* k_raw_ptr = static_cast<float*>(k_raw.data_ptr());
+    float* q_idx_ptr = static_cast<float*>(q_idx.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "indexer.k_proj", cur_ptr, k_raw_ptr,
+                                      n_tokens, n_embd, idx_dim);
+    weight_dispatcher_->dispatch_gemm(prefix + "indexer.q_proj", cur_ptr, q_idx_ptr,
+                                      n_tokens, n_embd, n_idx_h * idx_dim);
+    // Indexer-query RMS norm: per (token, head) row over idx_dim with the
+    // shared gamma — the same batched kernel apply_qk_norm runs for attn q/k.
+    backend_->dispatch_rms_norm_with_weights(q_idx_ptr, q_gamma, q_idx_ptr,
+                                             n_tokens * n_idx_h, idx_dim);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+
+    // NeoX-paired MRoPE over the first n_rot dims — the same text collapse
+    // apply_rope runs for the attention q/k (freqs from the layer's rope spec).
+    if (n_rot % 2 != 0 || n_rot > idx_dim) {
+        throw std::runtime_error("qwen4 QSA layer " + std::to_string(layer_idx) +
+            ": rope.n_rot (" + std::to_string(n_rot) + ") must be even and <= indexer_key_length");
+    }
+    std::vector<float> freqs(static_cast<size_t>(n_rot / 2));
+    for (int64_t d = 0; d < n_rot / 2; ++d) {
+        freqs[static_cast<size_t>(d)] =
+            std::pow(layer.rope.base,
+                     -2.0f * static_cast<float>(d) / static_cast<float>(n_rot)) *
+            layer.rope.scale;
+    }
+    auto rotate_row = [&freqs, n_rot](float* row, float pos) {
+        for (int64_t d = 0; d < n_rot / 2; ++d) {
+            const float angle = pos * freqs[static_cast<size_t>(d)];
+            const float cos_val = std::cos(angle);
+            const float sin_val = std::sin(angle);
+            const float x0 = row[d];
+            const float x1 = row[d + n_rot / 2];
+            row[d] = x0 * cos_val - x1 * sin_val;
+            row[d + n_rot / 2] = x1 * cos_val + x0 * sin_val;
+        }
+    };
+
+    const std::vector<int32_t>& positions = current_positions_;
+    // Rotate the indexer queries at their own token positions.
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t h = 0; h < n_idx_h; ++h) {
+            rotate_row(q_idx_ptr + static_cast<size_t>(t) * static_cast<size_t>(n_idx_h) *
+                                       static_cast<size_t>(idx_dim) +
+                           static_cast<size_t>(h) * static_cast<size_t>(idx_dim),
+                       static_cast<float>(positions[static_cast<size_t>(t)]));
+        }
+    }
+
+    // Push the raw keys (unrotated — pooling precedes norm and rotation, the
+    // reference's order); collect each completed block's mean for one batched
+    // RMS dispatch, then rotate + store. The head position comes from the
+    // cache's staging, so a block completing across a ubatch boundary still
+    // rotates to its FIRST member's position.
+    const int64_t first_cell = cache.n_cells();
+    std::vector<float> mean_buf(static_cast<size_t>(idx_dim));
+    std::vector<float> done_means;
+    std::vector<int32_t> done_heads;
+    std::vector<int64_t> done_ids;
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        int32_t head_pos = 0;
+        const int64_t done = cache.push_raw_key(
+            k_raw_ptr + static_cast<size_t>(t) * static_cast<size_t>(idx_dim),
+            positions[static_cast<size_t>(t)], mean_buf.data(), &head_pos);
+        if (done < 0) continue;
+        done_means.insert(done_means.end(), mean_buf.begin(), mean_buf.end());
+        done_heads.push_back(head_pos);
+        done_ids.push_back(done);
+    }
+    if (!done_means.empty()) {
+        const int64_t n_done = static_cast<int64_t>(done_ids.size());
+        backend_->dispatch_rms_norm_with_weights(done_means.data(), k_gamma,
+                                                 done_means.data(), n_done, idx_dim);
+        for (int64_t i = 0; i < n_done; ++i) {
+            float* row = done_means.data() + static_cast<size_t>(i) * static_cast<size_t>(idx_dim);
+            rotate_row(row, static_cast<float>(done_heads[static_cast<size_t>(i)]));
+            cache.set_pooled(done_ids[static_cast<size_t>(i)], row);
+        }
+    }
+
+    // Gather the pooled keys contiguously, score, and build the keep mask.
+    const int64_t n_pool = cache.n_pooled();
+    const int64_t n_kv = first_cell + n_tokens;
+    Tensor mask_t = allocate_scratch({n_tokens, n_kv});
+    float* mask_ptr = static_cast<float*>(mask_t.data_ptr());
+    if (n_pool > 0) {
+        Tensor pooled_t = allocate_scratch({n_pool, idx_dim});
+        float* pooled_ptr = static_cast<float*>(pooled_t.data_ptr());
+        for (int64_t pp = 0; pp < n_pool; ++pp) {
+            const float* row = cache.pooled_key(pp);
+            std::memcpy(pooled_ptr + static_cast<size_t>(pp) * static_cast<size_t>(idx_dim),
+                        row, static_cast<size_t>(idx_dim) * sizeof(float));
+        }
+        Tensor scores_t = allocate_scratch({n_pool, n_tokens});
+        float* scores_ptr = static_cast<float*>(scores_t.data_ptr());
+        qsa_lightning_scores(q_idx_ptr, pooled_ptr, n_tokens, n_idx_h, idx_dim,
+                             n_pool, scores_ptr);
+        qsa_build_mask(first_cell, n_tokens, n_kv, kpool, q4.indexer_top_k, n_pool,
+                       scores_ptr, mask_ptr);
+    } else {
+        // No complete block yet (first tokens of a sequence): tail-only mask.
+        qsa_build_mask(first_cell, n_tokens, n_kv, kpool, q4.indexer_top_k, 0,
+                       nullptr, mask_ptr);
+    }
+    return mask_t;
 }
 
 } // namespace tekom

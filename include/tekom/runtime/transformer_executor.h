@@ -13,6 +13,7 @@
 #include "tekom/backend/backend.h"
 #include "tekom/runtime/layer_scheduler.h"
 #include "tekom/runtime/weight_dispatcher.h"
+#include "tekom/runtime/kpool_cache.h"
 #include "tekom/model/model_graph.h"
 #include "tekom/model/llama_context.h"
 #include "tekom/model/llama_model.h"
@@ -533,6 +534,13 @@ private:
     // depthwise causal conv reads. Zero at start; reset on new sequence.
     std::vector<std::vector<float>> qwen4_ple_conv_state_;
 
+    // Qwen4 QSA (sparse attention): the per-layer indexer k-pool state
+    // (ADR 0009) — pooled indexer keys + the in-progress block's raw-key
+    // staging, for QSA layers (attn.qsa_compress > 0). Lazily constructed,
+    // reset on a new sequence (min_pos==0) like the HC/SSM states; the
+    // single-stream shared-state ceiling applies (same precedent).
+    std::vector<std::unique_ptr<KpoolCache>> qwen4_kpool_;
+
     // Inkling-2 (inkling2_loop) persistent per-SLOT state. n_slots = 48 = 24
     // physical + (n_passes-1)*(core_end-core_start) re-runs; a slot's weights
     // come from its PHYSICAL layer (layer_phys), but each slot keeps its own KV
@@ -777,11 +785,30 @@ private:
      * (out: [n_tokens, n_heads, head_dim]); q/k/v are read, out is zeroed
      * then written. With no KV cache attached (demo mode) the current K/V are
      * attended directly.
+     *
+     * mask (QSA, qwen4): [n_tokens, staged-kv] row-major additive keep mask
+     * (0 keep / -inf drop) for the single-stream path — its columns follow
+     * the staged kv range in position order (dense from cell 0 for qwen4).
+     * nullptr = dense causal selection. A non-null mask with multiple slot
+     * groups throws (single-stream ceiling, ADR 0009); masked calls fall
+     * through the paged/quant fast paths to the FP32-build flash path.
      */
     void run_flash_with_cache(int32_t layer_idx, int64_t n_tokens, int64_t n_heads,
                               int64_t n_kv_heads, int64_t head_dim,
                               const float* q, const float* k, const float* v,
-                              float* out);
+                              float* out, const float* mask = nullptr);
+
+    /**
+     * @brief QSA selection for one qwen4 full-attention layer (qsa_compress > 0).
+     *
+     * Pushes this batch's raw indexer keys into the layer's KpoolCache
+     * (pooling each completed block: mean -> RMS norm -> MRoPE at the block's
+     * first member position), scores the pools with the lightning indexer and
+     * builds the [n_tokens, first_cell + n_tokens] 0/-inf keep mask returned
+     * for run_flash_with_cache's mask param. Host-side compute; single stream.
+     */
+    Tensor qsa_select(int32_t layer_idx, const float* cur_ptr,
+                      int64_t n_tokens, int32_t min_pos);
 
     /**
      * @brief Execute an LFM2 shortconv (gated conv) block in place of attention.
