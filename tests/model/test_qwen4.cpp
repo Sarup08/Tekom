@@ -4,7 +4,15 @@
 //   sigmoid-gated shared expert + PLE engram. This test verifies the builder
 //   + executor run a synthetic qwen4 model end-to-end (prefill produces
 //   finite, non-zero logits) without throwing.
+//   QSA (sparse attention) system checks: a top_k >= context QSA run must
+//   reproduce the DENSE logits exactly (the dense run is the equivalence
+//   reference — every token keeps exactly its causal cells); with zeroed
+//   indexer projections every score is 0 -> ties break to the lower pool ->
+//   the selection is pure geometry, pinned row by row (pool completion
+//   timing, the tail, the tie rule) against the dense run, including one
+//   decode step through the masked path.
 // Run: ctest --output-on-failure
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -52,8 +60,20 @@ const int32_t kPleHeadsPerNgram = 2;
 const int32_t kPleHeadDim = 4;
 const int32_t kPleNHeads = (kPleNgram - 1) * kPleHeadsPerNgram;  // 2
 const float kEps = 1e-6f;
+const int32_t kIdxH = 2;    // indexer heads
+const int32_t kIdxDim = 8;  // indexer key length (>= n_rot so rotation is partial)
 
-std::shared_ptr<llama_model> make_qwen4_model() {
+// QSA knobs for a synthetic run. compress = the full-attn layer's
+// compress_ratio (0 = dense); top_k = indexer top_k (n_top_pool = top_k /
+// compress); zero_indexer zeroes the indexer projections -> all scores 0 ->
+// deterministic tie-to-lower-pool selection (pure geometry for the tests).
+struct QsaOpts {
+    int32_t compress = 0;
+    int32_t top_k = 4;
+    bool zero_indexer = false;
+};
+
+std::shared_ptr<llama_model> make_qwen4_model(const QsaOpts& o = QsaOpts{}) {
     auto model = std::make_shared<llama_model>(llama_model_config{});
     std::mt19937 rng(42);
     std::uniform_real_distribution<float> dist(-0.3f, 0.3f);
@@ -69,8 +89,15 @@ std::shared_ptr<llama_model> make_qwen4_model() {
     model->set_weight_data("token_embd", {kE, kV}, rnd(static_cast<size_t>(kE) * kV));
     // Output HC (the final mixer = output norm).
     model->set_weight_data("output_hc_norm", {hc_dim}, rnd(static_cast<size_t>(hc_dim)));
-    model->set_weight_data("output_hc_down", {kE, kHcLr}, rnd(static_cast<size_t>(kE) * kHcLr));
-    model->set_weight_data("output_hc_up", {kHcLr, kE}, rnd(static_cast<size_t>(kHcLr) * kE));
+    // [K, N] innermost-first like every weight: down is hc_dim -> hc_lr,
+    // up is hc_lr -> hc_dim (the driver's output-hc GEMMs). kE here would
+    // under-size K by the hc factor — the GEMM then reads past the tensor
+    // (ASan: heap-buffer-overflow in dispatch_matmul_nk) and the logits
+    // jitter with adjacent-heap garbage.
+    model->set_weight_data("output_hc_down", {hc_dim, kHcLr},
+                           rnd(static_cast<size_t>(hc_dim) * kHcLr));
+    model->set_weight_data("output_hc_up", {kHcLr, hc_dim},
+                           rnd(static_cast<size_t>(kHcLr) * hc_dim));
     model->set_weight_data("output", {kE, kV}, rnd(static_cast<size_t>(kE) * kV));
 
     // PLE engram table (small for the test).
@@ -125,6 +152,22 @@ std::shared_ptr<llama_model> make_qwen4_model() {
             model->set_weight_data(p + "attn_k_norm", {kHeadDim}, rnd(static_cast<size_t>(kHeadDim)));
             model->set_weight_data(p + "attn_output", {kH * kHeadDim, kE},
                                    rnd(static_cast<size_t>(kH) * kHeadDim * kE));
+            // QSA indexer (only read when compress_ratios[1] > 0): q/k
+            // projections + per-head RMS gammas. zero_indexer -> every score
+            // is 0 -> ties break to the lower pool index.
+            const int64_t idx_q_dim = kIdxH * kIdxDim;
+            std::vector<float> iq = rnd(static_cast<size_t>(kE) * idx_q_dim);
+            std::vector<float> ik = rnd(static_cast<size_t>(kE) * kIdxDim);
+            if (o.zero_indexer) {
+                std::fill(iq.begin(), iq.end(), 0.0f);
+                std::fill(ik.begin(), ik.end(), 0.0f);
+            }
+            model->set_weight_data(p + "indexer.q_proj", {kE, idx_q_dim}, iq);
+            model->set_weight_data(p + "indexer.k_proj", {kE, kIdxDim}, ik);
+            model->set_weight_data(p + "indexer.q_norm", {kIdxDim},
+                                   rnd(static_cast<size_t>(kIdxDim)));
+            model->set_weight_data(p + "indexer.k_norm", {kIdxDim},
+                                   rnd(static_cast<size_t>(kIdxDim)));
         } else {
             // SSM: fused attn_qkv_gate [kE, conv_ch + value_dim], ssm_beta_alpha,
             // ssm_conv1d, ssm_a, ssm_dt.bias, ssm_norm, ssm_out.
@@ -177,10 +220,10 @@ std::shared_ptr<llama_model> make_qwen4_model() {
     meta.ssm_inner_size = kRecrVHeads * kRecrHd;
     meta.hc_count = kHc;
     meta.hc_low_rank = kHcLr;
-    meta.indexer_head_count = 1;
-    meta.indexer_key_length = kHeadDim;
-    meta.indexer_top_k = 4;
-    meta.compress_ratios = {0, 0};
+    meta.indexer_head_count = kIdxH;
+    meta.indexer_key_length = kIdxDim;
+    meta.indexer_top_k = o.top_k;
+    meta.compress_ratios = {0, o.compress};
     meta.expert_count = kExperts;
     meta.expert_used_count = kTopK;
     meta.expert_ff = kNffExp;
@@ -243,6 +286,140 @@ TEST(qwen4_executor_smoke) {
     CHECK(any_nonzero == true);
 
     executor.unload_weights();
+}
+
+// ── QSA system checks ─────────────────────────────────────────────────────
+// One run: prefill `n_tokens` tokens (positions 0..n-1), optionally decode
+// one more (position n). Returns the logits rows flattened [rows * kV].
+struct QsaRun {
+    std::vector<float> logits;
+    int rows = 0;
+};
+
+static QsaRun run_qwen4(const QsaOpts& o, int n_tokens, bool decode_one = false) {
+    auto model = make_qwen4_model(o);
+    ModelGraph graph = build_model_graph(*model);
+    CpuBackend backend;
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    TransformerExecutor executor(graph, 64, 16, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(64);
+
+    llama_batch batch = llama_batch::init(n_tokens, 1);
+    for (int i = 0; i < n_tokens; ++i)
+        batch.add_token(static_cast<uint32_t>(i + 1), i, 0, true);
+    Tensor prefill = executor.prefill(batch);
+    CHECK(prefill.shape().dims[0] == n_tokens);
+
+    QsaRun r;
+    r.rows = decode_one ? n_tokens + 1 : n_tokens;
+    const int64_t total = static_cast<int64_t>(r.rows) * kV;
+    r.logits.assign(total, 0.0f);
+    const int64_t pre = static_cast<int64_t>(n_tokens) * kV;
+    std::memcpy(r.logits.data(), prefill.data_ptr(), static_cast<size_t>(pre) * sizeof(float));
+    if (decode_one) {
+        llama_batch d = llama_batch::init(1, 1);
+        d.add_token(static_cast<uint32_t>(n_tokens + 1), n_tokens, 0, true);
+        Tensor dl = executor.decode(d);
+        CHECK(dl.shape().dims[0] == 1);
+        std::memcpy(r.logits.data() + pre, dl.data_ptr(), static_cast<size_t>(kV) * sizeof(float));
+    }
+    for (int i = 0; i < total; ++i) CHECK(std::isfinite(r.logits[static_cast<size_t>(i)]));
+    executor.unload_weights();
+    return r;
+}
+
+// Max abs diff over one logits row.
+static float row_diff(const std::vector<float>& a, const std::vector<float>& b, int row) {
+    float m = 0.0f;
+    for (int c = 0; c < kV; ++c) {
+        const float d = std::fabs(a[static_cast<size_t>(row) * kV + c] -
+                                  b[static_cast<size_t>(row) * kV + c]);
+        m = std::max(m, d);
+    }
+    return m;
+}
+
+// A top_k >= context QSA run keeps exactly the causal cells for every token
+// (all visible pools + the tail), so it must reproduce the dense logits.
+// This pins the whole wiring: cache lifecycle, mask construction/coverage,
+// mask threading through the fast-path gates, and the masked kernel.
+TEST(qwen4_qsa_full_topk_equals_dense) {
+    const QsaRun dense = run_qwen4(QsaOpts{}, 4);
+    const QsaRun dense2 = run_qwen4(QsaOpts{}, 4);
+    const QsaRun dense3 = run_qwen4(QsaOpts{}, 4);
+    const QsaRun qsa = run_qwen4(QsaOpts{ /*compress*/ 2, /*top_k*/ 1000000 }, 4);
+    for (int run = 0; run < 4; ++run) {
+        const std::vector<float>& r = run == 0 ? dense.logits : run == 1 ? dense2.logits
+                                    : run == 2 ? dense3.logits : qsa.logits;
+        std::cout << "  run" << run << " row0: " << r[0] << " " << r[1] << " " << r[2] << std::endl;
+    }
+    for (int row = 0; row < dense.rows; ++row) {
+        const float d = row_diff(dense.logits, qsa.logits, row);
+        const float dd = row_diff(dense.logits, dense2.logits, row);
+        const float d3 = row_diff(dense.logits, dense3.logits, row);
+        std::cout << "  row " << row << " dense-vs-QSA(full top_k): " << d
+                  << " | dense-vs-dense2: " << dd << " | dense-vs-dense3: " << d3 << std::endl;
+        REQUIRE(d < 1e-6f);
+    }
+}
+
+// Geometry with deterministic selection: zeroed indexer projections -> all
+// scores 0 -> ties break to pool 0. kpool=2, top_k=2 (n_top=1), 4-token
+// prefill + one decode step:
+//   t0 {0} | t1 {0,1} | t2 {0,1,2}  == the causal sets -> identical rows
+//   t3 drops {2,3} (pool 1 unselected, tail empty)    -> differs
+//   t4 (decode, cell 4) keeps {0,1,4} vs dense {0..4} -> differs
+// and top_k=4 (n_top=2) covers every visible pool -> identical everywhere.
+TEST(qwen4_qsa_selection_geometry) {
+    const QsaRun dense = run_qwen4(QsaOpts{}, 4, /*decode_one*/ true);
+    const QsaRun zeroed = run_qwen4(QsaOpts{2, 2, true}, 4, true);
+
+    for (int row = 0; row <= 2; ++row) {
+        const float d = row_diff(dense.logits, zeroed.logits, row);
+        std::cout << "  row " << row << " zero-proj geometry: " << d << std::endl;
+        REQUIRE(d < 1e-6f);  // selection == causal here
+    }
+    const float d3 = row_diff(dense.logits, zeroed.logits, 3);
+    const float d4 = row_diff(dense.logits, zeroed.logits, 4);
+    std::cout << "  row 3 drop: " << d3 << " | row 4 (decode) drop: " << d4 << std::endl;
+    // The dropped-cell rows differ (observed ~6e-4 — the attention delta
+    // attenuates through HC + MoE + head); identical-mask rows are exactly 0,
+    // so 1e-5 separates the two with ~60x margin either way.
+    REQUIRE(d3 > 1e-5f);   // cells {2,3} dropped
+    REQUIRE(d4 > 1e-5f);   // decode step: {2,3} dropped, {4} (tail) kept
+
+    // top_k=4 -> n_top=2 covers both visible pools at t3/t4: full-topk again.
+    const QsaRun wide = run_qwen4(QsaOpts{2, 4, true}, 4);
+    for (int row = 0; row < wide.rows; ++row)
+        REQUIRE(row_diff(dense.logits, wide.logits, row) < 1e-6f);
+}
+
+// Random indexer projections exercise the full indexer numerics (RMS norms,
+// NeoX MRoPE, pooling mean->norm->rotate, lightning scores) end to end:
+// finite outputs, the score-independent geometry rows still match dense, and
+// the score-dependent row still drops cells.
+TEST(qwen4_qsa_scores_active) {
+    const QsaRun dense = run_qwen4(QsaOpts{}, 4);
+    const QsaRun qsa = run_qwen4(QsaOpts{2, 2, /*zero_indexer*/ false}, 4);
+    for (int row = 0; row <= 2; ++row)
+        REQUIRE(row_diff(dense.logits, qsa.logits, row) < 1e-6f);
+    const float d3 = row_diff(dense.logits, qsa.logits, 3);
+    std::cout << "  row 3 with live scores: " << d3 << std::endl;
+    REQUIRE(d3 > 1e-5f);  // selection drops cells whatever the scores picked
+}
+
+// Regression pin: two identical dense runs must be bit-identical. The
+// output-hc weight shapes once under-sized K (kE instead of hc_dim), so the
+// head GEMM read past the tensor and the logits jittered with adjacent-heap
+// garbage (ASan: heap-buffer-overflow in dispatch_matmul_nk).
+TEST(qwen4_prefill_deterministic) {
+    const QsaRun a = run_qwen4(QsaOpts{}, 4);
+    const QsaRun b = run_qwen4(QsaOpts{}, 4);
+    float worst = 0.0f;
+    for (int r = 0; r < a.rows; ++r) worst = std::max(worst, row_diff(a.logits, b.logits, r));
+    std::cout << "  dense run-to-run worst row diff: " << worst << std::endl;
+    REQUIRE(worst == 0.0f);
 }
 
 TEST_MAIN();
