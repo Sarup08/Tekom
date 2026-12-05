@@ -133,7 +133,8 @@ public:
         int64_t seq_q, int64_t seq_k, int64_t head_dim,
         float scale, bool is_causal,
         const int32_t* positions = nullptr,
-        int64_t window = 0, const float* sinks = nullptr);
+        int64_t window = 0, const float* sinks = nullptr,
+        const float* mask = nullptr);
 
     /**
      * @brief D3: FlashAttention with KV in cache-type storage (quantized

@@ -473,7 +473,12 @@ public:
         bool is_causal,
         const int32_t* positions = nullptr,
         int64_t window = 0,
-        const float* sinks = nullptr) = 0;
+        const float* sinks = nullptr,
+        // QSA selection mask: [seq_q, seq_k] row-major additive bias folded
+        // into the scaled score before the softmax (0.0f keep / -INFINITY
+        // drop), shared across the batch; nullptr = no mask. Callers keep at
+        // least one cell per query row (a fully-masked row is degenerate).
+        const float* mask = nullptr) = 0;
 
     /**
      * @brief FlashAttention with KV kept in cache-type storage (D3).

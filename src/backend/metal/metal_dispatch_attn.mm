@@ -46,7 +46,7 @@ void MetalBackend::dispatch_flash_attention(
     int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
     int64_t seq_q, int64_t seq_k, int64_t head_dim,
     float scale, bool is_causal,
-     const int32_t* positions, int64_t window, const float* sinks)
+     const int32_t* positions, int64_t window, const float* sinks, const float* mask)
 {
      if (!command_queue_ || !allocator_) {
         std::cerr << "[MetalBackend] FlashAttention: Backend not initialized." << std::endl;
@@ -58,7 +58,11 @@ void MetalBackend::dispatch_flash_attention(
         initialize_hardware();
     }
 
-    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)get_or_create_pipeline("flash_attention_v2");
+    // QSA: the masked variant is a separate kernel — the base source stays
+    // byte-identical so its FP codegen (and the quant-kernel bit-exactness
+    // pin) is untouched. See FLASH_ATTN_V2_MASKED_SHADER_SOURCE.
+    id<MTLComputePipelineState> pipeline = (__bridge id<MTLComputePipelineState>)
+        get_or_create_pipeline(mask ? "flash_attention_v2_masked" : "flash_attention_v2");
     if (!pipeline) {
         std::cerr << "[MetalBackend] FlashAttention: Pipeline creation failed." << std::endl;
         return;
@@ -142,6 +146,18 @@ void MetalBackend::dispatch_flash_attention(
         [encoder setBuffer:sinks_buffer offset:0 atIndex:16];
     } else {
         [encoder setBuffer:nullptr offset:0 atIndex:16];
+    }
+
+    // QSA selection mask: [seq_q, seq_k] row-major additive bias (0 keep /
+    // -inf drop), shared across the batch. Only the masked kernel variant
+    // declares the extra bindings; the base kernel gets none (null -> no mask,
+    // every other arch).
+    if (mask) {
+        bool has_mask = true;
+        [encoder setBytes:&has_mask length:sizeof(bool) atIndex:17];
+        size_t mask_size = (size_t)M * N * sizeof(float);
+        id<MTLBuffer> mask_buffer = wrap_buffer(device, mask, mask_size, allocator_.get(), scope_active_);
+        [encoder setBuffer:mask_buffer offset:0 atIndex:18];
     }
 
     // Threadgroup size; 1D grid with one thread per (batch, head) query row

@@ -215,7 +215,8 @@ public:
         int64_t seq_q, int64_t seq_k, int64_t head_dim,
         float scale, bool is_causal,
         const int32_t* positions = nullptr,
-        int64_t window = 0, const float* sinks = nullptr) override;
+        int64_t window = 0, const float* sinks = nullptr,
+        const float* mask = nullptr) override;
     void dispatch_paged_attention(
         const float* q, const float* k_cache, const float* v_cache, float* out,
         const int32_t* block_tables, const int32_t* context_lens,

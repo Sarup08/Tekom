@@ -488,7 +488,8 @@ public:
         int64_t seq_q, int64_t seq_k, int64_t head_dim,
         float scale, bool is_causal,
         const int32_t* positions = nullptr,
-        int64_t window = 0, const float* sinks = nullptr) override
+        int64_t window = 0, const float* sinks = nullptr,
+        const float* mask = nullptr) override
     {
         // Naive O(N^2) attention as CPU fallback.
         // Q/K/V are in the token-major layout produced by the executor
@@ -524,6 +525,7 @@ public:
                         for (int64_t d = 0; d < head_dim; ++d)
                             score += q_ptr[d] * k_ptr[d];
                         score *= scale;
+                        if (mask) score += mask[i * seq_k + j];
                         int32_t k_pos = positions ? positions[j] : static_cast<int32_t>(j);
                         if ((is_causal && k_pos > q_pos) ||
                             (window > 0 && k_pos < q_pos - window + 1)) continue;
@@ -539,6 +541,7 @@ public:
                         for (int64_t d = 0; d < head_dim; ++d)
                             score += q_ptr[d] * k_ptr[d];
                         score *= scale;
+                        if (mask) score += mask[i * seq_k + j];
                         int32_t k_pos = positions ? positions[j] : static_cast<int32_t>(j);
                         if ((is_causal && k_pos > q_pos) ||
                             (window > 0 && k_pos < q_pos - window + 1)) continue;
@@ -555,6 +558,7 @@ public:
                         for (int64_t d = 0; d < head_dim; ++d)
                             score += q_ptr[d] * k_ptr[d];
                         score *= scale;
+                        if (mask) score += mask[i * seq_k + j];
                         int32_t k_pos = positions ? positions[j] : static_cast<int32_t>(j);
                         if ((is_causal && k_pos > q_pos) ||
                             (window > 0 && k_pos < q_pos - window + 1)) continue;

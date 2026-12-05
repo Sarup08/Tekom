@@ -244,8 +244,13 @@ void CudaBackend::dispatch_flash_attention(
     int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
     int64_t seq_q, int64_t seq_k, int64_t head_dim,
     float scale, bool is_causal,
-    const int32_t* positions, int64_t window, const float* sinks)
+    const int32_t* positions, int64_t window, const float* sinks,
+    const float* mask)
 {
+    if (mask) {
+        throw std::runtime_error("[CudaBackend] dispatch_flash_attention: "
+                                 "masked attention (QSA) is not supported on CUDA");
+    }
     // The executor passes Q/K/V in the token-major layout (see
     // TransformerExecutor::embd_to_attention and the CPU kernel in
     // cpu_backend.h): Q/Out are [batch, seq_q, n_heads, head_dim], K/V are
@@ -560,7 +565,7 @@ void CudaBackend::dispatch_swiglu_oai(const float*, const float*, float*, int64_
 void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*, int64_t, int64_t, int64_t, int64_t, const float*, float) {}
 void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv(QuantType, const uint8_t*, const float*, float*, int64_t, int64_t) {}
-void CudaBackend::dispatch_flash_attention(const float*, const float*, const float*, float*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float, bool, const int32_t*, int64_t, const float*) {}
+void CudaBackend::dispatch_flash_attention(const float*, const float*, const float*, float*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float, bool, const int32_t*, int64_t, const float*, const float*) {}
 void CudaBackend::dispatch_paged_attention(const float*, const float*, const float*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
 void CudaBackend::dispatch_paged_attention_fp8(const float*, const uint8_t*, const uint8_t*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
 void CudaBackend::dispatch_paged_attention_int8(const float*, const int8_t*, const int8_t*, const float*, const float*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}

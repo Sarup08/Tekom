@@ -99,6 +99,105 @@ kernel void flash_attention_v2(
     }
 }
 )METAL";
+// ============================================================================
+// QSA variant of flash_attention_v2: the same kernel plus an additive
+// selection mask ([M, N] row-major, 0 keep / -inf drop) folded into the
+// scaled score. Kept as a SEPARATE compiled kernel instead of adding a
+// guarded fold to the base source: MSL FP codegen is not guaranteed stable
+// across source edits (the guarded fold shifted the f16 output by 1 ulp and
+// broke the quant-kernel bit-exactness pin in
+// tests/runtime/test_quantized_flash_attention.cpp), so the base kernel
+// stays byte-identical and only this variant changes. Keep the two in sync.
+// ============================================================================
+static const char* FLASH_ATTN_V2_MASKED_SHADER_SOURCE = R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+
+// One thread per query row. A row is a (batch, head) pair; each thread computes a full
+// attention row: dot products over head_dim, a 3-pass softmax (max, sum, weighted V),
+// and the causal mask on logical positions. Indexing mirrors the CPU reference
+// (cpu_backend.h) token-major layout: Q/Out are [batch, M, n_heads, K_dim] and
+// K/V are [batch, N, n_kv_heads, K_dim] (the layout embd_to_attention produces),
+// so the GPU output equals the CPU output.
+kernel void flash_attention_v2_masked(
+    device const float* Q [[buffer(0)]],
+    device const float* K [[buffer(1)]],
+    device const float* V [[buffer(2)]],
+    device float* Out [[buffer(3)]],
+    constant const int& M [[buffer(4)]],
+    constant const int& N [[buffer(5)]],
+    constant const int& K_dim [[buffer(6)]],
+    constant const float& scale [[buffer(7)]],
+    constant const bool& is_causal [[buffer(8)]],
+    constant const int& n_heads [[buffer(9)]],
+    constant const int& n_kv_heads [[buffer(10)]],
+    constant const int& batch_size [[buffer(11)]],
+    constant const bool& has_positions [[buffer(12)]],
+    constant const int32_t* positions [[buffer(13)]],
+    constant const int& window [[buffer(14)]],
+    constant const bool& has_sinks [[buffer(15)]],
+    device const float* sinks [[buffer(16)]],
+    constant const bool& has_mask [[buffer(17)]],
+    device const float* mask [[buffer(18)]],
+    uint gid [[thread_position_in_grid]]
+) {
+    int total = batch_size * n_heads * M;
+    if (gid >= (uint)total) return;
+    int i = gid % M;
+    int h = (gid / M) % n_heads;
+    int b = gid / (M * n_heads);
+    int kvh = h * n_kv_heads / n_heads;
+    // Token-major: the token index is the outer row, head the inner.
+    int64_t q_off = ((int64_t)b * M + i) * (int64_t)n_heads * K_dim + (int64_t)h * K_dim;
+    device const float* q_row = Q + q_off;
+    float* out_row = Out + q_off;
+    // K/V row base for the current (batch, kv_head); the per-token offset is
+    // added in each pass below.
+    int64_t kv_head_off = ((int64_t)b * N) * (int64_t)n_kv_heads * K_dim + (int64_t)kvh * K_dim;
+    // Query i is the (N - M + i)-th entry of `positions` (positions spans the
+    // full kv range; i indexes the current batch only).
+    int q_pos = has_positions ? positions[N - M + i] : i;
+
+    for (int d = 0; d < K_dim; ++d) out_row[d] = 0.0f;
+    // Sinks: seed the running max with the head's sink logit (a virtual
+    // always-attended token with no V). window: each query only attends to the
+    // last `window` key positions (k_pos in [q_pos-window+1, q_pos]).
+    float max_val = has_sinks ? sinks[h] : -1e30f;
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        device const float* k_row = K + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
+        for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
+        score *= scale;
+        if (has_mask) score += mask[(int64_t)i * N + j];
+        int k_pos = has_positions ? positions[j] : j;
+        if ((is_causal && k_pos > q_pos) || (window > 0 && k_pos < q_pos - window + 1)) continue;
+        max_val = (score > max_val) ? score : max_val;
+    }
+    float sum = has_sinks ? exp(sinks[h] - max_val) : 0.0f;
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        device const float* k_row = K + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
+        for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
+        score *= scale;
+        if (has_mask) score += mask[(int64_t)i * N + j];
+        int k_pos = has_positions ? positions[j] : j;
+        if ((is_causal && k_pos > q_pos) || (window > 0 && k_pos < q_pos - window + 1)) continue;
+        sum += exp(score - max_val);
+    }
+    for (int j = 0; j < N; ++j) {
+        float score = 0.0f;
+        device const float* k_row = K + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
+        for (int d = 0; d < K_dim; ++d) score += q_row[d] * k_row[d];
+        score *= scale;
+        if (has_mask) score += mask[(int64_t)i * N + j];
+        int k_pos = has_positions ? positions[j] : j;
+        if ((is_causal && k_pos > q_pos) || (window > 0 && k_pos < q_pos - window + 1)) continue;
+        float w = exp(score - max_val) / sum;
+        device const float* v_row = V + kv_head_off + (int64_t)j * n_kv_heads * K_dim;
+        for (int d = 0; d < K_dim; ++d) out_row[d] += w * v_row[d];
+    }
+}
+)METAL";
 
 // ============================================================================
 // D3: quantized-KV flash attention. Same kernel as flash_attention_v2, but
@@ -3001,6 +3100,7 @@ void register_all_pipelines(MetalBackend& backend) {
     struct KernelDef { const char* source; const char* function_name; const char* cache_key; };
     const KernelDef kernels[] = {
         {FLASH_ATTN_V2_SHADER_SOURCE, "flash_attention_v2", "flash_attention_v2"},
+        {FLASH_ATTN_V2_MASKED_SHADER_SOURCE, "flash_attention_v2_masked", "flash_attention_v2_masked"},
         {FLASH_ATTN_Q_SHADER_SOURCE.c_str(), "flash_attention_quant", "flash_attention_quant"},
         {PAGED_ATTN_V1_SHADER_SOURCE, "paged_attention_v1", "paged_attention_v1"},
         {PAGED_ATTN_V2_SHADER_SOURCE, "paged_attention_v2", "paged_attention_v2"},
