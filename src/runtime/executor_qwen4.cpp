@@ -567,7 +567,6 @@ void TransformerExecutor::execute_qwen4_layer(
         std::vector<float> q_tmp(static_cast<size_t>(hd));
         std::vector<float> k_tmp(static_cast<size_t>(hd));
         std::vector<double> sk_acc(static_cast<size_t>(hd));
-        const int64_t k_rep = n_v_heads / n_k_heads;
 
         for (int64_t t = 0; t < n_tokens; ++t) {
             const float* q_t = qconv_ptr + t * key_dim;
@@ -577,7 +576,12 @@ void TransformerExecutor::execute_qwen4_layer(
             const float* beta_t = betas_tok.data() + t * n_v_heads;
             const float* gate_t = gates_tok.data() + t * n_v_heads;
             for (int64_t h = 0; h < n_v_heads; ++h) {
-                const int64_t kh = h / k_rep;
+                // v-head h reads k-head h % n_k_heads — the MODULO sharing the
+                // reference's gated-delta-net op uses (ggml ops.cpp:
+                // iq1 = iv1 % neq1; verified against upstream d4adfb478, whose
+                // real-model output is coherent and tekom's division mapping
+                // (h / k_rep) was not — the qwen35 smoke pin masked it).
+                const int64_t kh = h % n_k_heads;
                 for (int64_t i = 0; i < hd; ++i) {
                     q_tmp[i] = q_t[kh * hd + i] * q_scale;
                     k_tmp[i] = k_t[kh * hd + i];

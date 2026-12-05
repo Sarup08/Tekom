@@ -928,7 +928,6 @@ void TransformerExecutor::execute_qwen35_recr(
     std::vector<float> q_tmp(static_cast<size_t>(hd));
     std::vector<float> k_tmp(static_cast<size_t>(hd));
     std::vector<double> sk_acc(static_cast<size_t>(hd));
-    const int64_t k_rep_mult = n_v_heads / n_k_heads;
 
     for (int64_t t = 0; t < n_tokens; ++t) {
         const float* q_t = qconv_ptr + t * key_dim;
@@ -939,8 +938,9 @@ void TransformerExecutor::execute_qwen35_recr(
         const float* gate_t = gates_tok.data() + t * n_v_heads;
 
         for (int64_t h = 0; h < n_v_heads; ++h) {
-            // repeat the k-head (q/k: 16 k-heads -> 32 v-heads; head 2i and 2i+1 share)
-            const int64_t k_head = h / k_rep_mult;
+            // MODULO head sharing, as the reference's gated-delta-net op
+            // (ggml ops.cpp: iq1 = iv1 % neq1) — NOT contiguous replication.
+            const int64_t k_head = h % n_k_heads;
             float* q_tmp_ptr = q_tmp.data();
             float* k_tmp_ptr = k_tmp.data();
             for (int64_t i = 0; i < hd; ++i) {

@@ -345,7 +345,8 @@ inline std::vector<float> qwen35_reference(const llama_model& m, const std::vect
             const float q_scale = 1.0f / std::sqrt(static_cast<float>(hd));
             for (size_t t = 0; t < T; ++t) {
                 for (size_t h = 0; h < n_v_heads; ++h) {
-                    const size_t k_head = h / (n_v_heads / k_heads);
+                    // modulo head sharing (upstream op: iv1 % neq1), not division
+                    const size_t k_head = h % k_heads;
                     std::vector<float> q(hd), k(hd);
                     for (size_t i = 0; i < hd; ++i) {
                         q[i] = q_conv[t * key_dim + k_head * hd + i] * q_scale;
