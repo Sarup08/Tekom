@@ -410,7 +410,8 @@ TEST(builder_qwen4_spec) {
     m.expert_used_count = 2;
     m.expert_ff = 8;
     m.expert_shared_ff = 8;
-    m.recurrent_layers = {1, 1, 0, 1};  // layers 0,1,3 SSM; layer 2 full-attn
+    m.recurrent_layers = {1, 1, 0, 0};  // layers 0,1 SSM; layers 2,3 full-attn
+                                         // (layer 2 QSA via compress_ratios, 3 dense)
     model->set_meta(m);
 
     ModelGraph g = build_model_graph(*model);
@@ -427,7 +428,7 @@ TEST(builder_qwen4_spec) {
     CHECK(g.qwen4.rope_dimension_count == 4);
     CHECK(g.qwen4.key_length == 8);
     // Routing: the recurrent_layers array drives SSM vs full-attn.
-    for (int i : {0, 1, 3}) {
+    for (int i : {0, 1}) {
         const LayerSpec& l = g.layers[i];
         CHECK(l.attn.kind == AttentionSpec::Kind::Qwen4Recr);
         CHECK(l.attn.kv_slot == -1);
@@ -436,16 +437,25 @@ TEST(builder_qwen4_spec) {
         CHECK(l.attn.recr_v_heads == 4);
         CHECK(l.attn.recr_head_dim == 8);
         CHECK(l.attn.recr_conv_k == 4);
+        CHECK(l.attn.qsa_compress == 0);      // SSM layers never carry QSA
     }
     const LayerSpec& full = g.layers[2];
     CHECK(full.attn.kind == AttentionSpec::Kind::Softmax);
     CHECK(full.attn.fused_q_gate == true);
     CHECK(full.attn.head_dim == 8);              // key_length
-    CHECK(full.attn.kv_slot == 0);               // the only full-attn layer
+    CHECK(full.attn.kv_slot == 0);
     CHECK(full.qk_norm.kind == NormKind::RMS);
     CHECK(full.rope.kind == RopeSpec::Kind::RoPE);
     CHECK(full.rope.n_rot == 4);
     CHECK(full.rope.neox_pairs == true);
+    // QSA per-layer flag: compress_ratios[2] = 4 -> layer 2 is a QSA layer;
+    // layer 3 is full-attn with ratio 0 -> dense causal.
+    CHECK(full.attn.qsa_compress == 4);
+    const LayerSpec& dense_full = g.layers[3];
+    CHECK(dense_full.attn.kind == AttentionSpec::Kind::Softmax);
+    CHECK(dense_full.attn.fused_q_gate == true);
+    CHECK(dense_full.attn.qsa_compress == 0);
+    CHECK(dense_full.attn.kv_slot == 1);
     // MoE on every layer: separate gate/up + shared, softmax gating.
     for (const LayerSpec& l : g.layers) {
         CHECK(l.ffn.kind == FFNSpec::Kind::MoE);

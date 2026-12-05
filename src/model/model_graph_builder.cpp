@@ -424,6 +424,13 @@ ModelGraph build_model_graph(const llama_model& model) {
                 layer.rope.n_rot = meta.rope_dimension_count_qwen35;
                 layer.rope.neox_pairs = true;
                 layer.attn.kv_slot = next_kv_slot++;
+                // QSA per-layer flag: compress_ratios[i] > 0 marks a QSA
+                // full-attn layer (the reference gates qsa = ratios[il] > 0;
+                // 0 = dense causal). SSM layers never carry QSA.
+                if (i < static_cast<int32_t>(meta.compress_ratios.size())) {
+                    layer.attn.qsa_compress =
+                        meta.compress_ratios[static_cast<size_t>(i)];
+                }
                 layer.ffn.act = FFNSpec::Act::SwiGLU;
             }
             // MoE: the ffn_gate_exps detection above set kind/experts/top_k/

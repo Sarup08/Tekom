@@ -152,6 +152,12 @@ struct AttentionSpec {
     //   for GPT-2-style [Q|K|V] rows and does NOT apply. The gate is applied
     //   to the attention output before the O projection (attn_out * sigmoid(gate)).
     bool fused_q_gate = false;
+    // Qwen4 full-attention layers only (kind == Softmax): QSA sparse attention.
+    //   >0 = the layer scores blocks of qsa_compress cells (+ the incomplete
+    //   tail) with the indexer and runs masked dense attention over the selected
+    //   cells; 0 = dense causal. The reference requires all QSA layers to share
+    //   one ratio (Qwen4Spec::compress_ratio).
+    int32_t qsa_compress = 0;
     // KV-cache slot for this layer (-1 = the layer carries no KV cache;
     // recurrent layers, or any layer whose kind never touches the cache).
     // Full-attention layers in hybrid stacks get a dense 0..N-1 slot index.
