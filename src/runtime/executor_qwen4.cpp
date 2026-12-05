@@ -249,6 +249,9 @@ void TransformerExecutor::execute_qwen4_layer(
                 // Gather: emb [n_tokens, emb_width].
                 Tensor emb_t = allocate_scratch({n_tokens, emb_width});
                 float* emb_ptr = static_cast<float*>(emb_t.data_ptr());
+                // Owns the raw-bytes gather below (a temporary's .data() would
+                // dangle the moment the statement ended).
+                std::vector<float> engram_rows;
                 if (engram->gpu_tensor.device_type() != DeviceType::UNKNOWN) {
                     // FP32-resident (synthetic/test path).
                     const float* table = static_cast<const float*>(engram->gpu_tensor.data_ptr());
@@ -264,13 +267,21 @@ void TransformerExecutor::execute_qwen4_layer(
                         }
                     }
                 } else if (engram->raw_gpu_tensor) {
-                    // Raw-bytes (real model): dequant the gathered rows.
+                    // Raw-bytes (real model): dequant ONLY this batch's gathered
+                    // rows — the disk-resident engram policy (plan/ADR: the
+                    // 11 GiB table stays mmap'd, never materialized; the
+                    // gather reads rows on demand from the page cache). The
+                    // result is bound to engram_rows, which outlives every
+                    // emb_ptr use below (the old `.data()` on the returned
+                    // temporary dangled — use-after-free).
                     std::vector<int64_t> rows64(rows.begin(), rows.end());
-                    emb_ptr = weight_dispatcher_->dequant_rows(
-                        "per_layer_token_embd", rows64).data();
-                    // Note: dequant_rows returns a temporary; this is a leak risk.
-                    // For the first pass, accept it (the real model is memory-blocked
-                    // anyway). The synthetic test uses the FP32 path.
+                    engram_rows = weight_dispatcher_->dequant_rows(
+                        "per_layer_token_embd", rows64);
+                    emb_ptr = engram_rows.data();
+                } else {
+                    throw std::runtime_error(
+                        "qwen4 PLE: per_layer_token_embd is neither FP32-resident "
+                        "nor raw-bytes — cannot gather");
                 }
 
                 // key = ple_key @ emb → [n_tokens, hc_dim]
@@ -713,9 +724,9 @@ void TransformerExecutor::execute_qwen4_layer(
     const float* ffn_cur = static_cast<const float*>(ffn_mix.mixed.data_ptr());
     const float* ffn_inject = static_cast<const float*>(ffn_mix.inject.data_ptr());
 
-    // MoE: reuse execute_ffn_moe (routed experts + shared). The shared expert
-    // in qwen4 has a sigmoid gate (ffn_gate_inp_shexp) that execute_ffn_moe
-    // doesn't apply — deferred. For now, routed + unweighted shared.
+    // MoE: reuse execute_ffn_moe (routed experts + shared). Qwen4's shared
+    // expert sigmoid gate (ffn_gate_inp_shexp) IS applied — inside
+    // execute_ffn_moe's graph_.qwen4.active branch.
     Tensor moe_out = allocate_scratch({n_tokens, n_embd});
     execute_ffn_moe(layer_idx, ffn_mix.mixed, moe_out, /*do_residual=*/false);
 
