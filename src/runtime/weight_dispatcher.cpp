@@ -289,6 +289,33 @@ void WeightDispatcher::dispatch_gemm(
 
     const QuantizedWeight& qw = it->second;
 
+    // Trust-boundary shape validation. Two dims conventions coexist: GGUF
+    // records [K, N] innermost-first (the contract dispatch_gemm_expert,
+    // dequant_rows and the builder enforce), while older synthetic fixtures
+    // record the [N, K] buffer shape verbatim — matmul_fp32_view consumes
+    // the FP32 view as [N, K] (rows = outputs) either way, so both compute
+    // correctly. Validate the invariant that actually matters: the tensor
+    // holds exactly K*N elements in one of the two orientations. A 1-D [K]
+    // weight is a scalar projection (N == 1, e.g. ffn_gate_inp_shexp).
+    // Without this, a caller whose (K, N) disagree with the stored weight
+    // reads past the tensor: the qwen4 output-hc fixture stored {kE, hc_lr}
+    // against a K=hc_dim GEMM and the matmul ran off the end (ASan:
+    // heap-buffer-overflow) into adjacent heap, silently jittering logits.
+    {
+        const auto& d = qw.shape.dims;
+        const bool ok = (d.size() == 1 && N == 1 && d[0] == K) ||
+                        (d.size() >= 2 && d[0] * d[1] == K * N &&
+                         ((d[0] == K && d[1] == N) || (d[0] == N && d[1] == K)));
+        if (!ok) {
+            std::string dims_str;
+            for (size_t dd = 0; dd < d.size(); ++dd)
+                dims_str += (dd ? "," : "") + std::to_string(d[dd]);
+            throw std::runtime_error("dispatch_gemm: '" + weight_name +
+                "' dims [" + dims_str + "] disagree with K,N=" +
+                std::to_string(K) + "," + std::to_string(N));
+        }
+    }
+
     // M == 1: route to per-quantization GEMV kernels that consume the raw
     // device bytes directly (decode hot path — no dequant, no FP32 copy).
     // Gated on the backend's gemv capability plus a raw device buffer, so any

@@ -151,8 +151,14 @@ private:
 
             fill(p + "attn_norm.weight", {config_.n_embd});
             fill(p + "attn_q.weight", {config_.n_embd, config_.n_embd});
-            fill(p + "attn_k.weight", {config_.n_embd, config_.n_embd});
-            fill(p + "attn_v.weight", {config_.n_embd, config_.n_embd});
+            // K/V are GQA-narrow: [n_embd, n_head_kv*head_dim] — exactly what
+            // the executor's projections consume. Storing full width made a
+            // GQA/MQA graph read a silent prefix of an oversized buffer (the
+            // shape check in dispatch_gemm now rejects that).
+            fill(p + "attn_k.weight",
+                 {config_.n_embd, config_.n_head_kv * head_dim()});
+            fill(p + "attn_v.weight",
+                 {config_.n_embd, config_.n_head_kv * head_dim()});
             fill(p + "attn_output.weight", {config_.n_embd, config_.n_embd});
 
             fill(p + "ffn_norm.weight", {config_.n_embd});

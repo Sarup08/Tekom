@@ -9,7 +9,7 @@ cmake_install.cmake
 *.a
 *.so
 *.dylib
-
+build-b4/
 # Language-server / tooling caches
 .cache/
 
