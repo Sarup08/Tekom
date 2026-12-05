@@ -60,6 +60,10 @@ struct QuantizedWeight {
  *   - quantized + no raw bytes        -> FP32 gpu_tensor (test-hook fallback)
  *   - "token_embd" (embedding table)  -> always FP32 gpu_tensor (row-gathered
  *     on every token; a quantized embedding is dequantized once at load)
+ *   - "per_layer_token_embd" (PLE engram, gather-only) -> DISK-RESIDENT under
+ *     a zero-copy parse: the borrowed mmap bytes are wrapped WITHOUT upload
+ *     (null-allocator Buffer + owner kept in borrowed_owners_); dequant_rows
+ *     reads them host-side. Eager parses fall back to the upload copy.
  *
  * Quantization support:
  *   - FP32: native matmul
@@ -199,6 +203,12 @@ private:
     // the OS. One member vector bounds host retention to the largest K*N ever
     // seen. dispatch_gemm holds mutex_, so the buffer is not shared.
     std::vector<float> transpose_scratch_;
+
+    // Keeps the mmaps of disk-resident (borrowed) raw buffers alive: those
+    // Buffers carry a null allocator so their dtor never frees the bytes; the
+    // file's owner shared_ptr is held here for the dispatcher's lifetime
+    // (release_tensor may drop the model's copy). Cleared in unload_weights().
+    std::vector<std::shared_ptr<void>> borrowed_owners_;
 
     /**
      * @brief Allocate a device buffer with the allocator's device type.

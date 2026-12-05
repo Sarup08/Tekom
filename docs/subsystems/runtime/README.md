@@ -414,7 +414,14 @@ fix — no per-tensor FP32 copy of quantized weights):
   a quantized embedding is dequantized once at load — the one deliberate
   exception, ~4 GB for a 248k-vocab model). The FP32 buffer is sized to the
   full product of the tensor's dims (3D MoE expert tensors keep every slice;
-  the old 2D-only sizing silently truncated them).
+  the old 2D-only sizing silently truncated them);
+- `per_layer_token_embd` (PLE engram) under a zero-copy parse → **disk-resident**:
+  gather-only (read exclusively row-by-row via `dequant_rows`), so the borrowed
+  mmap bytes are wrapped WITHOUT upload — a null-allocator `Buffer` (its dtor
+  never frees) plus the file owner kept in `borrowed_owners_` (cleared in
+  `unload_weights`). Eager parses fall back to the upload copy. Measured on
+  qwen4-35B: peak RSS 6.3 GB vs ~20 GB footprint, swap 2.7 GB vs 19 GB,
+  upload 16 s vs ~40 s, continuations bit-identical (ADR 0010).
 
 `dispatch_gemm` computes `y = x @ W^T` (W stored `[N, K]`) and selects the kernel:
 - M == 1 with a matching GEMV kernel and raw device bytes: native per-quant

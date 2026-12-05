@@ -172,6 +172,13 @@ void WeightDispatcher::load_single_weight(
     // token_embd is row-gathered on every token (no quantized gather kernel),
     // so it must stay FP32-resident even when quantized.
     bool keep_fp32 = is_float || !has_raw || name == "token_embd";
+    // DISK RESIDENCY: the PLE engram is gather-only (read exclusively row by
+    // row through dequant_rows), so under a zero-copy parse it never needs a
+    // device copy — wrap the borrowed mmap bytes instead (see the raw branch).
+    // Hot weights are re-read densely and must stay resident; only this one
+    // name qualifies. Eager parses have no borrowed bytes -> upload copy.
+    const bool disk_resident = name == "per_layer_token_embd" &&
+                               tensor_info.raw_data.borrowed != nullptr;
 
     if (keep_fp32) {
         // FP32-resident path: float types (eager dequant in the parser), the
@@ -207,6 +214,23 @@ void WeightDispatcher::load_single_weight(
         }
         auto buffer = make_device_buffer(gpu_ptr, weight_size);
         qw.gpu_tensor = Tensor(qw.shape, DType::FLOAT32, buffer);
+    } else if (disk_resident) {
+        // Disk-resident gather-only tensor: NO allocate, NO memcpy — the
+        // Buffer wraps the mmap'd file bytes with a NULL allocator (Buffer's
+        // dtor frees only when an allocator is set), and borrowed_owners_
+        // keeps the mmap alive for the dispatcher's lifetime (the model's
+        // release_tensor may drop its own owner copy). dequant_rows reads the
+        // bytes host-side per gather; the page cache/disk serves them. RSS
+        // stays at the active weights instead of file-size + active.
+        qw.raw_gpu_tensor = std::make_shared<Tensor>(
+            Shape({1, static_cast<int64_t>(tensor_info.raw_data.borrowed_size)}),
+            DType::UINT8,
+            std::make_shared<Buffer>(
+                const_cast<uint8_t*>(tensor_info.raw_data.borrowed),
+                tensor_info.raw_data.borrowed_size,
+                "cpu:borrowed", nullptr,
+                DeviceType::CPU, ResidencyState::HOST_ONLY, false, false, false));
+        borrowed_owners_.push_back(tensor_info.raw_data.owner);
     } else {
         // Raw-only quantized path: upload the quant bytes verbatim, no FP32
         // copy. decode uses the native GEMV kernels; prefill dequantizes into
@@ -227,7 +251,9 @@ void WeightDispatcher::load_single_weight(
 
     std::cout << "[WeightDispatcher] Loading " << name << ": "
               << quant_type_to_string(qw.quant_type)
-              << (keep_fp32 ? " (FP32-resident)" : " (raw-only)")
+              << (keep_fp32 ? " (FP32-resident)"
+                            : (disk_resident ? " (raw-only, DISK-RESIDENT borrowed)"
+                                             : " (raw-only)"))
               << " [";
     for (size_t i = 0; i < qw.shape.dims.size(); ++i) {
         std::cout << qw.shape.dims[i];
@@ -549,6 +575,7 @@ bool WeightDispatcher::has_weight(const std::string& name) const {
 void WeightDispatcher::unload_weights() {
     std::lock_guard<std::mutex> lock(mutex_);
     weights_.clear();
+    borrowed_owners_.clear();  // drop the mmaps of disk-resident borrowed buffers
     scratch_dequant_.reset();  // frees the shared scratch (Buffer dtor -> allocator->free)
     scratch_capacity_ = 0;
     std::cout << "[WeightDispatcher] Unloaded all weights." << std::endl;
