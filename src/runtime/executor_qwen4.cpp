@@ -50,19 +50,23 @@ void TransformerExecutor::execute_qwen4_layer(
                          static_cast<size_t>(n_embd);
     std::vector<float>& hc_state = qwen4_hc_[static_cast<size_t>(layer_idx)];
 
-    if (min_pos == 0) {
-        // New sequence: layer 0 initializes, others copy from layer 0's fresh
-        // init (they'll be overwritten by the layer loop anyway, but we need
-        // the buffer sized).
-        hc_state.resize(hc_sz);
-        if (layer_idx == 0) {
-            const float* emb = static_cast<const float*>(input.data_ptr());
-            for (int64_t s = 0; s < hc; ++s)
-                std::memcpy(hc_state.data() + static_cast<size_t>(s) * n_tokens * n_embd,
-                            emb, static_cast<size_t>(n_tokens) * n_embd * sizeof(float));
-        }
+    if (layer_idx == 0) {
+        // The HC residual is PER-TOKEN and starts fresh on every call: layer 0
+        // seeds it from this call's input embeddings (reference: hc_init =
+        // repeat(inpL) — each token's streams are copies of its own embedding;
+        // nothing persists across calls). The driver frees qwen4_hc_ after every
+        // call, so a continuing sequence (decode) MUST re-seed too — the old
+        // min_pos==0-only seeding left every decode call running on zeroed
+        // state (the token's embedding never entered the residual; only layer
+        // 1's PLE injection made it nonzero). Teacher-forced pos-4 logits
+        // diverged from the single-shot prefill by max|d|=12.2 because of this.
+        hc_state.assign(hc_sz, 0.0f);
+        const float* emb = static_cast<const float*>(input.data_ptr());
+        for (int64_t s = 0; s < hc; ++s)
+            std::memcpy(hc_state.data() + static_cast<size_t>(s) * n_tokens * n_embd,
+                        emb, static_cast<size_t>(n_tokens) * n_embd * sizeof(float));
     } else if (hc_state.empty()) {
-        hc_state.resize(hc_sz);
+        hc_state.resize(hc_sz);  // defensive; the prev-layer copy below overwrites
     }
     // For layer > 0 on a continuing sequence: copy from the previous layer's
     // state (which was updated in-place by the previous layer's call).
