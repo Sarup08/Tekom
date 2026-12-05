@@ -168,6 +168,7 @@ target_link_libraries(tekom_grammar PRIVATE tekom_tokenizer)
 set(TEKOM_RUNTIME_SOURCES
     src/runtime/transformer_executor.cpp
     src/runtime/executor_attention.cpp
+    src/runtime/kpool_cache.cpp
     src/runtime/executor_recurrent.cpp
     src/runtime/executor_qwen4.cpp
     src/runtime/executor_inkling.cpp
@@ -242,6 +243,7 @@ add_library(tekom STATIC
     src/vision/pdf_decode.cpp
     src/runtime/transformer_executor.cpp
     src/runtime/executor_attention.cpp
+    src/runtime/kpool_cache.cpp
     src/runtime/executor_recurrent.cpp
     src/runtime/executor_qwen4.cpp
     src/runtime/executor_inkling.cpp
