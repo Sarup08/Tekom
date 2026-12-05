@@ -54,11 +54,17 @@ const char* kDefaultModelPath =
     "/Users/sarup/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-MTP-GGUF/"
     "snapshots/86835bf9949e4d14d6860f7910b1340ad4f271a9/Qwen3.5-4B-UD-Q4_K_XL.gguf";
 const char* kPrompt = "Explain what a black hole is in one sentence.";
-// Greedy continuation (captured 2026-11-30 after the conv tail fix, see
-// above). 16 tokens pinned.
+// Greedy continuation (captured 2026-12-05, AFTER the gated-delta-net modulo
+// head-sharing fix 80904fa — the 2026-11-30 pin was self-captured from the
+// BUGGY division mapping and is degenerate: 271 248068 271 248069 271 ...).
+// New continuation is coherent: "\n\n<think>\nThinking Process:\n\n1.  **Analyze
+// the Request:**" — the same <think>-block structure the upstream d4adfb478
+// oracle emits for this prompt. Still self-captured (regression pin on tekom's
+// own numerics); the prefill logit VECTOR was verified against upstream at
+// r=0.9974 / top-32 32/32 after the fix.
 const uint32_t kPinnedPrefix[16] = {
-    271, 248068, 271, 248069, 271, 760, 3296, 16561,
-    364, 264, 4434, 15673, 314, 264, 3565, 13772};
+    271, 248068, 198, 90700, 8340, 25, 271, 16,
+    13, 220, 2972, 2014, 53983, 279, 5952, 64700};
 const int32_t kCtxSize = 2048;
 const int kDecodeSteps = 16;
 

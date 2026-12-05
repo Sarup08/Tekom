@@ -17,9 +17,16 @@
 //   recurrent / 10 full at {3,7,..39} ALL with qsa_compress=4, kv slots 0..9,
 //   GQA 16:2 head_dim 256, NeoX MRoPE n_rot=64, MoE 256/top-8/shared-512 on
 //   every layer, PLE layer 1 with 16 heads, HC 4x256), finite + non-uniform
-//   prefill logits, and the decoded continuation printed for a human
-//   coherence check. No token pin yet — this is the first real-model run of
-//   the arch; pin after the continuation is verified coherent.
+//   prefill logits, and the 16-token greedy pin below.
+//
+//   The pin (2026-12-05, after the two real-model fixes 80904fa modulo
+//   head-sharing + the per-token HC re-seed) is UPSTREAM-VERIFIED: the
+//   continuation " Paris. The capital of France is not Lyon. The capital of
+//   France is not" matches the llama.cpp d4adfb478 oracle's output for this
+//   prompt token-for-token (the oracle's own repetition loop included). It
+//   also pins tekom's numerics: prefill logits correlate r=0.9978 with the
+//   oracle's full 248320-vector, and the teacher-forced incremental path
+//   (.tmp/q4tf pattern) is bit-exact vs single-shot prefill.
 //
 //   Skips (passes) when the model file is absent so CTest stays green on
 //   machines without the fixture. Run the binary directly (with the memory
@@ -63,6 +70,12 @@ const char* kDefaultModelPath =
 const char* kPrompt = "The capital of France is";
 const int32_t kCtxSize = 2048;
 const int kDecodeSteps = 16;
+// Greedy continuation, upstream-verified (see header): " Paris. The capital
+// of France is not Lyon. The capital of France is not" — token-for-token
+// equal to the llama.cpp d4adfb478 oracle's 16 greedy tokens.
+const uint32_t kPinnedPrefix[16] = {
+    11751, 13, 561, 6511, 314, 9338, 369, 524,
+    53347, 13, 561, 6511, 314, 9338, 369, 524};
 
 // AGENTS.md step 9: never load a multi-GB model when the machine is close to
 // OOM. Mirrors scripts/memory_watcher.sh's kill condition (available < 10% of
@@ -336,6 +349,15 @@ TEST(qwen4_smoke) {
     std::cout << "  tokens: ";
     for (uint32_t t : cpu.tokens) std::cout << t << " ";
     std::cout << std::endl;
+    // The upstream-verified pin: all 16 greedy tokens.
+    REQUIRE(cpu.tokens.size() == 16);
+    for (int i = 0; i < 16; ++i) {
+        if (cpu.tokens[static_cast<size_t>(i)] != kPinnedPrefix[i]) {
+            std::cout << "  token " << i << ": got " << cpu.tokens[static_cast<size_t>(i)]
+                      << " want " << kPinnedPrefix[i] << std::endl;
+            CHECK(false);
+        }
+    }
 
     // Metal leg: the first real-model run of the masked QSA attention kernel
     // on Metal. Honest gates (inkling precedent): finite + non-uniform are
