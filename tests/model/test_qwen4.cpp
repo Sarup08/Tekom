@@ -137,8 +137,9 @@ std::shared_ptr<llama_model> make_qwen4_model(const QsaOpts& o = QsaOpts{}) {
                                rnd(static_cast<size_t>(kE) * kSharedW));
         model->set_weight_data(p + "ffn_down_shexp", {kSharedW, kE},
                                rnd(static_cast<size_t>(kSharedW) * kE));
-        // FFN norm (the executor's execute_ffn_moe reads ffn_norm).
-        model->set_weight_data(p + "ffn_norm", {kE}, rnd(static_cast<size_t>(kE)));
+        // NO ffn_norm here — the real qwen4 GGUF has none: the HC mix applies
+        // hc_ffn_norm and execute_ffn_moe skips its stage norm for qwen4
+        // (the fixture used to carry a phantom ffn_norm that masked this).
 
         if (i == 1) {
             // Full attention: fused Q+gate [kE, 2*kH*kHeadDim], K/V, O, QK norms.

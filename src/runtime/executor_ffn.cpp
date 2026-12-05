@@ -221,7 +221,12 @@ void TransformerExecutor::execute_ffn_moe(
     const auto* down_exps = weight_dispatcher_->get_weight(prefix + "ffn_down_exps");
     const bool missing_up = ffn.gate_up_fused ? !gate_up_exps
                                               : (!gate_exps || !up_exps);
-    if (!ffn_norm || !router_w || !down_exps || missing_up) {
+    // qwen4 is the one arch with NO per-layer ffn_norm tensor: its HC mix
+    // applies hc_ffn_norm (grouped RMS) and hands the FFN the normed mix
+    // (reference: build_hc_mix(..., hc_ffn_norm, ...) feeds
+    // build_layer_ffn directly). Every other MoE arch carries ffn_norm.
+    const bool pre_normed = graph_.qwen4.active;
+    if ((!ffn_norm && !pre_normed) || !router_w || !down_exps || missing_up) {
         throw std::runtime_error("MoE FFN weights not loaded for layer " +
             std::to_string(layer_idx));
     }
@@ -239,18 +244,24 @@ void TransformerExecutor::execute_ffn_moe(
     const int64_t top_k = ffn.top_k;
     const int64_t n_tokens = input.shape().dims[0];
 
-    // Step 1: stage norm (same as the dense FFN).
+    // Step 1: stage norm (same as the dense FFN). qwen4: the HC mix already
+    // applied hc_ffn_norm — pass the mix through untouched.
     Tensor normed = allocate_scratch(input.shape());
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
     float* normed_ptr = static_cast<float*>(normed.data_ptr());
-    if (ffn_norm->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
-        throw std::runtime_error("ffn_norm for layer " + std::to_string(layer_idx) +
-            " has no FP32 view (quantized norm weights are not supported)");
+    if (pre_normed) {
+        std::memcpy(normed_ptr, input_ptr, sizeof(float) *
+                    static_cast<size_t>(n_tokens) * static_cast<size_t>(n_embd));
+    } else {
+        if (ffn_norm->gpu_tensor.device_type() == DeviceType::UNKNOWN) {
+            throw std::runtime_error("ffn_norm for layer " + std::to_string(layer_idx) +
+                " has no FP32 view (quantized norm weights are not supported)");
+        }
+        const float* norm_w = static_cast<const float*>(ffn_norm->gpu_tensor.data_ptr());
+        const float* norm_b = weight_bias_data(prefix + "ffn_norm_b");
+        apply_stage_norm(layer_spec(layer_idx).pre_norm, input_ptr, norm_w, norm_b,
+                         normed_ptr, n_tokens, n_embd);
     }
-    const float* norm_w = static_cast<const float*>(ffn_norm->gpu_tensor.data_ptr());
-    const float* norm_b = weight_bias_data(prefix + "ffn_norm_b");
-    apply_stage_norm(layer_spec(layer_idx).pre_norm, input_ptr, norm_w, norm_b,
-                     normed_ptr, n_tokens, n_embd);
 
     // Step 2: router logits [M, E].
     Tensor router_logits = allocate_scratch({n_tokens, n_experts});
