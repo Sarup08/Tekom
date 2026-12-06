@@ -347,14 +347,23 @@ foreach(subdir backend core integration model parser runtime server tokenizer vi
         if("${f}" MATCHES "\\.mm$")
             target_link_libraries(${subdir}_${_name} PRIVATE "-framework Metal" "-framework Foundation")
         endif()
-        if(subdir STREQUAL "runtime" OR subdir STREQUAL "tokenizer"
-            OR "${_name}" MATCHES "asan")
+        if((subdir STREQUAL "runtime" OR subdir STREQUAL "tokenizer"
+             OR "${_name}" MATCHES "asan")
+           AND NOT CMAKE_CXX_FLAGS MATCHES "thread")
+            # AND NOT thread: the TSan lane configures a global
+            # -fsanitize=thread, which clang refuses alongside the baked-in
+            # -fsanitize=address below (invalid-argument error).
             target_compile_options(${subdir}_${_name} PRIVATE "-fsanitize=address" "-fno-omit-frame-pointer")
             target_link_options(${subdir}_${_name} PRIVATE "-fsanitize=address" "-fno-omit-frame-pointer")
         endif()
         set_target_properties(${subdir}_${_name} PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY ${TEST_OUTPUT_DIR})
         if("${_name}" MATCHES "test_real_model")
+            continue()
+        endif()
+        if(CMAKE_CXX_FLAGS MATCHES "thread" AND "${_name}" MATCHES "asan")
+            # ASan-dedicated target under the TSan lane: compiled (plain) but
+            # not registered — its purpose is covered by the ASan lane.
             continue()
         endif()
         add_test(NAME ${subdir}_${_name} COMMAND ${subdir}_${_name})
