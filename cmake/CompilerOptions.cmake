@@ -19,7 +19,10 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|AppleClang|GNU")
 
     # Debug flags
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-        add_compile_options(-g -O0 -DDEBUG)
+        # No -DDEBUG: no code consumes it, and the macro collides with
+        # log.h's LogLevel::DEBUG enum member (Debug builds failed to
+        # compile — "error: expected identifier" — until 2026-12-06).
+        add_compile_options(-g -O0)
     elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
         add_compile_options(-O3 -DNDEBUG)
     elseif(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
@@ -34,7 +37,7 @@ elseif(MSVC)
     )
 
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-        add_compile_options(/Od /Zi /DDEBUG)
+        add_compile_options(/Od /Zi)  # no /DDEBUG — collides with LogLevel::DEBUG (see above)
     elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
         add_compile_options(/O2 /DNDEBUG)
     endif()
