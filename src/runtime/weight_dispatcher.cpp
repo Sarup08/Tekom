@@ -170,7 +170,15 @@ void WeightDispatcher::load_weights(
         // FP32-resident host data (small norms; synthetic/test-hook models
         // that carry no raw bytes) is kept so the model stays re-loadable and
         // inspectable.
-        if (weights_.count(exec_name) > 0 && !tensor_info->raw_data.empty()) {
+        // EAGER parses only: under zero-copy the "host bytes" ARE the
+        // borrowed mmap — releasing the model's reference makes it
+        // non-reloadable (a second load_weights reads cleared raw → NULL
+        // dequant source; repro .tmp/q4double, lldb-backtraced 2026-12-06).
+        // Keeping the borrowed reference costs nothing (pages fault from the
+        // page cache on demand); eager parses own real host RAM — release
+        // those (A5).
+        if (weights_.count(exec_name) > 0 && !tensor_info->raw_data.empty() &&
+            tensor_info->raw_data.borrowed == nullptr) {
             model.release_tensor(name);
         }
     }
@@ -224,6 +232,17 @@ void WeightDispatcher::load_single_weight(
             return;
         }
         if (weight_data.empty()) {
+            if (tensor_info.raw_data.empty()) {
+                // Defense in depth: an eager-parse model IS consumed by the
+                // first dispatcher load (release_tensor clears raw + FP32
+                // data). Fail loud instead of dequant_into(NULL).
+                throw std::runtime_error(
+                    "load_single_weight('" + name +
+                    "'): neither FP32 data nor raw bytes — this model was "
+                    "already consumed by a previous WeightDispatcher load "
+                    "(release_tensor clears raw after upload for eager "
+                    "parses). Re-parse the model file to load it again.");
+            }
             // Quantized token_embd: one-time dequant at load (the only place
             // a quantized tensor gets an FP32 copy).
             // GGUF shapes are innermost-first: dims = [n_embd, n_vocab], so a
