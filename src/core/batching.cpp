@@ -54,30 +54,46 @@ double ContinuousBatchScheduler::avg_wait_time_ms() const {
 }
 
 void ContinuousBatchScheduler::execute_batch() {
-    // Sort pending by priority
-    sort_pending();
-
-    // Take up to max_batch_size from pending
-    int batch_size = std::min(static_cast<int>(pending_.size()), max_batch_size_);
-    for (int i = 0; i < batch_size; ++i) {
-        running_.push_back(std::move(pending_[static_cast<size_t>(i)]));
+    // Critical section 1: take the batch out of the queue under mutex_ —
+    // submit/collect/accessors all lock, so the mutators must too (TSan
+    // caught the unlocked pending_/running_/completed_ writes, 2026-12-06).
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        sort_pending();
+        const int batch_size = std::min(static_cast<int>(pending_.size()), max_batch_size_);
+        for (int i = 0; i < batch_size; ++i) {
+            running_.push_back(std::move(pending_[static_cast<size_t>(i)]));
+        }
+        pending_.erase(pending_.begin(), pending_.begin() + batch_size);
     }
-    pending_.erase(pending_.begin(), pending_.begin() + batch_size);
 
-    // Execute running batch
+    // Compute OUTSIDE the lock — compute_fn is the batch's work and holding
+    // mutex_ across it would stall submit()/collect() for the whole batch.
+    // running_ is only read here (batch_size() reads .size() under the lock);
+    // concurrent execute_batch() calls remain the caller's single-driver
+    // responsibility (unchanged from before).
+    double wait_sum = 0.0;
     for (auto& req : running_) {
         auto start = std::chrono::steady_clock::now();
         auto result = req.compute_fn();
         auto end = std::chrono::steady_clock::now();
 
-        auto wait_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-        total_wait_time_ms_ += static_cast<double>(wait_ms);
+        wait_sum += static_cast<double>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count());
 
         req.result = result;
         req.completed = true;
-        completed_.push_back(std::move(req));
     }
-    running_.clear();
+
+    // Critical section 2: publish results + stats, then wake collect().
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        total_wait_time_ms_ += wait_sum;
+        for (auto& req : running_) {
+            completed_.push_back(std::move(req));
+        }
+        running_.clear();
+    }
 
     cv_.notify_all();  // wake collect() waiters (predicate re-checks completed_)
 }

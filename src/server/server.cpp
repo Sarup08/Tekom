@@ -212,10 +212,14 @@ void llama_server::stop() {
     running_ = false;
     shutting_down_ = true;  // new inference requests 500 instead of queueing
 
-    if (server_fd_ >= 0) {
-        shutdown(server_fd_, SHUT_RDWR);
-        close(server_fd_);
-        server_fd_ = -1;
+    // Poison the listen fd and wake the accept poller. close() is DEFERRED
+    // until after the server-thread join below: closing an fd while another
+    // thread is accepting on it is a data race, and the OS can instantly
+    // recycle the fd number underneath the loop (TSan: server.cpp:218,
+    // 2026-12-06).
+    const int listen_fd = server_fd_.exchange(-1);
+    if (listen_fd >= 0) {
+        shutdown(listen_fd, SHUT_RDWR);
     }
 
     // Close queued-but-unhandled fds (their clients are waiting on a server
@@ -245,6 +249,9 @@ void llama_server::stop() {
 
     if (server_thread_.joinable()) {
         server_thread_.join();
+    }
+    if (listen_fd >= 0) {
+        close(listen_fd);  // safe: the accept loop is joined; no fd reuse window
     }
 
     LOG_INFO("Stopped");
@@ -1113,8 +1120,12 @@ void llama_server::server_loop() {
     WSAStartup(MAKEWORD(2, 2), &wsa_data);
 #endif
 
-    server_fd_ = socket(AF_INET, SOCK_STREAM, 0);
-    if (server_fd_ < 0) {
+    // Setup on a LOCAL fd, published to the atomic only once fully
+    // configured: the accept loop must never see a half-configured fd, and
+    // the POSIX calls take a plain int (with an atomic argument, std::bind
+    // hijacks bind() at overload resolution).
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
         LOG_ERROR("Failed to create socket");
         running_ = false;
         return;
@@ -1122,7 +1133,7 @@ void llama_server::server_loop() {
 
     // Set socket options
     int opt = 1;
-    setsockopt(server_fd_, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
     struct sockaddr_in addr;
     std::memset(&addr, 0, sizeof(addr));
@@ -1130,31 +1141,35 @@ void llama_server::server_loop() {
     addr.sin_port = htons(config_.port);
     inet_pton(AF_INET, config_.host.c_str(), &addr.sin_addr);
 
-    if (bind(server_fd_, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+    if (::bind(fd, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
         LOG_ERROR("Failed to bind to %s:%d", config_.host.c_str(), config_.port);
-        close(server_fd_);
-        server_fd_ = -1;
+        close(fd);
         running_ = false;
         return;
     }
 
-    if (listen(server_fd_, 128) < 0) {
+    if (listen(fd, 128) < 0) {
         LOG_ERROR("Failed to listen");
-        close(server_fd_);
-        server_fd_ = -1;
+        close(fd);
         running_ = false;
         return;
     }
 
     // Set non-blocking for select-based accept
-    int flags = fcntl(server_fd_, F_GETFL, 0);
-    fcntl(server_fd_, F_SETFL, flags | O_NONBLOCK);
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    server_fd_ = fd;  // publish the fully-configured listen fd
 
     while (running_) {
+        // Local copy per iteration: stop() poisons server_fd_ to -1 and
+        // defers close() until after this thread is joined, so the fd here
+        // can never be closed or recycled underneath accept().
+        const int listen_fd = server_fd_.load();
+        if (listen_fd < 0) break;
         struct sockaddr_in client_addr;
         socklen_t client_len = sizeof(client_addr);
 
-        int client_fd = accept(server_fd_, (struct sockaddr*)&client_addr, &client_len);
+        int client_fd = accept(listen_fd, (struct sockaddr*)&client_addr, &client_len);
         if (client_fd < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1195,9 +1210,12 @@ void llama_server::server_loop() {
         conn_cv_.notify_one();
     }
 
-    if (server_fd_ >= 0) {
-        close(server_fd_);
-        server_fd_ = -1;
+    // Exactly-once close, shared with stop(): whichever side exchanges the
+    // fd first owns it (stop() closes after the join; if stop() already ran
+    // before the publish — a start/stop race — this closes the leftover).
+    const int leftover = server_fd_.exchange(-1);
+    if (leftover >= 0) {
+        close(leftover);
     }
 
 #ifdef _WIN32

@@ -392,7 +392,11 @@ private:
     std::shared_ptr<llama_context> ctx_;
     std::shared_ptr<llama_scheduler> scheduler_;
 
-    int server_fd_ = -1;
+    // atomic: stop() poisons it while the accept loop reads it every
+    // iteration (TSan race, 2026-12-06); close() is deferred until after the
+    // server-thread join so the fd number can never be reused underneath a
+    // concurrent accept().
+    std::atomic<int> server_fd_{-1};
     std::atomic<bool> running_{false};
     std::thread server_thread_;
 

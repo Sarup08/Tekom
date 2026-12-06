@@ -104,7 +104,12 @@ struct AsyncHandle {
         FAILED = 2
     };
 
-    State state = State::IN_PROGRESS;
+    // atomic: complete_async_op writes it from the worker thread while
+    // pollers read it without async_mutex_ (TSan race, 2026-12-06). The
+    // implicit load/store keep every existing call site source-compatible;
+    // error_message is written before the store and read after an acquire
+    // load, so a FAILED handle's message is always visible.
+    std::atomic<State> state{State::IN_PROGRESS};
 
     /**
      * @brief Callback to execute upon completion.
