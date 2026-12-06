@@ -496,6 +496,93 @@ public:
         }
     }
 
+    // IQ1_S: {f16 d; u8 qs[32]; u16 qh[8]} 50B/256 — hoist the f16 scale per
+    // block and (dl, delta) per 32-element subblock; per element it's one grid
+    // byte + two multiplies. Mirrors dequant_element's IQ1_S case exactly:
+    // same products, same grouping, and the nested ib/l/j loops visit i in
+    // ascending order (= the generic branch's accumulation order), so results
+    // are bit-identical with -ffp-contract=off.
+    static void gemv_iq1_s_hoisted(const uint8_t* A, const float* x, float* y,
+                                   int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 256, bb = 50;
+        constexpr float kIQ1S_DELTA = 0.125f;  // mirrors quant_block.cpp IQ1S_DELTA
+        for (int64_t r = 0; r < n_rows; ++r) {
+            const int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + static_cast<size_t>(r) * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + static_cast<size_t>(b) * bb;
+                uint16_t d16;
+                std::memcpy(&d16, blk, 2);
+                const float d = f16_to_float(d16);
+                for (int64_t ib = 0; ib < 8; ++ib) {
+                    const int64_t i_base = b * qk + ib * 32;
+                    if (i_base >= n_cols) break;
+                    const uint16_t qh = static_cast<uint16_t>(
+                        blk[34 + 2 * ib] | (blk[35 + 2 * ib] << 8));
+                    const float dl = d * (2.f * static_cast<float>((qh >> 12) & 7) + 1.f);
+                    const float delta = (qh & 0x8000) ? -kIQ1S_DELTA : kIQ1S_DELTA;
+                    for (int64_t l = 0; l < 4; ++l) {
+                        const int64_t i0 = i_base + l * 8;
+                        if (i0 >= n_cols) break;
+                        const int idx = static_cast<int>(blk[2 + 4 * ib + l]) |
+                                        (((qh >> (3 * l)) & 7) << 8);
+                        const int8_t* g =
+                            reinterpret_cast<const int8_t*>(&iq1s_grid[idx]);
+                        const int64_t jmax = std::min<int64_t>(8, n_cols - i0);
+                        for (int64_t j = 0; j < jmax; ++j) {
+                            sum += dl * (static_cast<float>(g[j]) + delta) * x[i0 + j];
+                        }
+                    }
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
+    // IQ2_XXS: {f16 d; u16 qs[32]} 66B/256 — hoist d per block, the per-
+    // subblock a1/db and the per-(subblock,l) sign byte + grid row. Mirrors
+    // dequant_element's IQ2_XXS case exactly (same products/grouping/order;
+    // bit-identical with -ffp-contract=off).
+    static void gemv_iq2_xxs_hoisted(const uint8_t* A, const float* x, float* y,
+                                     int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 256, bb = 66;
+        for (int64_t r = 0; r < n_rows; ++r) {
+            const int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + static_cast<size_t>(r) * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + static_cast<size_t>(b) * bb;
+                uint16_t d16;
+                std::memcpy(&d16, blk, 2);
+                const float d = f16_to_float(d16);
+                for (int64_t ib = 0; ib < 8; ++ib) {
+                    const int64_t i_base = b * qk + ib * 32;
+                    if (i_base >= n_cols) break;
+                    const int64_t base = 2 + 8 * ib;
+                    uint32_t a1 = 0;
+                    for (int t = 0; t < 4; ++t) {
+                        a1 |= static_cast<uint32_t>(blk[base + 4 + t]) << (8 * t);
+                    }
+                    const float db = d * (0.5f + static_cast<float>(a1 >> 28)) * 0.25f;
+                    for (int64_t l = 0; l < 4; ++l) {
+                        const int64_t i0 = i_base + l * 8;
+                        if (i0 >= n_cols) break;
+                        const uint8_t* g = reinterpret_cast<const uint8_t*>(
+                            &iq2xxs_grid[blk[base + l]]);
+                        const uint8_t signs = ksigns_iq2xs[(a1 >> (7 * l)) & 127];
+                        const int64_t jmax = std::min<int64_t>(8, n_cols - i0);
+                        for (int64_t j = 0; j < jmax; ++j) {
+                            sum += db * static_cast<float>(g[j]) *
+                                   (signs & kmask_iq2xs[j] ? -1.f : 1.f) * x[i0 + j];
+                        }
+                    }
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
     // ── Phase 6.20: Generic Quantized GEMV (CPU, real reference layouts) ────
     void dispatch_gemv(QuantType quant, const uint8_t* A,
                        const float* x, float* y,
@@ -538,6 +625,12 @@ public:
                 break;
             case QuantType::IQ4_NL:
                 gemv_iq4_nl_hoisted(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::IQ1_S:
+                gemv_iq1_s_hoisted(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::IQ2_XXS:
+                gemv_iq2_xxs_hoisted(A, x, y, n_rows, n_cols);
                 break;
 
             default: {
