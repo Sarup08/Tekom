@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <numeric>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace tekom {
@@ -559,7 +560,9 @@ void TransformerExecutor::run_flash_with_cache(
     const float* k,
     const float* v,
     float* out,
-    const float* mask)
+    const float* mask,
+    const int32_t* sel_idxs,
+    int64_t n_sel)
 {
     // Token t's slot: its seq_id from the batch (0 = the historical
     // single-stream path; out-of-range falls back to 0, matching the
@@ -799,6 +802,69 @@ void TransformerExecutor::run_flash_with_cache(
                     kv_cache_->n_layer(), cache_layer, kv_cache_->pool_blocks(),
                     attention_scale(layer_idx));
                 continue;
+            }
+
+            // QSA gather (decode, single-stream): when selection indices are
+            // provided, stage ONLY the kept cells and run the unmasked kernel
+            // over the compact set — pruning then skips the dequant +
+            // attention work of the dropped cells (the masked-dense path
+            // computed every cell; ADR 0009's recorded ceiling). Every kept
+            // cell is ≤ the query's position (the mask is causal by
+            // construction), so the uncausal kernel over the compact set is
+            // the masked-dense result up to softmax block partitioning —
+            // fp-drift class, not semantics. Any condition missing (prefill's
+            // ragged selection, multi-slot, window/sinks, rows not
+            // cell-aligned, TEKOM_QSA_GATHER=0) falls through to the paths
+            // below, byte-identical to before.
+            if (sel_idxs != nullptr && n_sel > 0 && n_s == 1 && n_groups == 1 &&
+                attn_window == 0 && !attn_sinks_on) {
+                const char* gather_env = std::getenv("TEKOM_QSA_GATHER");
+                const bool gather_on =
+                    !(gather_env != nullptr && std::strcmp(gather_env, "0") == 0);
+                bool aligned = false;
+                if (gather_on) {
+                    // The gather indices are cell indices; they address staged
+                    // rows only when the row list is dense from cell 0
+                    // (single-stream, no gaps). Verify at the selected rows —
+                    // O(n_sel), negligible next to the skipped dequant.
+                    aligned = true;
+                    for (int64_t i = 0; i < n_sel; ++i) {
+                        const int64_t c = sel_idxs[i];
+                        if (c < 0 || c >= seq_k_group ||
+                            all_positions_s[static_cast<size_t>(c)] != c) {
+                            aligned = false;
+                            break;
+                        }
+                    }
+                }
+                if (aligned) {
+                    const int64_t gathered_elems = n_sel * n_kv_heads * head_dim;
+                    Tensor k_gather = allocate_scratch({gathered_elems});
+                    Tensor v_gather = allocate_scratch({gathered_elems});
+                    float* k_g = static_cast<float*>(k_gather.data_ptr());
+                    float* v_g = static_cast<float*>(v_gather.data_ptr());
+                    for (int64_t i = 0; i < n_sel; ++i) {
+                        const int32_t p = sel_idxs[i];
+                        const int64_t off = i * n_kv_heads * head_dim;
+                        if (!kv_cache_->load_key(slot, p, cache_layer, k_g + off) ||
+                            !kv_cache_->load_value(slot, p, cache_layer, v_g + off)) {
+                            throw std::runtime_error("KV cache readback failed: slot " +
+                                std::to_string(slot) + " position " +
+                                std::to_string(p) + " has no entry (layer " +
+                                std::to_string(layer_idx) + ")");
+                        }
+                    }
+                    backend_->dispatch_flash_attention(
+                        q_group, k_g, v_g, out_group,
+                        1, n_heads, n_kv_heads,
+                        1, n_sel, head_dim,
+                        attention_scale(layer_idx), /*is_causal=*/false,
+                        nullptr, /*window=*/0, nullptr, /*mask=*/nullptr);
+                    LOG_DEBUG("QSA gather: staged %lld/%lld cells (layer %d)",
+                              static_cast<long long>(n_sel),
+                              static_cast<long long>(seq_k_group), layer_idx);
+                    continue;  // single group → nothing to scatter
+                }
             }
 
             if (backend_->capabilities().flash_attention_quant &&

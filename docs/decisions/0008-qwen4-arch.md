@@ -63,7 +63,47 @@ novel subsystems not present in any existing tekom arch:
    (ADR 0009) + `qsa_selection` (lightning scores + top-k/tail keep mask) +
    the additive-mask `dispatch_flash_attention` (separate Metal masked
    kernel). Supersedes the original deferral.
-10. **MTP (nextn_predict_layers=1):** DEFERRED (auxiliary).
+   GATHER PATH (2026-12-06): the decode step now stages ONLY the selected
+   cells (`qsa_build_sel` emits the kept-cell indices from the same shared
+   selection math as the mask) and runs the unmasked flash kernel over the
+   compact set — pruning skips the dropped cells' dequant + attention work
+   instead of being correctness-neutral. Decode-only by scope: prefill stays
+   masked-dense (per-query ragged selection = recorded ceiling). The path
+   falls back to masked-dense whenever its conditions don't hold (multi-slot,
+   window/sinks, non-dense row lists) and `TEKOM_QSA_GATHER=0` forces the
+   fallback (the A/B knob). Verified: gathered decode == masked-dense
+   bit-identical on the synthetic pruned case + sel pinned against an
+   independent brute-force reference.
+10. **MTP (nextn_predict_layers=1):** DEFERRED (auxiliary). Scope recorded
+    2026-12-06 (user decision: defer + scope doc, no code) — this is a
+    track, not an increment:
+    - **What upstream runs** (qwen4exp.cpp `graph_mtp`, L545-637): the MTP
+      block (blk.40) is a FULL extra layer over the trunk's final wide
+      residual res_hc [n_embd·hc, T]: `hnorm(res_hc)` + `enorm(tok_embd of
+      the draft token)` → concat → `eh_proj` [2·n_embd → n_embd·hc] → new
+      res_hc → its OWN HC attention (full-attn + QSA kpool inputs) and MoE
+      FFN (blk.40's hc_attn_*/hc_ffn_*/expert weights) → HC combine → flat
+      res_hc = `t_h_nextn` (the next draft step's h) → `hc_head_mix`
+      (nextn.hc_head_*) → the shared output head → `t_logits` (draft logits).
+    - **What tekom has today:** the metadata detects `nextn_predict_layers`
+      and excludes the MTP block from `n_layer`; the dispatcher LOADS
+      blk.40's weights (raw-only, never read — verified in the q4long run
+      logs); no speculative-decode machinery exists (no draft loop, no
+      verify/accept, no KV rollback).
+    - **What implementing it needs:** (a) the MTP forward — every building
+      block exists in the executor (HC mix/combine, full-attn + QSA gather,
+      MoE, the output head), driven from the trunk's final res_hc; (b) a
+      draft loop (recursive `t_h_nextn` steps); (c) speculative verification
+      — run the trunk on context+drafts, accept the longest matching prefix,
+      roll back rejected tokens' KV (block table/positions); (d) sampler
+      integration (acceptance under temperature); (e) the scheduler's decode
+      step becomes draft→verify.
+    - **Why deferred:** at `nextn_predict_layers=1` the draft length is 1
+      and the win rides entirely on the acceptance rate (unknown for this
+      model); the verify pass + rollback is new scheduler/context machinery —
+      days, with the highest regression risk of anything on this list. The
+      oracle toolchain (neighboring llama.cpp checkout) can pin an MTP draft
+      when the track starts.
 
 ## Consequences
 

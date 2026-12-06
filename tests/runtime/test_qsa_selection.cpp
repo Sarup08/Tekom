@@ -196,4 +196,71 @@ TEST(qsa_mask_matches_brute_force) {
     }
 }
 
+// ── sel: gather selection (single-query decode) ───────────────────────────
+
+// Brute-force comparator for qsa_build_sel — an independent transcription of
+// the contract (the same independence rule as brute_mask): the kept set is
+// the cells of the top min(visible, top_k/kpool) pools (ties → lower pool)
+// plus the incomplete tail, ascending. scores is [n_pool, 1] (single query).
+static std::vector<int32_t> brute_sel(int64_t first_cell, int n_kv, int kpool,
+                                      int top_k, int n_pool,
+                                      const std::vector<float>& scores) {
+    std::vector<int32_t> kept;
+    const int64_t cell = first_cell;
+    const int64_t vis = std::min((cell + 1) / kpool, static_cast<int64_t>(n_pool));
+    const int64_t n_top = std::min(vis, static_cast<int64_t>(top_k / kpool));
+    std::vector<int> idx(static_cast<size_t>(vis));
+    for (int p = 0; p < vis; ++p) idx[static_cast<size_t>(p)] = p;
+    std::sort(idx.begin(), idx.end(), [&](int a, int b) {
+        const float sa = scores[static_cast<size_t>(a)];
+        const float sb = scores[static_cast<size_t>(b)];
+        if (sa != sb) return sa > sb;
+        return a < b;
+    });
+    for (int i = 0; i < n_top; ++i) {
+        const int64_t p = idx[static_cast<size_t>(i)];
+        for (int k = 0; k < kpool; ++k) {
+            const int64_t c = p * kpool + k;
+            if (c < n_kv) kept.push_back(static_cast<int32_t>(c));
+        }
+    }
+    for (int64_t c = vis * kpool; c <= cell && c < n_kv; ++c)
+        kept.push_back(static_cast<int32_t>(c));
+    std::sort(kept.begin(), kept.end());
+    return kept;
+}
+
+TEST(qsa_sel_matches_brute_force) {
+    struct Case { int64_t first_cell, n_kv, kpool, top_k, n_pool; };
+    const Case cases[] = {
+        {0, 1, 2, 2, 0},     // first token: tail only, no pools
+        {4, 5, 2, 2, 2},     // n_top=1 of 2 + tail — score ranking decides
+        {12, 13, 4, 4, 3},   // n_top=1 of 3 — pruning live
+        {7, 8, 3, 100, 2},   // top_k above context: every pool + tail
+        {9, 10, 4, 8, 2},    // n_top=2 = all pools + tail
+    };
+    for (const Case& c : cases) {
+        // Deterministic score pattern forcing non-trivial rankings.
+        std::vector<float> scores(static_cast<size_t>(c.n_pool));
+        for (int64_t p = 0; p < c.n_pool; ++p)
+            scores[static_cast<size_t>(p)] =
+                static_cast<float>((p * 37 + 11) % 7) - 3.0f;
+        std::vector<int32_t> got;
+        qsa_build_sel(c.first_cell, c.n_kv, c.kpool, c.top_k, c.n_pool,
+                      c.n_pool > 0 ? scores.data() : nullptr, &got);
+        const std::vector<int32_t> want =
+            brute_sel(c.first_cell, c.n_kv, c.kpool, c.top_k, c.n_pool, scores);
+        std::cout << "  sel cell=" << c.first_cell << " n_kv=" << c.n_kv
+                  << " kpool=" << c.kpool << " top_k=" << c.top_k << ": kept "
+                  << got.size() << "/" << c.n_kv << std::endl;
+        REQUIRE(got == want);
+        for (size_t i = 0; i < got.size(); ++i) {
+            REQUIRE(got[i] >= 0);
+            REQUIRE(got[i] < c.n_kv);
+            if (i > 0) REQUIRE(got[i] > got[i - 1]);  // ascending, no duplicates
+        }
+    }
+    std::cout << "  qsa_sel_matches_brute_force: OK" << std::endl;
+}
+
 TEST_MAIN();

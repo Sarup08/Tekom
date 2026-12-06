@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 namespace tekom {
 
@@ -56,5 +57,28 @@ void qsa_lightning_scores(const float* q, const float* pooled,
 void qsa_build_mask(int64_t first_cell, int64_t n_tokens, int64_t n_kv,
                     int64_t kpool, int64_t top_k, int64_t n_pool,
                     const float* scores, float* mask);
+
+/**
+ * @brief Kept-cell indices for the single-query (decode) case — the gather
+ *        path's input.
+ *
+ * The same selection math as qsa_build_mask (shared helper): the cells of
+ * the top min(visible, top_k/kpool) pools plus the incomplete tail, returned
+ * as ascending cell indices in [0, n_kv) (ascending = the dense visit order,
+ * keeping the gathered accumulation order as close to masked-dense as
+ * possible). Single query only — prefill keeps the mask (per-query ragged
+ * selection is the recorded ceiling). The caller must guarantee the staged
+ * rows align with cells cell-for-cell; run_flash_with_cache re-checks that
+ * and falls back to the mask path when they do not.
+ *
+ * @param first_cell cell index of the query token (cells pushed before it).
+ * @param n_kv       total staged kv cells (≥ first_cell + 1).
+ * @param kpool, top_k, n_pool, scores
+ *                   same contract as qsa_build_mask (scores is [n_pool, 1];
+ *                   nullptr when n_pool == 0).
+ * @param sel        out: the kept cells, ascending, no duplicates.
+ */
+void qsa_build_sel(int64_t first_cell, int64_t n_kv, int64_t kpool, int64_t top_k,
+                   int64_t n_pool, const float* scores, std::vector<int32_t>* sel);
 
 } // namespace tekom

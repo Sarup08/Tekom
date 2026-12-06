@@ -17,7 +17,7 @@ active `IBackend` (CUDA, Metal, or the CPU fallback). It is what
 | `src/runtime/metal_layer_scheduler_factory.mm` | Metal scheduler construction. |
 | `include/tekom/runtime/weight_dispatcher.h` + `src/runtime/weight_dispatcher.cpp` | `WeightDispatcher` — quantization-aware weight management. |
 | `include/tekom/runtime/kpool_cache.h` + `src/runtime/kpool_cache.cpp` | `KpoolCache` — per-layer QSA indexer pool state (pooled keys + in-progress block staging; ADR 0009). |
-| `include/tekom/runtime/qsa_selection.h` + `src/runtime/qsa_selection.cpp` | QSA lightning-indexer scores + top-k/tail selection mask (executor-free, unit-tested). |
+| `include/tekom/runtime/qsa_selection.h` + `src/runtime/qsa_selection.cpp` | QSA lightning-indexer scores + top-k/tail selection — the keep mask (prefill) and kept-cell indices (decode gather); ONE shared copy of the selection math (executor-free, unit-tested). |
 
 ## Build
 
@@ -497,6 +497,14 @@ project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0
   by elementwise kernels; a quantized norm throws loudly (real GGUFs store them F32).
 - **RoPE is a host computation.** `apply_rope` rotates in place on the CPU, serialized
   with the rest of the layer, so it does not overlap with attention.
+- **QSA gather is decode-only (2026-12-06).** The decode step stages only the
+  cells QSA selected and runs the unmasked flash kernel over the compact set
+  (`qsa_build_sel` → `run_flash_with_cache`'s sel params; `TEKOM_QSA_GATHER=0`
+  forces the masked-dense path — the A/B knob). Prefill stays masked-dense:
+  per-query ragged selection would need a varlen gather kernel, and prefill is
+  MoE-GEMM-dominated anyway. The gather path falls back to masked-dense
+  whenever its conditions don't hold (multi-slot, window/sinks, non-dense row
+  lists).
 - **Flash-attention kernels were pinned only by the contract, not by tests.** No test
   called `dispatch_flash_attention` directly, so a kernel that violates the token-major
   layout (step 5 of `execute_attention`) compiles clean and passes the suite while

@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <random>
@@ -26,6 +27,7 @@
 #include "tekom/model/llama_model.h"
 #include "tekom/model/model_graph_builder.h"
 #include "tekom/runtime/transformer_executor.h"
+#include "tekom/core/log.h"
 #include "tekom/backend/cpu/cpu_backend.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/test/test_common.h"
@@ -421,6 +423,41 @@ TEST(qwen4_prefill_deterministic) {
     for (int r = 0; r < a.rows; ++r) worst = std::max(worst, row_diff(a.logits, b.logits, r));
     std::cout << "  dense run-to-run worst row diff: " << worst << std::endl;
     REQUIRE(worst == 0.0f);
+}
+
+// The gather path (decode) stages ONLY the selected cells and runs the
+// unmasked kernel; the masked-dense path scores every cell with -inf folds.
+// Same selection → same result up to softmax block partitioning (fp-drift
+// class), never a semantic difference. TEKOM_QSA_GATHER=0 forces the mask
+// path (the A/B knob), making the equivalence testable in one process.
+// The temporary DEBUG level makes the gather branch log its staging — the
+// firing evidence in this test's output (exactly one gather line: the
+// single QSA layer's single decode step; the mask-forced run logs none).
+TEST(qwen4_qsa_decode_gather_equals_masked) {
+    const QsaOpts o{2, 2, true};  // pruned: the decode keeps {0,1,4} of 5 cells
+    setenv("TEKOM_QSA_GATHER", "1", 1);
+    tekom::g_log_level() = tekom::LogLevel::DEBUG;
+    const QsaRun gathered = run_qwen4(o, 4, /*decode_one*/ true);
+    tekom::g_log_level() = tekom::LogLevel::INFO;
+    setenv("TEKOM_QSA_GATHER", "0", 1);
+    const QsaRun masked = run_qwen4(o, 4, /*decode_one*/ true);
+    unsetenv("TEKOM_QSA_GATHER");
+
+    float worst = 0.0f;
+    for (int row = 0; row < gathered.rows; ++row)
+        worst = std::max(worst, row_diff(gathered.logits, masked.logits, row));
+    std::cout << "  gather-vs-masked worst row diff: " << worst << std::endl;
+    // Rows 0-3 are prefill (mask path in both runs); row 4 is the gathered
+    // decode. The two paths sum the same finite cells in the same ascending
+    // order — the only possible difference is softmax block partitioning.
+    REQUIRE(worst < 1e-4f);
+
+    // Pruning evidence: the gathered decode row must differ from a DENSE
+    // run (else the equivalence would be vacuous — nothing was dropped).
+    const QsaRun dense = run_qwen4(QsaOpts{}, 4, /*decode_one*/ true);
+    const float d4 = row_diff(gathered.logits, dense.logits, 4);
+    std::cout << "  gather-vs-dense row 4 (pruning must show): " << d4 << std::endl;
+    REQUIRE(d4 > 1e-5f);
 }
 
 TEST_MAIN();

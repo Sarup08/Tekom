@@ -797,11 +797,21 @@ private:
      * nullptr = dense causal selection. A non-null mask with multiple slot
      * groups throws (single-stream ceiling, ADR 0009); masked calls fall
      * through the paged/quant fast paths to the FP32-build flash path.
+     *
+     * sel_idxs/n_sel (QSA gather, decode): kept-cell indices from
+     * qsa_build_sel, in staged-row space. When provided and safe (single
+     * query token, single slot group, no window/sinks, the staged rows align
+     * with cells cell-for-cell, TEKOM_QSA_GATHER != "0"), the FP32-build
+     * path stages ONLY those rows and runs the unmasked kernel over the
+     * compact set — pruning then skips the dequant + attention work of the
+     * dropped cells (masked-dense computed every cell; ADR 0009's ceiling).
+     * Any condition missing → the masked-dense path, unchanged.
      */
     void run_flash_with_cache(int32_t layer_idx, int64_t n_tokens, int64_t n_heads,
                               int64_t n_kv_heads, int64_t head_dim,
                               const float* q, const float* k, const float* v,
-                              float* out, const float* mask = nullptr);
+                              float* out, const float* mask = nullptr,
+                              const int32_t* sel_idxs = nullptr, int64_t n_sel = 0);
 
     /**
      * @brief QSA selection for one qwen4 full-attention layer (qsa_compress > 0).
@@ -811,9 +821,14 @@ private:
      * first member position), scores the pools with the lightning indexer and
      * builds the [n_tokens, first_cell + n_tokens] 0/-inf keep mask returned
      * for run_flash_with_cache's mask param. Host-side compute; single stream.
+     *
+     * @param sel_out optional (decode only, n_tokens == 1 — throws otherwise):
+     *        also fills the kept-cell indices (ascending) for
+     *        run_flash_with_cache's gather params.
      */
     Tensor qsa_select(int32_t layer_idx, const float* cur_ptr,
-                      int64_t n_tokens, int32_t min_pos);
+                      int64_t n_tokens, int32_t min_pos,
+                      std::vector<int32_t>* sel_out = nullptr);
 
     /**
      * @brief Execute an LFM2 shortconv (gated conv) block in place of attention.

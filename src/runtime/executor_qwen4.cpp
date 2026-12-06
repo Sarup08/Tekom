@@ -645,9 +645,15 @@ void TransformerExecutor::execute_qwen4_layer(
         // layers: dense causal as before.
         Tensor qsa_mask;
         const float* mask_ptr = nullptr;
+        std::vector<int32_t> qsa_sel;  // decode gather selection (empty for prefill)
+        const int32_t* sel_ptr = nullptr;
+        int64_t n_sel = 0;
         if (layer.attn.qsa_compress > 0) {
-            qsa_mask = qsa_select(layer_idx, cur_ptr, n_tokens, min_pos);
+            qsa_mask = qsa_select(layer_idx, cur_ptr, n_tokens, min_pos,
+                                  n_tokens == 1 ? &qsa_sel : nullptr);
             mask_ptr = static_cast<const float*>(qsa_mask.data_ptr());
+            sel_ptr = qsa_sel.data();
+            n_sel = static_cast<int64_t>(qsa_sel.size());
         }
         const int64_t n_head = layer.attn.n_head;
         const int64_t n_head_kv = layer.attn.n_head_kv;
@@ -708,7 +714,7 @@ void TransformerExecutor::execute_qwen4_layer(
                              static_cast<const float*>(k_buf.data_ptr()),
                              static_cast<const float*>(v_buf.data_ptr()),
                              static_cast<float*>(attn_out_reshaped.data_ptr()),
-                             mask_ptr);
+                             mask_ptr, sel_ptr, n_sel);
 
         // Output gate: attn_out * sigmoid(gate) (fused from attn_q).
         float* ao_ptr2 = static_cast<float*>(attn_out_reshaped.data_ptr());
@@ -760,7 +766,8 @@ void TransformerExecutor::execute_qwen4_layer(
 // sequence order; the mask covers the staged kv range [0, first_cell + n_tokens).
 
 Tensor TransformerExecutor::qsa_select(int32_t layer_idx, const float* cur_ptr,
-                                       int64_t n_tokens, int32_t min_pos) {
+                                       int64_t n_tokens, int32_t min_pos,
+                                       std::vector<int32_t>* sel_out) {
     const LayerSpec& layer = layer_spec(layer_idx);
     const Qwen4Spec& q4 = graph_.qwen4;
     const std::string prefix = layer_weight_prefix(layer_idx);
@@ -775,6 +782,11 @@ Tensor TransformerExecutor::qsa_select(int32_t layer_idx, const float* cur_ptr,
             ": indexer/kpool spec incomplete (head_count=" + std::to_string(n_idx_h) +
             ", key_length=" + std::to_string(idx_dim) + ", compress=" +
             std::to_string(kpool) + ")");
+    }
+
+    if (sel_out && n_tokens != 1) {
+        throw std::runtime_error("qsa_select: sel_out requires a single query token"
+            " (the gather path is decode-only)");
     }
 
     // Per-layer k-pool state (ADR 0009); a new sequence resets it, like the
@@ -903,10 +915,16 @@ Tensor TransformerExecutor::qsa_select(int32_t layer_idx, const float* cur_ptr,
                              n_pool, scores_ptr);
         qsa_build_mask(first_cell, n_tokens, n_kv, kpool, q4.indexer_top_k, n_pool,
                        scores_ptr, mask_ptr);
+        if (sel_out)
+            qsa_build_sel(first_cell, n_kv, kpool, q4.indexer_top_k, n_pool,
+                          scores_ptr, sel_out);
     } else {
         // No complete block yet (first tokens of a sequence): tail-only mask.
         qsa_build_mask(first_cell, n_tokens, n_kv, kpool, q4.indexer_top_k, 0,
                        nullptr, mask_ptr);
+        if (sel_out)
+            qsa_build_sel(first_cell, n_kv, kpool, q4.indexer_top_k, 0, nullptr,
+                          sel_out);
     }
     return mask_t;
 }
