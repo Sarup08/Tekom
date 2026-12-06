@@ -135,32 +135,50 @@ int32_t llama_kv_cache_view::alloc_block() {
 }
 
 void llama_kv_cache_view::free_block(int32_t block_idx) {
-    if (block_idx < 0 || block_idx >= total_blocks_) return;
-    if (blocks_[static_cast<size_t>(block_idx)]->ref_count <= 0) return;
+    // Bound = blocks_.size(), NOT total_blocks_: the pool grows on demand to
+    // pool_cap_ = n_slots * total_blocks_ (alloc_block/push_free_block), so
+    // in multi-slot configs valid blocks exist beyond total_blocks_ — the old
+    // bound silently leaked every grown block (free became a no-op; clear_slot
+    // reset the table but the pool never recovered). Self-guard on the freed
+    // flag + ref_count zeroing: the double-free invariant used to live in the
+    // callers (clear_slot dedupes via the flag); a second free would push the
+    // block onto free_list_ twice and hand it to two owners.
+    if (block_idx < 0 || block_idx >= static_cast<int32_t>(blocks_.size())) return;
+    llama_kv_block& blk = *blocks_[static_cast<size_t>(block_idx)];
+    if (blk.freed || blk.ref_count <= 0) return;
 
-    if (blocks_[static_cast<size_t>(block_idx)]->ref_count == 1) {
-        // Zero out the block data (its pool slice)
-        const size_t per_block = kv_bytes_per_block();
-        const size_t base = static_cast<size_t>(block_idx) * per_block;
-        std::fill(k_pool_.begin() + base, k_pool_.begin() + base + per_block, 0);
-        std::fill(v_pool_.begin() + base, v_pool_.begin() + base + per_block, 0);
-        blocks_[static_cast<size_t>(block_idx)]->freed = true;
-        free_list_.push_back(block_idx);
-    } else {
-        blocks_[static_cast<size_t>(block_idx)]->ref_count--;
+    if (blk.ref_count > 1) {
+        // Shared block (inc_ref'd): dropping one reference, not freeing.
+        blk.ref_count--;
+        return;
     }
+    // Last reference: zero out the block's pool slice, mark freed, recycle.
+    const size_t per_block = kv_bytes_per_block();
+    const size_t base = static_cast<size_t>(block_idx) * per_block;
+    std::fill(k_pool_.begin() + base, k_pool_.begin() + base + per_block, 0);
+    std::fill(v_pool_.begin() + base, v_pool_.begin() + base + per_block, 0);
+    blk.freed = true;
+    blk.ref_count = 0;
+    free_list_.push_back(block_idx);
 }
 
 void llama_kv_cache_view::inc_ref(int32_t block_idx) {
-    if (block_idx >= 0 && block_idx < total_blocks_) {
-        blocks_[static_cast<size_t>(block_idx)]->ref_count++;
+    if (block_idx >= 0 && block_idx < static_cast<int32_t>(blocks_.size())) {
+        auto& blk = *blocks_[static_cast<size_t>(block_idx)];
+        if (!blk.freed) blk.ref_count++;
     }
 }
 
 void llama_kv_cache_view::dec_ref(int32_t block_idx) {
-    if (block_idx >= 0 && block_idx < total_blocks_) {
-        blocks_[static_cast<size_t>(block_idx)]->ref_count--;
-        if (blocks_[static_cast<size_t>(block_idx)]->ref_count <= 0) {
+    if (block_idx >= 0 && block_idx < static_cast<int32_t>(blocks_.size())) {
+        auto& blk = *blocks_[static_cast<size_t>(block_idx)];
+        if (blk.freed || blk.ref_count <= 0) return;
+        if (blk.ref_count > 1) {
+            blk.ref_count--;
+        } else {
+            // Last reference: hand to free_block (which frees at ref_count==1).
+            // The old code decremented to 0 first, and free_block's `<= 0`
+            // guard then rejected it — dec_ref'd blocks were never recycled.
             free_block(block_idx);
         }
     }

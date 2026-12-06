@@ -303,4 +303,57 @@ TEST(batch_behavior) {
     executor.unload_weights();
 }
 
+// F1 regression (2026-12-06 KV review): the pool grows on demand beyond
+// total_blocks_ in multi-slot configs; grown blocks MUST be freeable — the
+// old total_blocks_ bound made free_block a silent no-op for them, leaking
+// the pool until bogus "exhaustion" failures.
+TEST(kv_pool_grown_blocks_are_freeable) {
+    // 2 slots, 8 blocks of per-slot capacity: total_blocks_=8, pool_cap_=16.
+    llama_kv_cache_view kv(1, 1, 64, 64, 8, 2);
+    std::vector<int32_t> ids;
+    for (int i = 0; i < 12; ++i) ids.push_back(kv.alloc_block());
+    for (int id : ids) CHECK(id >= 0);
+    bool grew = false;
+    for (int id : ids) if (id >= 8) grew = true;  // pool actually grew
+    CHECK(grew);
+    for (int id : ids) kv.free_block(id);
+    CHECK(kv.used_blocks() == 0);
+    for (int i = 0; i < 12; ++i) CHECK(kv.alloc_block() >= 0);  // fully recovered
+}
+
+// F2/F3 regression: free self-guards (a double free must NOT hand the same
+// block to two owners), dec_ref recycles at the last reference (the old code
+// decremented to 0 first and free_block's guard then rejected it), and an
+// inc_ref'd shared block drops one reference per free.
+TEST(kv_block_refcount_semantics) {
+    {
+        llama_kv_cache_view kv(1, 1, 64, 64, 8, 1);
+        const int32_t b = kv.alloc_block();
+        CHECK(b >= 0);
+        kv.free_block(b);
+        kv.free_block(b);  // self-guarded no-op — must not double-push
+        const int32_t x = kv.alloc_block();
+        const int32_t y = kv.alloc_block();
+        CHECK(x >= 0);
+        CHECK(y >= 0);
+        CHECK(x != y);
+    }
+    {
+        llama_kv_cache_view kv(1, 1, 64, 64, 8, 1);
+        const int32_t b = kv.alloc_block();
+        kv.dec_ref(b);  // last reference -> recycled
+        CHECK(kv.used_blocks() == 0);
+        CHECK(kv.alloc_block() == b);
+    }
+    {
+        llama_kv_cache_view kv(1, 1, 64, 64, 8, 1);
+        const int32_t s = kv.alloc_block();
+        kv.inc_ref(s);        // ref 2
+        kv.free_block(s);     // shared: drops one reference, stays used
+        CHECK(kv.used_blocks() == 1);
+        kv.free_block(s);     // last reference: freed
+        CHECK(kv.used_blocks() == 0);
+    }
+}
+
 TEST_MAIN()
