@@ -6,6 +6,7 @@
 #include "tekom/core/quant_block.h"
 #include "tekom/core/turbo_quant.h"
 #include "tekom/runtime/transformer_executor.h"
+#include "tekom/runtime/speculative_decode.h"
 #include "tekom/tokenizer/tokenizer_base.h"
 #include <algorithm>
 #include <cctype>
@@ -403,6 +404,35 @@ void llama_kv_cache_view::clear_slot(int32_t slot) {
     }
     std::fill(block_offsets_[static_cast<size_t>(slot)].begin(),
               block_offsets_[static_cast<size_t>(slot)].end(), 0);
+}
+
+void llama_kv_cache_view::rollback_from(int32_t slot, int32_t from_pos) {
+    if (slot < 0 || slot >= n_slots_) return;
+    std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    const int32_t n = static_cast<int32_t>(table.size());
+    // Negative from_pos is a caller bug — a no-op, NOT a clamp to 0 (that
+    // would silently clear the whole slot; clear_slot owns that job).
+    if (from_pos < 0 || from_pos >= n) return;
+
+    // Blocks still referenced by the committed prefix survive (a 16-token
+    // block can straddle the accept boundary).
+    std::vector<uint8_t> alive(static_cast<size_t>(blocks_.size()), 0);
+    for (int32_t p = 0; p < from_pos; ++p) {
+        const int32_t b = table[static_cast<size_t>(p)];
+        if (b >= 0 && b < static_cast<int32_t>(blocks_.size()))
+            alive[static_cast<size_t>(b)] = 1;
+    }
+    // Hole the rejected region; free each block only it referenced (once —
+    // the alive mark doubles as the dedupe, mirroring clear_slot's freed-flag).
+    for (int32_t p = from_pos; p < n; ++p) {
+        const int32_t b = table[static_cast<size_t>(p)];
+        table[static_cast<size_t>(p)] = -1;
+        if (b >= 0 && b < static_cast<int32_t>(blocks_.size()) &&
+            !alive[static_cast<size_t>(b)]) {
+            alive[static_cast<size_t>(b)] = 1;
+            free_block(b);
+        }
+    }
 }
 
 int32_t llama_kv_cache_view::used_blocks() const {
@@ -843,6 +873,11 @@ uint64_t llama_sampler::rng_next() {
     return rng_ * 0x2545F4914F6CDD1DULL;
 }
 
+float llama_sampler::uniform01() {
+    // The same 24-bit uniform in [0,1) that sample() draws (top 24 bits).
+    return std::ldexp(static_cast<float>(rng_next() >> 40), -24);
+}
+
 // ─── llama_context ─────────────────────────────────────────────────────
 
 llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_size, int32_t n_slots)
@@ -877,12 +912,17 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
                 kv_head_dim = std::max(kv_head_dim, l.attn.head_dim);
             }
         }
-        // Qwen3.5 (Track 3): recurrent layers carry no KV cache — the full
-        // layers are sparse (every 4th) and get a dense 0..N-1 kv_slot, so
-        // the cache view holds one slot per full-attention layer. The cache
-        // is typed by the MAX head_dim across those layers.
+        // Qwen3.5/Qwen4 (Track 3): recurrent layers carry no KV cache — the
+        // full layers are sparse (every 4th) and get a dense 0..N-1 kv_slot,
+        // so the cache view holds one slot per full-attention layer. The
+        // cache is typed by the MAX head_dim across those layers.
+        // (qwen4 previously fell through to the default branch with
+        // layers[0] = SSM → head_dim/n_head_kv 0 → a zero-size pool: the
+        // server path was silently broken for qwen4; the executor's
+        // init_kv_cache always had this branch, the ctor didn't. The MTP
+        // block adds its own slot — ADR 0012.)
         int32_t kv_head_kv = graph.layers.empty() ? 0 : graph.layers[0].attn.n_head_kv;
-        if (graph.qwen35.active) {
+        if (graph.qwen35.active || graph.qwen4.active) {
             kv_layers = 0;
             kv_head_dim = 0;
             kv_head_kv = 0;
@@ -893,6 +933,11 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
                     kv_head_dim = std::max(kv_head_dim, l.attn.head_dim);
                     kv_head_kv = std::max(kv_head_kv, l.attn.n_head_kv);
                 }
+            }
+            if (graph.qwen4.mtp) {
+                kv_layers = std::max(kv_layers, graph.qwen4.mtp_spec.attn.kv_slot + 1);
+                kv_head_dim = std::max(kv_head_dim, graph.qwen4.mtp_spec.attn.head_dim);
+                kv_head_kv = std::max(kv_head_kv, graph.qwen4.mtp_spec.attn.n_head_kv);
             }
         }
         kv_cache_ = std::make_unique<llama_kv_cache_view>(
@@ -1178,6 +1223,25 @@ std::vector<uint32_t> llama_context::complete(
     };
     sampler.init(last_logits_row(logits), n_vocab);
 
+    // MTP speculative decoding (ADR 0012): when the model carries the nextn
+    // block, the decode loop becomes draft→verify rounds — the committed
+    // token sequence is invariant to speculation (same tokens, same order).
+    // TEKOM_MTP=0 at graph-build time disables the path entirely.
+    if (executor_ && executor_->mtp_available()) {
+        MtpSpecDecoder spec(*this);
+        int32_t pos = static_cast<int32_t>(prompt_tokens.size());
+        uint32_t carry = MtpSpecDecoder::kMtpNoCarry;
+        while (static_cast<int32_t>(generated.size()) < n_predict) {
+            const int32_t budget = n_predict - static_cast<int32_t>(generated.size());
+            const auto r = spec.run_round(sampler, 0, pos, budget, eos, carry);
+            for (uint32_t t : r.tokens) generated.push_back(t);
+            pos = r.next_pos;
+            carry = r.carry;
+            if (r.eos) break;
+        }
+        return generated;
+    }
+
     for (int32_t i = 0; i < n_predict; ++i) {
         uint32_t next_token = sampler.sample();
         generated.push_back(next_token);
@@ -1357,63 +1421,93 @@ void llama_scheduler::step() {
         active_.push_back(std::move(aseq));
     }
 
-    // Sample one token per active request, then run ALL pending tokens
-    // through ONE batched decode: the executor stores K/V per (slot, pos)
-    // and groups attention per slot, so the rows stay independent.
-    struct pending {
-        size_t idx;
-        uint32_t token;
-    };
-    std::vector<pending> decode_batch;
-    for (size_t i = 0; i < active_.size(); ++i) {
-        active_seq& a = active_[i];
-        if (a.finished) continue;
-        if (a.n_generated >= a.req.n_predict) {
-            a.finished = true;
-            continue;
-        }
-        uint32_t tok = a.sampler->sample();
-        a.generated.push_back(tok);
-        a.n_generated++;
-        if (tok == 0 || tok == eos) {
-            a.finished = true;
-            continue;
-        }
-        decode_batch.push_back({i, tok});
+    // MTP speculative rounds (ADR 0012): when the model carries the nextn
+    // block AND exactly one request is pending, that request's step becomes a
+    // draft→verify round. Single-stream only — the QSA kpool cell↔position
+    // mapping is single-stream (ADR 0009 ceiling); steps with >1 pending
+    // request keep the batched path below (the pre-MTP behavior).
+    size_t n_pending_requests = 0;
+    for (const auto& a : active_) {
+        if (!a.finished && a.n_generated < a.req.n_predict) ++n_pending_requests;
     }
-    if (!decode_batch.empty()) {
-        llama_batch batch = llama_batch::init(static_cast<int32_t>(decode_batch.size()), 1);
-        for (const auto& p : decode_batch) {
-            batch.add_token(p.token, active_[p.idx].pos, active_[p.idx].slot, true);
-            active_[p.idx].pos++;
-        }
-        bool decoded = false;
-        Tensor logits;
-        try {
-            logits = ctx_->decode(batch);
-            decoded = true;
-        } catch (const std::exception& e) {
-            // A failed batched decode (e.g., a sequence outgrew the KV pool)
-            // leaves the pending slots with partially-written rows. The rows
-            // are interleaved in one pass, so salvage is per-batch, not
-            // per-request: error-settle the pending requests and clear their
-            // slots; requests that sampled nothing this step stay active.
-            for (const auto& p : decode_batch) {
-                active_[p.idx].finished = true;
-                active_[p.idx].error = e.what();
-                ctx_->kv_cache().clear_slot(active_[p.idx].slot);
+    if (ctx_->executor().mtp_available() && n_pending_requests == 1) {
+        MtpSpecDecoder spec(*ctx_);
+        for (auto& a : active_) {
+            if (a.finished) continue;
+            if (a.n_generated >= a.req.n_predict) {
+                a.finished = true;
+                continue;
             }
+            const int32_t budget = a.req.n_predict - a.n_generated;
+            const auto r = spec.run_round(*a.sampler, a.slot, a.pos, budget, eos,
+                                          a.mtp_carry);
+            for (uint32_t t : r.tokens) {
+                a.generated.push_back(t);
+                ++a.n_generated;
+            }
+            a.pos = r.next_pos;
+            a.mtp_carry = r.carry;
+            if (r.eos) a.finished = true;
         }
-        if (decoded) {
-            const float* rows = static_cast<const float*>(logits.data_ptr());
-            for (size_t j = 0; j < decode_batch.size(); ++j) {
-                // init then accept — same order as complete(): init resets
-                // the candidate state for the fresh logits, accept feeds the
-                // sampled token into the penalty/grammar state for the NEXT
-                // step.
-                active_[decode_batch[j].idx].sampler->init(
-                    rows + static_cast<int64_t>(j) * n_vocab, n_vocab);
-                active_[decode_batch[j].idx].sampler->accept(decode_batch[j].token);
+    } else {
+        // Sample one token per active request, then run ALL pending tokens
+        // through ONE batched decode: the executor stores K/V per (slot, pos)
+        // and groups attention per slot, so the rows stay independent.
+        struct pending {
+            size_t idx;
+            uint32_t token;
+        };
+        std::vector<pending> decode_batch;
+        for (size_t i = 0; i < active_.size(); ++i) {
+            active_seq& a = active_[i];
+            if (a.finished) continue;
+            if (a.n_generated >= a.req.n_predict) {
+                a.finished = true;
+                continue;
+            }
+            uint32_t tok = a.sampler->sample();
+            a.generated.push_back(tok);
+            a.n_generated++;
+            if (tok == 0 || tok == eos) {
+                a.finished = true;
+                continue;
+            }
+            decode_batch.push_back({i, tok});
+        }
+        if (!decode_batch.empty()) {
+            llama_batch batch = llama_batch::init(static_cast<int32_t>(decode_batch.size()), 1);
+            for (const auto& p : decode_batch) {
+                batch.add_token(p.token, active_[p.idx].pos, active_[p.idx].slot, true);
+                active_[p.idx].pos++;
+            }
+            bool decoded = false;
+            Tensor logits;
+            try {
+                logits = ctx_->decode(batch);
+                decoded = true;
+            } catch (const std::exception& e) {
+                // A failed batched decode (e.g., a sequence outgrew the KV pool)
+                // leaves the pending slots with partially-written rows. The rows
+                // are interleaved in one pass, so salvage is per-batch, not
+                // per-request: error-settle the pending requests and clear their
+                // slots; requests that sampled nothing this step stay active.
+                for (const auto& p : decode_batch) {
+                    active_[p.idx].finished = true;
+                    active_[p.idx].error = e.what();
+                    ctx_->kv_cache().clear_slot(active_[p.idx].slot);
+                }
+            }
+            if (decoded) {
+                const float* rows = static_cast<const float*>(logits.data_ptr());
+                for (size_t j = 0; j < decode_batch.size(); ++j) {
+                    // init then accept — same order as complete(): init resets
+                    // the candidate state for the fresh logits, accept feeds the
+                    // sampled token into the penalty/grammar state for the NEXT
+                    // step.
+                    active_[decode_batch[j].idx].sampler->init(
+                        rows + static_cast<int64_t>(j) * n_vocab, n_vocab);
+                    active_[decode_batch[j].idx].sampler->accept(decode_batch[j].token);
+                }
             }
         }
     }

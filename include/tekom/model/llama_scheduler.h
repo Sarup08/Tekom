@@ -143,6 +143,11 @@ private:
         // Non-empty when the request failed (settle via error_callback
         // instead of callback).
         std::string error;
+        // MTP speculative rounds (ADR 0012): the previous round's
+        // corrected/bonus carry. MtpSpecDecoder::kMtpNoCarry (UINT32_MAX) =
+        // none — duplicated as a literal so this model header keeps no
+        // runtime-subsystem include (the repo's layering precedent).
+        uint32_t mtp_carry = UINT32_MAX;
     };
     std::vector<active_seq> active_;
 

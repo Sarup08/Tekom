@@ -1,0 +1,245 @@
+// MTP speculative-decoding round driver (qwen4, ADR 0012). See the header
+// for the round contract; the reference flow is llama.cpp's draft-mtp
+// (common/speculative.cpp common_speculative_impl_draft_mtp) + the
+// sample-and-match / rejection acceptance (common/sampling.cpp
+// common_sampler_sample_and_accept_n[_rejection]).
+#include "tekom/runtime/speculative_decode.h"
+
+#include "tekom/runtime/transformer_executor.h"
+#include "tekom/model/llama_context.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <memory>
+#include <utility>
+
+namespace tekom {
+
+MtpSpecDecoder::MtpSpecDecoder(llama_context& ctx, int32_t n_draft_max)
+    : ctx_(ctx), n_draft_max_(n_draft_max) {}
+
+MtpSpecDecoder::RoundResult MtpSpecDecoder::run_round(
+    llama_sampler& sampler, int32_t slot, int32_t pos, int32_t budget, uint32_t eos,
+    uint32_t carry_in)
+{
+    RoundResult r;
+    TransformerExecutor& exec = ctx_.executor();
+    llama_kv_cache_view& kv = ctx_.kv_cache();
+    const int64_t n_vocab = exec.graph().embed.n_vocab;
+    const int64_t hc_dim = static_cast<int64_t>(exec.graph().qwen4.hc_count) *
+                           exec.graph().embed.n_embd;
+    const float temp = sampler.params().temperature;
+    const auto is_eog = [eos](uint32_t t) { return t == 0 || t == eos; };
+
+    // ── 1. t0: the token at `pos` — the previous round's carry (already
+    //       committed AND accepted there — no re-sample, no re-accept) or a
+    //       fresh sample. ──
+    uint32_t t0;
+    if (carry_in != kMtpNoCarry) {
+        t0 = carry_in;
+    } else {
+        t0 = sampler.sample();
+        r.tokens.push_back(t0);
+        sampler.accept(t0);
+    }
+    r.next_pos = pos + 1;
+    if (is_eog(t0)) { r.eos = true; return r; }  // nothing decoded; nothing to roll back
+
+    // ── 2. Draft budget. Worst-case commits this round = 1 (t0) + K + 1
+    //       (corrected/bonus) ≤ budget, so K ≤ budget - 2. ──
+    const int32_t K = std::min(n_draft_max_, std::max<int32_t>(0, budget - 2));
+    if (K == 0) {
+        // Degenerated to a plain single-token step: decode() catches the MTP
+        // state up itself (its single-token path), so this is bookkeeping only.
+        llama_batch b = llama_batch::init(1, 1);
+        b.add_token(t0, pos, slot, true);
+        const Tensor logits = ctx_.decode(b);  // via the context: seq stats
+        sampler.init(static_cast<const float*>(logits.data_ptr()),
+                     static_cast<int32_t>(n_vocab));
+        return r;  // tokens=[t0] (fresh) or [] (carry), next_pos=pos+1
+    }
+
+    // ── 3. Draft loop: K recursive MTP steps ──
+    // Draft sampler: the target's stochastic chain minus grammar/penalties
+    // (upstream: the draft chain is top-k only; the rejection formula holds
+    // for ANY proposal q, and a q closer to p accepts more often). Grammar
+    // violations in drafts are handled by the verify side: the target's
+    // masked candidates give them p = 0 → rejected.
+    std::unique_ptr<llama_sampler> draft_sampler;
+    if (temp > 0.0f) {
+        llama_sampling_params dp = sampler.params();
+        dp.grammar.clear();
+        dp.penalty_range = 0;
+        dp.penalty_freq = 0.0f;
+        dp.penalty_present = 0.0f;
+        dp.dry_multiplier = 0;
+        draft_sampler = std::make_unique<llama_sampler>(dp, nullptr);
+    }
+
+    // Step 0's h: the slot's pending trunk h (zeros when absent — a
+    // sequence's first token pairs with an empty history). Copied locally:
+    // the round's end overwrites the executor's per-slot entry.
+    const std::vector<float> pending = exec.mtp_h_pending(slot);
+    std::vector<uint32_t> drafts;
+    std::vector<std::vector<llama_token_data>> draft_q;
+    drafts.reserve(static_cast<size_t>(K));
+    draft_q.reserve(static_cast<size_t>(K));
+
+    uint32_t cur_tok = t0;
+    int32_t cur_pos = pos;
+    Tensor h_cur = exec.mtp_h_input(
+        pending.size() == static_cast<size_t>(hc_dim) ? pending.data() : nullptr,
+        pending.size() == static_cast<size_t>(hc_dim) ? 1 : 0);
+    for (int32_t i = 0; i < K; ++i) {
+        llama_batch b = llama_batch::init(1, 1);
+        b.add_token(cur_tok, cur_pos, slot, true);
+        Tensor logits, h_next;
+        exec.execute_mtp(b, h_cur, logits, h_next);
+        const float* row = static_cast<const float*>(logits.data_ptr());
+        uint32_t d;
+        if (temp <= 0.0f) {
+            // Greedy draft: argmax of the raw MTP logits.
+            d = 0;
+            float best = -INFINITY;
+            for (int64_t v = 0; v < n_vocab; ++v) {
+                if (row[v] > best) { best = row[v]; d = static_cast<uint32_t>(v); }
+            }
+        } else {
+            draft_sampler->init(row, static_cast<int32_t>(n_vocab));
+            d = draft_sampler->sample();
+            draft_q.push_back(draft_sampler->candidates());
+        }
+        drafts.push_back(d);
+        cur_tok = d;
+        ++cur_pos;
+        h_cur = std::move(h_next);  // the recursion: this block's t_h_nextn
+    }
+    r.spec_used = true;
+
+    // ── 4. Verify: ONE trunk decode of [t0 @ pos, d_0..d_{K-1}] ──
+    // Snapshot the trunk's per-position state first: the pass pollutes the
+    // SSM scan states / PLE conv windows for the rejected rows, and only a
+    // snapshot undoes that (the QSA kpools truncate instead — step 6).
+    const TransformerExecutor::SpecStateSnapshot trunk_snap = exec.snapshot_spec_state();
+
+    llama_batch vb = llama_batch::init(K + 1, 1);
+    vb.add_token(t0, pos, slot, true);
+    for (int32_t i = 0; i < K; ++i) vb.add_token(drafts[static_cast<size_t>(i)], pos + 1 + i, slot, true);
+    // Via the context (not the raw executor): seq stats bookkeeping.
+    const Tensor vlogits = ctx_.decode(vb);
+    const float* vrows = static_cast<const float*>(vlogits.data_ptr());
+    // The trunk's t_h_nextn rows for the verify batch [K+1, hc_dim] (a member
+    // of the executor — untouched by execute_mtp, so valid through step 6).
+    const float* vh = static_cast<const float*>(exec.mtp_h_rows().data_ptr());
+
+    // ── 5. Accept ──
+    int32_t j = 0;
+    bool stopped = false;
+    for (int32_t i = 0; i < K && !stopped; ++i) {
+        sampler.init(vrows + static_cast<int64_t>(i) * n_vocab,
+                     static_cast<int32_t>(n_vocab));
+        const uint32_t s_i = sampler.sample();
+        uint32_t commit = s_i;
+        bool accepted = false;
+        if (temp <= 0.0f) {
+            // Sample-and-match: accept d_i iff the target chain samples it.
+            accepted = (s_i == drafts[static_cast<size_t>(i)]);
+            commit = s_i;  // match → identical; mismatch → the corrected token
+        } else {
+            // Rejection sampling: accept with prob min(1, p/q), else draw
+            // from norm(max(0, p−q)) over the target's post-filter candidates.
+            const std::vector<llama_token_data>& p_cand = sampler.candidates();
+            const std::vector<llama_token_data>& q = draft_q[static_cast<size_t>(i)];
+            float p_x = 0.0f, q_x = 0.0f;
+            for (const auto& c : p_cand) if (c.id == drafts[static_cast<size_t>(i)]) { p_x = c.p; break; }
+            for (const auto& c : q) if (c.id == drafts[static_cast<size_t>(i)]) { q_x = c.p; break; }
+            if (q_x > 0.0f && (p_x >= q_x || sampler.uniform01() < p_x / q_x)) {
+                accepted = true;
+                commit = drafts[static_cast<size_t>(i)];
+            } else {
+                // Residual: tokens outside q's support keep all of p.
+                std::vector<std::pair<uint32_t, float>> resid;
+                float sum = 0.0f;
+                for (const auto& c : p_cand) {
+                    if (c.p <= 0.0f) continue;
+                    float qv = 0.0f;
+                    for (const auto& e : q) if (e.id == c.id) { qv = e.p; break; }
+                    const float rk = c.p - qv;
+                    if (rk > 0.0f) { resid.emplace_back(c.id, rk); sum += rk; }
+                }
+                if (sum > 0.0f) {
+                    float u = sampler.uniform01() * sum;
+                    commit = resid.back().first;
+                    for (const auto& e : resid) {
+                        u -= e.second;
+                        if (u <= 0.0f) { commit = e.first; break; }
+                    }
+                }
+                // sum == 0 (degenerate) → keep the target's own sample.
+            }
+        }
+        r.tokens.push_back(commit);
+        sampler.accept(commit);
+        r.carry = commit;  // committed + accepted HERE; processed in the next round's row 0
+        if (accepted) ++j;
+        if (is_eog(commit)) { r.eos = true; stopped = true; }  // trailing EOG: accepted, then stop
+        else if (!accepted) stopped = true;  // mismatch → the corrected token ended the round
+    }
+    r.n_accepted = j;
+    r.next_pos = pos + j + 1;
+
+    // All K accepted (and not EOG-stopped): the bonus from the last row —
+    // committed + accepted here, carried into the next round (never re-sampled).
+    if (!stopped && j == K) {
+        sampler.init(vrows + static_cast<int64_t>(K) * n_vocab,
+                     static_cast<int32_t>(n_vocab));
+        const uint32_t bonus = sampler.sample();
+        r.tokens.push_back(bonus);
+        sampler.accept(bonus);
+        r.carry = bonus;
+        if (is_eog(bonus)) r.eos = true;
+    }
+
+    // ── 6. Rollback ──
+    if (j < K) {
+        exec.restore_spec_state(trunk_snap);
+        kv.rollback_from(slot, pos + j + 1);
+    }
+    // QSA kpools: the trunk's committed cells (verify computed them from the
+    // correct `cur`) stay — truncate away the rejected positions'; the MTP
+    // pool's draft-h cells are wrong for every position → truncate to `pos`
+    // (step 7 re-pushes the committed rows with target-h values).
+    exec.spec_kpool_rollback(pos + j + 1, pos);
+
+    // ── 7. Catch-up: the MTP block over the COMMITTED rows ──
+    // Row r pairs with the trunk h at pos+r-1: row 0 with the pending h,
+    // rows ≥ 1 with verify_h row r-1. This rewrites the MTP KV at the
+    // committed positions and re-pushes the MTP kpool cells.
+    const int64_t rows = static_cast<int64_t>(j) + 1;
+    std::vector<float> hbuf(static_cast<size_t>(rows) * static_cast<size_t>(hc_dim), 0.0f);
+    if (pending.size() == static_cast<size_t>(hc_dim))
+        std::memcpy(hbuf.data(), pending.data(),
+                    static_cast<size_t>(hc_dim) * sizeof(float));
+    for (int64_t rr = 1; rr < rows; ++rr) {
+        const size_t dst_off = static_cast<size_t>(rr) * static_cast<size_t>(hc_dim);
+        std::memcpy(hbuf.data() + dst_off,
+                    vh + (dst_off - static_cast<size_t>(hc_dim)),
+                    static_cast<size_t>(hc_dim) * sizeof(float));
+    }
+    llama_batch cb = llama_batch::init(static_cast<int32_t>(rows), 1);
+    cb.add_token(t0, pos, slot, true);
+    for (int32_t i = 0; i < j; ++i)
+        cb.add_token(drafts[static_cast<size_t>(i)], pos + 1 + i, slot, true);
+    Tensor mtp_logits, h_out;
+    exec.execute_mtp(cb, exec.mtp_h_input(hbuf.data(), rows), mtp_logits, h_out);
+
+    // The next round's pending h = the trunk h at the last committed position
+    // (= verify_h row j; j ≤ K so min(j, K) == j — upstream accept()'s row).
+    exec.set_mtp_h_pending(slot, std::vector<float>(
+        vh + static_cast<int64_t>(j) * hc_dim,
+        vh + static_cast<int64_t>(j + 1) * hc_dim));
+    return r;
+}
+
+} // namespace tekom

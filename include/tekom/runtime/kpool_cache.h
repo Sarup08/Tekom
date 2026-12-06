@@ -59,6 +59,22 @@ public:
     int32_t kpool() const { return kpool_; }
     int32_t idx_dim() const { return idx_dim_; }
 
+    /**
+     * @brief Speculative-decode rollback (ADR 0012): drop every cell ≥
+     *        `target_cells`.
+     *
+     * A draft/verify pass pushes cells for positions that may be rejected;
+     * the cell↔position mapping (cell c means position c) must hold after
+     * the round. Truncate to the committed cell count and rebuild the
+     * in-progress block's staging from the per-cell raw-key mirror (raw keys
+     * are otherwise read exactly once, at block completion — the mirror is
+     * what makes truncation exact; upstream keeps the same mirror to re-pool
+     * after sequence edits). Pooled rows beyond the new n_pooled_ are
+     * unreachable (readers iterate pp < n_pooled_).
+     * @throws std::runtime_error if target_cells > n_cells() (never extend).
+     */
+    void truncate(int64_t target_cells);
+
 private:
     int32_t kpool_;
     int32_t idx_dim_;
@@ -68,6 +84,10 @@ private:
     std::vector<float> pooled_;    // [n_pooled * idx_dim]
     int64_t n_pooled_ = 0;
     int64_t n_cells_ = 0;
+    // Per-cell raw-key mirror (truncate()'s re-pool source — ADR 0012).
+    // [n_cells * idx_dim] keys + [n_cells] positions; grows on push.
+    std::vector<float> cell_keys_;
+    std::vector<int32_t> cell_pos_;
 };
 
 } // namespace tekom

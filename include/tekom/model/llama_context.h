@@ -151,6 +151,19 @@ public:
     void reset();
 
     /**
+     * @brief The sampling params this sampler was constructed with.
+     */
+    const llama_sampling_params& params() const { return params_; }
+
+    /**
+     * @brief One uniform draw in [0,1) from the sampler's RNG stream — the
+     * same 24-bit uniform sample() draws. Speculative rejection acceptance
+     * draws from the TARGET sampler's stream (upstream parity: the draws stay
+     * independent of what was drafted).
+     */
+    float uniform01();
+
+    /**
      * @brief Add a token to the penalty history.
      */
     void accept(uint32_t token_id);
@@ -316,6 +329,19 @@ public:
      *        Called when a sequence finishes (frees its KV for other slots).
      */
     void clear_slot(int32_t slot);
+
+    /**
+     * @brief Speculative-decode rollback (ADR 0012): hole every block-table
+     *        entry of `slot` at/after `from_pos` (the rejected draft
+     *        positions) and free the physical blocks no surviving entry
+     *        references. Committed positions (< from_pos) are untouched; a
+     *        block shared by a committed and a rejected position survives —
+     *        the retry re-stores into it in place (store_key overwrites).
+     *        Holed entries make the staging scan skip the positions, which is
+     *        REQUIRED for QSA layers (the mask width is cell-count and must
+     *        match the staged row count).
+     */
+    void rollback_from(int32_t slot, int32_t from_pos);
 
     /**
      * @brief Get number of free blocks.
@@ -575,6 +601,13 @@ public:
      */
     llama_kv_cache_view& kv_cache() { return *kv_cache_; }
     const llama_kv_cache_view& kv_cache() const { return *kv_cache_; }
+
+    /**
+     * @brief The inference executor (non-null once a model is loaded). The
+     * MTP speculative-decode driver (MtpSpecDecoder) composes over it.
+     */
+    TransformerExecutor& executor() { return *executor_; }
+    const TransformerExecutor& executor() const { return *executor_; }
 
     /**
      * @brief Get the model.

@@ -1,6 +1,9 @@
 #include "tekom/model/model_graph_builder.h"
 #include "tekom/model/llama_model.h"
 
+#include <cstdlib>
+#include <string>
+
 namespace tekom {
 
 namespace {
@@ -217,6 +220,78 @@ ModelGraph build_model_graph(const llama_model& model) {
     // Qwen3.5: full-attention layers get a dense 0..N-1 KV-cache slot
     // (recurrent layers carry none) — one shared counter across the loop.
     int32_t next_kv_slot = 0;
+
+    // Qwen4 (qwen4exp): per-layer routing by the recurrent_layers metadata
+    // array (1 = gated delta-net SSM, 0 = full attention); fall back to the
+    // full-attention interval when the array is absent. SSM layers carry no
+    // RoPE / KV cache; full-attention layers carry the fused Q+gate attn_q,
+    // QK RMS norms, NeoX-paired MRoPE, and a dense KV slot. Shared with the
+    // MTP block spec below the loop — the MTP block is ALWAYS full attention
+    // (upstream's is_recr guard is `i < n_layer`), and calling this with
+    // i = n_layer after the loop hands it the next dense kv_slot.
+    auto fill_qwen4_layer = [&](LayerSpec& layer, int32_t i, const std::string& prefix) {
+        const auto& meta = model.meta();
+        bool recurrent;
+        if (i >= n_layer) {
+            recurrent = false;  // MTP block: never recurrent (upstream guard)
+        } else if (!meta.recurrent_layers.empty() &&
+                   i < static_cast<int32_t>(meta.recurrent_layers.size())) {
+            recurrent = meta.recurrent_layers[static_cast<size_t>(i)] != 0;
+        } else {
+            const int32_t interval =
+                meta.full_attention_interval > 0 ? meta.full_attention_interval : 4;
+            recurrent = (i + 1) % interval != 0;
+        }
+        if (recurrent) {
+            layer.attn.kind = AttentionSpec::Kind::Qwen4Recr;
+            layer.attn.n_head = 0;
+            layer.attn.n_head_kv = 0;
+            layer.attn.head_dim = 0;
+            layer.attn.recr_k_heads = meta.ssm_group_count > 0 ? meta.ssm_group_count : 1;
+            layer.attn.recr_v_heads = meta.ssm_time_step_rank;
+            layer.attn.recr_head_dim = meta.ssm_state;
+            layer.attn.recr_conv_k = meta.ssm_conv_k;
+            layer.rope.kind = RopeSpec::Kind::None;
+            layer.qk_norm.kind = NormKind::None;
+            layer.attn.gate = false;
+            layer.attn.fused_q_gate = false;
+            layer.attn.kv_slot = -1;  // no KV cache
+            layer.ffn.act = FFNSpec::Act::SwiGLU;
+        } else {
+            layer.attn.kind = AttentionSpec::Kind::Softmax;
+            layer.attn.fused_q_gate = true;  // attn_q is [Q|gate] per head
+            layer.attn.n_head = n_head;
+            layer.attn.n_head_kv = n_head_kv;
+            layer.attn.head_dim = meta.key_length > 0 ? meta.key_length : head_dim;
+            layer.attn.causal = true;
+            layer.attn.scale = 0.0f;  // 1/sqrt(head_dim)
+            layer.attn.gate = false;
+            layer.attn.qkv_fused = false;
+            if (has_tensor(model, prefix + "attn_q_norm") &&
+                has_tensor(model, prefix + "attn_k_norm")) {
+                layer.qk_norm.kind = NormKind::RMS;
+            }
+            layer.rope = rope;
+            layer.rope.n_rot = meta.rope_dimension_count_qwen35;
+            layer.rope.neox_pairs = true;
+            layer.attn.kv_slot = next_kv_slot++;
+            // QSA per-layer flag: compress_ratios[i] > 0 marks a QSA
+            // full-attn layer (the reference gates qsa = ratios[il] > 0;
+            // 0 = dense causal). SSM layers never carry QSA.
+            if (i < static_cast<int32_t>(meta.compress_ratios.size())) {
+                layer.attn.qsa_compress =
+                    meta.compress_ratios[static_cast<size_t>(i)];
+            }
+            layer.ffn.act = FFNSpec::Act::SwiGLU;
+        }
+        // MoE: the ffn_gate_exps detection set kind/experts/top_k/shared_width
+        // (trunk loop's generic block; the MTP spec runs its own copy below);
+        // qwen4 routes by softmax over the top-k logits.
+        if (layer.ffn.kind == FFNSpec::Kind::MoE) {
+            layer.ffn.route_softmax = true;
+            layer.ffn.expert_weights_scale = meta.expert_weights_scale;
+        }
+    };
     for (int32_t i = 0; i < n_layer; ++i) {
         const std::string prefix = "blk." + std::to_string(i) + ".";
         LayerSpec& layer = graph.layers[static_cast<size_t>(i)];
@@ -375,70 +450,10 @@ ModelGraph build_model_graph(const llama_model& model) {
             }
         }
 
-        // Qwen4 (qwen4exp): per-layer routing by the recurrent_layers metadata
-        // array (1 = gated delta-net SSM, 0 = full attention); fall back to the
-        // full-attention interval when the array is absent. SSM layers carry no
-        // RoPE / KV cache; full-attention layers carry the fused Q+gate attn_q,
-        // QK RMS norms, NeoX-paired MRoPE, and a dense KV slot.
+        // Qwen4 (qwen4exp): per-layer routing — the fill_qwen4_layer lambda
+        // above (shared with the MTP block spec below the loop).
         if (is_qwen4) {
-            const auto& meta = model.meta();
-            bool recurrent;
-            if (!meta.recurrent_layers.empty() &&
-                i < static_cast<int32_t>(meta.recurrent_layers.size())) {
-                recurrent = meta.recurrent_layers[static_cast<size_t>(i)] != 0;
-            } else {
-                const int32_t interval =
-                    meta.full_attention_interval > 0 ? meta.full_attention_interval : 4;
-                recurrent = (i + 1) % interval != 0;
-            }
-            if (recurrent) {
-                layer.attn.kind = AttentionSpec::Kind::Qwen4Recr;
-                layer.attn.n_head = 0;
-                layer.attn.n_head_kv = 0;
-                layer.attn.head_dim = 0;
-                layer.attn.recr_k_heads = meta.ssm_group_count > 0 ? meta.ssm_group_count : 1;
-                layer.attn.recr_v_heads = meta.ssm_time_step_rank;
-                layer.attn.recr_head_dim = meta.ssm_state;
-                layer.attn.recr_conv_k = meta.ssm_conv_k;
-                layer.rope.kind = RopeSpec::Kind::None;
-                layer.qk_norm.kind = NormKind::None;
-                layer.attn.gate = false;
-                layer.attn.fused_q_gate = false;
-                layer.attn.kv_slot = -1;  // no KV cache
-                layer.ffn.act = FFNSpec::Act::SwiGLU;
-            } else {
-                layer.attn.kind = AttentionSpec::Kind::Softmax;
-                layer.attn.fused_q_gate = true;  // attn_q is [Q|gate] per head
-                layer.attn.n_head = n_head;
-                layer.attn.n_head_kv = n_head_kv;
-                layer.attn.head_dim = meta.key_length > 0 ? meta.key_length : head_dim;
-                layer.attn.causal = true;
-                layer.attn.scale = 0.0f;  // 1/sqrt(head_dim)
-                layer.attn.gate = false;
-                layer.attn.qkv_fused = false;
-                if (has_tensor(model, prefix + "attn_q_norm") &&
-                    has_tensor(model, prefix + "attn_k_norm")) {
-                    layer.qk_norm.kind = NormKind::RMS;
-                }
-                layer.rope = rope;
-                layer.rope.n_rot = meta.rope_dimension_count_qwen35;
-                layer.rope.neox_pairs = true;
-                layer.attn.kv_slot = next_kv_slot++;
-                // QSA per-layer flag: compress_ratios[i] > 0 marks a QSA
-                // full-attn layer (the reference gates qsa = ratios[il] > 0;
-                // 0 = dense causal). SSM layers never carry QSA.
-                if (i < static_cast<int32_t>(meta.compress_ratios.size())) {
-                    layer.attn.qsa_compress =
-                        meta.compress_ratios[static_cast<size_t>(i)];
-                }
-                layer.ffn.act = FFNSpec::Act::SwiGLU;
-            }
-            // MoE: the ffn_gate_exps detection above set kind/experts/top_k/
-            // shared_width; qwen4 routes by softmax over the top-k logits.
-            if (layer.ffn.kind == FFNSpec::Kind::MoE) {
-                layer.ffn.route_softmax = true;
-                layer.ffn.expert_weights_scale = meta.expert_weights_scale;
-            }
+            fill_qwen4_layer(layer, i, prefix);
         }
 
         // GPT-2 stage specs (see the arch-gated block above). BERT reuses the
@@ -621,6 +636,42 @@ ModelGraph build_model_graph(const llama_model& model) {
         if (layer.attn.kind == AttentionSpec::Kind::Softmax &&
             has_tensor(model, prefix + "attn_gate")) {
             layer.attn.gate = true;
+        }
+    }
+
+    // MTP block (qwen4): nextn_predict_layers == 1 with a
+    // blk.<n_layer>.nextn.eh_proj tensor in the GGUF → one extra full-attention
+    // QSA layer beyond the trunk, driven from the trunk's final wide residual
+    // (TransformerExecutor::execute_mtp + the speculative-decode driver,
+    // ADR 0012). The dispatcher already loads blk.<n_layer>.* under the GGUF
+    // names (no renames); only the spec is missing here. It mirrors a trunk
+    // full-attention layer — fill_qwen4_layer with i = n_layer never routes
+    // recurrent and hands it the next dense kv_slot — plus the same MoE
+    // detection the trunk loop's generic block runs. TEKOM_MTP=0 is the
+    // kill switch (the graph then has no MTP block and every MTP path is a
+    // no-op; the weights still load).
+    const char* mtp_env = std::getenv("TEKOM_MTP");
+    const bool mtp_env_off = mtp_env != nullptr && std::string(mtp_env) == "0";
+    if (is_qwen4 && model.meta().nextn_predict_layers == 1 && !mtp_env_off) {
+        const std::string mtp_prefix = "blk." + std::to_string(n_layer) + ".";
+        if (has_tensor(model, mtp_prefix + "nextn.eh_proj")) {
+            graph.qwen4.mtp = true;
+            LayerSpec& m = graph.qwen4.mtp_spec;
+            m.ffn.n_ff = model.n_ff();
+            if (const llama_tensor_info* exps =
+                    tensor_any(model, mtp_prefix + "ffn_gate_exps");
+                exps && exps->shape.size() == 3 && exps->shape[2] > 1) {
+                m.ffn.kind = FFNSpec::Kind::MoE;
+                m.ffn.n_experts = static_cast<int32_t>(exps->shape[2]);
+                m.ffn.n_ff = static_cast<int32_t>(exps->shape[1]);
+                m.ffn.top_k = model.meta().expert_used_count;
+                if (const llama_tensor_info* shexp =
+                        tensor_any(model, mtp_prefix + "ffn_gate_shexp");
+                    shexp && shexp->shape.size() >= 2) {
+                    m.ffn.shared_width = static_cast<int32_t>(shexp->shape[1]);
+                }
+            }
+            fill_qwen4_layer(m, n_layer, mtp_prefix);
         }
     }
 

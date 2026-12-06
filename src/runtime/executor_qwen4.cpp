@@ -13,6 +13,476 @@
 
 namespace tekom {
 
+// ── Qwen4 HC helpers ─────────────────────────────────────────────────────
+// Extracted verbatim from execute_qwen4_layer's local lambdas / inline
+// full-attn branch and the prefill/decode output collapse so the MTP block
+// (execute_mtp) shares ONE implementation of each (ADR 0012). Bodies are
+// unchanged; the prefill/decode collapse and the layer call these members.
+
+TransformerExecutor::HcMixResult TransformerExecutor::qwen4_hc_mix(
+    int32_t layer_idx, const float* hc_data, int64_t n_tokens, const std::string& tag)
+{
+    const std::string prefix = layer_weight_prefix(layer_idx);
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t hc = graph_.qwen4.hc_count;
+    const int64_t hc_dim = hc * n_embd;
+    const int64_t hc_lr = graph_.qwen4.hc_low_rank;
+    const float eps = graph_.norm_eps;
+    const float inv_hc = 1.0f / static_cast<float>(hc);
+    auto sigmoid = [](float x) { return 1.0f / (1.0f + std::expf(-x)); };
+    auto silu = [](float x) { return x / (1.0f + std::expf(-x)); };
+
+    const auto* norm_w = weight_dispatcher_->get_weight(prefix + "hc_" + tag + "_norm");
+    const auto* down_inj_w = weight_dispatcher_->get_weight(prefix + "hc_" + tag + "_down_inject");
+    const auto* up_w = weight_dispatcher_->get_weight(prefix + "hc_" + tag + "_up");
+    if (!norm_w || !down_inj_w || !up_w)
+        throw std::runtime_error("qwen4 hc_mix: hc_" + tag +
+            "_{norm,down_inject,up} not loaded for layer " + std::to_string(layer_idx));
+
+    const float* nw = static_cast<const float*>(norm_w->gpu_tensor.data_ptr());
+
+    // Grouped RMSNorm: per (token, stream) row of n_embd, scale by gamma[s*n_embd+d].
+    Tensor xn = allocate_scratch({n_tokens, hc_dim});
+    float* xn_ptr = static_cast<float*>(xn.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t s = 0; s < hc; ++s) {
+            const float* ri = hc_data + (s * n_tokens + t) * n_embd;
+            float* ro = xn_ptr + t * hc_dim + s * n_embd;
+            double ss = 0.0;
+            for (int64_t d = 0; d < n_embd; ++d)
+                ss += static_cast<double>(ri[d]) * ri[d];
+            const float rms = 1.0f / std::sqrt(static_cast<float>(ss / n_embd) + eps);
+            for (int64_t d = 0; d < n_embd; ++d)
+                ro[d] = ri[d] * rms * nw[s * n_embd + d];
+        }
+    }
+
+    // Fused down+inject GEMM: [n_tokens, hc_dim] @ [hc_dim, hc_lr+hc] →
+    // [n_tokens, hc_lr+hc]. Split: down = first hc_lr, inject = last hc.
+    const int64_t di_dim = hc_lr + hc;  // 260 for the real model
+    Tensor di = allocate_scratch({n_tokens, di_dim});
+    float* di_ptr = static_cast<float*>(di.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "hc_" + tag + "_down_inject",
+                                      xn_ptr, di_ptr, n_tokens, hc_dim, di_dim);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+
+    // down = di[:, 0:hc_lr], SiLU(down / hc)
+    Tensor lo = allocate_scratch({n_tokens, hc_lr});
+    float* lo_ptr = static_cast<float*>(lo.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t j = 0; j < hc_lr; ++j) {
+            const float v = di_ptr[t * di_dim + j] * inv_hc;
+            lo_ptr[t * hc_lr + j] = silu(v);
+        }
+    }
+    // inject = di[:, hc_lr:hc_lr+hc]
+    Tensor inj = allocate_scratch({n_tokens, hc});
+    float* inj_ptr = static_cast<float*>(inj.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t)
+        for (int64_t j = 0; j < hc; ++j)
+            inj_ptr[t * hc + j] = di_ptr[t * di_dim + hc_lr + j];
+
+    // up GEMM: [n_tokens, hc_lr] @ [hc_lr, hc_dim] → gate [n_tokens, hc_dim]
+    Tensor gate_buf = allocate_scratch({n_tokens, hc_dim});
+    float* gate_ptr = static_cast<float*>(gate_buf.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "hc_" + tag + "_up",
+                                      lo_ptr, gate_ptr, n_tokens, hc_lr, hc_dim);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+
+    // gated = xn * sigmoid(gate), mean over streams → mixed
+    Tensor mixed = allocate_scratch({n_tokens, n_embd});
+    float* mix_ptr = static_cast<float*>(mixed.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t d = 0; d < n_embd; ++d) {
+            float acc = 0.0f;
+            for (int64_t s = 0; s < hc; ++s) {
+                const float xv = xn_ptr[t * hc_dim + s * n_embd + d];
+                const float g = gate_ptr[t * hc_dim + s * n_embd + d];
+                acc += xv * sigmoid(g);
+            }
+            mix_ptr[t * n_embd + d] = acc * inv_hc;
+        }
+    }
+    return {std::move(mixed), std::move(inj)};
+}
+
+void TransformerExecutor::qwen4_hc_combine(
+    float* hc_io, const float* block_out, const float* inject, int64_t n_tokens)
+{
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t hc = graph_.qwen4.hc_count;
+    const float inv_hc = 1.0f / static_cast<float>(hc);
+    auto sigmoid = [](float x) { return 1.0f / (1.0f + std::expf(-x)); };
+    // res_hc += block_out * 2*sigmoid(inject/hc), broadcast over streams.
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t s = 0; s < hc; ++s) {
+            const float w = 2.0f * sigmoid(inject[t * hc + s] * inv_hc);
+            float* stream = hc_io + (s * n_tokens + t) * n_embd;
+            const float* blk = block_out + t * n_embd;
+            for (int64_t d = 0; d < n_embd; ++d)
+                stream[d] += blk[d] * w;
+        }
+    }
+}
+
+void TransformerExecutor::qwen4_full_attn(
+    int32_t layer_idx, const float* cur_ptr, int64_t n_tokens,
+    int32_t min_pos, float* block_ptr)
+{
+    const std::string prefix = layer_weight_prefix(layer_idx);
+    const LayerSpec& layer = layer_spec(layer_idx);
+    const int64_t n_embd = graph_.embed.n_embd;
+    auto sigmoid = [](float x) { return 1.0f / (1.0f + std::expf(-x)); };
+
+    // Full attention: fused Q+gate, QK norm, MRoPE, output gate, O proj.
+    // QSA layers (attn.qsa_compress > 0): the indexer scores the pooled
+    // blocks and the selection builds the keep mask that replaces dense
+    // causal selection (run_flash_with_cache's mask param). Other full
+    // layers: dense causal as before.
+    Tensor qsa_mask;
+    const float* mask_ptr = nullptr;
+    std::vector<int32_t> qsa_sel;  // decode gather selection (empty for prefill)
+    const int32_t* sel_ptr = nullptr;
+    int64_t n_sel = 0;
+    if (layer.attn.qsa_compress > 0) {
+        qsa_mask = qsa_select(layer_idx, cur_ptr, n_tokens, min_pos,
+                              n_tokens == 1 ? &qsa_sel : nullptr);
+        mask_ptr = static_cast<const float*>(qsa_mask.data_ptr());
+        sel_ptr = qsa_sel.data();
+        n_sel = static_cast<int64_t>(qsa_sel.size());
+    }
+    const int64_t n_head = layer.attn.n_head;
+    const int64_t n_head_kv = layer.attn.n_head_kv;
+    const int64_t head_dim = layer.attn.head_dim;
+    const int64_t q_dim = n_head * head_dim * 2;  // fused Q+gate
+    const int64_t kv_dim = n_head_kv * head_dim;
+
+    const auto* wq = weight_dispatcher_->get_weight(prefix + "attn_q");
+    const auto* wk = weight_dispatcher_->get_weight(prefix + "attn_k");
+    const auto* wv = weight_dispatcher_->get_weight(prefix + "attn_v");
+    const auto* wo = weight_dispatcher_->get_weight(prefix + "attn_output");
+    if (!wq || !wk || !wv || !wo)
+        throw std::runtime_error("qwen4 full-attn weights not loaded for layer " +
+            std::to_string(layer_idx));
+
+    // Q (fused Q+gate) + K + V projections.
+    Tensor q_buf = allocate_scratch({n_tokens, q_dim});
+    Tensor k_buf = allocate_scratch({n_tokens, kv_dim});
+    Tensor v_buf = allocate_scratch({n_tokens, kv_dim});
+    float* q_ptr = static_cast<float*>(q_buf.data_ptr());
+    float* k_ptr = static_cast<float*>(k_buf.data_ptr());
+    float* v_ptr = static_cast<float*>(v_buf.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_q", cur_ptr, q_ptr, n_tokens, n_embd, q_dim);
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_k", cur_ptr, k_ptr, n_tokens, n_embd, kv_dim);
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_v", cur_ptr, v_ptr, n_tokens, n_embd, kv_dim);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+
+    // Split Q into Q_actual + gate: per head [Q(head_dim) | gate(head_dim)].
+    Tensor q_actual = allocate_scratch({n_tokens, n_head * head_dim});
+    Tensor q_gate = allocate_scratch({n_tokens, n_head * head_dim});
+    float* qa_ptr = static_cast<float*>(q_actual.data_ptr());
+    float* qg_ptr = static_cast<float*>(q_gate.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t h = 0; h < n_head; ++h) {
+            for (int64_t d = 0; d < head_dim; ++d) {
+                qa_ptr[t * n_head * head_dim + h * head_dim + d] =
+                    q_ptr[t * q_dim + h * 2 * head_dim + d];
+                qg_ptr[t * n_head * head_dim + h * head_dim + d] =
+                    q_ptr[t * q_dim + h * 2 * head_dim + head_dim + d];
+            }
+        }
+    }
+
+    // QK norm (RMS per head).
+    apply_qk_norm(layer_idx, q_actual, k_buf, n_tokens);
+
+    // MRoPE (NeoX pairing over first n_rot dims) — same as qwen35.
+    apply_rope(q_actual, k_buf, current_positions_, n_tokens, layer);
+
+    // Reshape to attention layout [n_tokens, n_heads, head_dim] for flash.
+    // Q is already [n_tokens, n_head*head_dim] = attention layout.
+    // K/V are [n_tokens, n_kv_heads*head_dim] = attention layout.
+    Tensor attn_out_reshaped = allocate_scratch({n_tokens, n_head * head_dim});
+    run_flash_with_cache(layer_idx, n_tokens, n_head, n_head_kv, head_dim,
+                         static_cast<const float*>(q_actual.data_ptr()),
+                         static_cast<const float*>(k_buf.data_ptr()),
+                         static_cast<const float*>(v_buf.data_ptr()),
+                         static_cast<float*>(attn_out_reshaped.data_ptr()),
+                         mask_ptr, sel_ptr, n_sel);
+
+    // Output gate: attn_out * sigmoid(gate) (fused from attn_q).
+    float* ao_ptr2 = static_cast<float*>(attn_out_reshaped.data_ptr());
+    for (int64_t i = 0; i < n_tokens * n_head * head_dim; ++i)
+        ao_ptr2[i] *= sigmoid(qg_ptr[i]);
+
+    // O projection: [n_tokens, n_head*head_dim] → [n_tokens, n_embd].
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(prefix + "attn_output",
+                                      static_cast<const float*>(attn_out_reshaped.data_ptr()),
+                                      block_ptr, n_tokens, n_head * head_dim, n_embd);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+}
+
+Tensor TransformerExecutor::qwen4_hc_collapse(
+    const float* hc_data, int64_t n_tokens,
+    const std::string& norm_w_name, const std::string& down_w_name,
+    const std::string& up_w_name)
+{
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t hc = graph_.qwen4.hc_count;
+    const int64_t hc_dim = hc * n_embd;
+    const int64_t hc_lr = graph_.qwen4.hc_low_rank;
+    const float eps = graph_.norm_eps;
+    const float inv_hc = 1.0f / static_cast<float>(hc);
+    auto sigmoid = [](float x) { return 1.0f / (1.0f + std::expf(-x)); };
+    auto silu = [](float x) { return x / (1.0f + std::expf(-x)); };
+
+    const auto* norm_w = weight_dispatcher_->get_weight(norm_w_name);
+    const auto* down_w = weight_dispatcher_->get_weight(down_w_name);
+    const auto* up_w = weight_dispatcher_->get_weight(up_w_name);
+    if (!norm_w || !down_w || !up_w)
+        throw std::runtime_error("qwen4: " + norm_w_name + ", " + down_w_name +
+            ", " + up_w_name + " not loaded");
+    const float* nw = static_cast<const float*>(norm_w->gpu_tensor.data_ptr());
+
+    // Grouped RMSNorm.
+    Tensor xn = allocate_scratch({n_tokens, hc_dim});
+    float* xn_ptr = static_cast<float*>(xn.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t s = 0; s < hc; ++s) {
+            const float* ri = hc_data + (s * n_tokens + t) * n_embd;
+            float* ro = xn_ptr + t * hc_dim + s * n_embd;
+            double ss = 0.0;
+            for (int64_t d = 0; d < n_embd; ++d) ss += static_cast<double>(ri[d]) * ri[d];
+            const float rms = 1.0f / std::sqrt(static_cast<float>(ss / n_embd) + eps);
+            for (int64_t d = 0; d < n_embd; ++d) ro[d] = ri[d] * rms * nw[s * n_embd + d];
+        }
+    }
+    // down → SiLU(/hc) → up → sigmoid gate → mean.
+    Tensor lo = allocate_scratch({n_tokens, hc_lr});
+    float* lo_ptr = static_cast<float*>(lo.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(down_w_name, xn_ptr, lo_ptr, n_tokens, hc_dim, hc_lr);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+    for (int64_t i = 0; i < n_tokens * hc_lr; ++i) lo_ptr[i] = silu(lo_ptr[i] * inv_hc);
+
+    Tensor gate_buf = allocate_scratch({n_tokens, hc_dim});
+    float* gate_ptr = static_cast<float*>(gate_buf.data_ptr());
+    backend_->begin_gpu_scope();
+    weight_dispatcher_->dispatch_gemm(up_w_name, lo_ptr, gate_ptr, n_tokens, hc_lr, hc_dim);
+    backend_->end_gpu_scope();
+    backend_->synchronize();
+
+    Tensor mixed = allocate_scratch({n_tokens, n_embd});
+    float* mix_ptr = static_cast<float*>(mixed.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t d = 0; d < n_embd; ++d) {
+            float acc = 0.0f;
+            for (int64_t s = 0; s < hc; ++s)
+                acc += xn_ptr[t * hc_dim + s * n_embd + d] *
+                       sigmoid(gate_ptr[t * hc_dim + s * n_embd + d]);
+            mix_ptr[t * n_embd + d] = acc * inv_hc;
+        }
+    }
+    return mixed;
+}
+
+Tensor TransformerExecutor::qwen4_hc_flatten(const float* hc_data, int64_t n_tokens) {
+    // [hc, n_tokens, n_embd] → [n_tokens, hc*n_embd] (row t = s*n_embd + d —
+    // the reference's t_h_nextn reshape_2d layout).
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t hc = graph_.qwen4.hc_count;
+    const int64_t hc_dim = hc * n_embd;
+    Tensor out = allocate_scratch({n_tokens, hc_dim});
+    float* o = static_cast<float*>(out.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t)
+        for (int64_t s = 0; s < hc; ++s)
+            std::memcpy(o + t * hc_dim + s * n_embd,
+                        hc_data + (s * n_tokens + t) * n_embd,
+                        static_cast<size_t>(n_embd) * sizeof(float));
+    return out;
+}
+
+void TransformerExecutor::set_mtp_h_pending(int32_t slot, const std::vector<float>& h) {
+    mtp_h_pending_[slot] = h;
+}
+
+const std::vector<float>& TransformerExecutor::mtp_h_pending(int32_t slot) const {
+    static const std::vector<float> kEmpty;
+    auto it = mtp_h_pending_.find(slot);
+    return it == mtp_h_pending_.end() ? kEmpty : it->second;
+}
+
+// ── Qwen4 MTP (nextn) block — speculative-decode forward (ADR 0012) ──────
+// Reference: qwen4exp.cpp graph_mtp (L582-671). The block is a FULL extra
+// layer over the trunk's final wide residual: hnorm(res_hc) + enorm(tok_embd
+// of the token at this position) → per-stream [e | h_s] → eh_proj → new
+// res_hc → the block's OWN HC attention (full-attn + QSA, its KV slot and
+// kpool cell range) + MoE FFN → HC combine → flat res_hc = t_h_nextn →
+// nextn hc_head_mix → the SHARED output head → draft logits.
+void TransformerExecutor::execute_mtp(const llama_batch& batch, const Tensor& h_in,
+                                      Tensor& logits_out, Tensor& h_out)
+{
+    if (!graph_.qwen4.mtp)
+        throw std::runtime_error("execute_mtp: graph has no MTP block");
+    if (batch.n_tokens <= 0 || batch.n_tokens != static_cast<int32_t>(batch.tokens.size()))
+        throw std::runtime_error("execute_mtp: invalid batch");
+
+    const int32_t layer_idx = mtp_layer_idx();
+    const std::string prefix = layer_weight_prefix(layer_idx);  // "blk.<n>."
+    const Qwen4Spec& q4 = graph_.qwen4;
+    const int64_t n_embd = graph_.embed.n_embd;
+    const int64_t hc = q4.hc_count;
+    const int64_t hc_dim = hc * n_embd;
+    const int64_t n_tokens = batch.n_tokens;
+    const float eps = graph_.norm_eps;
+
+    // Batch context for the flash/QSA path (same contract as decode()).
+    current_positions_ = batch.positions;
+    current_seq_ids_ = batch.seq_ids;
+    if (static_cast<int32_t>(current_seq_ids_.size()) != batch.n_tokens) {
+        current_seq_ids_.assign(static_cast<size_t>(batch.n_tokens), 0);  // legacy: single stream
+    }
+    int32_t min_pos = current_positions_.empty() ? 0 : current_positions_[0];
+    for (int32_t p : current_positions_) min_pos = std::min(min_pos, p);
+
+    // ── Prologue: hnorm(h) + enorm(tok_embd) → per-stream eh_proj ────────
+    const auto* hnorm_w = weight_dispatcher_->get_weight(prefix + "nextn.hnorm");
+    const auto* enorm_w = weight_dispatcher_->get_weight(prefix + "nextn.enorm");
+    const auto* ehproj_w = weight_dispatcher_->get_weight(prefix + "nextn.eh_proj");
+    if (!hnorm_w || !enorm_w || !ehproj_w)
+        throw std::runtime_error("qwen4 MTP: " + prefix +
+            "nextn.{hnorm,enorm,eh_proj} not loaded");
+    if (h_in.shape().dims.size() != 2 || h_in.shape().dims[0] != n_tokens ||
+        h_in.shape().dims[1] != hc_dim)
+        throw std::runtime_error("qwen4 MTP: h_in must be [n_tokens, hc*n_embd]");
+
+    const float* hnw = static_cast<const float*>(hnorm_w->gpu_tensor.data_ptr());
+    const float* h_data = static_cast<const float*>(h_in.data_ptr());
+
+    // Grouped RMSNorm over the wide residual (per (token, stream) over
+    // n_embd, gamma stream-major) — the same math as the hc_mix stage norm.
+    Tensor h_norm = allocate_scratch({n_tokens, hc_dim});
+    float* hn_ptr = static_cast<float*>(h_norm.data_ptr());
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        for (int64_t s = 0; s < hc; ++s) {
+            const float* ri = h_data + t * hc_dim + s * n_embd;
+            float* ro = hn_ptr + t * hc_dim + s * n_embd;
+            double ss = 0.0;
+            for (int64_t d = 0; d < n_embd; ++d) ss += static_cast<double>(ri[d]) * ri[d];
+            const float rms = 1.0f / std::sqrt(static_cast<float>(ss / n_embd) + eps);
+            for (int64_t d = 0; d < n_embd; ++d) ro[d] = ri[d] * rms * hnw[s * n_embd + d];
+        }
+    }
+
+    // Token embeddings (RAW rows — the reference's get_rows; qwen4's embedding
+    // scale is 1.0, so lookup_token_embeddings is the same source the trunk's
+    // hc_init sees) + enorm.
+    Tensor tok_embd;
+    lookup_token_embeddings(batch.tokens, tok_embd);
+    Tensor e_norm = allocate_scratch({n_tokens, n_embd});
+    const float* eg = static_cast<const float*>(enorm_w->gpu_tensor.data_ptr());
+    backend_->dispatch_rms_norm_with_weights(
+        static_cast<const float*>(tok_embd.data_ptr()), eg,
+        static_cast<float*>(e_norm.data_ptr()), n_tokens, n_embd, eps);
+
+    // Per-stream eh_proj: res_hc[s] = eh_proj @ [e_norm | h_norm_s] (the
+    // reference: concat(e_norm, h_norm) → one mul_mat, shared weight, output
+    // [n_embd, hc, n_tokens]). One GEMM per stream, written straight into the
+    // [hc, n_tokens, n_embd] residual layout.
+    Tensor res_hc = allocate_scratch({static_cast<int64_t>(hc) * n_tokens * n_embd});
+    float* res_ptr = static_cast<float*>(res_hc.data_ptr());
+    Tensor eh_in = allocate_scratch({n_tokens, 2 * n_embd});
+    float* ein_ptr = static_cast<float*>(eh_in.data_ptr());
+    const float* en_ptr = static_cast<const float*>(e_norm.data_ptr());
+    for (int64_t s = 0; s < hc; ++s) {
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            std::memcpy(ein_ptr + t * 2 * n_embd, en_ptr + t * n_embd,
+                        static_cast<size_t>(n_embd) * sizeof(float));
+            std::memcpy(ein_ptr + t * 2 * n_embd + n_embd,
+                        hn_ptr + t * hc_dim + s * n_embd,
+                        static_cast<size_t>(n_embd) * sizeof(float));
+        }
+        backend_->begin_gpu_scope();
+        weight_dispatcher_->dispatch_gemm(prefix + "nextn.eh_proj", ein_ptr,
+            res_ptr + static_cast<size_t>(s) * static_cast<size_t>(n_tokens) * n_embd,
+            n_tokens, 2 * n_embd, n_embd);
+        backend_->end_gpu_scope();
+    }
+    backend_->synchronize();
+
+    // ── The block itself: HC attn → combine → HC ffn (MoE) → combine ─────
+    float* hc_ptr = res_ptr;
+    HcMixResult attn_mix = qwen4_hc_mix(layer_idx, hc_ptr, n_tokens, "attn");
+    Tensor block_out = allocate_scratch({n_tokens, n_embd});
+    qwen4_full_attn(layer_idx, static_cast<const float*>(attn_mix.mixed.data_ptr()),
+                    n_tokens, min_pos, static_cast<float*>(block_out.data_ptr()));
+    qwen4_hc_combine(hc_ptr, static_cast<const float*>(block_out.data_ptr()),
+                     static_cast<const float*>(attn_mix.inject.data_ptr()), n_tokens);
+
+    HcMixResult ffn_mix = qwen4_hc_mix(layer_idx, hc_ptr, n_tokens, "ffn");
+    Tensor moe_out = allocate_scratch({n_tokens, n_embd});
+    execute_ffn_moe(layer_idx, ffn_mix.mixed, moe_out, /*do_residual=*/false);
+    qwen4_hc_combine(hc_ptr, static_cast<const float*>(moe_out.data_ptr()),
+                     static_cast<const float*>(ffn_mix.inject.data_ptr()), n_tokens);
+
+    // ── t_h_nextn → nextn head mix → the shared LM head ──────────────────
+    h_out = qwen4_hc_flatten(hc_ptr, n_tokens);
+    Tensor head_in = qwen4_hc_collapse(hc_ptr, n_tokens,
+                                       prefix + "nextn.hc_head_norm",
+                                       prefix + "nextn.hc_head_down",
+                                       prefix + "nextn.hc_head_up");
+    logits_out = project_lm_head(head_in);
+
+    current_positions_.clear();
+    current_seq_ids_.clear();
+}
+
+Tensor TransformerExecutor::mtp_h_input(const float* rows, int64_t n_rows) {
+    const int64_t hc_dim = static_cast<int64_t>(graph_.qwen4.hc_count) *
+                           graph_.embed.n_embd;
+    if (n_rows <= 0) return allocate_scratch({0, hc_dim});
+    Tensor out = allocate_scratch({n_rows, hc_dim});
+    float* o = static_cast<float*>(out.data_ptr());
+    std::memset(o, 0, static_cast<size_t>(n_rows) * static_cast<size_t>(hc_dim) *
+                      sizeof(float));
+    if (rows)
+        std::memcpy(o, rows, static_cast<size_t>(n_rows) * static_cast<size_t>(hc_dim) *
+                                 sizeof(float));
+    return out;
+}
+
+TransformerExecutor::SpecStateSnapshot TransformerExecutor::snapshot_spec_state() {
+    SpecStateSnapshot s;
+    s.ssm_states = qwen35_states_;
+    s.ssm_conv_tails = qwen35_conv_tails_;
+    s.ple_conv_states = qwen4_ple_conv_state_;
+    return s;
+}
+
+void TransformerExecutor::restore_spec_state(const SpecStateSnapshot& s) {
+    qwen35_states_ = s.ssm_states;
+    qwen35_conv_tails_ = s.ssm_conv_tails;
+    qwen4_ple_conv_state_ = s.ple_conv_states;
+}
+
+void TransformerExecutor::spec_kpool_rollback(int64_t trunk_cells, int64_t mtp_cells) {
+    const int64_t mtp_idx = mtp_layer_idx();
+    for (size_t l = 0; l < qwen4_kpool_.size(); ++l) {
+        if (!qwen4_kpool_[l]) continue;
+        qwen4_kpool_[l]->truncate(static_cast<int64_t>(l) == mtp_idx ? mtp_cells
+                                                                     : trunk_cells);
+    }
+}
+
 // ── Qwen4 (qwen4exp) full layer ─────────────────────────────────────────
 void TransformerExecutor::execute_qwen4_layer(
     int32_t layer_idx,
@@ -27,10 +497,8 @@ void TransformerExecutor::execute_qwen4_layer(
     const int64_t n_embd = graph_.embed.n_embd;
     const int64_t hc = q4.hc_count;
     const int64_t hc_dim = hc * n_embd;
-    const int64_t hc_lr = q4.hc_low_rank;
     const int64_t n_tokens = input.shape().dims[0];
     const float eps = graph_.norm_eps;
-    const float inv_hc = 1.0f / static_cast<float>(hc);
 
     auto sigmoid = [](float x) { return 1.0f / (1.0f + std::expf(-x)); };
     auto silu = [](float x) { return x / (1.0f + std::expf(-x)); };
@@ -80,107 +548,8 @@ void TransformerExecutor::execute_qwen4_layer(
         hc_in = hc_state.data();
     }
 
-    // ── hc_mix helper ───────────────────────────────────────────────────
-    // Grouped RMSNorm → fused down+inject GEMM → SiLU → up → sigmoid gate →
-    // mean over streams. Returns mixed [n_tokens, n_embd] in mix_out and
-    // inject [n_tokens, hc] in inject_out.
-    //
-    // The fused hc_*_down_inject [hc_dim, hc_lr+hc] is GEMM'd as one
-    // [n_tokens, hc_lr+hc] output; we split the result into down (first
-    // hc_lr cols) and inject (last hc cols).
-    struct HcMixResult { Tensor mixed; Tensor inject; };
-    auto hc_mix = [&](const float* hc_data, const std::string& tag) -> HcMixResult {
-        const auto* norm_w = weight_dispatcher_->get_weight(prefix + "hc_" + tag + "_norm");
-        const auto* down_inj_w = weight_dispatcher_->get_weight(prefix + "hc_" + tag + "_down_inject");
-        const auto* up_w = weight_dispatcher_->get_weight(prefix + "hc_" + tag + "_up");
-        if (!norm_w || !down_inj_w || !up_w)
-            throw std::runtime_error("qwen4 hc_mix: hc_" + tag +
-                "_{norm,down_inject,up} not loaded for layer " + std::to_string(layer_idx));
-
-        const float* nw = static_cast<const float*>(norm_w->gpu_tensor.data_ptr());
-
-        // Grouped RMSNorm: per (token, stream) row of n_embd, scale by gamma[s*n_embd+d].
-        Tensor xn = allocate_scratch({n_tokens, hc_dim});
-        float* xn_ptr = static_cast<float*>(xn.data_ptr());
-        for (int64_t t = 0; t < n_tokens; ++t) {
-            for (int64_t s = 0; s < hc; ++s) {
-                const float* ri = hc_data + (s * n_tokens + t) * n_embd;
-                float* ro = xn_ptr + t * hc_dim + s * n_embd;
-                double ss = 0.0;
-                for (int64_t d = 0; d < n_embd; ++d)
-                    ss += static_cast<double>(ri[d]) * ri[d];
-                const float rms = 1.0f / std::sqrt(static_cast<float>(ss / n_embd) + eps);
-                for (int64_t d = 0; d < n_embd; ++d)
-                    ro[d] = ri[d] * rms * nw[s * n_embd + d];
-            }
-        }
-
-        // Fused down+inject GEMM: [n_tokens, hc_dim] @ [hc_dim, hc_lr+hc] →
-        // [n_tokens, hc_lr+hc]. Split: down = first hc_lr, inject = last hc.
-        const int64_t di_dim = hc_lr + hc;  // 260 for the real model
-        Tensor di = allocate_scratch({n_tokens, di_dim});
-        float* di_ptr = static_cast<float*>(di.data_ptr());
-        backend_->begin_gpu_scope();
-        weight_dispatcher_->dispatch_gemm(prefix + "hc_" + tag + "_down_inject",
-                                          xn_ptr, di_ptr, n_tokens, hc_dim, di_dim);
-        backend_->end_gpu_scope();
-        backend_->synchronize();
-
-        // down = di[:, 0:hc_lr], SiLU(down / hc)
-        Tensor lo = allocate_scratch({n_tokens, hc_lr});
-        float* lo_ptr = static_cast<float*>(lo.data_ptr());
-        for (int64_t t = 0; t < n_tokens; ++t) {
-            for (int64_t j = 0; j < hc_lr; ++j) {
-                const float v = di_ptr[t * di_dim + j] * inv_hc;
-                lo_ptr[t * hc_lr + j] = silu(v);
-            }
-        }
-        // inject = di[:, hc_lr:hc_lr+hc]
-        Tensor inj = allocate_scratch({n_tokens, hc});
-        float* inj_ptr = static_cast<float*>(inj.data_ptr());
-        for (int64_t t = 0; t < n_tokens; ++t)
-            for (int64_t j = 0; j < hc; ++j)
-                inj_ptr[t * hc + j] = di_ptr[t * di_dim + hc_lr + j];
-
-        // up GEMM: [n_tokens, hc_lr] @ [hc_lr, hc_dim] → gate [n_tokens, hc_dim]
-        Tensor gate_buf = allocate_scratch({n_tokens, hc_dim});
-        float* gate_ptr = static_cast<float*>(gate_buf.data_ptr());
-        backend_->begin_gpu_scope();
-        weight_dispatcher_->dispatch_gemm(prefix + "hc_" + tag + "_up",
-                                          lo_ptr, gate_ptr, n_tokens, hc_lr, hc_dim);
-        backend_->end_gpu_scope();
-        backend_->synchronize();
-
-        // gated = xn * sigmoid(gate), mean over streams → mixed
-        Tensor mixed = allocate_scratch({n_tokens, n_embd});
-        float* mix_ptr = static_cast<float*>(mixed.data_ptr());
-        for (int64_t t = 0; t < n_tokens; ++t) {
-            for (int64_t d = 0; d < n_embd; ++d) {
-                float acc = 0.0f;
-                for (int64_t s = 0; s < hc; ++s) {
-                    const float xv = xn_ptr[t * hc_dim + s * n_embd + d];
-                    const float g = gate_ptr[t * hc_dim + s * n_embd + d];
-                    acc += xv * sigmoid(g);
-                }
-                mix_ptr[t * n_embd + d] = acc * inv_hc;
-            }
-        }
-        return {std::move(mixed), std::move(inj)};
-    };
-
-    // ── hc_combine helper ───────────────────────────────────────────────
-    // res_hc += block_out * 2*sigmoid(inject/hc), broadcast over streams.
-    auto hc_combine = [&](float* hc_io, const float* block_out, const float* inject) {
-        for (int64_t t = 0; t < n_tokens; ++t) {
-            for (int64_t s = 0; s < hc; ++s) {
-                const float w = 2.0f * sigmoid(inject[t * hc + s] * inv_hc);
-                float* stream = hc_io + (s * n_tokens + t) * n_embd;
-                const float* blk = block_out + t * n_embd;
-                for (int64_t d = 0; d < n_embd; ++d)
-                    stream[d] += blk[d] * w;
-            }
-        }
-    };
+    // hc_mix / hc_combine are the qwen4_hc_mix / qwen4_hc_combine members
+    // (extracted for sharing with execute_mtp — ADR 0012); call sites below.
 
     // ── PLE (per-layer n-gram hash embeddings) ──────────────────────────
     // For layers in q4.ple_layers: gather engram rows via an n-gram hash,
@@ -441,7 +810,7 @@ void TransformerExecutor::execute_qwen4_layer(
     }
 
     // ── Attention / SSM sublayer ────────────────────────────────────────
-    HcMixResult attn_mix = hc_mix(hc_in, "attn");
+    HcMixResult attn_mix = qwen4_hc_mix(layer_idx, hc_in, n_tokens, "attn");
     const float* cur_ptr = static_cast<const float*>(attn_mix.mixed.data_ptr());
     const float* attn_inject = static_cast<const float*>(attn_mix.inject.data_ptr());
 
@@ -638,103 +1007,16 @@ void TransformerExecutor::execute_qwen4_layer(
         backend_->end_gpu_scope();
         backend_->synchronize();
     } else {
-        // Full attention: fused Q+gate, QK norm, MRoPE, output gate, O proj.
-        // QSA layers (attn.qsa_compress > 0): the indexer scores the pooled
-        // blocks and the selection builds the keep mask that replaces dense
-        // causal selection (run_flash_with_cache's mask param). Other full
-        // layers: dense causal as before.
-        Tensor qsa_mask;
-        const float* mask_ptr = nullptr;
-        std::vector<int32_t> qsa_sel;  // decode gather selection (empty for prefill)
-        const int32_t* sel_ptr = nullptr;
-        int64_t n_sel = 0;
-        if (layer.attn.qsa_compress > 0) {
-            qsa_mask = qsa_select(layer_idx, cur_ptr, n_tokens, min_pos,
-                                  n_tokens == 1 ? &qsa_sel : nullptr);
-            mask_ptr = static_cast<const float*>(qsa_mask.data_ptr());
-            sel_ptr = qsa_sel.data();
-            n_sel = static_cast<int64_t>(qsa_sel.size());
-        }
-        const int64_t n_head = layer.attn.n_head;
-        const int64_t n_head_kv = layer.attn.n_head_kv;
-        const int64_t head_dim = layer.attn.head_dim;
-        const int64_t q_dim = n_head * head_dim * 2;  // fused Q+gate
-        const int64_t kv_dim = n_head_kv * head_dim;
-
-        const auto* wq = weight_dispatcher_->get_weight(prefix + "attn_q");
-        const auto* wk = weight_dispatcher_->get_weight(prefix + "attn_k");
-        const auto* wv = weight_dispatcher_->get_weight(prefix + "attn_v");
-        const auto* wo = weight_dispatcher_->get_weight(prefix + "attn_output");
-        if (!wq || !wk || !wv || !wo)
-            throw std::runtime_error("qwen4 full-attn weights not loaded for layer " +
-                std::to_string(layer_idx));
-
-        // Q (fused Q+gate) + K + V projections.
-        Tensor q_buf = allocate_scratch({n_tokens, q_dim});
-        Tensor k_buf = allocate_scratch({n_tokens, kv_dim});
-        Tensor v_buf = allocate_scratch({n_tokens, kv_dim});
-        float* q_ptr = static_cast<float*>(q_buf.data_ptr());
-        float* k_ptr = static_cast<float*>(k_buf.data_ptr());
-        float* v_ptr = static_cast<float*>(v_buf.data_ptr());
-        backend_->begin_gpu_scope();
-        weight_dispatcher_->dispatch_gemm(prefix + "attn_q", cur_ptr, q_ptr, n_tokens, n_embd, q_dim);
-        weight_dispatcher_->dispatch_gemm(prefix + "attn_k", cur_ptr, k_ptr, n_tokens, n_embd, kv_dim);
-        weight_dispatcher_->dispatch_gemm(prefix + "attn_v", cur_ptr, v_ptr, n_tokens, n_embd, kv_dim);
-        backend_->end_gpu_scope();
-        backend_->synchronize();
-
-        // Split Q into Q_actual + gate: per head [Q(head_dim) | gate(head_dim)].
-        Tensor q_actual = allocate_scratch({n_tokens, n_head * head_dim});
-        Tensor q_gate = allocate_scratch({n_tokens, n_head * head_dim});
-        float* qa_ptr = static_cast<float*>(q_actual.data_ptr());
-        float* qg_ptr = static_cast<float*>(q_gate.data_ptr());
-        for (int64_t t = 0; t < n_tokens; ++t) {
-            for (int64_t h = 0; h < n_head; ++h) {
-                for (int64_t d = 0; d < head_dim; ++d) {
-                    qa_ptr[t * n_head * head_dim + h * head_dim + d] =
-                        q_ptr[t * q_dim + h * 2 * head_dim + d];
-                    qg_ptr[t * n_head * head_dim + h * head_dim + d] =
-                        q_ptr[t * q_dim + h * 2 * head_dim + head_dim + d];
-                }
-            }
-        }
-
-        // QK norm (RMS per head).
-        apply_qk_norm(layer_idx, q_actual, k_buf, n_tokens);
-
-        // MRoPE (NeoX pairing over first n_rot dims) — same as qwen35.
-        apply_rope(q_actual, k_buf, current_positions_, n_tokens, layer);
-
-        // Reshape to attention layout [n_tokens, n_heads, head_dim] for flash.
-        // Q is already [n_tokens, n_head*head_dim] = attention layout.
-        // K/V are [n_tokens, n_kv_heads*head_dim] = attention layout.
-        Tensor attn_out_reshaped = allocate_scratch({n_tokens, n_head * head_dim});
-        run_flash_with_cache(layer_idx, n_tokens, n_head, n_head_kv, head_dim,
-                             static_cast<const float*>(q_actual.data_ptr()),
-                             static_cast<const float*>(k_buf.data_ptr()),
-                             static_cast<const float*>(v_buf.data_ptr()),
-                             static_cast<float*>(attn_out_reshaped.data_ptr()),
-                             mask_ptr, sel_ptr, n_sel);
-
-        // Output gate: attn_out * sigmoid(gate) (fused from attn_q).
-        float* ao_ptr2 = static_cast<float*>(attn_out_reshaped.data_ptr());
-        for (int64_t i = 0; i < n_tokens * n_head * head_dim; ++i)
-            ao_ptr2[i] *= sigmoid(qg_ptr[i]);
-
-        // O projection: [n_tokens, n_head*head_dim] → [n_tokens, n_embd].
-        backend_->begin_gpu_scope();
-        weight_dispatcher_->dispatch_gemm(prefix + "attn_output",
-                                          static_cast<const float*>(attn_out_reshaped.data_ptr()),
-                                          block_ptr, n_tokens, n_head * head_dim, n_embd);
-        backend_->end_gpu_scope();
-        backend_->synchronize();
+        // Full attention: fused Q+gate, QK norm, MRoPE, output gate, O proj —
+        // the qwen4_full_attn member (shared with execute_mtp, ADR 0012).
+        qwen4_full_attn(layer_idx, cur_ptr, n_tokens, min_pos, block_ptr);
     }
 
     // hc_combine for the attention/SSM output.
-    hc_combine(hc_state.data(), block_ptr, attn_inject);
+    qwen4_hc_combine(hc_state.data(), block_ptr, attn_inject, n_tokens);
 
     // ── MoE sublayer ────────────────────────────────────────────────────
-    HcMixResult ffn_mix = hc_mix(hc_state.data(), "ffn");
+    HcMixResult ffn_mix = qwen4_hc_mix(layer_idx, hc_state.data(), n_tokens, "ffn");
     const float* ffn_cur = static_cast<const float*>(ffn_mix.mixed.data_ptr());
     const float* ffn_inject = static_cast<const float*>(ffn_mix.inject.data_ptr());
 
@@ -744,8 +1026,8 @@ void TransformerExecutor::execute_qwen4_layer(
     Tensor moe_out = allocate_scratch({n_tokens, n_embd});
     execute_ffn_moe(layer_idx, ffn_mix.mixed, moe_out, /*do_residual=*/false);
 
-    hc_combine(hc_state.data(),
-               static_cast<const float*>(moe_out.data_ptr()), ffn_inject);
+    qwen4_hc_combine(hc_state.data(),
+                     static_cast<const float*>(moe_out.data_ptr()), ffn_inject, n_tokens);
 
     // Write the HC-mixed result (stream 0 mean) to output for the next layer.
     // The final hc_mix (output norm) + LM head is done by the driver.
@@ -791,8 +1073,10 @@ Tensor TransformerExecutor::qsa_select(int32_t layer_idx, const float* cur_ptr,
 
     // Per-layer k-pool state (ADR 0009); a new sequence resets it, like the
     // HC/SSM states.
-    if (qwen4_kpool_.size() < static_cast<size_t>(n_layers()))
-        qwen4_kpool_.resize(static_cast<size_t>(n_layers()));
+    // The MTP block (layer_idx == n_layers()) gets its own kpool slot.
+    const size_t kpool_need = std::max<size_t>(
+        static_cast<size_t>(n_layers()), static_cast<size_t>(layer_idx) + 1);
+    if (qwen4_kpool_.size() < kpool_need) qwen4_kpool_.resize(kpool_need);
     if (!qwen4_kpool_[static_cast<size_t>(layer_idx)])
         qwen4_kpool_[static_cast<size_t>(layer_idx)] = std::make_unique<KpoolCache>(
             static_cast<int32_t>(kpool), static_cast<int32_t>(idx_dim));

@@ -233,6 +233,100 @@ public:
     Tensor decode(const llama_batch& batch);
 
     /**
+     * @brief MTP (nextn) block forward — qwen4 speculative decoding (ADR 0012).
+     *
+     * Runs the blk.<n_layer> MTP block over h_in: the trunk's t_h_nextn rows
+     * [n_tokens, hc*n_embd] (row t = stream-major s*n_embd+d, the layout
+     * mtp_h_rows() hands back), paired with batch.tokens at batch.positions /
+     * batch.seq_ids (single slot — the QSA kpool cell↔position mapping is
+     * single-stream, ADR 0009). Per token:
+     *   hnorm(h) + enorm(tok_embd) → per-stream [e | h_s] → eh_proj → res_hc
+     *   → hc_mix(attn) → full-attn QSA (own KV slot + kpool) → hc_combine
+     *   → hc_mix(ffn) → MoE → hc_combine → t_h_nextn (h_out)
+     *   → nextn hc_head_mix → the SHARED output head → logits.
+     * Sets current_positions_/current_seq_ids_ like decode() (the flash/QSA
+     * path reads them) and clears them on return. h_in row 0 may be zeros
+     * (a sequence's first token pairs with an empty history, the reference's
+     * initial pending_h).
+     *
+     * @param batch Tokens/positions/seq_ids of the MTP forward's rows
+     * @param h_in Trunk t_h_nextn rows [n_tokens, hc*n_embd]
+     * @param logits_out Draft logits [n_tokens, n_vocab]
+     * @param h_out This block's t_h_nextn rows [n_tokens, hc*n_embd]
+     */
+    void execute_mtp(const llama_batch& batch, const Tensor& h_in,
+                     Tensor& logits_out, Tensor& h_out);
+
+    /**
+     * @brief Whether this executor's model carries a qwen4 MTP (nextn) block.
+     * Set by the builder when nextn_predict_layers == 1 and the GGUF has the
+     * blk.<n_layer>.nextn.* tensors (and TEKOM_MTP != 0).
+     */
+    bool mtp_available() const { return graph_.qwen4.mtp; }
+
+    /**
+     * @brief The MTP block's layer index (== trunk layer count; weights live
+     * under blk.<n_layer>.*, KV slot and kpool slot continue the trunk's).
+     */
+    int32_t mtp_layer_idx() const { return static_cast<int32_t>(graph_.layers.size()); }
+
+    /**
+     * @brief The trunk's t_h_nextn rows from the LAST prefill/decode call
+     * [n_tokens, hc*n_embd] (empty when the graph has no MTP block). The
+     * speculative-decode driver reads this after each trunk pass: row i pairs
+     * with the token at row i (the draft/catch-up h input for the NEXT
+     * position is row i+… — see MtpSpecDecoder). Valid until the next trunk
+     * prefill/decode.
+     */
+    const Tensor& mtp_h_rows() const { return mtp_h_rows_; }
+
+    /**
+     * @brief Per-slot pending trunk h (the t_h_nextn row at the slot's last
+     * committed position — the draft loop's h for the next token). Updated by
+     * the prefill catch-up and read/written by the speculative-decode driver.
+     */
+    void set_mtp_h_pending(int32_t slot, const std::vector<float>& h);
+    const std::vector<float>& mtp_h_pending(int32_t slot) const;
+
+    /**
+     * @brief Allocate an execute_mtp h_in buffer [n_rows, hc*n_embd]: copies
+     * `rows` (n_rows*hc_dim floats) and zero-fills anything missing (the
+     * reference pairs a sequence's first token with a zero pending_h).
+     */
+    Tensor mtp_h_input(const float* rows, int64_t n_rows);
+
+    /**
+     * @brief Speculative-decode rollback state (ADR 0012): the executor's
+     * persistent per-position state a multi-row verify pass pollutes for
+     * rejected positions and that cannot be recomputed — the SSM scan states
+     * + conv tails (qwen4 reuses the qwen35 vectors) and the PLE conv
+     * windows. Snapshot before the verify pass; restore on partial
+     * acceptance. The QSA k-pools roll back by TRUNCATION instead (their
+     * per-cell mirror keeps the committed cells exact — spec_kpool_rollback),
+     * and the KV block table via llama_kv_cache_view::rollback_from.
+     * ponytail: the snapshot copies the full state (~60 MB/round for
+     * qwen4-35B's SSM scan states) even on full acceptance; the verify pass
+     * dominates anyway — per-layer lazy snapshots if that ever matters.
+     */
+    struct SpecStateSnapshot {
+        std::vector<std::vector<float>> ssm_states;
+        std::vector<std::vector<float>> ssm_conv_tails;
+        std::vector<std::vector<float>> ple_conv_states;
+    };
+    SpecStateSnapshot snapshot_spec_state();
+    void restore_spec_state(const SpecStateSnapshot& s);
+
+    /**
+     * @brief Truncate the QSA k-pools to the committed cell counts (ADR
+     * 0012): every existing trunk QSA layer's pool to `trunk_cells` (the
+     * verify pass's cells for committed positions are exact and stay; the
+     * rejected positions' go), the MTP block's pool (if built) to
+     * `mtp_cells` (the draft loop's cells carry draft-h values — wrong for
+     * every position; the catch-up re-pushes the committed rows).
+     */
+    void spec_kpool_rollback(int64_t trunk_cells, int64_t mtp_cells);
+
+    /**
      * @brief Compute the embedding tensor for a batch.
      *
      * Token lookup -> image-embedding interleave (batch.image_patches) ->
@@ -525,6 +619,14 @@ private:
     // layer's state and writes its own. Reset on new sequence (min_pos==0).
     std::vector<std::vector<float>> qwen4_hc_;
 
+    // Qwen4 MTP (ADR 0012): the trunk's t_h_nextn rows [n_tokens, hc*n_embd]
+    // from the last prefill/decode (empty when no MTP block), and the
+    // per-slot pending trunk h (the row at the slot's last committed position
+    // — the draft loop's h input for the next token). mtp_h_pending_ is
+    // written by the prefill catch-up and by the speculative-decode driver.
+    Tensor mtp_h_rows_;
+    std::map<int32_t, std::vector<float>> mtp_h_pending_;
+
     // Qwen4 PLE: the current batch's token ids (set by prefill/decode, read by
     // the PLE n-gram hash) + a per-sequence token history indexed by absolute
     // position (the n-gram context reads positions p, p-1, …, p-(ngram-1);
@@ -737,6 +839,56 @@ private:
      * split into down + inject columns.
      */
     void execute_qwen4_layer(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    // ── Qwen4 HC helpers (shared by execute_qwen4_layer, the prefill/decode
+    //    output collapse, and execute_mtp — ADR 0012) ──────────────────────
+
+    /** hc_mix result: the mixed [n_tokens, n_embd] row + the per-stream inject [n_tokens, hc]. */
+    struct HcMixResult { Tensor mixed; Tensor inject; };
+
+    /**
+     * @brief One HC mix: grouped RMSNorm over the [hc, n_tokens, n_embd]
+     *        residual → fused down+inject GEMM → SiLU(/hc) → up GEMM →
+     *        sigmoid gate → mean over streams. Weights: prefix + hc_<tag>_{norm,down_inject,up}.
+     */
+    HcMixResult qwen4_hc_mix(int32_t layer_idx, const float* hc_data,
+                             int64_t n_tokens, const std::string& tag);
+
+    /**
+     * @brief One HC combine: res += block_out * 2·sigmoid(inject/hc),
+     *        broadcast over streams (in-place on hc_io).
+     */
+    void qwen4_hc_combine(float* hc_io, const float* block_out,
+                          const float* inject, int64_t n_tokens);
+
+    /**
+     * @brief The qwen4 full-attention sublayer (fused Q+gate, QK norm,
+     *        MRoPE, QSA mask/gather, output gate, O proj) writing
+     *        [n_tokens, n_embd] into block_ptr. QSA layers (qsa_compress > 0)
+     *        score via qsa_select; layer_idx may be the MTP block's
+     *        (== trunk n_layer) — the extended layer_spec/weight-prefix
+     *        accessors route its spec and blk.<n_layer>.* weights.
+     */
+    void qwen4_full_attn(int32_t layer_idx, const float* cur_ptr,
+                         int64_t n_tokens, int32_t min_pos, float* block_ptr);
+
+    /**
+     * @brief The inject-free HC head mix (grouped RMSNorm → down → SiLU(/hc)
+     *        → up → sigmoid gate → mean over streams → [n_tokens, n_embd]).
+     *        Used by the prefill/decode output collapse (output_hc_*) and the
+     *        MTP head mix (blk.<n>.nextn.hc_head_*) — the reference's
+     *        build_hc_mix with null inject.
+     */
+    Tensor qwen4_hc_collapse(const float* hc_data, int64_t n_tokens,
+                             const std::string& norm_w,
+                             const std::string& down_w,
+                             const std::string& up_w);
+
+    /**
+     * @brief Flatten [hc, n_tokens, n_embd] → [n_tokens, hc*n_embd]
+     *        (row t = s*n_embd + d — the reference's t_h_nextn reshape_2d).
+     */
+    Tensor qwen4_hc_flatten(const float* hc_data, int64_t n_tokens);
 
    /**
     * @brief Inkling-2 (inkling2_loop) looped forward: prelude [loop_start..) →
@@ -962,6 +1114,9 @@ private:
      */
     const LayerSpec& layer_spec(int32_t layer_idx) const {
         const int32_t n = static_cast<int32_t>(graph_.layers.size());
+        // MTP block (qwen4): index n is the nextn layer — the wraparound
+        // (layer_idx % n) would silently alias it onto block 0.
+        if (layer_idx == n && graph_.qwen4.mtp) return graph_.qwen4.mtp_spec;
         return graph_.layers[static_cast<size_t>(layer_idx % n)];
     }
 
@@ -982,6 +1137,8 @@ private:
      */
     std::string layer_weight_prefix(int32_t layer_idx) const {
         const int32_t n = static_cast<int32_t>(graph_.layers.size());
+        if (layer_idx == n && graph_.qwen4.mtp)
+            return "blk." + std::to_string(n) + ".";
         return "blk." + std::to_string(layer_idx % n) + ".";
     }
 

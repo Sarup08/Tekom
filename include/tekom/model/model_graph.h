@@ -287,6 +287,14 @@ struct Qwen4Spec {
     int32_t full_attention_interval = 4;
     int32_t key_length = 0;             // full-attention head_dim
     int32_t value_length = 0;
+    // MTP (multi-token prediction): when nextn_predict_layers == 1 and the GGUF
+    // carries a blk.<n_layer>.nextn.* block, the model has one extra full-attn
+    // QSA layer beyond the trunk. It is driven from the trunk's final wide
+    // residual by the executor's MTP path + the speculative-decode driver
+    // (ADR 0012). mtp_spec mirrors a trunk full-attention layer; its kv_slot
+    // continues the dense numbering.
+    bool mtp = false;
+    LayerSpec mtp_spec;
 };
 
 // Inkling-2 arch-wide knobs (the per-layer attention/FFN knobs live in the
