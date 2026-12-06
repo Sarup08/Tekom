@@ -1,0 +1,17 @@
+# clang-tidy config — scoped to the memory/race hardening goal (ADR-adjacent:
+# scripts/sanitize_check.sh tidy lane). The repo's existing style is NOT the
+# target: readability/modernize/performance families stay off so the lane is
+# quiet on touched legacy code and loud only on defect classes.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-signed-bitwise,
+  -clang-analyzer-optin.*
+# -bugprone-signed-bitwise: the quant kernels (cpu_backend.h, quant_block.h)
+# do mask/sign bitwise math on small signed ints idiomatically — 80 legacy
+# hits would drown the signal on every touched file. Conversions are churn
+# with no safety benefit at these magnitudes.
+WarningsAsErrors: ''

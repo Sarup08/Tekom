@@ -69,7 +69,14 @@ case "$LANE" in
     exit $fail
     ;;
   tidy)
-    if ! command -v clang-tidy >/dev/null 2>&1; then
+    # clang-tidy is a MACHINE-side dev tool, never a project dependency: the
+    # lane skips gracefully when it's absent, and nothing in build/test/run
+    # links or vendors it (tekom's dependency-free rule).
+    CLANG_TIDY=$(command -v clang-tidy || true)
+    if [ -z "$CLANG_TIDY" ] && [ -x /opt/homebrew/opt/llvm/bin/clang-tidy ]; then
+      CLANG_TIDY=/opt/homebrew/opt/llvm/bin/clang-tidy   # brew keg not on PATH
+    fi
+    if [ -z "$CLANG_TIDY" ]; then
       echo "clang-tidy not installed (this Xcode doesn't ship it; brew install llvm provides it) — lane skipped"
       exit 0
     fi
@@ -77,9 +84,10 @@ case "$LANE" in
     files=$(git diff --name-only "$base" HEAD -- '*.cpp' '*.h' '*.hpp' '*.mm' \
             | grep -vE '^(reference|\.venv|build)/' || true)
     if [ -z "$files" ]; then echo "no changed C++ files vs $base"; exit 0; fi
-    echo "clang-tidy on $(echo "$files" | wc -l | tr -d ' ') changed files (base $base):"
+    echo "clang-tidy ($CLANG_TIDY) on $(echo "$files" | wc -l | tr -d ' ') changed files (base $base):"
+    # .clang-tidy at the repo root scopes the checks (bugprone + clang-analyzer only).
     # shellcheck disable=SC2086
-    clang-tidy -p build $files
+    "$CLANG_TIDY" -p build $files
     ;;
   canary)
     T=$(mktemp -d)

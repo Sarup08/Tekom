@@ -77,7 +77,10 @@ TransformerExecutor::TransformerExecutor(
       block_size_(block_size),
       backend_(backend),
       allocator_(std::move(allocator)),
-      tensor_tracker_(allocator),
+      // Members initialize in DECLARATION order: allocator_ precedes
+      // tensor_tracker_, so this must reference the member — the parameter was
+      // already moved-from (null) at this point (clang-analyzer-cplusplus.Move).
+      tensor_tracker_(allocator_),
       weight_dispatcher_(std::make_unique<WeightDispatcher>(backend, allocator_))
 {
     if (!backend_) {
