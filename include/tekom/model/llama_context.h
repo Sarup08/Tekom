@@ -216,9 +216,10 @@ public:
     /**
      * @brief Allocate a new KV cache block from the shared pool.
      *
-     * The pool starts preallocated with one slot's worth of blocks and grows
-     * on demand up to n_slots * ceil(max_tokens/block_size) (D6 continuous
-     * batching); growth is bounded and exhaustion returns -1.
+     * The pool starts EMPTY and grows on demand up to n_slots *
+     * ceil(max_tokens/block_size) (D6 continuous batching); growth is
+     * bounded and exhaustion returns -1. (F4: the ctor used to preallocate
+     * one slot's worth — a zero-fill paid even by short runs.)
      * @return Block index, or -1 if the pool is exhausted
      */
     int32_t alloc_block();
@@ -297,6 +298,9 @@ public:
         return block_table_entry(0, token_idx);
     }
 
+    // Set the block table entry / offset for (slot, token_idx). Throws on
+    // an out-of-range slot or token (F6 — silently no-op'd before); a
+    // block_idx of -1 is the legal "hole" marker (loads report no entry).
     void set_block_table_entry(int32_t slot, int32_t token_idx, int32_t block_idx);
     void set_block_table_entry(int32_t token_idx, int32_t block_idx) {
         set_block_table_entry(0, token_idx, block_idx);

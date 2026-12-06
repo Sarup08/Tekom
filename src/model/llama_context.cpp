@@ -59,12 +59,13 @@ llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
     block_offsets_.assign(static_cast<size_t>(n_slots_),
                           std::vector<int32_t>(static_cast<size_t>(max_tokens), 0));
 
-    // Preallocate ONE slot's worth of blocks — the historical footprint.
-    // Extra slots draw from the shared pool on demand (push_free_block in
-    // alloc_block), bounded by pool_cap_.
-    for (int32_t i = 0; i < total_blocks_; ++i) {
-        push_free_block();
-    }
+    // The pool starts EMPTY and grows on demand (push_free_block in
+    // alloc_block), bounded by pool_cap_ = n_slots_ * total_blocks_. The
+    // ctor used to preallocate one slot's worth — a construction-time
+    // zero-fill of blocks × kv_bytes_per_block × 2 pools (tens of GB at
+    // 1M-ctx geometry) paid even by short runs; vector growth is amortized
+    // and alloc_block already handles the empty free list. (F4, KV-cycle
+    // review 2026-12-06.)
 }
 
 void llama_kv_cache_view::push_free_block() {
@@ -196,19 +197,35 @@ bool llama_kv_cache_view::kv_ptr_in_range(int32_t slot, int32_t token_idx, int32
 }
 
 void llama_kv_cache_view::set_block_table_entry(int32_t slot, int32_t token_idx, int32_t block_idx) {
-    if (slot < 0 || slot >= n_slots_) return;
-    std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
-    if (token_idx >= 0 && token_idx < static_cast<int32_t>(table.size())) {
-        table[static_cast<size_t>(token_idx)] = block_idx;
+    // F6 (2026-12-06): an out-of-range slot/token was a SILENT no-op — a
+    // caller bug surfacing later as corrupt attention reads. Fail loud like
+    // store_key. block_idx itself stays unconstrained: -1 is the legal
+    // "hole" marker (kv_ptr_in_range rejects it on load).
+    if (slot < 0 || slot >= n_slots_) {
+        throw std::runtime_error("set_block_table_entry: slot out of range (slot=" +
+            std::to_string(slot) + ", n_slots=" + std::to_string(n_slots_) + ")");
     }
+    std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    if (token_idx < 0 || token_idx >= static_cast<int32_t>(table.size())) {
+        throw std::runtime_error("set_block_table_entry: token out of range (token=" +
+            std::to_string(token_idx) + ", table_size=" + std::to_string(table.size()) + ")");
+    }
+    table[static_cast<size_t>(token_idx)] = block_idx;
 }
 
 void llama_kv_cache_view::set_block_offset(int32_t slot, int32_t token_idx, int32_t offset) {
-    if (slot < 0 || slot >= n_slots_) return;
-    std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
-    if (token_idx >= 0 && token_idx < static_cast<int32_t>(offsets.size())) {
-        offsets[static_cast<size_t>(token_idx)] = offset;
+    // F6 (2026-12-06): fail loud on an out-of-range slot/token (was a
+    // silent no-op); see set_block_table_entry.
+    if (slot < 0 || slot >= n_slots_) {
+        throw std::runtime_error("set_block_offset: slot out of range (slot=" +
+            std::to_string(slot) + ", n_slots=" + std::to_string(n_slots_) + ")");
     }
+    std::vector<int32_t>& offsets = block_offsets_[static_cast<size_t>(slot)];
+    if (token_idx < 0 || token_idx >= static_cast<int32_t>(offsets.size())) {
+        throw std::runtime_error("set_block_offset: token out of range (token=" +
+            std::to_string(token_idx) + ", table_size=" + std::to_string(offsets.size()) + ")");
+    }
+    offsets[static_cast<size_t>(token_idx)] = offset;
 }
 
 void llama_kv_cache_view::set_cache_type(const std::string& type) {

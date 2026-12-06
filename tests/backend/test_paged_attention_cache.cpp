@@ -112,17 +112,21 @@ TEST(paged_attention_cache_gqa_multi_block) {
     llama_kv_cache_view view(n_layers, n_kv, hd, 64, 16, 1);
     fill_cache_tokens(view, 0, layer, n_kv, hd, ctx);
 
-    // The pool allocates LIFO (last pushed, first out), so consecutive
-    // chunks land in non-sequential blocks — a defrag-like scatter. Lock
-    // that in: a regression to sequential allocation would silently stop
-    // exercising multi-block addressing.
+    // Lazy pool (F4): the first fill allocates ASCENDING (0,1,2,3) — the old
+    // non-sequential scatter was an artifact of the ctor pre-pushing one
+    // slot's worth of blocks (LIFO pop). What the multi-block coverage needs
+    // is that consecutive chunks land in DISTINCT physical blocks, so the
+    // (offset * n_layers + layer) row math is exercised across blocks; pin
+    // that instead (a collapse onto one block would silently stop exercising
+    // multi-block addressing).
     std::vector<int32_t> used;
     for (int32_t t = 0; t < ctx; t += 16) used.push_back(view.block_table_entry(0, t));
-    bool non_sequential = false;
+    REQUIRE(used.size() == 4);  // ctx 50 / block_size 16
+    bool distinct = true;
     for (size_t i = 0; i + 1 < used.size(); ++i) {
-        if (used[i + 1] != used[i] + 1) non_sequential = true;
+        if (used[i + 1] == used[i]) distinct = false;
     }
-    REQUIRE(non_sequential);
+    REQUIRE(distinct);
 
     MetalBackend metal;
     std::vector<float> q(static_cast<size_t>(8) * hd);
@@ -384,5 +388,45 @@ TEST(paged_attention_cache_metal_unavailable) {
 }
 
 #endif
+
+// F4 (2026-12-06): the pool is lazy — construction allocates nothing; the
+// first alloc_block grows it on demand. (The ctor used to zero-fill one
+// slot's worth of blocks — tens of GB at 1M-ctx geometry — even for short
+// runs.)
+TEST(kv_view_lazy_pool_growth) {
+    llama_kv_cache_view view(1, 1, 128, 1 << 20, 16, 1);  // 65536 blocks' worth
+    REQUIRE(view.free_blocks() == 0);
+    int32_t b = view.alloc_block();
+    REQUIRE(b == 0);
+    REQUIRE(view.free_blocks() == 0);
+    view.free_block(b);
+    REQUIRE(view.free_blocks() == 1);
+}
+
+// F6 (2026-12-06): the setters fail loud on an out-of-range slot/token
+// (silent no-ops before); in-range writes — including the -1 hole marker —
+// must NOT throw.
+TEST(kv_view_setters_throw_on_oob) {
+    llama_kv_cache_view view(1, 1, 128, 64, 16, 1);
+    bool threw = false;
+    try { view.set_block_table_entry(5, 0, 0); } catch (const std::exception&) { threw = true; }
+    REQUIRE(threw);
+    threw = false;
+    try { view.set_block_table_entry(0, 64, 0); } catch (const std::exception&) { threw = true; }
+    REQUIRE(threw);
+    threw = false;
+    try { view.set_block_offset(0, -1, 0); } catch (const std::exception&) { threw = true; }
+    REQUIRE(threw);
+    threw = false;
+    try { view.set_block_offset(-1, 0, 0); } catch (const std::exception&) { threw = true; }
+    REQUIRE(threw);
+    int32_t b = view.alloc_block();
+    REQUIRE(b >= 0);
+    view.set_block_table_entry(0, 3, b);
+    view.set_block_table_entry(0, 4, -1);  // the hole marker stays legal
+    view.set_block_offset(0, 3, 0);
+    REQUIRE(view.block_table_entry(0, 3) == b);
+    REQUIRE(view.block_table_entry(0, 4) == -1);
+}
 
 TEST_MAIN()

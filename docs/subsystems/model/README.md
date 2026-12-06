@@ -264,7 +264,7 @@ MiniCPM5: 16×128=2048 ≠ 1536).
   3. **Finish**: completed requests fire their callback with the generated tokens and free their KV slot (`clear_slot`); a failed decode step error-settles the pending requests the same way.
 - The server's inference endpoints submit requests and block on a promise-backed callback — the scheduler thread is the sole `ctx_` consumer (D6).
 - Tracks avg TTFT/ITL; `handle_sigint()` is a stub (prints a message, does nothing).
-- **KV slots** (`llama_kv_cache_view`): per-slot block tables over one shared on-demand physical block pool. The pool preallocates ONE slot's worth (the historical single-stream footprint) and grows to `n_slots × blocks-per-slot` on demand; exhaustion returns -1 and the executor throws (fail-loud). `llama_context(model, ctx_size, n_slots)` sizes it — the server passes `config.parallel`.
+- **KV slots** (`llama_kv_cache_view`): per-slot block tables over one shared on-demand physical block pool. The pool starts EMPTY and grows to `n_slots × blocks-per-slot` on demand (construction allocates nothing — F4); exhaustion returns -1 and the executor throws (fail-loud). The table setters throw on an out-of-range slot/token; `block_idx = -1` is the legal hole marker (F6). The view is unsynchronized by design (F5): single-consumer discipline, one slot dispatched at a time. `llama_context(model, ctx_size, n_slots)` sizes it — the server passes `config.parallel`.
 - Pinned by `model_test_continuous_batching`: two concurrent requests at temp 0 are token-identical to the same two runs serial (Metal + CPU); slots stay isolated across sequential reuse; exhaustion fails loud without killing the loop.
 
 ## Integration
