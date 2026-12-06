@@ -16,6 +16,10 @@
 // — (a) the new dedicated hoisted kernel, (b) a reference that calls dequant_element
 // per element (the old uniform approach) — and checks the float BITS are identical.
 //
+// Codegen sensitivity: the TSan lane excludes this test (sanitize_check.sh) —
+// under TSan instrumentation IQ3_XXS/IQ3_S contract FMA differently than the
+// reference (1-ULP-class drift). The PLAIN build is the bit-identity enforcer.
+//
 // Run: ctest --output-on-failure -R runtime_quant_gemv_kernel
 #include "tekom/test/test_common.h"
 #include "tekom/backend/cpu/cpu_backend.h"
