@@ -85,9 +85,13 @@ If the task is ambiguous after orienting, **ask** rather than guess.
    RAM, or if cumulative **swap activity grows more than 3 GB** since the run
    started. Always start it *before* the run; never launch a model load unwatched.
 10. **Quality gate:** check for regressions, memory leaks, and fatal flaws. When memory
-    is involved, run ASan/Valgrind on the relevant targets (also watched, per step 9);
-    otherwise do a manual RAII / ownership review (unowned raw pointers, missing
-    `free()`/destructors, use-after-free).
+    is involved, run `scripts/sanitize_check.sh <asan|tsan|leaks> [filter]`: the ASan lane
+    (ASan+UBSan) catches use-after-free/OOB/UB, the TSan lane catches data races, and the
+    `leaks` lane runs `leaks --atExit` over the PLAIN-build test binaries — LeakSanitizer is
+    silent on macOS and Valgrind does not support arm64 macOS, so those tools cannot be the
+    gate here. `scripts/sanitize_check.sh canary` self-verifies that each detector actually
+    reports on this machine (a blind gate is worse than none). Otherwise do a manual RAII /
+    ownership review (unowned raw pointers, missing `free()`/destructors, use-after-free).
 11. **Docs:** update `docs/` to match the change — the canonical subsystem READMEs first.
      Verify every documentation claim against the actual source before writing/updating.
      In the same commit, record every architectural decision in `docs/decisions/` —
