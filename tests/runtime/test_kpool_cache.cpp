@@ -109,4 +109,85 @@ TEST(kpool_reset) {
     for (int d = 0; d < kIdxDim; ++d) REQUIRE(mean[static_cast<size_t>(d)] == 1.0f);
 }
 
+// Speculative rollback (ADR 0012): truncate() drops cells ≥ target and
+// rebuilds the in-progress staging from the per-cell mirror — the cache then
+// continues EXACTLY as if the dropped cells were never pushed: the next
+// block completes with the right head position and mean. Positions here are
+// deliberately NOT the cell indices (cell c ↔ position 10·c), which is what
+// the mirrored cell_pos_ exists for.
+TEST(kpool_truncate_repools_from_mirror) {
+    KpoolCache cache(kKpool, kIdxDim);
+    std::vector<float> key(static_cast<size_t>(kIdxDim));
+    std::vector<float> mean(static_cast<size_t>(kIdxDim));
+    std::vector<float> want(static_cast<size_t>(kIdxDim));
+
+    // Push 10 cells: pools 0-1 complete, cells 8-9 staged.
+    for (int c = 0; c < 10; ++c) {
+        for (int d = 0; d < kIdxDim; ++d) key[static_cast<size_t>(d)] = key_val(c, d);
+        int32_t head_pos = -1;
+        const int64_t done = cache.push_raw_key(key.data(), c * 10, mean.data(), &head_pos);
+        if (done >= 0) cache.set_pooled(done, mean.data());
+    }
+    REQUIRE(cache.n_cells() == 10);
+    REQUIRE(cache.n_pooled() == 2);
+
+    // Truncate to 6 cells: pool 1 dropped (unreachable — readers stop at
+    // n_pooled_), cells 4-5 (positions 40, 50) back in staging.
+    cache.truncate(6);
+    REQUIRE(cache.n_cells() == 6);
+    REQUIRE(cache.n_pooled() == 1);
+
+    // Cells 6-7 complete pool 1 again: head = the block's first member's
+    // position (cell 4 → 40), mean = cells 4..7.
+    for (int c = 6; c < 8; ++c) {
+        for (int d = 0; d < kIdxDim; ++d) key[static_cast<size_t>(d)] = key_val(c, d);
+        int32_t head_pos = -1;
+        const int64_t done = cache.push_raw_key(key.data(), c * 10, mean.data(), &head_pos);
+        REQUIRE(done == (c == 7 ? 1 : -1));
+        if (c == 7) {
+            REQUIRE(head_pos == 40);
+            brute_mean(1, want);
+            for (int d = 0; d < kIdxDim; ++d) {
+                const float err = std::fabs(mean[static_cast<size_t>(d)] - want[static_cast<size_t>(d)]);
+                REQUIRE(err < 1e-6f);
+            }
+        }
+    }
+    REQUIRE(cache.n_cells() == 8);
+    REQUIRE(cache.n_pooled() == 2);
+}
+
+// Truncate-to-zero re-arms the first block; extending the pool throws (the
+// driver only ever truncates to a committed prefix).
+TEST(kpool_truncate_bounds) {
+    KpoolCache cache(kKpool, kIdxDim);
+    std::vector<float> key(static_cast<size_t>(kIdxDim), 2.0f);
+    std::vector<float> mean(static_cast<size_t>(kIdxDim), 0.0f);
+    for (int c = 0; c < 5; ++c) {
+        int32_t head_pos = -1;
+        const int64_t done = cache.push_raw_key(key.data(), c, mean.data(), &head_pos);
+        if (done >= 0) cache.set_pooled(done, mean.data());
+    }
+    REQUIRE(cache.n_pooled() == 1);
+
+    cache.truncate(0);
+    REQUIRE(cache.n_cells() == 0);
+    REQUIRE(cache.n_pooled() == 0);
+
+    // The first block completes again at pool 0 after the reset.
+    for (int c = 0; c < kKpool; ++c) {
+        int32_t head_pos = -1;
+        const int64_t done = cache.push_raw_key(key.data(), 100 + c, mean.data(), &head_pos);
+        REQUIRE(done == (c == kKpool - 1 ? 0 : -1));
+    }
+
+    bool threw = false;
+    try {
+        cache.truncate(1000);  // beyond n_cells
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    REQUIRE(threw);
+}
+
 TEST_MAIN();

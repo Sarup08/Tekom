@@ -356,4 +356,69 @@ TEST(kv_block_refcount_semantics) {
     }
 }
 
+// Speculative rollback (ADR 0012): rollback_from(slot, from) holes the
+// entries ≥ `from` and frees the blocks only the holed region referenced; a
+// block shared with a committed position survives, and re-establishing the
+// mapping at a holed position (what run_flash_with_cache does on a retry)
+// self-heals the table.
+TEST(kv_rollback_from) {
+    // 1 slot, block_size 8, max_tokens 32 (table = 32 entries).
+    llama_kv_cache_view kv(1, 1, 64, 32, 8, 1);
+    std::vector<float> row(64, 0.5f);
+    // The executor's store path allocates a block at the block start and
+    // copies the entry down the range (store_key requires the mapping) —
+    // mirror it. Positions 0..19 → blocks covering [0..7], [8..15], [16..23].
+    auto write_pos = [&](int32_t p) {
+        const int32_t first = (p / 8) * 8;
+        if (kv.block_table_entry(0, first) < 0) {
+            const int32_t b = kv.alloc_block();
+            CHECK(b >= 0);
+            kv.set_block_table_entry(0, first, b);
+            kv.set_block_offset(0, first, 0);
+        }
+        if (kv.block_table_entry(0, p) < 0) {
+            kv.set_block_table_entry(0, p, kv.block_table_entry(0, first));
+            kv.set_block_offset(0, p, p % 8);
+        }
+        kv.store_key(0, p, 0, row.data());
+        kv.store_value(0, p, 0, row.data());
+    };
+    for (int p = 0; p < 20; ++p) write_pos(p);
+    CHECK(kv.used_blocks() == 3);
+
+    // Roll back from 10: the [16..19] block is orphaned → freed; [8..15] is
+    // still referenced by the committed positions 8, 9 → survives.
+    kv.rollback_from(0, 10);
+    CHECK(kv.block_table_entry(0, 9) >= 0);
+    CHECK(kv.block_table_entry(0, 10) == -1);
+    CHECK(kv.block_table_entry(0, 19) == -1);
+    CHECK(kv.used_blocks() == 2);
+
+    // Roll back from 8: the [8..15] block is now orphaned → freed.
+    kv.rollback_from(0, 8);
+    CHECK(kv.block_table_entry(0, 8) == -1);
+    CHECK(kv.used_blocks() == 1);
+
+    // Self-heal: re-establish the mapping at the holed positions (the
+    // executor's store path: alloc at the block start, copy the entry down
+    // the range) and store again.
+    const int32_t b = kv.alloc_block();
+    CHECK(b >= 0);
+    for (int p = 8; p < 12; ++p) {
+        kv.set_block_table_entry(0, p, b);
+        kv.set_block_offset(0, p, p % 8);
+        kv.store_key(0, p, 0, row.data());
+    }
+    CHECK(kv.block_table_entry(0, 8) >= 0);
+    CHECK(kv.block_table_entry(0, 11) >= 0);
+    CHECK(kv.used_blocks() == 2);
+
+    // Guards: bad slot / beyond-table / negative from_pos are no-ops (a
+    // negative is a caller bug — NOT a clamp to 0, which would clear the slot).
+    kv.rollback_from(5, 0);
+    kv.rollback_from(0, 1000);
+    kv.rollback_from(0, -3);
+    CHECK(kv.block_table_entry(0, 9) >= 0);  // the committed entry survived
+}
+
 TEST_MAIN()

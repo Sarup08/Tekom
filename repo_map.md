@@ -147,6 +147,7 @@ tekom/
 │       │   ├── transformer_executor.h # transformer forward-pass executor
 │       │   ├── kpool_cache.h          # QSA indexer k-pool state (ADR 0009)
 │       │   ├── qsa_selection.h        # QSA lightning scores + selection mask
+│       │   ├── speculative_decode.h   # MtpSpecDecoder — qwen4 MTP draft→verify rounds (ADR 0012)
 │       │   ├── layer_scheduler.h      # LayerExecutionScheduler base + LayerOp
 │       │   ├── cuda_layer_scheduler.h # CUDA layer scheduler
 │       │   ├── metal_layer_scheduler.h # Metal layer scheduler
@@ -232,6 +233,7 @@ tekom/
 │   │   ├── transformer_executor.cpp   # executor driver (prefill/decode/async, KV cache)
 │   │   ├── kpool_cache.cpp            # QSA indexer k-pool state impl (ADR 0009)
 │   │   ├── qsa_selection.cpp          # QSA lightning scores + selection impl
+│   │   ├── speculative_decode.cpp     # MtpSpecDecoder round driver impl (ADR 0012)
 │   │   └── weight_dispatcher.cpp      # weight dispatcher impl
 │   ├── server/
 │   │   ├── main_server.cpp            # server executable main()

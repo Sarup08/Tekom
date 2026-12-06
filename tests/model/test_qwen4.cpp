@@ -13,10 +13,12 @@
 //   decode step through the masked path.
 // Run: ctest --output-on-failure
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <cstdlib>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <random>
@@ -25,6 +27,7 @@
 
 #include "tekom/core/tensor.h"
 #include "tekom/model/llama_model.h"
+#include "tekom/model/llama_scheduler.h"
 #include "tekom/model/model_graph_builder.h"
 #include "tekom/runtime/transformer_executor.h"
 #include "tekom/core/log.h"
@@ -73,6 +76,11 @@ struct QsaOpts {
     int32_t compress = 0;
     int32_t top_k = 4;
     bool zero_indexer = false;
+    // Add the MTP (nextn) block: blk.<kNL> = full-attn QSA + MoE + the
+    // nextn.* tensors, meta.nextn_predict_layers = 1 (ADR 0012). The trunk
+    // weights are untouched (the blk.<kNL> tensors come after the trunk
+    // loop, so the rng stream for the trunk is identical with and without).
+    bool mtp = false;
 };
 
 std::shared_ptr<llama_model> make_qwen4_model(const QsaOpts& o = QsaOpts{}) {
@@ -108,7 +116,9 @@ std::shared_ptr<llama_model> make_qwen4_model(const QsaOpts& o = QsaOpts{}) {
                            {kPleHeadDim, engram_rows},
                            rnd(static_cast<size_t>(kPleHeadDim) * engram_rows));
 
-    for (int32_t i = 0; i < kNL; ++i) {
+    // Trunk layers 0..kNL-1, plus the MTP block (blk.<kNL>) when o.mtp —
+    // it takes the full-attention branch (i >= 1) like layer 1.
+    for (int32_t i = 0; i < kNL + (o.mtp ? 1 : 0); ++i) {
         const std::string p = "blk." + std::to_string(i) + ".";
         // HC norms (flat [hc_dim]).
         model->set_weight_data(p + "hc_attn_norm", {hc_dim}, rnd(static_cast<size_t>(hc_dim)));
@@ -143,7 +153,7 @@ std::shared_ptr<llama_model> make_qwen4_model(const QsaOpts& o = QsaOpts{}) {
         // hc_ffn_norm and execute_ffn_moe skips its stage norm for qwen4
         // (the fixture used to carry a phantom ffn_norm that masked this).
 
-        if (i == 1) {
+        if (i >= 1) {
             // Full attention: fused Q+gate [kE, 2*kH*kHeadDim], K/V, O, QK norms.
             model->set_weight_data(p + "attn_q", {kE, 2 * kH * kHeadDim},
                                    rnd(static_cast<size_t>(kE) * 2 * kH * kHeadDim));
@@ -201,6 +211,24 @@ std::shared_ptr<llama_model> make_qwen4_model(const QsaOpts& o = QsaOpts{}) {
         }
     }
 
+    if (o.mtp) {
+        // nextn tensors for the MTP block (shapes per upstream qwen4exp.cpp
+        // load_arch_tensors: eh_proj {2*n_embd, n_embd}, enorm/hnorm per-embd
+        // gammas, hc_head_{norm,down,up} mirroring output_hc_*). The hc gammas
+        // are flat hc_dim stream-major like every other hc norm here.
+        const std::string p = "blk." + std::to_string(kNL) + ".";
+        model->set_weight_data(p + "nextn.eh_proj", {2 * kE, kE},
+                               rnd(static_cast<size_t>(2 * kE) * kE));
+        model->set_weight_data(p + "nextn.enorm", {kE}, rnd(static_cast<size_t>(kE)));
+        model->set_weight_data(p + "nextn.hnorm", {hc_dim}, rnd(static_cast<size_t>(hc_dim)));
+        model->set_weight_data(p + "nextn.hc_head_norm", {hc_dim},
+                               rnd(static_cast<size_t>(hc_dim)));
+        model->set_weight_data(p + "nextn.hc_head_down", {hc_dim, kHcLr},
+                               rnd(static_cast<size_t>(hc_dim) * kHcLr));
+        model->set_weight_data(p + "nextn.hc_head_up", {kHcLr, hc_dim},
+                               rnd(static_cast<size_t>(kHcLr) * hc_dim));
+    }
+
     llama_model_meta meta;
     meta.arch_id = llama_arch::QWEN4;
     meta.n_vocab = kV;
@@ -226,7 +254,11 @@ std::shared_ptr<llama_model> make_qwen4_model(const QsaOpts& o = QsaOpts{}) {
     meta.indexer_head_count = kIdxH;
     meta.indexer_key_length = kIdxDim;
     meta.indexer_top_k = o.top_k;
-    meta.compress_ratios = {0, o.compress};
+    meta.compress_ratios = o.mtp ? std::vector<int32_t>{0, o.compress, o.compress}
+                                 : std::vector<int32_t>{0, o.compress};
+    // [2] (the MTP block) carries the model-wide ratio when present — upstream
+    // reads the array with n_layer_all entries and the MTP block is QSA.
+    meta.nextn_predict_layers = o.mtp ? 1 : 0;
     meta.expert_count = kExperts;
     meta.expert_used_count = kTopK;
     meta.expert_ff = kNffExp;
@@ -458,6 +490,191 @@ TEST(qwen4_qsa_decode_gather_equals_masked) {
     const float d4 = row_diff(gathered.logits, dense.logits, 4);
     std::cout << "  gather-vs-dense row 4 (pruning must show): " << d4 << std::endl;
     REQUIRE(d4 > 1e-5f);
+}
+
+// ── MTP (nextn) speculative decoding (ADR 0012) ───────────────────────────
+// Builder: the MTP block's spec (full-attn QSA, the next dense kv_slot, MoE
+// ffn) + execute_mtp's forward (prefill's auto catch-up populates mtp_h_rows_
+// and the slot's pending h; a single-token MTP step yields finite non-zero
+// draft logits and a finite t_h_nextn).
+TEST(qwen4_mtp_builder_and_forward) {
+    QsaOpts o;
+    o.compress = 4;
+    o.mtp = true;
+    auto model = make_qwen4_model(o);
+    ModelGraph graph = build_model_graph(*model);
+
+    CHECK(graph.qwen4.mtp == true);
+    CHECK(graph.qwen4.mtp_spec.attn.kind == AttentionSpec::Kind::Softmax);
+    CHECK(graph.qwen4.mtp_spec.attn.fused_q_gate == true);
+    // Trunk: layer 0 SSM (no slot), layer 1 full (slot 0) → MTP takes slot 1.
+    CHECK(graph.qwen4.mtp_spec.attn.kv_slot == 1);
+    CHECK(graph.qwen4.mtp_spec.attn.qsa_compress == o.compress);
+    CHECK(graph.qwen4.mtp_spec.ffn.kind == FFNSpec::Kind::MoE);
+    CHECK(graph.qwen4.mtp_spec.ffn.route_softmax == true);
+
+    CpuBackend backend;
+    auto allocator = std::make_shared<CpuMemoryAllocator>();
+    TransformerExecutor executor(graph, 64, 16, &backend, allocator);
+    executor.load_weights(*model);
+    executor.init_kv_cache(64);
+    CHECK(executor.mtp_available() == true);
+    CHECK(executor.mtp_layer_idx() == kNL);
+
+    llama_batch batch = llama_batch::init(3, 1);
+    batch.add_token(1, 0, 0, true);
+    batch.add_token(2, 1, 0, true);
+    batch.add_token(3, 2, 0, true);
+    Tensor logits = executor.prefill(batch);  // the auto MTP catch-up runs inside
+    CHECK(logits.shape().dims[0] == 3);
+
+    // The trunk's t_h_nextn rows [3, hc*kE] + the slot-0 pending h (last row).
+    const Tensor& hrows = executor.mtp_h_rows();
+    REQUIRE(hrows.shape().dims.size() == 2);
+    CHECK(hrows.shape().dims[0] == 3);
+    CHECK(hrows.shape().dims[1] == kHc * kE);
+    CHECK(executor.mtp_h_pending(0).size() == static_cast<size_t>(kHc * kE));
+
+    // A draft-style single-token MTP step: token 4 @ pos 3, h = pending.
+    llama_batch db = llama_batch::init(1, 1);
+    db.add_token(4, 3, 0, true);
+    Tensor mtp_logits, h_out;
+    executor.execute_mtp(db, executor.mtp_h_input(executor.mtp_h_pending(0).data(), 1),
+                         mtp_logits, h_out);
+    REQUIRE(mtp_logits.shape().dims.size() == 2);
+    CHECK(mtp_logits.shape().dims[0] == 1);
+    CHECK(mtp_logits.shape().dims[1] == kV);
+    CHECK(h_out.shape().dims.size() == 2);
+    CHECK(h_out.shape().dims[1] == kHc * kE);
+    const float* mp = static_cast<const float*>(mtp_logits.data_ptr());
+    const float* hp = static_cast<const float*>(h_out.data_ptr());
+    bool finite = true, nonzero = false;
+    for (int64_t i = 0; i < kV; ++i) {
+        if (!std::isfinite(mp[i])) finite = false;
+        if (mp[i] != 0.0f) nonzero = true;
+    }
+    for (int64_t i = 0; i < kHc * kE; ++i)
+        if (!std::isfinite(hp[i])) finite = false;
+    CHECK(finite == true);
+    CHECK(nonzero == true);
+    executor.unload_weights();
+}
+
+// The output-invariance bar: speculative decoding must not change what the
+// model says. Greedy (temp ≤ 0), MTP-on vs the MTP-off twin (identical trunk
+// weights — the fixture appends blk.<kNL> after the trunk loop): token-for-
+// token identical over a full complete() run. With random weights the drafts
+// rarely match the trunk, so most rounds exercise partial acceptance + the
+// full rollback path (kpool truncate, KV hole+free, SSM/PLE restore).
+TEST(qwen4_mtp_complete_invariance) {
+    QsaOpts o;
+    o.compress = 4;
+    QsaOpts o_mtp = o;
+    o_mtp.mtp = true;
+    auto model_off = make_qwen4_model(o);
+    auto model_on = make_qwen4_model(o_mtp);
+
+    llama_sampling_params params;
+    params.temperature = 0.0f;  // greedy — the invariance is exact
+    params.seed = 42;
+
+    const std::vector<uint32_t> prompt = {1, 2, 3, 4, 5};
+    std::vector<uint32_t> tok_off, tok_on;
+    {
+        llama_context ctx_off(model_off, 64, 1);
+        tok_off = ctx_off.complete(prompt, 8, params);
+    }
+    {
+        llama_context ctx_on(model_on, 64, 1);
+        tok_on = ctx_on.complete(prompt, 8, params);
+    }
+    std::cout << "  MTP-off: ";
+    for (auto t : tok_off) std::cout << t << " ";
+    std::cout << "\n  MTP-on:  ";
+    for (auto t : tok_on) std::cout << t << " ";
+    std::cout << std::endl;
+    REQUIRE(!tok_off.empty());
+    REQUIRE(tok_off.size() == tok_on.size());
+    bool same = true;
+    for (size_t i = 0; i < tok_off.size(); ++i)
+        if (tok_off[i] != tok_on[i]) same = false;
+    CHECK(same == true);
+}
+
+// Stochastic MTP (rejection acceptance): the run completes within budget
+// with in-vocab tokens. The preserved property is the DISTRIBUTION, not the
+// trajectory (the draws differ by design) — the real-model oracle check pins
+// the greedy path token-for-token.
+TEST(qwen4_mtp_stochastic_smoke) {
+    QsaOpts o;
+    o.compress = 4;
+    o.mtp = true;
+    auto model = make_qwen4_model(o);
+    llama_sampling_params params;
+    params.temperature = 0.7f;
+    params.seed = 7;
+    llama_context ctx(model, 64, 1);
+    const std::vector<uint32_t> toks = ctx.complete({1, 2, 3, 4}, 6, params);
+    CHECK(!toks.empty());
+    CHECK(toks.size() <= 6);
+    for (auto t : toks) CHECK(t < static_cast<uint32_t>(kV));
+}
+
+// The scheduler's MTP branch (ADR 0012): a single pending request's step
+// becomes a draft→verify round (admission prefill catch-up + rounds + carry).
+// The same model + greedy params through llama_scheduler must equal the
+// direct complete() run token-for-token. Two model instances (the dispatcher
+// releases host bytes after upload — a shared model could not re-load).
+TEST(qwen4_mtp_scheduler_round) {
+    QsaOpts o;
+    o.compress = 4;
+    o.mtp = true;
+    llama_sampling_params params;
+    params.temperature = 0.0f;  // greedy
+    params.seed = 42;
+    const std::vector<uint32_t> prompt = {1, 2, 3, 4, 5};
+
+    std::vector<uint32_t> tok_direct;
+    {
+        llama_context ctx(make_qwen4_model(o), 64, 1);
+        tok_direct = ctx.complete(prompt, 8, params);
+    }
+
+    std::vector<uint32_t> tok_sched;
+    {
+        auto ctx = std::make_shared<llama_context>(make_qwen4_model(o), 64, 1);
+        auto fut = std::make_shared<std::promise<std::vector<uint32_t>>>();
+        auto f = fut->get_future();
+        llama_scheduler sched(ctx, 1);
+        llama_request r;
+        r.type = request_type::COMPLETE;
+        r.prompt_tokens = prompt;
+        r.sampling = params;
+        r.n_predict = 8;
+        r.callback = [fut](const std::vector<uint32_t>& t) {
+            try { fut->set_value(t); } catch (const std::future_error&) {}
+        };
+        r.error_callback = [fut](const std::string& e) {
+            try { fut->set_exception(std::make_exception_ptr(std::runtime_error(e))); }
+            catch (const std::future_error&) {}
+        };
+        sched.start();
+        CHECK(sched.submit(r));
+        REQUIRE(f.wait_for(std::chrono::seconds(60)) == std::future_status::ready);
+        tok_sched = f.get();
+        sched.stop();
+    }
+    std::cout << "  complete():  ";
+    for (auto t : tok_direct) std::cout << t << " ";
+    std::cout << "\n  scheduler:   ";
+    for (auto t : tok_sched) std::cout << t << " ";
+    std::cout << std::endl;
+    REQUIRE(!tok_direct.empty());
+    REQUIRE(tok_direct.size() == tok_sched.size());
+    bool same = true;
+    for (size_t i = 0; i < tok_direct.size(); ++i)
+        if (tok_direct[i] != tok_sched[i]) same = false;
+    CHECK(same == true);
 }
 
 TEST_MAIN();

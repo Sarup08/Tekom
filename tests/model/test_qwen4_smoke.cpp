@@ -239,6 +239,13 @@ BackendRun run_backend(IBackend* backend, IMemoryAllocator* backend_alloc,
             kv_head_kv = std::max(kv_head_kv, l.attn.n_head_kv);
         }
     }
+    // The MTP block (ADR 0012) carries its own KV slot beyond the trunk's —
+    // its attention stores into slot kv_slot(n) like any full-attn layer.
+    if (graph.qwen4.mtp) {
+        kv_layers = std::max(kv_layers, graph.qwen4.mtp_spec.attn.kv_slot + 1);
+        kv_head_dim = std::max(kv_head_dim, graph.qwen4.mtp_spec.attn.head_dim);
+        kv_head_kv = std::max(kv_head_kv, graph.qwen4.mtp_spec.attn.n_head_kv);
+    }
     auto kv = std::make_unique<llama_kv_cache_view>(
         kv_layers, kv_head_kv, kv_head_dim, kCtxSize, 16, 1);
     kv->set_cache_type(model->kv_cache_type());

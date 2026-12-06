@@ -16,7 +16,8 @@ active `IBackend` (CUDA, Metal, or the CPU fallback). It is what
 | `include/tekom/runtime/metal_layer_scheduler.h` + `src/runtime/metal_layer_scheduler.mm` | `MetalLayerScheduler` (synchronous in-order runner on the backend's queue). |
 | `src/runtime/metal_layer_scheduler_factory.mm` | Metal scheduler construction. |
 | `include/tekom/runtime/weight_dispatcher.h` + `src/runtime/weight_dispatcher.cpp` | `WeightDispatcher` — quantization-aware weight management. |
-| `include/tekom/runtime/kpool_cache.h` + `src/runtime/kpool_cache.cpp` | `KpoolCache` — per-layer QSA indexer pool state (pooled keys + in-progress block staging; ADR 0009). |
+| `include/tekom/runtime/kpool_cache.h` + `src/runtime/kpool_cache.cpp` | `KpoolCache` — per-layer QSA indexer pool state (pooled keys + in-progress block staging + a per-cell raw-key mirror for speculative rollback; ADR 0009, ADR 0012). |
+| `include/tekom/runtime/speculative_decode.h` + `src/runtime/speculative_decode.cpp` | `MtpSpecDecoder` — the qwen4 MTP draft→verify→accept→catch-up round driver (ADR 0012). |
 | `include/tekom/runtime/qsa_selection.h` + `src/runtime/qsa_selection.cpp` | QSA lightning-indexer scores + top-k/tail selection — the keep mask (prefill) and kept-cell indices (decode gather); ONE shared copy of the selection math (executor-free, unit-tested). |
 
 ## Build
@@ -461,6 +462,40 @@ shared experts use the plain 2D `dispatch_gemm`.
   `block_table`/`block_offset` map positions to physical blocks; `reset_kv_cache`
   clears+frees an owned view, or merely detaches an attached one.
 
+### 7. MTP speculative decoding — `MtpSpecDecoder` (qwen4, ADR 0012)
+
+A qwen4 model whose GGUF carries the nextn block (`nextn_predict_layers=1`,
+`blk.<n>.nextn.*` tensors) gets draft→verify decoding. The builder marks
+`graph.qwen4.mtp` and fills `mtp_spec` (the block is always full-attn QSA +
+MoE; its `kv_slot` continues the trunk's dense numbering);
+`TEKOM_MTP=0` is the kill switch.
+
+- **`TransformerExecutor::execute_mtp(batch, h_in, logits_out, h_out)`** runs
+  the MTP block over the trunk's `t_h_nextn` rows (`h_in` [n, hc·n_embd]):
+  grouped-RMS `hnorm(h)` + `enorm(tok_embd)` → per-stream `[e | h_s]` through
+  the shared `eh_proj` → the block's own HC attention (KV slot n, k-pool slot
+  n) + MoE → flat `t_h_nextn` (`h_out`) → `nextn.hc_head_*` head mix → the
+  shared LM head. The HC mix/combine/full-attn/collapse math is shared with
+  the trunk layer (extracted members — one implementation).
+- **Trunk side:** prefill/decode capture `mtp_h_rows()` (the trunk's
+  t_h_nextn rows); `prefill()` auto-runs the MTP catch-up (single-slot guard),
+  and single-token `decode()` catch-ups itself, so the MTP block's KV/k-pool
+  track every committed position.
+- **The round** (`MtpSpecDecoder::run_round`, one slot): K recursive draft
+  steps → ONE trunk verify decode of [t0, d_0..d_{K-1}] → acceptance (temp ≤ 0:
+  sample-and-match; temp > 0: rejection min(1, p/q) + residual max(0, p−q),
+  draft sampler = the target chain minus grammar/penalties) → k-pool truncate
+  + catch-up on the committed rows → on partial acceptance, restore the
+  pre-verify trunk state snapshot (`snapshot_spec_state`/`restore_spec_state`:
+  SSM scan states + conv tails + PLE conv windows) and hole the rejected KV
+  positions (`llama_kv_cache_view::rollback_from`: frees blocks only they
+  referenced). The corrected/bonus token is carried into the next round
+  (`carry_in`) — never re-sampled.
+- **Drivers:** `llama_context::complete()` and `llama_scheduler::step()` run
+  rounds when the graph has the MTP block; the scheduler only when exactly
+  one request is pending (the k-pool's single-stream ceiling — multi-active
+  qwen4 batched decode threw before this too, ADR 0009).
+
 ## How a computation flows
 
 ```
@@ -505,6 +540,15 @@ project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0
   MoE-GEMM-dominated anyway. The gather path falls back to masked-dense
   whenever its conditions don't hold (multi-slot, window/sinks, non-dense row
   lists).
+- **MTP speculative decoding is single-active-request and qwen4-only
+  (2026-12-06, ADR 0012).** The scheduler runs draft→verify rounds only when
+  exactly one request is pending — the QSA k-pool's cell↔position mapping is
+  single-stream (ADR 0009), and multi-slot qwen4 batched decode threw before
+  MTP anyway. The per-round trunk-state snapshot copies the SSM scan states
+  (~60 MB for qwen4-35B) even on full acceptance. Real-model verification
+  (smoke pin + the upstream `--spec-type draft-mtp` oracle) is deferred — the
+  workstation is memory-blocked; the synthetic greedy output-invariance test
+  (MTP-on == MTP-off token-for-token) is the current bar.
 - **Flash-attention kernels were pinned only by the contract, not by tests.** No test
   called `dispatch_flash_attention` directly, so a kernel that violates the token-major
   layout (step 5 of `execute_attention`) compiles clean and passes the suite while
