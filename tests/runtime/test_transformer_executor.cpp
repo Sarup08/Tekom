@@ -225,7 +225,8 @@ TEST(test_weight_loading) {
     batch.add_token(30, 2, 0, true);
 
     Tensor logits = executor.prefill(batch);
-    CHECK(logits.shape().size() == 3 * syn_config.n_vocab);
+    // Logits are compacted to the flagged rows — one token of the batch is.
+    CHECK(logits.shape().size() == 1 * syn_config.n_vocab);
 
     auto* logits_ptr = static_cast<float*>(logits.data_ptr());
     int64_t n_logits = logits.shape().size();
@@ -531,7 +532,8 @@ TEST(test_cpu_gpu_comparison) {
         cpu_executor.init_kv_cache(config.ctx_size);
 
         cpu_prefill = cpu_executor.prefill(prefill_batch);
-        CHECK(cpu_prefill.shape().size() == 3 * config.n_vocab);
+        // Compacted to the flagged rows — one token of the batch is.
+        CHECK(cpu_prefill.shape().size() == 1 * config.n_vocab);
         CHECK(arrays_nonzero(static_cast<float*>(cpu_prefill.data_ptr()), cpu_prefill.shape().size()));
         CHECK(arrays_finite(static_cast<float*>(cpu_prefill.data_ptr()), cpu_prefill.shape().size()));
 

@@ -231,9 +231,45 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     if (graph_.final_norm.kind != NormKind::None && !graph_.qwen4.active) {
         normed_states = apply_final_rms_norm(hidden_states);
     }
+
+    // LM head over the FLAGGED rows only — the batch.logits contract (the
+    // upstream semantics; the batch carries the flag per token). Projecting
+    // every position made the head O(T·n_vocab): at T=4576 that is a 4.5 GB
+    // logits buffer plus the ~130 MB output weight re-streamed per row by the
+    // ikj matmul — hours of runtime and the memory pressure that degraded the
+    // whole prefill. Generation consumes the last flagged row; chunked prefill
+    // and the scheduler flag exactly one token per chunk.
+    int32_t n_flagged = batch.n_tokens;  // legacy batches without flags: all
+    if (static_cast<int32_t>(batch.logits.size()) == batch.n_tokens) {
+        n_flagged = 0;
+        for (int32_t t = 0; t < batch.n_tokens; ++t) {
+            if (batch.logits[static_cast<size_t>(t)]) ++n_flagged;
+        }
+    }
+    if (n_flagged == 0) {
+        LOG_DEBUG("Prefill complete. No logits requested.");
+        return allocate_scratch({0, graph_.embed.n_vocab});  // empty; head skipped
+    }
+    if (n_flagged < batch.n_tokens) {
+        // Compact the flagged rows so the head GEMM sees M = n_flagged.
+        const int64_t n_embd = normed_states.shape().dims[1];
+        Tensor sel = allocate_scratch({static_cast<int64_t>(n_flagged), n_embd});
+        float* sel_ptr = static_cast<float*>(sel.data_ptr());
+        const float* hs = static_cast<const float*>(normed_states.data_ptr());
+        int64_t r = 0;
+        for (int32_t t = 0; t < batch.n_tokens; ++t) {
+            if (batch.logits[static_cast<size_t>(t)]) {
+                std::memcpy(sel_ptr + r * n_embd,
+                            hs + static_cast<int64_t>(t) * n_embd,
+                            static_cast<size_t>(n_embd) * sizeof(float));
+                ++r;
+            }
+        }
+        normed_states = std::move(sel);
+    }
     Tensor logits = project_lm_head(normed_states);
 
-    LOG_DEBUG("Prefill complete. Logits: [%d, %d]", batch.n_tokens, graph_.embed.n_vocab);
+    LOG_DEBUG("Prefill complete. Logits: [%d, %d]", n_flagged, graph_.embed.n_vocab);
     return logits;
 }
 

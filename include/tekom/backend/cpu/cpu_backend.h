@@ -5,6 +5,7 @@
 #include "tekom/backend/backend.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/core/quant_block.h"
+#include "tekom/core/quant_tables.h"
 
 namespace tekom {
 
@@ -85,7 +86,12 @@ public:
                             int64_t M, int64_t K, int64_t N) override {
         const size_t k_sz = static_cast<size_t>(K);
         const size_t n_sz = static_cast<size_t>(N);
-        std::vector<float> b_kn(k_sz * n_sz);
+        // Reused across calls: a fresh vector mallocs + first-touches K*N*4
+        // bytes PER GEMM (8.4 MB × ~20k expert calls per prefill; 100 MB per
+        // projection) — pure allocation/page-fault churn. thread_local so the
+        // async executor's worker threads never share it.
+        thread_local std::vector<float> b_kn;
+        b_kn.resize(k_sz * n_sz);
         for (size_t k = 0; k < k_sz; ++k) {
             for (size_t n = 0; n < n_sz; ++n) {
                 b_kn[k * n_sz + n] = B_nk[n * k_sz + k];
@@ -414,6 +420,51 @@ public:
         }
     }
 
+    // BF16: qk=1, 2-byte elements. Inline the <<16 conversion — the
+    // out-of-line dequant_element switch costs more than the decode itself.
+    static void gemv_bf16(const uint8_t* A, const float* x, float* y,
+                          int64_t n_rows, int64_t n_cols) {
+        for (int64_t r = 0; r < n_rows; ++r) {
+            const uint8_t* row = A + static_cast<size_t>(r) * n_cols * 2;
+            float sum = 0.0f;
+            for (int64_t c = 0; c < n_cols; ++c) {
+                uint16_t h;
+                std::memcpy(&h, row + static_cast<size_t>(c) * 2, 2);
+                sum += bf16_to_float(h) * x[c];
+            }
+            y[r] = sum;
+        }
+    }
+
+    // IQ4_NL: {f16 d; u8 qs[16]} 18B/32 — hoist the f16 scale decode once
+    // per block (the generic per-element path re-decodes it 32×). The nibble
+    // → codebook math mirrors dequant_element exactly: d * (float)table[idx],
+    // accumulated in ascending column order (bit-identical to the fallback).
+    static void gemv_iq4_nl_hoisted(const uint8_t* A, const float* x, float* y,
+                                    int64_t n_rows, int64_t n_cols) {
+        constexpr int qk = 32, bb = 18;
+        for (int64_t r = 0; r < n_rows; ++r) {
+            const int64_t blocks = (n_cols + qk - 1) / qk;
+            const uint8_t* row = A + static_cast<size_t>(r) * blocks * bb;
+            float sum = 0.0f;
+            for (int64_t b = 0; b < blocks; ++b) {
+                const uint8_t* blk = row + static_cast<size_t>(b) * bb;
+                uint16_t d16;
+                std::memcpy(&d16, blk, 2);
+                const float d = f16_to_float(d16);
+                for (int64_t i = 0; i < qk && b * qk + i < n_cols; ++i) {
+                    const int j = (i < 16) ? static_cast<int>(i)
+                                           : static_cast<int>(i) - 16;
+                    const uint8_t q = blk[2 + j];
+                    const int idx = (i < 16) ? (q & 0xF) : (q >> 4);
+                    const float w = d * static_cast<float>(kvalues_iq4nl[idx]);
+                    sum += w * x[b * qk + i];
+                }
+            }
+            y[r] = sum;
+        }
+    }
+
     // ── Phase 6.20: Generic Quantized GEMV (CPU, real reference layouts) ────
     void dispatch_gemv(QuantType quant, const uint8_t* A,
                        const float* x, float* y,
@@ -450,6 +501,12 @@ public:
                 break;
             case QuantType::Q5_1:
                 gemv_q5_1_hoisted(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::BF16:
+                gemv_bf16(A, x, y, n_rows, n_cols);
+                break;
+            case QuantType::IQ4_NL:
+                gemv_iq4_nl_hoisted(A, x, y, n_rows, n_cols);
                 break;
 
             default: {

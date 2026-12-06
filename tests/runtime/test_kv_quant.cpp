@@ -241,12 +241,14 @@ static Tensor run_prefill_only(const std::string& cache_type, bool with_cache) {
     prefill_batch.add_token(10, 0, 0, false);
     prefill_batch.add_token(20, 1, 0, false);
     prefill_batch.add_token(30, 2, 0, false);
-    prefill_batch.add_token(40, 3, 0, false);
+    // Flag the last token: prefill logits are compacted to flagged rows.
+    prefill_batch.add_token(40, 3, 0, true);
     return executor.prefill(prefill_batch);
 }
 
 TEST(turbo_prefill_uses_cache_type) {
-    const int n = 4 /*tokens*/ * 1000 /*vocab*/;
+    // Prefill logits are compacted to the flagged rows — only the last token.
+    const int n = 1 /*flagged token*/ * 1000 /*vocab*/;
     Tensor ref = run_prefill_only("f32", /*with_cache=*/false);
     Tensor f32 = run_prefill_only("f32", /*with_cache=*/true);
     auto* ref_ptr = static_cast<const float*>(ref.data_ptr());

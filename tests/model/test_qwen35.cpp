@@ -599,7 +599,9 @@ std::vector<float> executor_forward(const std::shared_ptr<llama_model>& model,
 
     llama_batch b = llama_batch::init(T, 1);
     for (int32_t i = 0; i < T; ++i)
-        b.add_token(toks[static_cast<size_t>(i)], i, 0, i + 1 == T);
+        // All tokens flagged: the in-test reference compares all T position
+        // rows, and prefill logits are compacted to flagged rows.
+        b.add_token(toks[static_cast<size_t>(i)], i, 0, true);
     Tensor logits = executor.prefill(b);
     const int32_t n_vocab = model->n_vocab();
     const int64_t nv = static_cast<int64_t>(n_vocab);

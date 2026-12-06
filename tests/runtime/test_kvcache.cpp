@@ -270,9 +270,10 @@ TEST(batch_behavior) {
     executor.load_weights(*model);
     executor.init_kv_cache(config.ctx_size);
 
-    // Test batch=2 prefill
+    // Test batch=2 prefill. Both tokens flagged: prefill logits are compacted
+    // to flagged rows, and this test compares the two position rows.
     llama_batch batch2 = llama_batch::init(2, 1);
-    batch2.add_token(10, 0, 0, false);
+    batch2.add_token(10, 0, 0, true);
     batch2.add_token(20, 1, 0, true);
 
     try {

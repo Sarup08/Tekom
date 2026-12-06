@@ -3,6 +3,7 @@
 #include <iostream>
 #include <algorithm>
 #include <cstring>
+#include <thread>
 
 namespace tekom {
 
@@ -21,19 +22,44 @@ static void dequant_into(const uint8_t* raw, float* out,
                                  std::to_string(static_cast<int>(quant)));
     }
     QuantLayout L = quant_layout(qt);
-    int64_t n_blocks = (K + L.qk - 1) / L.qk;
-    for (int64_t r = 0; r < N; ++r) {
-        const uint8_t* row = raw + static_cast<size_t>(r) * n_blocks * L.block_bytes;
-        float* orow = out + static_cast<size_t>(r) * K;
-        for (int64_t b = 0; b < n_blocks; ++b) {
-            const uint8_t* blk = row + static_cast<size_t>(b) * L.block_bytes;
-            int64_t start = b * L.qk;
-            int64_t end = std::min(start + L.qk, K);
-            for (int64_t i = start; i < end; ++i) {
-                orow[i] = dequant_element(qt, blk, static_cast<int>(i - start));
+    const int64_t n_blocks = (K + L.qk - 1) / L.qk;
+
+    // Rows are independent — split large slices across threads. The per-element
+    // decode dominates prefill (sampled ~80% of a T=64 prefill); the split is
+    // bit-identical (no reduction crosses rows, each element's math unchanged).
+    const auto dequant_rows = [&](int64_t r0, int64_t r1) {
+        for (int64_t r = r0; r < r1; ++r) {
+            const uint8_t* row = raw + static_cast<size_t>(r) * n_blocks * L.block_bytes;
+            float* orow = out + static_cast<size_t>(r) * K;
+            for (int64_t b = 0; b < n_blocks; ++b) {
+                const uint8_t* blk = row + static_cast<size_t>(b) * L.block_bytes;
+                const int64_t start = b * L.qk;
+                const int64_t end = std::min(start + L.qk, K);
+                for (int64_t i = start; i < end; ++i) {
+                    orow[i] = dequant_element(qt, blk, static_cast<int>(i - start));
+                }
             }
         }
+    };
+    const unsigned hw = std::thread::hardware_concurrency();
+    const int64_t nt = (N * K >= 262144 && N >= 2 && hw > 1)
+                           ? std::min<int64_t>(static_cast<int64_t>(hw), std::min<int64_t>(N, 8))
+                           : 1;
+    if (nt <= 1) {
+        dequant_rows(0, N);
+        return;
     }
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<size_t>(nt - 1));
+    const int64_t chunk = (N + nt - 1) / nt;
+    for (int64_t t = 1; t < nt; ++t) {
+        const int64_t r0 = t * chunk;
+        const int64_t r1 = std::min(r0 + chunk, N);
+        if (r0 >= r1) break;
+        threads.emplace_back([&, r0, r1]() { dequant_rows(r0, r1); });
+    }
+    dequant_rows(0, std::min(chunk, N));
+    for (auto& th : threads) th.join();
 }
 
 WeightDispatcher::WeightDispatcher(
@@ -79,7 +105,8 @@ static bool has_gemv_kernel_for(llama_quant_type q) {
             q == llama_quant_type::IQ1_S ||
             q == llama_quant_type::IQ1_M ||
             q == llama_quant_type::IQ4_NL ||
-            q == llama_quant_type::IQ4_XS);
+            q == llama_quant_type::IQ4_XS ||
+            q == llama_quant_type::BF16);
 }
 
 void WeightDispatcher::load_weights(

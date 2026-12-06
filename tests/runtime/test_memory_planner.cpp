@@ -148,11 +148,13 @@ TEST(transformer_scratch_audit) {
     TransformerExecutor executor(graph, config.ctx_size, config.block_size, &backend, allocator);
     executor.load_weights(*model);
 
-    // Run prefill to trigger scratch allocations
+    // Run prefill to trigger scratch allocations. All tokens flagged:
+    // prefill logits are compacted to flagged rows and this test checks
+    // the [4, n_vocab] output shape.
     llama_batch batch = llama_batch::init(4, 1);
-    batch.add_token(10, 0, 0, false);
-    batch.add_token(20, 1, 0, false);
-    batch.add_token(30, 2, 0, false);
+    batch.add_token(10, 0, 0, true);
+    batch.add_token(20, 1, 0, true);
+    batch.add_token(30, 2, 0, true);
     batch.add_token(40, 3, 0, true);
 
     Tensor logits = executor.prefill(batch);

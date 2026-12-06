@@ -435,7 +435,10 @@ TEST(cpu_gpu_comparison) {
             Tensor cpu_logits = cpu_executor.prefill(batch);
             auto* cpu_ptr = static_cast<float*>(cpu_logits.data_ptr());
 
-            CHECK(arrays_nonzero(cpu_ptr, 3 * 1000));
+            // Prefill logits are compacted to the flagged rows (batch.logits
+            // contract) — only the last token is flagged → [1, n_vocab].
+            CHECK(cpu_logits.shape().dims[0] == 1);
+            CHECK(arrays_nonzero(cpu_ptr, 1000));
             std::cout << "  CPU prefill: OK (shape ["
                       << cpu_logits.shape().dims[0] << ", "
                       << cpu_logits.shape().dims[1] << "])" << std::endl;

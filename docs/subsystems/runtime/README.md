@@ -478,7 +478,7 @@ execute_layer → execute_attention (QKV + optional QK-norm + RoPE/YaRN + KV cac
                + flash attn + optional attn gate + o_proj + resid)
               → execute_ffn (rmsnorm + gate/up + SwiGLU + down + resid)
       ▼
-project_lm_head (dispatch_gemm) → logits
+project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0011) → logits
 ```
 
 ## Gaps / caveats
@@ -539,7 +539,10 @@ project_lm_head (dispatch_gemm) → logits
   reusable `transpose_scratch_` buffer (sized to the largest K×N ever seen — for
   a 1B model that is the ~800 MB LM head). A per-call local vector used to make
   malloc retain every freed chunk (multi-GiB arena growth during a 1B prefill);
-  the member buffer bounds host retention.
+  the member buffer bounds host retention. The CPU backend's `dispatch_matmul_nk`
+  path (CPU advertises `matmul_nk`) likewise reuses a `thread_local` transpose
+  buffer instead of a fresh `K×N` vector per call — the per-call malloc was
+  8.4 MB × ~20k expert calls per qwen4 prefill (ADR 0011).
 - **Executor init failure is fatal for a loaded model (A2).** If `TransformerExecutor`
   init throws while a real model is present (arch metadata or any tensor loaded),
   `llama_context` rethrows instead of continuing — the caller (the server start path)

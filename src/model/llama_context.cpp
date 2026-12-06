@@ -1313,11 +1313,11 @@ void llama_scheduler::step() {
         }
 
         aseq.sampler = std::make_unique<llama_sampler>(aseq.req.sampling, eos_tok);
-        // Logits are [n_tokens, n_vocab]; the last token was the only one
-        // flagged for logits, and the next token is predicted from the last
-        // row (see complete()).
-        const float* last_row = static_cast<const float*>(logits.data_ptr()) +
-                                static_cast<int64_t>(aseq.pos - 1) * n_vocab;
+        // Prefill logits are compacted to the FLAGGED rows (executor contract:
+        // exactly the last token of each chunk is flagged), so the prediction
+        // row is row 0. Indexing by absolute position read out of bounds for
+        // multi-chunk prompts.
+        const float* last_row = static_cast<const float*>(logits.data_ptr());
         aseq.sampler->init(last_row, n_vocab);
         active_.push_back(std::move(aseq));
     }
