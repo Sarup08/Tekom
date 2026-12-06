@@ -2,6 +2,9 @@
 #include <string>
 #include <iostream>
 #include <stdexcept>
+#include <algorithm>
+#include <thread>
+#include <vector>
 #include "tekom/backend/backend.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/core/quant_block.h"
@@ -74,6 +77,34 @@ public:
     // ── Matrix Operations ──────────────────────────────────────────────
     void dispatch_matmul(const float* A, const float* B, float* C,
                          int64_t M, int64_t K, int64_t N) override {
+        // Row-parallel (ADR 0011 ceiling — the next perf lever). Each thread
+        // runs the SAME static kernel on a contiguous row chunk via pointer
+        // offsets: per-row math and order are unchanged and rows are disjoint,
+        // so results are bit-identical to the serial call by construction.
+        // The work threshold keeps small calls serial (thread spawn is
+        // ~50-100us; below the threshold the parallel version would lose).
+        const unsigned hw = std::thread::hardware_concurrency();
+        if (M >= 2 && K > 0 && N > 0 && hw > 1 && M * K * N >= 35000000) {
+            const int64_t nt = std::min<int64_t>(static_cast<int64_t>(hw),
+                                                 std::min<int64_t>(M, 8));
+            if (nt > 1) {
+                const int64_t chunk = (M + nt - 1) / nt;
+                std::vector<std::thread> threads;
+                threads.reserve(static_cast<size_t>(nt - 1));
+                for (int64_t t = 1; t < nt; ++t) {
+                    const int64_t i0 = t * chunk;
+                    const int64_t i1 = std::min(i0 + chunk, M);
+                    if (i0 >= i1) break;
+                    threads.emplace_back([A, B, C, K, N, i0, i1]() {
+                        Backend::dispatch_matmul(A + i0 * K, B, C + i0 * N,
+                                                 i1 - i0, K, N);
+                    });
+                }
+                Backend::dispatch_matmul(A, B, C, std::min(chunk, M), K, N);
+                for (auto& th : threads) th.join();
+                return;
+            }
+        }
         Backend::dispatch_matmul(A, B, C, M, K, N);
     }
 
