@@ -36,7 +36,12 @@ std::string base64_decode(const std::string& in) {
         vals[static_cast<unsigned char>(c)] = i;
     }
     std::string out;
-    int buf = 0, bits = 0;
+    // unsigned: buf accumulates 6 bits/char without masking and overflows
+    // int after ~6 chars (signed left-shift UB — UBSan, 2026-12-06). The
+    // output only reads low bits (>> bits & 0xFF), so the decoded bytes are
+    // identical; only the (previously UB) accumulation is now defined.
+    unsigned buf = 0;
+    int bits = 0;
     for (const char cc : in) {
         const unsigned char c = static_cast<unsigned char>(cc);
         if (c == '=' || c == '\n' || c == '\r' || c == ' ') continue;

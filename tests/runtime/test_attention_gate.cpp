@@ -50,9 +50,12 @@ constexpr int64_t L = 1;   // one attention layer (gate is per-layer)
 // yields [-1, -0.996) — near-constant weights that make RMS-normalized outputs
 // collapse across model variants; top-24-bits scaling avoids that.)
 float rng(int& seed) {
-    seed ^= seed << 13;
+    // Unsigned shifts: signed left-shift of a negative seed is UB (UBSan).
+    // The reinterpretation keeps the exact bit pattern, so the RNG sequence
+    // (and every pinned test value) is unchanged.
+    seed ^= static_cast<int>(static_cast<unsigned>(seed) << 13);
     seed ^= seed >> 17;
-    seed ^= seed << 5;
+    seed ^= static_cast<int>(static_cast<unsigned>(seed) << 5);
     return static_cast<float>(static_cast<unsigned>(seed) >> 8) / 16777216.0f * 2.0f - 1.0f;
 }
 
