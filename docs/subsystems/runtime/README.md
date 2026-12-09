@@ -17,7 +17,7 @@ active `IBackend` (CUDA, Metal, or the CPU fallback). It is what
 | `src/runtime/metal_layer_scheduler_factory.mm` | Metal scheduler construction. |
 | `include/tekom/runtime/weight_dispatcher.h` + `src/runtime/weight_dispatcher.cpp` | `WeightDispatcher` — quantization-aware weight management. |
 | `include/tekom/runtime/kpool_cache.h` + `src/runtime/kpool_cache.cpp` | `KpoolCache` — per-layer QSA indexer pool state (pooled keys + in-progress block staging + a per-cell raw-key mirror for speculative rollback; ADR 0009, ADR 0012). |
-| `include/tekom/runtime/speculative_decode.h` + `src/runtime/speculative_decode.cpp` | `MtpSpecDecoder` — the qwen4 MTP draft→verify→accept→catch-up round driver (ADR 0012). |
+| `include/tekom/runtime/speculative_decode.h` + `src/runtime/speculative_decode.cpp` | `MtpSpecDecoder` — the qwen4 MTP draft→verify→accept→catch-up round driver (ADR 0012); `DFlash2Drafter` + `DFlash2SpecDecoder` — the two-model block-diffusion drafter and its round driver (ADR 0013); the shared acceptance math (`spec_accept_row`) and the lattice walk (`dflash2_walk`). |
 | `include/tekom/runtime/qsa_selection.h` + `src/runtime/qsa_selection.cpp` | QSA lightning-indexer scores + top-k/tail selection — the keep mask (prefill) and kept-cell indices (decode gather); ONE shared copy of the selection math (executor-free, unit-tested). |
 
 ## Build
@@ -510,6 +510,42 @@ MoE; its `kv_slot` continues the trunk's dense numbering);
   one request is pending (the k-pool's single-stream ceiling — multi-active
   qwen4 batched decode threw before this too, ADR 0009).
 
+### 8. DFlash2 two-model speculative decoding — `DFlash2Drafter` + `DFlash2SpecDecoder` (inkling2, ADR 0013)
+
+An inkling2 target plus its block-diffusion drafter GGUF (`--draft-model` on
+the server, or `llama_context::enable_dflash2_draft(path)`) gets draft→verify
+rounds where the DRAFT is a separate model: ONE block forward
+`[t0 @ pos, mask×K @ pos+1..]` + a Markov walk over the packed selector
+lattice (`dflash2_walk`) replaces MTP's K recursive steps.
+
+- **`DFlash2Drafter`** owns the drafter's model/graph/executor/private KV view
+  (mirroring the target's slot count) and BORROWS the target's `token_embd` /
+  `output` (the drafter GGUF ships neither — upstream's `ctx_other`). Its
+  constructor validates the pair loudly (inkling target, fusion width, capture
+  ids spanning `[0, n_logical]` with the final id, effective-vocab parity).
+- **The inject hook** (upstream's `process()`): after EVERY target forward
+  (`llama_context::decode` + each prefill chunk), the captured hidden rows
+  (`dflash2_h_rows()` — the inkling export in section 2) are injected into the draft
+  KV at the batch's own positions — rejected rows included. There is NO
+  draft-KV rollback (rejected rows are outside every later window; the next
+  block overwrites its own positions before any read) and NO catch-up (the
+  hook covers every committed row).
+- **The round** (`DFlash2SpecDecoder::run_round`, one slot): t0/carry → ONE
+  block forward + walk → ONE trunk verify decode of `[t0, d_0..d_{K-1}]` →
+  the shared `spec_accept_row` (same math as MTP; q = the walk's per-position
+  top-k; rejection draws from the target sampler's rng; the walk's own rng is
+  per-request, seeded `seed ^ 0x85ebca6b`) → on partial acceptance, restore
+  the slot's inkling k/v/conv vectors (`snapshot_inkling_slot` /
+  `restore_inkling_slot` — the paged view is a placeholder for inkling, so
+  MTP's kpool/SSM machinery does not apply). Carry-not-resample, bonus from
+  the last row, K == 0 or an empty walk → plain single-token step.
+- **Drivers:** `complete()` runs rounds when a drafter is attached; the
+  scheduler only when exactly one request is pending (single-stream ceiling,
+  the MTP gate shape). Interleaved multi-active steps skip capture → the draft
+  KV holes at those positions → windows skip unallocated positions → drafts
+  go stale while acceptance keeps the output exact. Slot release clears target
+  AND drafter (`llama_context::clear_slot`).
+
 ## How a computation flows
 
 ```
@@ -563,6 +599,16 @@ project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0
   (smoke pin + the upstream `--spec-type draft-mtp` oracle) is deferred — the
   workstation is memory-blocked; the synthetic greedy output-invariance test
   (MTP-on == MTP-off token-for-token) is the current bar.
+- **DFlash2 two-model speculation is single-active-request, inkling2-only, and
+  not yet real-model verified (2026-12-09, ADR 0013).** The scheduler runs
+  rounds only when exactly one request is pending; interleaved multi-active
+  steps skip capture, so the draft KV holes there (windows skip unallocated
+  positions — drafts go stale, acceptance keeps the output exact). `p_min`/`n_min`
+  are phase-3 constants (0/1); the drafter KV is paged+window, not upstream's
+  ISWA ring. The round driver + inkling rollback are gated by build, suite, and
+  the sanitizer lanes; the real-model bar (greedy invariance + the upstream
+  `--spec-type draft-dflash2` oracle pin) is phase 4. Both models are resident
+  (~8 GB for the Inkling-2-Mini pair) — the box must be quiet for real-model runs.
 - **Flash-attention kernels were pinned only by the contract, not by tests.** No test
   called `dispatch_flash_attention` directly, so a kernel that violates the token-major
   layout (step 5 of `execute_attention`) compiles clean and passes the suite while

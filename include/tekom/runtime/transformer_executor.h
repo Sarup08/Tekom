@@ -527,7 +527,18 @@ public:
      *        q8_0, q4_0, q5_0, q4_1, q5_1). K/V are stored quantized in this
      *        type and dequantized to FP32 for attention.
      */
-    void init_kv_cache(int32_t ctx_size, const std::string& cache_type = "f32");
+    void init_kv_cache(int32_t ctx_size, const std::string& cache_type = "f32",
+                       int32_t n_slots = 1);
+
+    /**
+     * @brief Clear one cache slot (or the whole cache). The DFlash2 drafter's
+     * private view is reset alongside the target's on slot release / request
+     * start, so a reused slot never drafts over a previous occupant's
+     * injected rows (stale rows sit inside later SWA windows — acceptance
+     * keeps the output correct either way, but the drafts would be wasted).
+     */
+    void clear_kv_slot(int32_t slot);
+    void clear_kv();
 
     /**
      * @brief Attach an externally owned KV cache view (non-owning).

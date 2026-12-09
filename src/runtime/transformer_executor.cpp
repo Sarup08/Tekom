@@ -528,7 +528,8 @@ void TransformerExecutor::sync() {
 
 // ── KV Cache Management ──────────────────────────────────────────────────
 
-void TransformerExecutor::init_kv_cache(int32_t ctx_size, const std::string& cache_type) {
+void TransformerExecutor::init_kv_cache(int32_t ctx_size, const std::string& cache_type,
+                                        int32_t n_slots) {
     if (kv_cache_initialized_) reset_kv_cache();
 
     LOG_INFO("Initializing KV cache: ctx_size=%d, type=%s", ctx_size, cache_type.c_str());
@@ -571,13 +572,21 @@ void TransformerExecutor::init_kv_cache(int32_t ctx_size, const std::string& cac
         kv_layers,
         kv_head_kv,
         kv_head_dim,
-        ctx_size, block_size_);
+        ctx_size, block_size_, n_slots);
     kv_cache_owner_->set_cache_type(cache_type);
     kv_cache_ = kv_cache_owner_.get();
     kv_cache_initialized_ = true;
 
     LOG_INFO("KV cache initialized: blocks=%zu, capacity=%zu tokens",
              kv_cache_->total_blocks(), kv_cache_->capacity_tokens());
+}
+
+void TransformerExecutor::clear_kv_slot(int32_t slot) {
+    if (kv_cache_) kv_cache_->clear_slot(slot);
+}
+
+void TransformerExecutor::clear_kv() {
+    if (kv_cache_) kv_cache_->clear();
 }
 
 void TransformerExecutor::attach_kv_cache(llama_kv_cache_view* view) {

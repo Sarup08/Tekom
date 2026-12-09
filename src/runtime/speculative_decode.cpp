@@ -321,7 +321,7 @@ DFlash2WalkOut dflash2_walk(const float* lattice, int64_t n_rows, int64_t top_k,
 // ── DFlash2 drafter (ADR 0013) ─────────────────────────────────────────
 
 DFlash2Drafter::DFlash2Drafter(TransformerExecutor& target, const std::string& draft_model_path,
-                               IBackend* backend, int32_t ctx_size) {
+                               IBackend* backend, int32_t ctx_size, int32_t n_slots) {
     llama_model_config cfg;
     cfg.model_path = draft_model_path;
     model_ = std::make_shared<llama_model>(cfg);
@@ -363,11 +363,18 @@ DFlash2Drafter::DFlash2Drafter(TransformerExecutor& target, const std::string& d
                                  std::to_string(n_logical) + " (max given: " +
                                  std::to_string(max_id) + ")");
     }
-    // Draft token ids index the BORROWED target embedding table.
-    if (graph_.embed.n_vocab != tgt.embed.n_vocab) {
+    // Draft token ids index the BORROWED target embedding table. The draft
+    // GGUF carries no vocab_size — its effective vocab is the selector
+    // codebook width (unpadded space); compare against the target's
+    // EFFECTIVE sampling width (inkling trims LM-head logits to
+    // n_vocab_unpadded; the padded embedding width is not what drafts see).
+    const int64_t tgt_vocab = tgt.embed.n_vocab_unpadded > 0
+                                  ? tgt.embed.n_vocab_unpadded
+                                  : tgt.embed.n_vocab;
+    if (graph_.embed.n_vocab != tgt_vocab) {
         throw std::runtime_error("DFlash2Drafter: draft vocab " +
                                  std::to_string(graph_.embed.n_vocab) + " != target vocab " +
-                                 std::to_string(tgt.embed.n_vocab));
+                                 std::to_string(tgt_vocab));
     }
     if (graph_.dflash2.mask_token_id < 0 ||
         static_cast<uint32_t>(graph_.dflash2.mask_token_id) >=
@@ -390,7 +397,9 @@ DFlash2Drafter::DFlash2Drafter(TransformerExecutor& target, const std::string& d
     exec_ = std::make_unique<TransformerExecutor>(graph_, ctx_size, 16, backend, alloc);
     exec_->load_weights(*model_);
     exec_->set_borrowed_weights(target);
-    exec_->init_kv_cache(ctx_size);
+    // n_slots mirrors the target's: injections and blocks arrive at the
+    // target's slot ids (any admitted slot, incl. caller-pinned ones).
+    exec_->init_kv_cache(ctx_size, "f32", n_slots);
     model_->free();  // release host copies after upload (the smoke pattern)
 
     // The context hook feeds every injection from the target's capture:
@@ -406,6 +415,161 @@ void DFlash2Drafter::inject(const float* features, int64_t n_rows, int32_t slot,
 Tensor DFlash2Drafter::block(const std::vector<uint32_t>& tokens, int32_t slot,
                              const std::vector<int32_t>& positions, float* lattice_out) {
     return exec_->execute_dflash2_block(tokens, slot, positions, lattice_out);
+}
+
+// ── DFlash2 round driver (ADR 0013) ───────────────────────────────────────
+
+DFlash2SpecDecoder::DFlash2SpecDecoder(llama_context& ctx, DFlash2Drafter& drafter)
+    : ctx_(ctx), drafter_(drafter) {}
+
+DFlash2SpecDecoder::RoundResult DFlash2SpecDecoder::run_round(
+    llama_sampler& sampler, int32_t slot, int32_t pos, int32_t budget, uint32_t eos,
+    uint32_t carry_in, std::mt19937& rng)
+{
+    RoundResult r;
+    TransformerExecutor& exec = ctx_.executor();
+    // The sampler runs at the width the executor's logits actually are:
+    // inkling trims to the unpadded (tokenizer) vocab.
+    const int64_t n_vocab = exec.graph().embed.n_vocab_unpadded > 0
+                                ? exec.graph().embed.n_vocab_unpadded
+                                : exec.graph().embed.n_vocab;
+    const float temp = sampler.params().temperature;
+    const auto is_eog = [eos](uint32_t t) { return t == 0 || t == eos; };
+
+    // ── 1. t0: the previous round's carry (already committed AND accepted
+    //       there — no re-sample, no re-accept) or a fresh sample. ──
+    uint32_t t0;
+    if (carry_in != kNoCarry) {
+        t0 = carry_in;
+    } else {
+        t0 = sampler.sample();
+        r.tokens.push_back(t0);
+        sampler.accept(t0);
+    }
+    r.next_pos = pos + 1;
+    if (is_eog(t0)) { r.eos = true; return r; }  // nothing decoded; nothing to roll back
+
+    // ── 2. Draft budget. Worst-case commits this round = 1 (t0) + K + 1
+    //       (corrected/bonus) ≤ budget, so K ≤ budget - 2. ──
+    const int32_t K = std::min(drafter_.spec().block_size - 1,
+                               std::max<int32_t>(0, budget - 2));
+    if (K == 0) {
+        // Degenerated to a plain single-token step; the decode's inject hook
+        // still feeds t0's target features to the draft KV.
+        llama_batch b = llama_batch::init(1, 1);
+        b.add_token(t0, pos, slot, true);
+        const Tensor logits = ctx_.decode(b);  // via the context: seq stats + hook
+        sampler.init(static_cast<const float*>(logits.data_ptr()),
+                     static_cast<int32_t>(n_vocab));
+        return r;  // tokens=[t0] (fresh) or [] (carry), next_pos=pos+1
+    }
+
+    // ── 3. Draft: ONE block forward [t0 @ pos, mask×K @ pos+1..pos+K], then
+    //       the Markov walk over its selector lattice. t0's own target
+    //       features are NOT needed here — the block embeds t0 via the
+    //       borrowed table; the window (< pos) was fed by earlier injections. ──
+    const DFlash2Spec& s2 = drafter_.spec();
+    std::vector<uint32_t> block_tokens;
+    std::vector<int32_t> block_pos;
+    block_tokens.reserve(static_cast<size_t>(K) + 1);
+    block_pos.reserve(static_cast<size_t>(K) + 1);
+    block_tokens.push_back(t0);
+    block_pos.push_back(pos);
+    for (int32_t i = 1; i <= K; ++i) {
+        block_tokens.push_back(static_cast<uint32_t>(s2.mask_token_id));
+        block_pos.push_back(pos + i);
+    }
+    const int64_t top_k = s2.selector_top_k;
+    std::vector<float> lattice(static_cast<size_t>(K + 1) *
+                               static_cast<size_t>(drafter_.lattice_row_width()));
+    drafter_.block(block_tokens, slot, block_pos, lattice.data());
+    // p_min 0 / n_min 1: phase-3 constants (the upstream defaults) — no
+    // early stop, and an empty walk degenerates to a plain step below.
+    const DFlash2WalkOut walk = dflash2_walk(lattice.data(), K + 1, top_k,
+                                             temp > 0.0f ? temp : 1.0f,
+                                             temp > 0.0f, rng, 0.0f, 1);
+    const int32_t Kd = static_cast<int32_t>(walk.tokens.size());
+    if (Kd == 0) {
+        llama_batch b = llama_batch::init(1, 1);
+        b.add_token(t0, pos, slot, true);
+        const Tensor logits = ctx_.decode(b);
+        sampler.init(static_cast<const float*>(logits.data_ptr()),
+                     static_cast<int32_t>(n_vocab));
+        return r;
+    }
+    r.spec_used = true;
+
+    // Rejection support: the walk's per-position top-k (sample mode only;
+    // greedy acceptance is sample-and-match and ignores q). logit is unused
+    // by spec_accept_row (it reads id + p only).
+    std::vector<std::vector<llama_token_data>> qs;
+    if (temp > 0.0f) {
+        qs.reserve(walk.q.size());
+        for (const auto& qrow : walk.q) {
+            std::vector<llama_token_data> row;
+            row.reserve(qrow.size());
+            for (const auto& e : qrow) row.push_back({e.id, 0.0f, e.prob});
+            qs.push_back(std::move(row));
+        }
+    }
+
+    // ── 4. Verify: ONE trunk decode of [t0 @ pos, d_0..d_{Kd-1}] ──
+    // Row i's logits predict the token at pos+i+1, i.e. they verify d_i.
+    // The context's inject hook feeds every verify row's captured target
+    // features into the draft KV (rejected rows included — upstream's
+    // process()); snapshot the slot's inkling state first — the pass
+    // pollutes the per-slot k/v/conv vectors at rejected positions.
+    const TransformerExecutor::InklingSlotState snap = exec.snapshot_inkling_slot(slot);
+    llama_batch vb = llama_batch::init(Kd + 1, 1);
+    vb.add_token(t0, pos, slot, true);
+    for (int32_t i = 0; i < Kd; ++i) {
+        vb.add_token(walk.tokens[static_cast<size_t>(i)], pos + 1 + i, slot, true);
+    }
+    const Tensor vlogits = ctx_.decode(vb);
+    const float* vrows = static_cast<const float*>(vlogits.data_ptr());
+
+    // ── 5. Accept (the shared spec_accept_row; sampler bookkeeping here) ──
+    int32_t j = 0;
+    bool stopped = false;
+    for (int32_t i = 0; i < Kd && !stopped; ++i) {
+        sampler.init(vrows + static_cast<int64_t>(i) * n_vocab,
+                     static_cast<int32_t>(n_vocab));
+        const uint32_t s_i = sampler.sample();
+        const SpecAcceptOut acc = spec_accept_row(
+            sampler.candidates(), s_i,
+            temp > 0.0f ? qs[static_cast<size_t>(i)] : kNoQ,
+            walk.tokens[static_cast<size_t>(i)], temp,
+            [&sampler] { return sampler.uniform01(); });
+        r.tokens.push_back(acc.commit);
+        sampler.accept(acc.commit);
+        r.carry = acc.commit;  // committed + accepted HERE; next round's row 0
+        if (acc.accepted) ++j;
+        if (is_eog(acc.commit)) { r.eos = true; stopped = true; }  // trailing EOG: accepted, then stop
+        else if (!acc.accepted) stopped = true;  // mismatch → the corrected token ended the round
+    }
+    r.n_accepted = j;
+    r.next_pos = pos + j + 1;
+
+    // All accepted (and not EOG-stopped): the bonus from the last row —
+    // committed + accepted here, carried into the next round.
+    if (!stopped && j == Kd) {
+        sampler.init(vrows + static_cast<int64_t>(Kd) * n_vocab,
+                     static_cast<int32_t>(n_vocab));
+        const uint32_t bonus = sampler.sample();
+        r.tokens.push_back(bonus);
+        sampler.accept(bonus);
+        r.carry = bonus;
+        if (is_eog(bonus)) r.eos = true;
+    }
+
+    // ── 6. Rollback (partial acceptance only): the slot's inkling k/v/conv
+    // vectors. The DRAFT KV needs none by design: rows injected at rejected
+    // positions are ≥ the next pos0 (outside every later window) and the
+    // next block overwrites its own positions before any read. ──
+    if (j < Kd) {
+        exec.restore_inkling_slot(slot, snap);
+    }
+    return r;
 }
 
 } // namespace tekom

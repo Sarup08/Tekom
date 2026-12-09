@@ -1022,6 +1022,48 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
 llama_context::~llama_context() {
 }
 
+void llama_context::enable_dflash2_draft(const std::string& draft_model_path) {
+    if (!executor_) {
+        throw std::runtime_error("enable_dflash2_draft: no executor");
+    }
+    // The same backend the executor uses (the factory singleton outlives
+    // every context); the drafter mirrors the target's slot count so
+    // injections and blocks for any admitted slot stay in bounds.
+    IBackend* backend = BackendFactory::instance().best_backend();
+    dflash2_ = std::make_unique<DFlash2Drafter>(*executor_, draft_model_path, backend,
+                                                ctx_size_, kv_cache_->n_slots());
+}
+
+void llama_context::dflash2_inject(const llama_batch& batch) {
+    if (!dflash2_ || !executor_) return;
+    const Tensor& rows = executor_->dflash2_h_rows();
+    const Shape& sh = rows.shape();
+    // Capture fills [n_tokens, n_cap, n_embd] on single-stream inkling
+    // forwards and clears it otherwise (multi-slot batches) — the layout is
+    // already what inject() expects (ids ascending == target_layer_ids
+    // order == the fusion input's column blocks).
+    if (sh.dims.size() != 3 || sh.dims[0] == 0) return;
+    const int32_t slot = batch.seq_ids.empty() ? 0 : batch.seq_ids[0];
+    dflash2_->inject(static_cast<const float*>(rows.data_ptr()), sh.dims[0], slot,
+                     batch.positions.data());
+}
+
+int32_t llama_context::sampling_vocab() const {
+    if (executor_) {
+        const EmbedSpec& e = executor_->graph().embed;
+        // Inkling trims LM-head logits to the unpadded (tokenizer) vocab —
+        // the sampler must run at the width the executor actually produces.
+        if (e.n_vocab_unpadded > 0) return e.n_vocab_unpadded;
+    }
+    const int32_t v = model_->n_vocab();
+    return v > 0 ? v : 32000;  // demo-mode placeholder (the old call sites' default)
+}
+
+void llama_context::clear_slot(int32_t slot) {
+    kv_cache_->clear_slot(slot);
+    if (dflash2_) dflash2_->clear_slot(slot);
+}
+
 Tensor llama_context::encode(const llama_batch& batch) {
     return chunked_prefill(batch);
 }
@@ -1046,6 +1088,10 @@ Tensor llama_context::decode(const llama_batch& batch) {
     Tensor logits;
     if (executor_) {
         logits = executor_->decode(batch);
+        // DFlash2 process() hook (ADR 0013): the draft KV receives this
+        // forward's captured target features at the batch's own positions —
+        // verify rows included, rejected rows included (upstream parity).
+        dflash2_inject(batch);
     } else {
         // Fallback: placeholder logits if executor is unavailable
         int32_t n_vocab = model_->n_vocab();
@@ -1137,7 +1183,11 @@ Tensor llama_context::forward_pass(const llama_batch& batch, int32_t /*position*
     //   Embedding lookup → Transformer layers (attention + FFN) → Final RMSNorm → LM head → Logits
     // The executor handles all weight loading, KV cache management, and RoPE internally.
     if (executor_) {
-        return executor_->prefill(batch);
+        Tensor logits = executor_->prefill(batch);
+        // DFlash2 process() hook (ADR 0013): per prefill CHUNK — each chunk's
+        // captured rows are injected at that chunk's positions.
+        dflash2_inject(batch);
+        return logits;
     }
 
     // Fallback: if executor failed to initialize, generate placeholder logits.
@@ -1179,6 +1229,9 @@ std::vector<uint32_t> llama_context::complete(
     // occupancy, so without this clear it would attend over the stale keys of
     // the earlier request.
     kv_cache_->clear();
+    // Same for the draft KV: a second complete() on this context must not
+    // draft over the previous request's injected rows.
+    if (dflash2_) dflash2_->clear_kv();
 
     std::vector<uint32_t> generated;
 
@@ -1195,8 +1248,9 @@ std::vector<uint32_t> llama_context::complete(
     // The tokenizer drives grammar-constrained decoding (token texts + the
     // EoG set); null for a model without one.
     llama_sampler sampler(params, model_->tokenizer());
-    int32_t n_vocab = model_->n_vocab();
-    if (n_vocab <= 0) n_vocab = 32000; // Default vocab size for demo mode
+    // The executor's effective logit width (inkling trims to the unpadded
+    // vocab; demo mode keeps the 32000 placeholder default).
+    const int32_t n_vocab = sampling_vocab();
 
     // Real EOS id from the model's tokenizer (learned from GGUF metadata or a
     // sidecar). 0 = unset; the loop still stops on token 0 either way (fallback).
@@ -1234,6 +1288,28 @@ std::vector<uint32_t> llama_context::complete(
         while (static_cast<int32_t>(generated.size()) < n_predict) {
             const int32_t budget = n_predict - static_cast<int32_t>(generated.size());
             const auto r = spec.run_round(sampler, 0, pos, budget, eos, carry);
+            for (uint32_t t : r.tokens) generated.push_back(t);
+            pos = r.next_pos;
+            carry = r.carry;
+            if (r.eos) break;
+        }
+        return generated;
+    }
+
+    // DFlash2 two-model speculative decoding (ADR 0013): when a drafter is
+    // attached, the decode loop becomes block-draft→verify rounds — the
+    // committed sequence is invariant to speculation (same acceptance math
+    // as MTP). The draft-walk RNG is per-request: request seed ^ 0x85ebca6b
+    // (upstream parity), 0 = OS entropy.
+    if (dflash2_) {
+        DFlash2SpecDecoder spec(*this, *dflash2_);
+        std::random_device rd;
+        std::mt19937 walk_rng(params.seed != 0 ? (params.seed ^ 0x85ebca6b) : rd());
+        int32_t pos = static_cast<int32_t>(prompt_tokens.size());
+        uint32_t carry = DFlash2SpecDecoder::kNoCarry;
+        while (static_cast<int32_t>(generated.size()) < n_predict) {
+            const int32_t budget = n_predict - static_cast<int32_t>(generated.size());
+            const auto r = spec.run_round(sampler, 0, pos, budget, eos, carry, walk_rng);
             for (uint32_t t : r.tokens) generated.push_back(t);
             pos = r.next_pos;
             carry = r.carry;
@@ -1280,6 +1356,7 @@ void llama_context::reset_all() {
     seq_stats_.clear();
     seq_tokens_.clear();
     kv_cache_->clear();
+    if (dflash2_) dflash2_->clear_kv();
     prefill_chunk_pos_ = 0;
 }
 
@@ -1339,8 +1416,7 @@ void llama_scheduler::step() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!ctx_) return;
 
-    int32_t n_vocab = ctx_->model()->n_vocab();
-    if (n_vocab <= 0) n_vocab = 32000;
+    const int32_t n_vocab = ctx_->sampling_vocab();
     const int32_t n_slots = ctx_->kv_cache().n_slots();
     const int32_t max_active = std::min(n_parallel_, n_slots);
     const ITokenizer* eos_tok = ctx_->model()->tokenizer();
@@ -1402,7 +1478,7 @@ void llama_scheduler::step() {
             // loud per request — and the loop survives. The slot may hold
             // partially-written rows from the failed prefill; clear it so the
             // next occupant starts from an empty table.
-            ctx_->kv_cache().clear_slot(slot);
+            ctx_->clear_slot(slot);
             if (aseq.req.error_callback) {
                 aseq.req.error_callback(std::string("prefill failed: ") + e.what());
             } else if (aseq.req.callback) {
@@ -1412,6 +1488,14 @@ void llama_scheduler::step() {
         }
 
         aseq.sampler = std::make_unique<llama_sampler>(aseq.req.sampling, eos_tok);
+        if (ctx_->dflash2_available()) {
+            // Per-request draft-walk RNG (upstream parity: request seed ^
+            // 0x85ebca6b; seed 0 = OS entropy so concurrent requests are
+            // uncorrelated).
+            std::random_device rd;
+            const uint32_t s = aseq.req.sampling.seed;
+            aseq.dflash2_rng.seed(s != 0 ? (s ^ 0x85ebca6b) : rd());
+        }
         // Prefill logits are compacted to the FLAGGED rows (executor contract:
         // exactly the last token of each chunk is flagged), so the prediction
         // row is row 0. Indexing by absolute position read out of bounds for
@@ -1430,7 +1514,31 @@ void llama_scheduler::step() {
     for (const auto& a : active_) {
         if (!a.finished && a.n_generated < a.req.n_predict) ++n_pending_requests;
     }
-    if (ctx_->executor().mtp_available() && n_pending_requests == 1) {
+    if (ctx_->dflash2_available() && n_pending_requests == 1) {
+        // DFlash2 rounds (ADR 0013): the two-model block-diffusion draft →
+        // verify loop. Single-stream only — same gate shape as MTP below;
+        // steps with >1 pending request keep the batched path (their forwards
+        // skip capture, so the draft KV simply misses those positions —
+        // acceptance keeps the output exact, the drafts just go stale).
+        DFlash2SpecDecoder spec(*ctx_, *ctx_->dflash2_draft());
+        for (auto& a : active_) {
+            if (a.finished) continue;
+            if (a.n_generated >= a.req.n_predict) {
+                a.finished = true;
+                continue;
+            }
+            const int32_t budget = a.req.n_predict - a.n_generated;
+            const auto r = spec.run_round(*a.sampler, a.slot, a.pos, budget, eos,
+                                          a.dflash2_carry, a.dflash2_rng);
+            for (uint32_t t : r.tokens) {
+                a.generated.push_back(t);
+                ++a.n_generated;
+            }
+            a.pos = r.next_pos;
+            a.dflash2_carry = r.carry;
+            if (r.eos) a.finished = true;
+        }
+    } else if (ctx_->executor().mtp_available() && n_pending_requests == 1) {
         MtpSpecDecoder spec(*ctx_);
         for (auto& a : active_) {
             if (a.finished) continue;
@@ -1494,7 +1602,7 @@ void llama_scheduler::step() {
                 for (const auto& p : decode_batch) {
                     active_[p.idx].finished = true;
                     active_[p.idx].error = e.what();
-                    ctx_->kv_cache().clear_slot(active_[p.idx].slot);
+                    ctx_->clear_slot(active_[p.idx].slot);
                 }
             }
             if (decoded) {
@@ -1538,7 +1646,7 @@ void llama_scheduler::step() {
         } else if (it->req.callback) {
             it->req.callback(it->generated);
         }
-        ctx_->kv_cache().clear_slot(it->slot);
+        ctx_->clear_slot(it->slot);
         it = active_.erase(it);
     }
 }

@@ -17,6 +17,9 @@ namespace tekom {
 
 // Forward declaration — full definition included in llama_context.cpp
 class TransformerExecutor;
+// DFlash2 drafter (ADR 0013) — defined in runtime/speculative_decode.h; the
+// unique_ptr member is destroyed by the out-of-line ~llama_context.
+class DFlash2Drafter;
 
 /**
  * @brief A single token in a batch.
@@ -620,6 +623,34 @@ public:
     int32_t ctx_size() const { return ctx_size_; }
 
     /**
+     * @brief Attach a DFlash2 block-diffusion drafter (ADR 0013): two-model
+     * speculative decoding for an inkling2 target. The drafter loads its own
+     * GGUF (borrowing this context's token embeddings / LM head), mirrors the
+     * target's slot count, and receives every single-stream forward's
+     * captured hidden states through the inject hook (encode + decode).
+     * Throws on any geometry violation — call once, before serving.
+     */
+    void enable_dflash2_draft(const std::string& draft_model_path);
+
+    /// The attached drafter (null when DFlash2 is off).
+    DFlash2Drafter* dflash2_draft() const { return dflash2_.get(); }
+    bool dflash2_available() const { return dflash2_ != nullptr; }
+
+    /**
+     * @brief The vocab width the sampler runs at: the executor's effective
+     * logit row width. Inkling trims LM-head logits to the unpadded
+     * (tokenizer) vocab — model n_vocab() is the PADDED embedding width.
+     */
+    int32_t sampling_vocab() const;
+
+    /**
+     * @brief Release a KV slot: clears the target's rows AND the drafter's
+     * injected rows for it, so a reused slot never drafts over a previous
+     * occupant's context.
+     */
+    void clear_slot(int32_t slot);
+
+    /**
      * @brief Get a sequence's stats.
      */
     const llama_seq_stats& seq_stats(int32_t seq_id) const;
@@ -667,6 +698,17 @@ private:
     // Inference executor (real model forward pass via TransformerExecutor)
     std::unique_ptr<TransformerExecutor> executor_;
     std::shared_ptr<IMemoryAllocator> executor_allocator_;
+
+    // DFlash2 (ADR 0013): the block-diffusion drafter, when enabled. Owned
+    // here so the inject hook (every encode/decode forward) and both round
+    // drivers (complete(), scheduler) reach it. The out-of-line destructor
+    // destroys it — this header only forward-declares the type.
+    std::unique_ptr<DFlash2Drafter> dflash2_;
+
+    // The process() hook: feed this forward's captured target hidden states
+    // into the draft KV at the batch's own positions. No-op without a
+    // drafter or without capture rows (multi-slot batches clear them).
+    void dflash2_inject(const llama_batch& batch);
 
     // The executor's backend comes from the BackendFactory singleton (CUDA >
     // Metal > CPU, per available hardware). The singleton outlives every

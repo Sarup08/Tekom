@@ -208,8 +208,12 @@ SpecAcceptOut spec_accept_row(const std::vector<llama_token_data>& p_cand,
  */
 class DFlash2Drafter {
 public:
+    // n_slots mirrors the TARGET's slot count: the context injects every
+    // single-stream forward at that batch's slot, so the drafter's private
+    // KV view must have an entry per target slot (lazy pool — unused slots
+    // cost nothing).
     DFlash2Drafter(TransformerExecutor& target, const std::string& draft_model_path,
-                   IBackend* backend, int32_t ctx_size);
+                   IBackend* backend, int32_t ctx_size, int32_t n_slots = 1);
 
     /**
      * @brief One injection pass: fused target features [n_rows, n_embd_inp]
@@ -237,10 +241,87 @@ public:
         return k + k * k;
     }
 
+    /// Reset one slot's (or the whole) draft KV — the context calls these on
+    /// slot release / request start so a reused slot never drafts over a
+    /// previous occupant's injected rows.
+    void clear_slot(int32_t slot) { exec_->clear_kv_slot(slot); }
+    void clear_kv() { exec_->clear_kv(); }
+
 private:
     std::shared_ptr<llama_model> model_;
     ModelGraph graph_;
     std::unique_ptr<TransformerExecutor> exec_;
+};
+
+// ── DFlash2 round driver (block-diffusion drafting) ─────────────────────
+
+/**
+ * @brief DFlash2 two-model speculative round driver (ADR 0013).
+ *
+ * One round for ONE single-stream sequence, mirroring MtpSpecDecoder's
+ * contract (same carry/accept/rollback semantics; the committed token
+ * sequence is invariant to speculation under the same sampler state):
+ *
+ *   1. t0 = the carry or a fresh sample at `pos`. An EOG t0 ends the round.
+ *   2. Draft: ONE block forward [t0 @ pos, mask×K @ pos+1..pos+K] over the
+ *      drafter, then the Markov walk (dflash2_walk) over its selector
+ *      lattice. The walk's RNG is the caller's per-request stream (seeded
+ *      upstream-style: request seed ^ 0x85ebca6b; 0 = OS entropy).
+ *   3. Verify: ONE trunk decode of [t0 @ pos, d_0..d_{K-1}]. The context's
+ *      inject hook feeds every verify row's captured target features into
+ *      the draft KV at the target's own positions — rejected rows included
+ *      (upstream's process()), which is why there is NO catch-up step and
+ *      NO draft-KV rollback: rejected rows are outside every later window
+ *      and the next block overwrites its own positions before any read.
+ *   4. Accept: the shared spec_accept_row — sample-and-match at temp ≤ 0,
+ *      rejection min(1, p/q) with the walk's per-position top-k as q at
+ *      temp > 0. First mismatch commits the corrected token; all-accepted
+ *      commits a bonus from the last row.
+ *   5. Rollback (partial acceptance only): the slot's inkling k/v/conv
+ *      vectors (the paged view is a placeholder for inkling — MTP's
+ *      kpool/SSM machinery does not apply).
+ */
+class DFlash2SpecDecoder {
+public:
+    explicit DFlash2SpecDecoder(llama_context& ctx, DFlash2Drafter& drafter);
+
+    struct RoundResult {
+        std::vector<uint32_t> tokens;  // committed this round: t0 (when freshly
+                                       // sampled) + accepted drafts + corrected/bonus
+        int32_t n_accepted = 0;        // accepted draft tokens (j)
+        int32_t next_pos = 0;          // position of the next round's t0 (= pos + j + 1)
+        // The next round's t0: the corrected/residual/bonus token just
+        // committed (never re-sample it — same contract as MTP's carry).
+        uint32_t carry = kNoCarry;
+        bool eos = false;              // last committed token is EOG/0 → finish the request
+        bool spec_used = false;        // false = degenerated to a plain single-token step
+    };
+
+    /// run_round's carry sentinel: no token carried (UINT32_MAX is never a
+    /// token id — every vocab in the repo is far below it).
+    static constexpr uint32_t kNoCarry = UINT32_MAX;
+
+    /**
+     * @brief Run one draft→verify→accept round.
+     * @param sampler The request's target sampler. On exit it holds the
+     *        distribution for `next_pos` and every committed token went
+     *        through accept() exactly once.
+     * @param slot KV slot (= batch seq_id) of the single stream.
+     * @param pos Position of the round's t0.
+     * @param budget Tokens the request may still generate; the round caps
+     *        its draft count so the worst case never overshoots.
+     * @param eos The request's end-of-generation token (0 = unknown).
+     * @param carry_in The previous round's corrected/bonus token (kNoCarry
+     *        = none): taken as this round's t0 WITHOUT sampling.
+     * @param rng The request's draft-walk RNG (sample mode only).
+     */
+    RoundResult run_round(llama_sampler& sampler, int32_t slot, int32_t pos,
+                          int32_t budget, uint32_t eos, uint32_t carry_in,
+                          std::mt19937& rng);
+
+private:
+    llama_context& ctx_;
+    DFlash2Drafter& drafter_;
 };
 
 } // namespace tekom

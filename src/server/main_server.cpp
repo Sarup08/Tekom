@@ -21,6 +21,7 @@ enum {
     OPT_REPEAT_PEN,
     OPT_TURBO_QUANT,
     OPT_ZERO_COPY,
+    OPT_DRAFT_MODEL,
 };
 
 void sigint_handler(int /*sig*/) {
@@ -38,6 +39,8 @@ void print_usage(const char* prog) {
               << "      --model-alias <name>  Display name for the model in API responses\n"
               << "      --lora <path>         Apply LoRA adapter(s) to the model\n"
               << "      --lora-scaled <p,s>   Apply scaled LoRA adapters (path,scale)\n"
+              << "      --draft-model <path>  DFlash2 block-diffusion drafter GGUF (inkling2 target;\n"
+              << "                            two-model speculative decoding — output-identical, faster)\n"
               << "\n"
               << "Hardware, Context & Memory:\n"
               << "  -c, --ctx-size <n>        Text context size in tokens (default: 4096)\n"
@@ -118,6 +121,7 @@ int main(int argc, char* argv[]) {
         {"turbo-quant",        required_argument, 0, OPT_TURBO_QUANT},
         {"no-mmap",            no_argument,       0, 'N'},
         {"zero-copy",           no_argument,       0, OPT_ZERO_COPY},
+        {"draft-model",        required_argument, 0, OPT_DRAFT_MODEL},
         {"mlock",              no_argument,       0, OPT_MLOCK},
         {"api-key",            required_argument, 0, 'A'},
         {"path",               required_argument, 0, 'W'},
@@ -199,6 +203,9 @@ int main(int argc, char* argv[]) {
                 break;
             case OPT_ZERO_COPY:
                 config.zero_copy = true;
+                break;
+            case OPT_DRAFT_MODEL:
+                config.draft_model_path = optarg;
                 break;
             case OPT_MLOCK:
                 config.mlock = true;

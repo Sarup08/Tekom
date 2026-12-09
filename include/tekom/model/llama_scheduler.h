@@ -9,6 +9,7 @@
 #include <thread>
 #include <queue>
 #include <atomic>
+#include <random>
 #include "tekom/model/llama_context.h"
 
 namespace tekom {
@@ -148,6 +149,12 @@ private:
         // none — duplicated as a literal so this model header keeps no
         // runtime-subsystem include (the repo's layering precedent).
         uint32_t mtp_carry = UINT32_MAX;
+        // DFlash2 rounds (ADR 0013): same carry contract (DFlash2SpecDecoder
+        // ::kNoCarry = UINT32_MAX, duplicated for the same layering reason)
+        // plus the per-request draft-walk RNG, seeded at admission
+        // (request seed ^ 0x85ebca6b; 0 = OS entropy).
+        uint32_t dflash2_carry = UINT32_MAX;
+        std::mt19937 dflash2_rng;
     };
     std::vector<active_seq> active_;
 

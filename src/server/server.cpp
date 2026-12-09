@@ -124,6 +124,13 @@ void llama_server::set_model(std::shared_ptr<llama_model> model) {
     model_ = std::move(model);
     if (model_) {
         ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size, config_.parallel);
+        // DFlash2 (ADR 0013): attach the drafter BEFORE the scheduler runs —
+        // capture/injection must be live from the first forward. Throws
+        // propagate to the caller (loud, per request path).
+        if (!config_.draft_model_path.empty()) {
+            ctx_->enable_dflash2_draft(config_.draft_model_path);
+            LOG_INFO("DFlash2 drafter attached: %s", config_.draft_model_path.c_str());
+        }
         if (scheduler_) scheduler_->stop();  // a previous model may have one
         scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
         if (running_) scheduler_->start();
@@ -176,6 +183,13 @@ void llama_server::start_async() {
         }
 
         ctx_ = std::make_shared<llama_context>(model_, config_.ctx_size, config_.parallel);
+        // DFlash2 (ADR 0013): attach the drafter before the scheduler thread
+        // starts — capture/injection must be live from the first forward.
+        // A geometry violation throws out of start() (main reports + exits 1).
+        if (!config_.draft_model_path.empty()) {
+            ctx_->enable_dflash2_draft(config_.draft_model_path);
+            LOG_INFO("DFlash2 drafter attached: %s", config_.draft_model_path.c_str());
+        }
         if (scheduler_) scheduler_->stop();  // a previous start may have one
         scheduler_ = std::make_shared<llama_scheduler>(ctx_, config_.parallel);
         scheduler_->start();  // D6: the scheduler thread is the sole ctx_ consumer

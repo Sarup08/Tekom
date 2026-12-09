@@ -219,6 +219,9 @@ public:
         std::string model_alias;
         std::string lora_path;
         std::map<std::string, float> lora_scales;
+        // DFlash2 two-model speculative decoding (ADR 0013): block-diffusion
+        // drafter GGUF for an inkling2 target. Empty = off.
+        std::string draft_model_path;
 
         // ── Hardware, Context & Memory ──────────────────────────────
         int32_t ctx_size = 4096;
