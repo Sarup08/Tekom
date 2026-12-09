@@ -296,6 +296,37 @@ public:
     Tensor mtp_h_input(const float* rows, int64_t n_rows);
 
     /**
+     * @brief DFlash2 (block-diffusion draft model) injection decode — the draft's
+     *        context-seeding pass (upstream build_inject). Rows of fused target
+     *        features [n_rows, dflash2.n_embd_inp] (the target's hidden states at
+     *        target_layer_ids, concatenated in that order) are projected
+     *        (fc → enc norm) and written straight into this layer's KV cells at
+     *        `positions` — no attention, no FFN: the draft's memory of the
+     *        context IS the injected target features. Requires an attached KV
+     *        cache; single slot.
+     */
+    void execute_dflash2_inject(const float* features, int64_t n_rows,
+                                int32_t slot, const int32_t* positions);
+
+    /**
+     * @brief DFlash2 block decode — ONE forward over a noise block
+     *        [id_last, mask × (block_size-1)] (upstream graph_dflash2). Returns
+     *        the block logits [n_rows, embed.n_vocab] (padded-head rows trimmed
+     *        to the draft vocab; scale/softcap per HeadSpec) and fills
+     *        `lattice_out` [n_rows, top_k + top_k*top_k] with the packed
+     *        candidate-selector lattice: row 0 = zeros (the anchor); row t ≥ 1 =
+     *        [top_k candidate ids as floats, top_k×top_k transition scores,
+     *        predecessor-major — score for (predecessor a, candidate b) at
+     *        K + a*K + b]. The host Markov walk over the lattice lives in
+     *        speculative_decode (the two-model driver). Single stream,
+     *        n_rows ≤ block_size; sets/clears current_positions_/current_seq_ids_
+     *        like execute_mtp.
+     */
+    Tensor execute_dflash2_block(const std::vector<uint32_t>& tokens, int32_t slot,
+                                 const std::vector<int32_t>& positions,
+                                 float* lattice_out);
+
+    /**
      * @brief Speculative-decode rollback state (ADR 0012): the executor's
      * persistent per-position state a multi-row verify pass pollutes for
      * rejected positions and that cannot be recomputed — the SSM scan states
@@ -839,6 +870,16 @@ private:
      * split into down + inject columns.
      */
     void execute_qwen4_layer(int32_t layer_idx, const Tensor& input, Tensor& output);
+
+    // ── DFlash2 helpers (executor_dflash2.cpp) ────────────────────────
+    // One conv-augmented draft layer: attn branch (stage norm → dynamic conv →
+    // QKV → non-causal windowed flash → O-proj → conv) + FFN branch (norm →
+    // conv → SwiGLU → conv), residuals per the upstream build_layers.
+    void execute_dflash2_layer(int32_t layer_idx, const Tensor& input, Tensor& output);
+    // Pack the candidate-selector lattice rows (top_k + transition scores) from
+    // the final normalized hidden (the gate source) and the trimmed logits.
+    void dflash2_selector_lattice(const Tensor& t_embd, const Tensor& logits,
+                                  const std::vector<uint32_t>& tokens, float* out);
 
     // ── Qwen4 HC helpers (shared by execute_qwen4_layer, the prefill/decode
     //    output collapse, and execute_mtp — ADR 0012) ──────────────────────

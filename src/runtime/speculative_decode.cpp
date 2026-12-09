@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <random>
 #include <utility>
 
 namespace tekom {
@@ -240,6 +241,65 @@ MtpSpecDecoder::RoundResult MtpSpecDecoder::run_round(
         vh + static_cast<int64_t>(j) * hc_dim,
         vh + static_cast<int64_t>(j + 1) * hc_dim));
     return r;
+}
+
+// ── DFlash2 candidate-lattice walk ───────────────────────────────────────
+
+DFlash2WalkOut dflash2_walk(const float* lattice, int64_t n_rows, int64_t top_k,
+                            float temp, bool sample, std::mt19937& rng,
+                            float p_min, int64_t n_min) {
+    DFlash2WalkOut out;
+    if (!lattice || top_k <= 0) return out;
+    const int64_t row_w = top_k + top_k * top_k;
+    int64_t predecessor = 0;  // position 1's predecessor is the anchor (index 0)
+    for (int64_t i = 1; i < n_rows; ++i) {
+        const float* row = lattice + static_cast<size_t>(i) * static_cast<size_t>(row_w);
+        const float* scores = row + static_cast<size_t>(top_k) +
+                              static_cast<size_t>(predecessor) * static_cast<size_t>(top_k);
+        int64_t best = 0;
+        for (int64_t b = 1; b < top_k; ++b) {
+            if (scores[static_cast<size_t>(b)] > scores[static_cast<size_t>(best)]) best = b;
+        }
+        predecessor = best;
+        if (p_min > 0.0f || sample) {
+            // softmax over the predecessor's score slice (greedy keeps temp 1 —
+            // upstream), checked at the argmax probability.
+            std::vector<float> probs(static_cast<size_t>(top_k));
+            float sum = 0.0f;
+            for (int64_t b = 0; b < top_k; ++b) {
+                probs[static_cast<size_t>(b)] = std::exp(
+                    (scores[static_cast<size_t>(b)] - scores[static_cast<size_t>(best)]) / temp);
+                sum += probs[static_cast<size_t>(b)];
+            }
+            if (1.0f / sum < p_min) break;
+            for (int64_t b = 0; b < top_k; ++b) probs[static_cast<size_t>(b)] /= sum;
+            if (sample) {
+                // A round-off overshoot keeps the argmax (whose q > 0).
+                double u = std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+                int64_t drawn = best;
+                for (int64_t b = 0; b < top_k; ++b) {
+                    u -= static_cast<double>(probs[static_cast<size_t>(b)]);
+                    if (u < 0.0) { drawn = b; break; }
+                }
+                predecessor = drawn;
+                std::vector<DFlash2DraftQ> qrow;
+                qrow.reserve(static_cast<size_t>(top_k));
+                for (int64_t b = 0; b < top_k; ++b) {
+                    qrow.push_back({static_cast<uint32_t>(row[static_cast<size_t>(b)]),
+                                    scores[static_cast<size_t>(b)],
+                                    probs[static_cast<size_t>(b)]});
+                }
+                out.q.push_back(std::move(qrow));
+            }
+        }
+        out.tokens.push_back(static_cast<uint32_t>(row[static_cast<size_t>(predecessor)]));
+    }
+    if (static_cast<int64_t>(out.tokens.size()) < n_min) {
+        out.tokens.clear();
+        out.q.clear();
+        out.discarded = true;
+    }
+    return out;
 }
 
 } // namespace tekom

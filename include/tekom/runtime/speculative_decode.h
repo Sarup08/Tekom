@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <random>
 #include <vector>
 
 namespace tekom {
@@ -98,5 +99,53 @@ private:
     llama_context& ctx_;
     int32_t n_draft_max_;
 };
+
+// ── DFlash2 candidate-lattice walk (block-diffusion drafting) ────────────
+// One proposal distribution over the top-k candidate lattice of a block
+// position: the candidate id, its raw transition score, and its post-softmax
+// probability (the rejection-sampling q support).
+struct DFlash2DraftQ {
+    uint32_t id;
+    float score;
+    float prob;
+};
+
+struct DFlash2WalkOut {
+    std::vector<uint32_t> tokens;               // drafted tokens (empty when discarded)
+    std::vector<std::vector<DFlash2DraftQ>> q;  // per-position proposals (sample mode)
+    bool discarded = false;                     // drafted fewer than n_min → throw away
+};
+
+/**
+ * @brief Markov walk over a packed DFlash2 selector lattice.
+ *
+ * `lattice` holds n_rows packed rows of width top_k + top_k*top_k (what
+ * TransformerExecutor::execute_dflash2_block fills): row 0 is the anchor (never
+ * read); row t ≥ 1 starts with the top_k candidate ids as floats, followed by
+ * the top_k×top_k transition scores PREDECESSOR-MAJOR — the score for
+ * (predecessor candidate a, candidate b) sits at row + top_k + a*top_k + b.
+ *
+ * The walk starts at predecessor index 0 (the anchor) and steps through
+ * positions 1..n_rows-1: read the score slice of the current predecessor, take
+ * its argmax (greedy — softmax at temp 1 is order-isomorphic to argmax), or in
+ * sample mode draw from softmax(scores/temp) with `rng` (the caller reseeds per
+ * request; upstream mixes the seed with 0x85ebca6b). tekom's lattice order is
+ * deterministic (top-k sorted by score), so the packed order is walked
+ * directly — upstream sorts candidates by id only to stabilize ggml_top_k's
+ * unspecified ordering. A position whose max probability < p_min ends the walk;
+ * a draft shorter than n_min is discarded entirely (upstream semantics).
+ *
+ * @param lattice Packed rows (n_rows × (top_k + top_k*top_k) floats)
+ * @param n_rows  Block rows including the anchor row 0
+ * @param top_k   Candidates per position (selector_top_k)
+ * @param temp    Sampling temperature (sample mode; greedy passes 1.0)
+ * @param sample  false = greedy argmax, true = softmax draw + q output
+ * @param rng     Draw source (sample mode)
+ * @param p_min   Early-stop threshold on the top probability (0 = never)
+ * @param n_min   Minimum draft length before the walk result is kept
+ */
+DFlash2WalkOut dflash2_walk(const float* lattice, int64_t n_rows, int64_t top_k,
+                            float temp, bool sample, std::mt19937& rng,
+                            float p_min, int64_t n_min);
 
 } // namespace tekom
