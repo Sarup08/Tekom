@@ -485,6 +485,17 @@ Tensor TransformerExecutor::execute_inkling_layer(
     return cur_out;
 }
 
+void TransformerExecutor::set_dflash2_capture(const std::vector<int32_t>& layer_ids) {
+    // Sorted + deduped: rows land in ascending id order (upstream's device
+    // path requires ascending); empty = capture off, drop any stale rows.
+    dflash2_capture_ids_ = layer_ids;
+    std::sort(dflash2_capture_ids_.begin(), dflash2_capture_ids_.end());
+    dflash2_capture_ids_.erase(
+        std::unique(dflash2_capture_ids_.begin(), dflash2_capture_ids_.end()),
+        dflash2_capture_ids_.end());
+    if (dflash2_capture_ids_.empty()) dflash2_h_rows_ = Tensor();
+}
+
 // Inkling-2 looped forward (reference llama_model_inkling2_loop::graph::graph):
 // prelude [0, loop_start) -> loop_count x core [loop_start, loop_end) with the
 // cross-pass bank/message control -> postlude [loop_end, n_phys) -> the output
@@ -542,8 +553,57 @@ void TransformerExecutor::run_inkling_forward(Tensor& hidden_states) {
     Tensor cur = hidden_states;
     std::vector<Tensor> blocks;
 
+    // DFlash2 target export: capture the hidden ENTERING the enabled logical
+    // layer visits (pre-norm) + the output-normed post-loop final. Upstream
+    // indexes captures by layer VISIT, not cache slot (inkling2-loop.cpp:85);
+    // `visit` below mirrors that walk exactly. Valid ids: [0, n_logical].
+    // Total layer visits = upstream's n_layer for the loop model: n_slot =
+    // n_phys + (n_passes-1)*(core_end-core_start) (inkling2-loop.cpp:24), and
+    // GGML_ASSERT(visit == n_layer) holds there (inkling2-loop.cpp:121). The
+    // first core pass is already inside n_phys — only passes 2..n add visits.
+    const int64_t n_logical =
+        n_phys + static_cast<int64_t>(n_passes - 1) * static_cast<int64_t>(end - start);
+    bool capturing = false;
+    if (!dflash2_capture_ids_.empty()) {
+        for (int32_t id : dflash2_capture_ids_) {
+            if (id < 0 || id > n_logical) {
+                throw std::runtime_error("DFlash2 capture: layer id " + std::to_string(id) +
+                                         " out of range [0, " + std::to_string(n_logical) + "]");
+            }
+        }
+        bool single_slot = true;
+        for (size_t i = 1; i < current_seq_ids_.size(); ++i) {
+            if (current_seq_ids_[i] != current_seq_ids_[0]) { single_slot = false; break; }
+        }
+        if (single_slot) {
+            dflash2_h_rows_ = allocate_scratch(
+                {n_tokens, static_cast<int64_t>(dflash2_capture_ids_.size()), n_embd});
+            capturing = true;
+        } else {
+            LOG_WARN("DFlash2 capture skipped: multi-slot batch (single-stream only)");
+            dflash2_h_rows_ = Tensor();
+        }
+    }
+    const int64_t n_cap = static_cast<int64_t>(dflash2_capture_ids_.size());
+    int32_t visit = 0;
+    auto capture_visit = [&](int64_t id, const Tensor& src) {
+        if (!capturing) return;
+        const auto it = std::lower_bound(dflash2_capture_ids_.begin(),
+                                         dflash2_capture_ids_.end(),
+                                         static_cast<int32_t>(id));
+        if (it == dflash2_capture_ids_.end() || *it != id) return;
+        const int64_t slot = static_cast<int64_t>(it - dflash2_capture_ids_.begin());
+        const float* sp = static_cast<const float*>(src.data_ptr());
+        float* dp = static_cast<float*>(dflash2_h_rows_.data_ptr());
+        for (int64_t t = 0; t < n_tokens; ++t) {
+            std::memcpy(dp + (t * n_cap + slot) * n_embd, sp + t * n_embd,
+                        static_cast<size_t>(n_embd) * sizeof(float));
+        }
+    };
+
     // prelude
     for (int32_t il = 0; il < start; ++il) {
+        capture_visit(visit++, cur);
         cur = execute_inkling_layer(il, il, il, cur, blocks, nullptr);
     }
     Tensor prelude = cur;
@@ -563,6 +623,7 @@ void TransformerExecutor::run_inkling_forward(Tensor& hidden_states) {
         for (int32_t ip = start; ip < end; ++ip) {
             const int32_t slot = (pass == 0) ? ip
                                              : n_phys + (pass - 1) * (end - start) + (ip - start);
+            capture_visit(visit++, cur);
             if (pass == 0) {
                 cur = execute_inkling_layer(slot, ip, ip, cur, blocks, nullptr);
             } else {
@@ -574,8 +635,10 @@ void TransformerExecutor::run_inkling_forward(Tensor& hidden_states) {
         }
     }
     // postlude
-    for (int32_t il = end; il < n_phys; ++il)
+    for (int32_t il = end; il < n_phys; ++il) {
+        capture_visit(visit++, cur);
         cur = execute_inkling_layer(il, il, il, cur, blocks, nullptr);
+    }
 
     // output stage: depth-mix on output_res_query + output_norm (RMS) + LM head
     // + logit soft-cap, then drop the padded vocabulary (sample over the
@@ -598,6 +661,10 @@ void TransformerExecutor::run_inkling_forward(Tensor& hidden_states) {
                 on[t * n_embd + i] = om[t * n_embd + i] * inv * output_norm[i];
         }
     }
+    // id n_logical = the output-normed post-loop final hidden (upstream
+    // build_output registers t_layer_inp[n_layer] AFTER mix + output_norm —
+    // inkling2.cpp:441-445), i.e. `onormed`, not the raw postlude `cur`.
+    capture_visit(n_logical, onormed);
     Tensor logits_full = allocate_scratch({n_tokens, graph_.embed.n_vocab});
     {
         backend_->begin_gpu_scope();

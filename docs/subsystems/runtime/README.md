@@ -285,6 +285,20 @@ the block's FFN is the `execute_ffn_moe` path with `do_residual=false`, its
   `const int64_t` truncates `1/sqrt(2·n_conv+1)` to **0**, silently zeroing
   every conv output in every layer (K/V convs, attention post-conv, FFN
   post-conv). This was the root cause of the garbage continuation.
+- **DFlash2 target export** (`set_dflash2_capture(ids)` → `dflash2_h_rows()`):
+  captures the hidden states the DFlash2 drafter's injection pass consumes —
+  the PRE-norm `cur` at the enabled logical layer VISIT ids (upstream
+  `llama_set_embeddings_layer_inp` semantics: inkling2-loop indexes captures by
+  visit order, not cache slot) plus id `n_logical` = the output-NORMED post-loop
+  final (`onormed`; upstream registers `t_layer_inp[n_layer]` after
+  mix+output_norm — inkling2.cpp:441-445). Rows land `[n_rows, n_ids, n_embd]`
+  in ascending-id order; `n_logical = n_phys + (n_passes-1)·(loop_end-
+  loop_start)` (upstream's `n_slot`, inkling2-loop.cpp:24 — the first core pass
+  is already inside `n_phys`). Single-stream only (multi-slot clears the rows +
+  warns); ids validated `[0, n_logical]` with a loud throw. Verified against
+  upstream dumps on the real Inkling-2-Mini target (ids {5,23,41,48}, prompt
+  "The capital of France is"): per-id Pearson 0.983-0.99998 — the residual is
+  cross-engine fp32 drift + MoE expert flips, growing with depth.
 
 **`execute_shortconv`** (LFM2 — the shortconv block REPLACES attention in the
 block's layers; the block's FFN is the standard `execute_ffn` path):

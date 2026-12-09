@@ -289,6 +289,26 @@ public:
     const std::vector<float>& mtp_h_pending(int32_t slot) const;
 
     /**
+     * @brief DFlash2 target export: enable capture of the hidden states ENTERING
+     * the enabled logical layer VISIT ids. Upstream semantics
+     * (llama_set_embeddings_layer_inp): inkling2-loop indexes captures by layer
+     * visit, not cache slot — visit order is prelude, core pass 0..n-1, postlude.
+     * Valid ids: [0, n_logical] where n_logical = total layer visits
+     * (n_phys + n_passes*(loop_end-loop_start)). Ids below n_logical capture the
+     * PRE-norm hidden entering that layer visit; id n_logical itself is the
+     * post-loop final hidden AFTER depth-mix + output norm (upstream
+     * build_output registers t_layer_inp[n_layer] after the norm —
+     * inkling2.cpp:441-445).
+     * Rows land in dflash2_h_rows() as [n_rows, n_ids, n_embd] in ASCENDING id
+     * order (upstream's device path requires ascending ids). Valid until the
+     * next inkling prefill/decode (the mtp_h_rows() contract). Single-stream
+     * batches only — a multi-slot batch clears the rows and warns (kpool
+     * precedent). An empty list disables capture.
+     */
+    void set_dflash2_capture(const std::vector<int32_t>& layer_ids);
+    const Tensor& dflash2_h_rows() const { return dflash2_h_rows_; }
+
+    /**
      * @brief Allocate an execute_mtp h_in buffer [n_rows, hc*n_embd]: copies
      * `rows` (n_rows*hc_dim floats) and zero-fills anything missing (the
      * reference pairs a sequence's first token with a zero pending_h).
@@ -657,6 +677,12 @@ private:
     // written by the prefill catch-up and by the speculative-decode driver.
     Tensor mtp_h_rows_;
     std::map<int32_t, std::vector<float>> mtp_h_pending_;
+
+    // DFlash2 target export: the captured hidden rows [n_rows, n_ids, n_embd]
+    // (ascending capture-id order) + the enabled logical visit ids (sorted,
+    // deduped; empty = capture off). Written by run_inkling_forward.
+    Tensor dflash2_h_rows_;
+    std::vector<int32_t> dflash2_capture_ids_;
 
     // Qwen4 PLE: the current batch's token ids (set by prefill/decode, read by
     // the PLE n-gram hash) + a per-sequence token history indexed by absolute
