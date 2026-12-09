@@ -3,7 +3,10 @@
 #include <cstdint>
 #include <functional>
 #include <random>
+#include <string>
 #include <vector>
+
+#include "tekom/runtime/transformer_executor.h"
 
 namespace tekom {
 
@@ -181,5 +184,63 @@ SpecAcceptOut spec_accept_row(const std::vector<llama_token_data>& p_cand,
                               const std::vector<llama_token_data>& q,
                               uint32_t draft_id, float temp,
                               const std::function<float()>& uniform);
+
+// ── DFlash2 drafter: the second model (ADR 0013) ───────────────────────
+
+/**
+ * @brief DFlash2 drafter: the block-diffusion draft model with its own
+ * executor + KV cache, borrowing the target's token_embd/LM-head (upstream's
+ * ctx_other equivalent — the drafter GGUF ships neither). Draft-KV positions
+ * mirror the target's: injected target features land at the target positions
+ * (the context hook after every inkling forward), block rows at the
+ * consecutive positions after them. NO draft-side rollback exists by design
+ * (upstream's accept() is a noop: rejected rows are mask-invisible — the
+ * window reads only < pos0 and block-local reads its own freshly-stored rows
+ * — and are overwritten by the next block/injection before any read).
+ *
+ * Phase-3 ceilings, enforced loud at construction: inkling2 target only (the
+ * hidden-state export IS the inkling capture), draft vocab == target vocab
+ * (draft ids index the BORROWED embedding table), fusion width ==
+ * target_layer_ids.size() × target n_embd, and target_layer_ids must span
+ * [0..n_logical] with the final id (the post-loop hidden) included. The
+ * backend is the process-lifetime factory singleton — the same device as the
+ * target's by construction (the borrowed FP32 views are device-local).
+ */
+class DFlash2Drafter {
+public:
+    DFlash2Drafter(TransformerExecutor& target, const std::string& draft_model_path,
+                   IBackend* backend, int32_t ctx_size);
+
+    /**
+     * @brief One injection pass: fused target features [n_rows, n_embd_inp]
+     * (the captured hidden states in target_layer_ids order) → draft K/V at
+     * `positions`. No attention/FFN runs — the drafter's context memory is
+     * purely injected target features.
+     */
+    void inject(const float* features, int64_t n_rows, int32_t slot,
+                const int32_t* positions);
+
+    /**
+     * @brief One block forward: [id_last, mask×(n-1)] tokens at `positions`
+     * (consecutive; non-causal in-block + SWA window over the committed
+     * context) → logits [n, n_vocab] + the packed selector lattice (n ×
+     * lattice_row_width() floats into `lattice_out`; row 0 = the zero
+     * anchor). Walk it with dflash2_walk().
+     */
+    Tensor block(const std::vector<uint32_t>& tokens, int32_t slot,
+                 const std::vector<int32_t>& positions, float* lattice_out);
+
+    const ModelGraph& graph() const { return graph_; }
+    const DFlash2Spec& spec() const { return graph_.dflash2; }
+    int64_t lattice_row_width() const {
+        const int64_t k = graph_.dflash2.selector_top_k;
+        return k + k * k;
+    }
+
+private:
+    std::shared_ptr<llama_model> model_;
+    ModelGraph graph_;
+    std::unique_ptr<TransformerExecutor> exec_;
+};
 
 } // namespace tekom

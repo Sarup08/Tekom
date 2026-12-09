@@ -7,6 +7,7 @@
 
 #include "tekom/runtime/transformer_executor.h"
 #include "tekom/model/llama_context.h"
+#include "tekom/model/model_graph_builder.h"
 
 #include <algorithm>
 #include <cmath>
@@ -315,6 +316,96 @@ DFlash2WalkOut dflash2_walk(const float* lattice, int64_t n_rows, int64_t top_k,
         out.discarded = true;
     }
     return out;
+}
+
+// ── DFlash2 drafter (ADR 0013) ─────────────────────────────────────────
+
+DFlash2Drafter::DFlash2Drafter(TransformerExecutor& target, const std::string& draft_model_path,
+                               IBackend* backend, int32_t ctx_size) {
+    llama_model_config cfg;
+    cfg.model_path = draft_model_path;
+    model_ = std::make_shared<llama_model>(cfg);
+    model_->load();
+    graph_ = build_model_graph(*model_);
+    if (!graph_.dflash2.active) {
+        throw std::runtime_error("DFlash2Drafter: draft model is not DFLASH2: " + draft_model_path);
+    }
+
+    // ── Target contract (phase-3 ceilings, loud) ──
+    const ModelGraph& tgt = target.graph();
+    if (!tgt.inkling.active) {
+        throw std::runtime_error("DFlash2Drafter: inkling2 target required (the "
+                                 "hidden-state export IS the inkling capture)");
+    }
+    const int64_t n_cap = static_cast<int64_t>(graph_.dflash2.target_layer_ids.size());
+    if (graph_.dflash2.n_embd_inp != n_cap * tgt.embed.n_embd) {
+        throw std::runtime_error("DFlash2Drafter: fusion width " +
+                                 std::to_string(graph_.dflash2.n_embd_inp) + " != " +
+                                 std::to_string(n_cap) + " target layers x " +
+                                 std::to_string(tgt.embed.n_embd));
+    }
+    // The target's logical layer count (upstream n_slot = n_phys +
+    // (n_passes-1)·core) is the highest valid capture id — the post-loop
+    // final — and it must be among target_layer_ids (the injection needs it).
+    const int64_t n_logical = static_cast<int64_t>(tgt.layers.size()) +
+        (static_cast<int64_t>(tgt.inkling.n_passes) - 1) *
+            static_cast<int64_t>(tgt.inkling.loop_end - tgt.inkling.loop_start);
+    int32_t max_id = -1;
+    for (int32_t id : graph_.dflash2.target_layer_ids) {
+        if (id < 0 || id > n_logical) {
+            throw std::runtime_error("DFlash2Drafter: target layer id " + std::to_string(id) +
+                                     " out of range [0, " + std::to_string(n_logical) + "]");
+        }
+        max_id = std::max(max_id, id);
+    }
+    if (max_id != n_logical) {
+        throw std::runtime_error("DFlash2Drafter: target_layer_ids must include the final id " +
+                                 std::to_string(n_logical) + " (max given: " +
+                                 std::to_string(max_id) + ")");
+    }
+    // Draft token ids index the BORROWED target embedding table.
+    if (graph_.embed.n_vocab != tgt.embed.n_vocab) {
+        throw std::runtime_error("DFlash2Drafter: draft vocab " +
+                                 std::to_string(graph_.embed.n_vocab) + " != target vocab " +
+                                 std::to_string(tgt.embed.n_vocab));
+    }
+    if (graph_.dflash2.mask_token_id < 0 ||
+        static_cast<uint32_t>(graph_.dflash2.mask_token_id) >=
+            static_cast<uint32_t>(graph_.embed.n_vocab)) {
+        throw std::runtime_error("DFlash2Drafter: mask_token_id " +
+                                 std::to_string(graph_.dflash2.mask_token_id) +
+                                 " outside the borrowed vocab [0, " +
+                                 std::to_string(graph_.embed.n_vocab) + ")");
+    }
+
+    // ── Executor: own weights + internal KV, borrowed embd/head ──
+    IMemoryAllocator* backend_alloc = backend->allocator();
+    if (!backend_alloc) {
+        throw std::runtime_error("DFlash2Drafter: backend has no device allocator");
+    }
+    // Non-owning: the factory backend is a process-lifetime singleton (the
+    // context uses the same pattern); the device matches the target's by
+    // construction — the borrowed FP32 views are device-local.
+    std::shared_ptr<IMemoryAllocator> alloc(backend_alloc, [](IMemoryAllocator*) {});
+    exec_ = std::make_unique<TransformerExecutor>(graph_, ctx_size, 16, backend, alloc);
+    exec_->load_weights(*model_);
+    exec_->set_borrowed_weights(target);
+    exec_->init_kv_cache(ctx_size);
+    model_->free();  // release host copies after upload (the smoke pattern)
+
+    // The context hook feeds every injection from the target's capture:
+    // enable it with OUR layer ids (final id included — validated above).
+    target.set_dflash2_capture(graph_.dflash2.target_layer_ids);
+}
+
+void DFlash2Drafter::inject(const float* features, int64_t n_rows, int32_t slot,
+                            const int32_t* positions) {
+    exec_->execute_dflash2_inject(features, n_rows, slot, positions);
+}
+
+Tensor DFlash2Drafter::block(const std::vector<uint32_t>& tokens, int32_t slot,
+                             const std::vector<int32_t>& positions, float* lattice_out) {
+    return exec_->execute_dflash2_block(tokens, slot, positions, lattice_out);
 }
 
 } // namespace tekom

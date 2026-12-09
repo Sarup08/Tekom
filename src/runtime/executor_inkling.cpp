@@ -496,6 +496,34 @@ void TransformerExecutor::set_dflash2_capture(const std::vector<int32_t>& layer_
     if (dflash2_capture_ids_.empty()) dflash2_h_rows_ = Tensor();
 }
 
+TransformerExecutor::InklingSlotState TransformerExecutor::snapshot_inkling_slot(int32_t slot) const {
+    InklingSlotState s;
+    const size_t i = static_cast<size_t>(slot);
+    if (i >= inkling_k_.size()) return s;  // slot not initialized — empty state
+    s.k = inkling_k_[i];
+    s.v = inkling_v_[i];
+    s.conv = inkling_conv_[i];
+    return s;
+}
+
+void TransformerExecutor::restore_inkling_slot(int32_t slot, const InklingSlotState& s) {
+    const size_t i = static_cast<size_t>(slot);
+    if (i >= inkling_k_.size()) {
+        throw std::runtime_error("restore_inkling_slot: slot " + std::to_string(slot) +
+                                 " not initialized (no inkling forward has run for it)");
+    }
+    inkling_k_[i] = s.k;
+    inkling_v_[i] = s.v;
+    inkling_conv_[i] = s.conv;
+    // The row count follows the KV vector: run_inkling_forward re-derives
+    // inkling_nkv_ from k.size() at the start of every continued forward, but
+    // keep it consistent for anything reading it before the next forward.
+    const int64_t n_embd_k_gqa = layer_spec(0).attn.n_head_kv *
+                                 static_cast<int64_t>(layer_spec(0).attn.head_dim);
+    inkling_nkv_[i] = n_embd_k_gqa > 0
+        ? static_cast<int64_t>(s.k.size()) / n_embd_k_gqa : 0;
+}
+
 // Inkling-2 looped forward (reference llama_model_inkling2_loop::graph::graph):
 // prelude [0, loop_start) -> loop_count x core [loop_start, loop_end) with the
 // cross-pass bank/message control -> postlude [loop_end, n_phys) -> the output

@@ -378,6 +378,21 @@ public:
     void restore_spec_state(const SpecStateSnapshot& s);
 
     /**
+     * @brief DFlash2 (ADR 0013) inkling rollback state: the per-slot KV/conv
+     * vectors — inkling's persistent per-position state, which a multi-row
+     * verify pass pollutes at rejected positions. The paged KV view is a
+     * PLACEHOLDER for inkling (the per-slot vectors ARE the cache), so MTP's
+     * kpool/SSM machinery does not apply here: snapshot before the verify
+     * pass, restore on partial acceptance.
+     */
+    struct InklingSlotState {
+        std::vector<float> k, v;  // KV rows so far (each row n_kv·head_dim floats)
+        std::vector<float> conv;  // conv tails (n_sconv·(attn_conv_k-1) floats)
+    };
+    InklingSlotState snapshot_inkling_slot(int32_t slot) const;
+    void restore_inkling_slot(int32_t slot, const InklingSlotState& s);
+
+    /**
      * @brief Truncate the QSA k-pools to the committed cell counts (ADR
      * 0012): every existing trunk QSA layer's pool to `trunk_cells` (the
      * verify pass's cells for committed positions are exact and stay; the
