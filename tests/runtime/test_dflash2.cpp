@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "tekom/core/tensor.h"
+#include "tekom/model/llama_context.h"
 #include "tekom/model/llama_model.h"
 #include "tekom/model/model_graph_builder.h"
 #include "tekom/runtime/transformer_executor.h"
@@ -381,6 +382,62 @@ TEST(dflash2_inject_block_smoke) {
     for (uint32_t tok : walk.tokens) CHECK(tok < static_cast<uint32_t>(kV));
 
     executor.unload_weights();
+}
+
+// ── spec_accept_row: the shared acceptance decision (MTP + DFlash2 rounds) ──
+
+namespace {
+llama_token_data spec_cand(uint32_t id, float p) { return llama_token_data{id, 0.0f, p}; }
+} // namespace
+
+TEST(spec_accept_greedy) {
+    // temp ≤ 0 → sample-and-match; the draw source is never called.
+    std::vector<llama_token_data> p{spec_cand(1, 0.9f), spec_cand(2, 0.1f)};
+    std::vector<llama_token_data> q;
+    int draws = 0;
+    SpecAcceptOut a1 = spec_accept_row(p, 7, q, 7, 0.0f, [&draws] { ++draws; return 0.5f; });
+    CHECK(a1.accepted == true);
+    CHECK(a1.commit == 7);
+    SpecAcceptOut a2 = spec_accept_row(p, 9, q, 7, 0.0f, [&draws] { ++draws; return 0.5f; });
+    CHECK(a2.accepted == false);
+    CHECK(a2.commit == 9);  // the corrected token
+    CHECK(draws == 0);
+}
+
+TEST(spec_accept_rejection) {
+    std::vector<llama_token_data> p{spec_cand(1, 0.9f), spec_cand(2, 0.1f)};
+    std::vector<llama_token_data> q{spec_cand(1, 0.4f), spec_cand(3, 0.6f)};
+    // draft 1: p=0.9 >= q=0.4 → accept WITHOUT a draw.
+    SpecAcceptOut a1 = spec_accept_row(p, 2, q, 1, 0.8f, [] { return 0.99f; });
+    CHECK(a1.accepted == true);
+    CHECK(a1.commit == 1);
+    // draft 3: p=0 (outside the target support) < q=0.6 → the draw 0.9 fails;
+    // the residual keeps id1 (0.9-0.4=0.5) and id2 (0.1); u=0.5*0.6=0.3
+    // lands on id1.
+    int draws = 0;
+    SpecAcceptOut a2 = spec_accept_row(p, 2, q, 3, 0.8f,
+                                       [&draws] { return draws++ == 0 ? 0.9f : 0.5f; });
+    CHECK(a2.accepted == false);
+    CHECK(a2.commit == 1);
+    CHECK(draws == 2);
+}
+
+TEST(spec_accept_boundary_degenerate) {
+    std::vector<llama_token_data> p{spec_cand(5, 0.3f)};
+    std::vector<llama_token_data> q{spec_cand(5, 0.6f)};
+    // strict <: u == p/q (0.5) → reject; the residual is empty (0.3-0.6 < 0)
+    // → keep the target's own sample.
+    SpecAcceptOut b1 = spec_accept_row(p, 6, q, 5, 0.8f, [] { return 0.5f; });
+    CHECK(b1.accepted == false);
+    CHECK(b1.commit == 6);
+    // u just under p/q → accept.
+    SpecAcceptOut b2 = spec_accept_row(p, 6, q, 5, 0.8f, [] { return 0.49f; });
+    CHECK(b2.accepted == true);
+    CHECK(b2.commit == 5);
+    // fully q-covered residual (sum == 0) → the target's own sample, rejected.
+    SpecAcceptOut b3 = spec_accept_row(p, 8, q, 5, 0.8f, [] { return 0.99f; });
+    CHECK(b3.accepted == false);
+    CHECK(b3.commit == 8);
 }
 
 TEST_MAIN();

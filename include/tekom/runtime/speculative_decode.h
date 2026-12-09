@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <random>
 #include <vector>
 
@@ -8,6 +9,7 @@ namespace tekom {
 
 class llama_context;
 class llama_sampler;
+struct llama_token_data;
 
 /**
  * @brief MTP speculative-decoding round driver (qwen4, ADR 0012).
@@ -147,5 +149,37 @@ struct DFlash2WalkOut {
 DFlash2WalkOut dflash2_walk(const float* lattice, int64_t n_rows, int64_t top_k,
                             float temp, bool sample, std::mt19937& rng,
                             float p_min, int64_t n_min);
+
+// ── Shared acceptance decision (one draft row) ─────────────────────────
+// Used by BOTH round drivers: MTP (ADR 0012) and DFlash2 (ADR 0013). The
+// proposal q is the draft-side candidate distribution (MTP: the target's
+// stochastic chain minus grammar/penalties; DFlash2: the lattice walk's
+// per-position top-k); p_cand is the target's post-filter candidates for the
+// row (sampler.candidates() after sample()).
+
+struct SpecAcceptOut {
+    uint32_t commit;  // token to commit: the draft (when accepted) or the
+                      // corrected/residual draw
+    bool accepted;    // whether the draft passed acceptance
+};
+
+/**
+ * @brief Acceptance decision for one draft row (upstream parity:
+ * common_sampler_sample_and_accept_n[_rejection]).
+ *
+ * temp ≤ 0 → sample-and-match: accept the draft iff the target chain sampled
+ * it (commit = the target's own sample either way). temp > 0 → rejection
+ * sampling: accept with prob min(1, p/q), else draw from norm(max(0, p−q))
+ * over the target's post-filter candidates (tokens outside q's support keep
+ * all of p); an empty residual (degenerate) keeps the target's own sample.
+ * `uniform` supplies [0,1) draws from the request's RNG (upstream parity:
+ * the target sampler's uniform01); it is never called in greedy mode nor
+ * when p ≥ q.
+ */
+SpecAcceptOut spec_accept_row(const std::vector<llama_token_data>& p_cand,
+                              uint32_t s_i,
+                              const std::vector<llama_token_data>& q,
+                              uint32_t draft_id, float temp,
+                              const std::function<float()>& uniform);
 
 } // namespace tekom

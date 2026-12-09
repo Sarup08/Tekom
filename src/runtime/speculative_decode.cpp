@@ -17,6 +17,12 @@
 
 namespace tekom {
 
+namespace {
+// Greedy mode (temp ≤ 0) has no proposal support; spec_accept_row never
+// reads this (draft_q is only populated at temp > 0).
+const std::vector<llama_token_data> kNoQ;
+} // namespace
+
 MtpSpecDecoder::MtpSpecDecoder(llama_context& ctx, int32_t n_draft_max)
     : ctx_(ctx), n_draft_max_(n_draft_max) {}
 
@@ -135,57 +141,25 @@ MtpSpecDecoder::RoundResult MtpSpecDecoder::run_round(
     const float* vh = static_cast<const float*>(exec.mtp_h_rows().data_ptr());
 
     // ── 5. Accept ──
+    // The decision itself is the shared spec_accept_row (the DFlash2 round
+    // driver uses the same helper); the sampler bookkeeping stays here.
     int32_t j = 0;
     bool stopped = false;
     for (int32_t i = 0; i < K && !stopped; ++i) {
         sampler.init(vrows + static_cast<int64_t>(i) * n_vocab,
                      static_cast<int32_t>(n_vocab));
         const uint32_t s_i = sampler.sample();
-        uint32_t commit = s_i;
-        bool accepted = false;
-        if (temp <= 0.0f) {
-            // Sample-and-match: accept d_i iff the target chain samples it.
-            accepted = (s_i == drafts[static_cast<size_t>(i)]);
-            commit = s_i;  // match → identical; mismatch → the corrected token
-        } else {
-            // Rejection sampling: accept with prob min(1, p/q), else draw
-            // from norm(max(0, p−q)) over the target's post-filter candidates.
-            const std::vector<llama_token_data>& p_cand = sampler.candidates();
-            const std::vector<llama_token_data>& q = draft_q[static_cast<size_t>(i)];
-            float p_x = 0.0f, q_x = 0.0f;
-            for (const auto& c : p_cand) if (c.id == drafts[static_cast<size_t>(i)]) { p_x = c.p; break; }
-            for (const auto& c : q) if (c.id == drafts[static_cast<size_t>(i)]) { q_x = c.p; break; }
-            if (q_x > 0.0f && (p_x >= q_x || sampler.uniform01() < p_x / q_x)) {
-                accepted = true;
-                commit = drafts[static_cast<size_t>(i)];
-            } else {
-                // Residual: tokens outside q's support keep all of p.
-                std::vector<std::pair<uint32_t, float>> resid;
-                float sum = 0.0f;
-                for (const auto& c : p_cand) {
-                    if (c.p <= 0.0f) continue;
-                    float qv = 0.0f;
-                    for (const auto& e : q) if (e.id == c.id) { qv = e.p; break; }
-                    const float rk = c.p - qv;
-                    if (rk > 0.0f) { resid.emplace_back(c.id, rk); sum += rk; }
-                }
-                if (sum > 0.0f) {
-                    float u = sampler.uniform01() * sum;
-                    commit = resid.back().first;
-                    for (const auto& e : resid) {
-                        u -= e.second;
-                        if (u <= 0.0f) { commit = e.first; break; }
-                    }
-                }
-                // sum == 0 (degenerate) → keep the target's own sample.
-            }
-        }
-        r.tokens.push_back(commit);
-        sampler.accept(commit);
-        r.carry = commit;  // committed + accepted HERE; processed in the next round's row 0
-        if (accepted) ++j;
-        if (is_eog(commit)) { r.eos = true; stopped = true; }  // trailing EOG: accepted, then stop
-        else if (!accepted) stopped = true;  // mismatch → the corrected token ended the round
+        const SpecAcceptOut acc = spec_accept_row(
+            sampler.candidates(), s_i,
+            temp > 0.0f ? draft_q[static_cast<size_t>(i)] : kNoQ,
+            drafts[static_cast<size_t>(i)], temp,
+            [&sampler] { return sampler.uniform01(); });
+        r.tokens.push_back(acc.commit);
+        sampler.accept(acc.commit);
+        r.carry = acc.commit;  // committed + accepted HERE; processed in the next round's row 0
+        if (acc.accepted) ++j;
+        if (is_eog(acc.commit)) { r.eos = true; stopped = true; }  // trailing EOG: accepted, then stop
+        else if (!acc.accepted) stopped = true;  // mismatch → the corrected token ended the round
     }
     r.n_accepted = j;
     r.next_pos = pos + j + 1;
@@ -241,6 +215,47 @@ MtpSpecDecoder::RoundResult MtpSpecDecoder::run_round(
         vh + static_cast<int64_t>(j) * hc_dim,
         vh + static_cast<int64_t>(j + 1) * hc_dim));
     return r;
+}
+
+SpecAcceptOut spec_accept_row(const std::vector<llama_token_data>& p_cand,
+                              uint32_t s_i,
+                              const std::vector<llama_token_data>& q,
+                              uint32_t draft_id, float temp,
+                              const std::function<float()>& uniform) {
+    if (temp <= 0.0f) {
+        // Sample-and-match: a match commits the identical token; a mismatch
+        // commits the target's corrected sample.
+        return {s_i, s_i == draft_id};
+    }
+    // Rejection sampling: accept with prob min(1, p/q), else draw from
+    // norm(max(0, p−q)) over the target's post-filter candidates.
+    float p_x = 0.0f, q_x = 0.0f;
+    for (const auto& c : p_cand) if (c.id == draft_id) { p_x = c.p; break; }
+    for (const auto& c : q) if (c.id == draft_id) { q_x = c.p; break; }
+    if (q_x > 0.0f && (p_x >= q_x || uniform() < p_x / q_x)) {
+        return {draft_id, true};
+    }
+    // Residual: tokens outside q's support keep all of p.
+    std::vector<std::pair<uint32_t, float>> resid;
+    float sum = 0.0f;
+    for (const auto& c : p_cand) {
+        if (c.p <= 0.0f) continue;
+        float qv = 0.0f;
+        for (const auto& e : q) if (e.id == c.id) { qv = e.p; break; }
+        const float rk = c.p - qv;
+        if (rk > 0.0f) { resid.emplace_back(c.id, rk); sum += rk; }
+    }
+    if (sum > 0.0f) {
+        float u = uniform() * sum;
+        uint32_t commit = resid.back().first;
+        for (const auto& e : resid) {
+            u -= e.second;
+            if (u <= 0.0f) { commit = e.first; break; }
+        }
+        return {commit, false};
+    }
+    // sum == 0 (degenerate) → keep the target's own sample.
+    return {s_i, false};
 }
 
 // ── DFlash2 candidate-lattice walk ───────────────────────────────────────
