@@ -2,6 +2,7 @@
 #include "tekom/model/llama_model.h"
 
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 
 namespace tekom {
@@ -106,6 +107,18 @@ ModelGraph build_model_graph(const llama_model& model) {
     // post-norms, layer-out scale, and a final logit soft-cap. Per-layer
     // attention/FFN specs are filled in the loop below.
     const bool is_gemma4 = arch == llama_arch::GEMMA4;
+    // DFlash2 (arch "dflash" + selector_hidden presence): block-diffusion draft
+    // model — fusion input (target hidden states at target_layer_ids), conv-
+    // augmented sliding-window non-causal block attention, candidate-selector
+    // head. The plain DFlash / DSpark / LiliCorr heads share the arch and are
+    // NOT implemented — fail loudly rather than run them silently wrong.
+    const bool is_dflash2 = arch == llama_arch::DFLASH2 &&
+                            has_tensor(model, "selector_hidden");
+    if (arch == llama_arch::DFLASH2 && !is_dflash2) {
+        throw std::runtime_error(
+            "dflash: unsupported head variant — only DFLASH2 (selector_hidden) "
+            "is implemented; this file carries no selector tensors");
+    }
     if (is_gemma4) {
         graph.embed.scale = std::sqrt(static_cast<float>(n_embd));
         graph.head.logit_softcap = model.meta().final_logit_softcapping;
@@ -157,6 +170,38 @@ ModelGraph build_model_graph(const llama_model& model) {
         graph.qwen4.full_attention_interval = meta.full_attention_interval;
         graph.qwen4.key_length = meta.key_length;
         graph.qwen4.value_length = meta.value_length;
+    }
+    if (is_dflash2) {
+        const auto& meta = model.meta();
+        graph.dflash2.active = true;
+        graph.dflash2.block_size = meta.dflash_block_size;
+        graph.dflash2.conv_kernel = meta.dflash_conv_kernel;
+        graph.dflash2.conv_group = meta.dflash_conv_group;
+        graph.dflash2.selector_rank = meta.dflash_selector_rank;
+        graph.dflash2.selector_top_k = meta.dflash_selector_top_k;
+        graph.dflash2.selector_softcap_post = meta.dflash_selector_softcap_post;
+        graph.dflash2.mask_token_id = meta.dflash_mask_token_id;
+        graph.dflash2.target_layer_ids = meta.dflash_target_layers;
+        graph.dflash2.n_embd_inp =
+            static_cast<int32_t>(meta.dflash_target_layers.size()) * n_embd;
+        graph.dflash2.logit_softcap = meta.final_logit_softcapping;
+        // token_embd_norm: RMS on the (borrowed) token embeddings before the stack.
+        graph.embed.embed_norm = NormKind::RMS;
+        // The dflash GGUF carries NO vocab_size key (the converter writes only
+        // the tokenizer arrays), so meta n_vocab is 0. The selector codebooks
+        // are [rank, n_vocab] rows in the unpadded vocab space — the draft's
+        // effective vocab (the candidate gather indexes exactly those rows).
+        if (meta.n_vocab == 0) {
+            if (const llama_tensor_info* sel = tensor_any(model, "selector_predecessor");
+                sel && sel->shape.size() >= 2) {
+                graph.embed.n_vocab = static_cast<int32_t>(sel->shape[1]);
+            }
+        }
+        // Softcap placement mirrors the reference: the cap lands on the logits
+        // ONLY when the selector does not cap the lattice scores itself.
+        if (!meta.dflash_selector_softcap_post) {
+            graph.head.logit_softcap = meta.final_logit_softcapping;
+        }
     }
     if (is_granite) {
         graph.embed.scale = model.meta().embedding_scale;
@@ -454,6 +499,27 @@ ModelGraph build_model_graph(const llama_model& model) {
         // above (shared with the MTP block spec below the loop).
         if (is_qwen4) {
             fill_qwen4_layer(layer, i, prefix);
+        }
+
+        // DFlash2: non-causal block attention (the metadata says so) over a
+        // sliding window (pattern-gated per layer); QK RMS norms where the
+        // tensors exist; SwiGLU FFN; the conv-augmented pair by presence.
+        // head_dim/n_head/n_head_kv come from the generic fill (the O tensor
+        // gives head_dim = 128, not n_embd/n_head = 72).
+        if (is_dflash2) {
+            const auto& meta = model.meta();
+            layer.attn.causal = meta.dflash_causal;
+            const bool swa = meta.dflash_swa_pattern.empty() ||
+                (static_cast<size_t>(i) < meta.dflash_swa_pattern.size() &&
+                 meta.dflash_swa_pattern[static_cast<size_t>(i)] != 0);
+            layer.attn.window = swa ? meta.sliding_window : 0;
+            if (has_tensor(model, prefix + "attn_q_norm") &&
+                has_tensor(model, prefix + "attn_k_norm")) {
+                layer.qk_norm.kind = NormKind::RMS;
+            }
+            layer.ffn.act = FFNSpec::Act::SwiGLU;
+            layer.dflash_conv = has_tensor(model, prefix + "attn_conv_base") &&
+                                has_tensor(model, prefix + "ffn_conv_base");
         }
 
         // GPT-2 stage specs (see the arch-gated block above). BERT reuses the

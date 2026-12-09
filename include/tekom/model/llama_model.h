@@ -112,9 +112,13 @@ enum class llama_arch : uint8_t {
                    // shared-KV layers, MoE router, final logit softcap
     QWEN35,        // Qwen3.5: MRoPE (4-section) + gated-delta-net recurrent layers,
                    // fused QKV (q=2*head_dim per head), per-layer attn routing
-    QWEN4          // Qwen4 (qwen4exp): HyperConnections wide residual + hybrid
+    QWEN4,         // Qwen4 (qwen4exp): HyperConnections wide residual + hybrid
                    // gated-delta-net SSM / QSA-indexed full attention + PLE n-gram
                    // engram embeddings + MoE with a shared expert
+    DFLASH2        // DFlash2: block-diffusion DRAFT model (two-model speculative
+                   // decoding) — fusion input from target hidden states, conv-
+                   // augmented sliding-window non-causal attention, candidate-
+                   // selector head; borrows the target's token_embd/output
 };
 
 /**
@@ -253,8 +257,8 @@ struct llama_model_meta {
     int32_t rope_dimension_count_qwen35 = 0;            // qwen35.rope.dimension_count (n_rot)
     std::vector<int32_t> rope_sections;                 // qwen35.rope.dimension_sections (4)
     int32_t full_attention_interval = 4;                // qwen35.full_attention_interval
-    int32_t key_length = 0;                             // qwen35.attention.key_length (full-attn width)
-    int32_t value_length = 0;                           // qwen35.attention.value_length
+    int32_t key_length = 0;                             // qwen35/dflash attention.key_length (head width; dflash: 128 ≠ n_embd/n_head)
+    int32_t value_length = 0;                           // qwen35/dflash attention.value_length
     int32_t ssm_conv_k = 0;                             // qwen35.ssm.conv_kernel
     int32_t ssm_state = 0;                              // qwen35.ssm.state_size (head dim)
     int32_t ssm_time_step_rank = 0;                     // qwen35.ssm.time_step_rank (v-head count)
@@ -287,6 +291,19 @@ struct llama_model_meta {
     std::vector<int32_t> ple_head_offsets; // qwen4exp.ple.head_offsets (engram row starts)
     std::vector<int32_t> ple_head_vocab_sizes; // qwen4exp.ple.head_vocab_sizes
     std::vector<int64_t> ple_layer_multipliers; // qwen4exp.ple.layer_multipliers (exceed int32)
+    // DFlash2 (dflash.* GGUF keys — block-diffusion draft model for two-model
+    // speculative decoding; the head variant is told apart by tensor presence in
+    // the builder). Defaults leave every other arch untouched.
+    int32_t dflash_block_size = 0;            // dflash.block_size (8)
+    int32_t dflash_conv_kernel = 0;           // dflash.conv_kernel_size (2)
+    int32_t dflash_conv_group = 0;            // dflash.conv_group_size (16)
+    int32_t dflash_selector_rank = 0;         // dflash.selector_rank (256)
+    int32_t dflash_selector_top_k = 0;        // dflash.selector_top_k (16)
+    bool dflash_selector_softcap_post = false; // dflash.selector_softcap_after_correction
+    bool dflash_causal = true;                // dflash.attention.causal (false = block-diffusion)
+    std::vector<int32_t> dflash_swa_pattern;  // dflash.attention.sliding_window_pattern
+    std::vector<int32_t> dflash_target_layers; // dflash.target_layers (target logical ids)
+    int32_t dflash_mask_token_id = 0;         // tokenizer.ggml.mask_token_id
     float rope_scaling_yarn_ext_factor = -1.0f;
     float rope_scaling_yarn_attn_factor = 1.0f;
     float rope_scaling_yarn_beta_fast = 32.0f;

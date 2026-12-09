@@ -656,6 +656,27 @@ void llama_model::extract_metadata(const std::map<std::string, std::string>& met
         // the LM-head logits drop to the unpadded size (the tokenizer size).
         meta_.n_vocab_unpadded = get_int({"vocab_size_unpadded"}, 0);
     }
+    // DFlash2 (dflash.*). The draft carries block-diffusion knobs; the head
+    // variant is decided by tensor presence in the builder, not metadata.
+    // attention.causal and selector_softcap_after_correction are GGUF bools the
+    // parser stringifies ("true"/"false"). key/value_length reuse the qwen3.5
+    // fields — the draft's head width (128) differs from n_embd/n_head (72).
+    if (meta_.arch_id == llama_arch::DFLASH2) {
+        meta_.dflash_block_size = get_int({"block_size"}, 0);
+        meta_.dflash_conv_kernel = get_int({"conv_kernel_size"}, 0);
+        meta_.dflash_conv_group = get_int({"conv_group_size"}, 0);
+        meta_.dflash_selector_rank = get_int({"selector_rank"}, 0);
+        meta_.dflash_selector_top_k = get_int({"selector_top_k"}, 0);
+        meta_.dflash_selector_softcap_post =
+            get_str({"selector_softcap_after_correction"}, "false") == "true";
+        meta_.dflash_causal = get_str({"attention.causal"}, "true") == "true";
+        meta_.dflash_swa_pattern = get_int_array({"attention.sliding_window_pattern"});
+        meta_.dflash_target_layers = get_int_array({"target_layers"});
+        meta_.dflash_mask_token_id = get_int({"tokenizer.ggml.mask_token_id"}, 0);
+        meta_.final_logit_softcapping = get_float({"final_logit_softcapping"}, 0.0f);
+        meta_.key_length = get_int({"attention.key_length"}, 0);
+        meta_.value_length = get_int({"attention.value_length"}, 0);
+    }
     // LayerNorm epsilon (GPT-2 stores attention.layer_norm_epsilon = 1e-5;
     // llama stores attention.layer_norm_rms_epsilon, and granitehybrid the
     // same under its arch prefix). RMS-only archs omit the key; the default
@@ -750,6 +771,10 @@ llama_arch llama_model::detect_architecture(const std::string& arch) const {
     // Qwen4: the experimental Qwen4 arch is stored as "qwen4exp" (llama.cpp
     // LLM_ARCH_QWEN4EXP); "qwen4" is accepted as an alias.
     if (arch == "qwen4exp" || arch == "qwen4") return llama_arch::QWEN4;
+    // DFlash2: every dflash head (DFlash/DSpark/LiliCorr) stores arch "dflash";
+    // the builder tells the variants apart by tensor presence (selector_hidden
+    // -> DFLASH2) and rejects the ones tekom does not implement.
+    if (arch == "dflash") return llama_arch::DFLASH2;
     return llama_arch::OTHER;
 }
 

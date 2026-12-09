@@ -215,6 +215,12 @@ struct LayerSpec {
     NormSpec ffn_post_norm;       // RMS with weight, applied post FFN (before residual)
     bool v_norm = false;          // weightless V RMS-norm (eps only, no weight) after V reshape
     bool proportional_rope = false;  // full layers only: use the shared rope_freqs tensor
+    // DFlash2 (draft model) per-layer knob: this layer carries the conv-augmented
+    // pair (attn_conv_base/proj + ffn_conv_base/proj). The executor applies the
+    // per-token dynamic grouped conv BEFORE and AFTER the attention output and
+    // BEFORE and AFTER the FFN output (one coefficient projection per pair,
+    // shared by both sides). Presence-gated by the builder.
+    bool dflash_conv = false;
 };
 
 struct HeadSpec {
@@ -316,6 +322,26 @@ struct InklingSpec {
     float situ_linear_beta = 0.0f;
 };
 
+// DFlash2 arch-wide knobs (block-diffusion draft model for two-model
+// speculative decoding; the per-layer knobs live in the LayerSpec). active=false
+// for every other arch. See llama_model_meta for the GGUF source of each field.
+// The draft GGUF carries NO token_embd/output tensors — the executor borrows the
+// target model's (upstream: ctx_other) — and the selector codebooks are
+// [rank, n_vocab] rows in the UNPADDED vocab space (the converter slices them).
+struct DFlash2Spec {
+    bool active = false;
+    int32_t block_size = 0;               // dflash.block_size (8); drafts block_size-1
+    int32_t conv_kernel = 0;              // dflash.conv_kernel_size (2 taps)
+    int32_t conv_group = 0;               // dflash.conv_group_size (channels per group)
+    int32_t selector_rank = 0;            // dflash.selector_rank (codebook width)
+    int32_t selector_top_k = 0;           // dflash.selector_top_k (candidates per position)
+    bool selector_softcap_post = false;   // softcap the lattice scores, not the logits
+    int32_t mask_token_id = 0;            // tokenizer.ggml.mask_token_id
+    std::vector<int32_t> target_layer_ids; // dflash.target_layers (target logical ids)
+    int32_t n_embd_inp = 0;               // target_layer_ids.size() * n_embd (fusion input width)
+    float logit_softcap = 0.0f;           // dflash.final_logit_softcapping (30)
+};
+
 struct ModelGraph {
     EmbedSpec embed;
     std::vector<LayerSpec> layers;  // one per block, run in order
@@ -335,6 +361,7 @@ struct ModelGraph {
     Gemma4Spec gemma4;              // gemma4 arch-wide knobs (active only for GEMMA4)
     Qwen35Spec qwen35;              // qwen3.5 arch-wide knobs (active only for QWEN35)
     Qwen4Spec qwen4;                // qwen4 arch-wide knobs (active only for QWEN4)
+    DFlash2Spec dflash2;            // dflash2 arch-wide knobs (active only for DFLASH2)
     // Naming axis: gguf tensor name -> executor weight name, applied by the
     // weight dispatcher after the ".weight" suffix strip. The builder fills
     // the arch's rules (base rule for every arch: tok_embeddings ->
