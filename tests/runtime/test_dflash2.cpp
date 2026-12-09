@@ -58,6 +58,9 @@ struct DflashOpts {
     int64_t codebook_vocab = kV;
     bool with_selector = true;  // false → unimplemented-head rejection
     bool with_conv = true;
+    bool with_embd_head = true; // false → no token_embd/output (the borrow test;
+                                // rng consumption stays identical so every other
+                                // weight is bit-identical to the full fixture)
 };
 
 std::shared_ptr<llama_model> make_dflash2_model(const DflashOpts& o = DflashOpts{}) {
@@ -74,10 +77,16 @@ std::shared_ptr<llama_model> make_dflash2_model(const DflashOpts& o = DflashOpts
     const int64_t projected = 2 * kKernel * (kE / kGroup);
     const int64_t n_embd_inp = 4 * kE;  // 4 target layers
 
-    model->set_weight_data("token_embd", {kE, o.codebook_vocab},
-                           rnd(static_cast<size_t>(kE * o.codebook_vocab)));
-    model->set_weight_data("output", {kE, o.codebook_vocab},
-                           rnd(static_cast<size_t>(kE * o.codebook_vocab)));
+    if (o.with_embd_head) {
+        model->set_weight_data("token_embd", {kE, o.codebook_vocab},
+                               rnd(static_cast<size_t>(kE * o.codebook_vocab)));
+        model->set_weight_data("output", {kE, o.codebook_vocab},
+                               rnd(static_cast<size_t>(kE * o.codebook_vocab)));
+    } else {
+        // Consume the draws without storing them (rng alignment — see DflashOpts).
+        rnd(static_cast<size_t>(kE * o.codebook_vocab));
+        rnd(static_cast<size_t>(kE * o.codebook_vocab));
+    }
     model->set_weight_data("token_embd_norm", {kE}, rnd(static_cast<size_t>(kE)));
     model->set_weight_data("enc.output_norm", {kE}, rnd(static_cast<size_t>(kE)));
     model->set_weight_data("output_norm", {kE}, rnd(static_cast<size_t>(kE)));
@@ -382,6 +391,71 @@ TEST(dflash2_inject_block_smoke) {
     for (uint32_t tok : walk.tokens) CHECK(tok < static_cast<uint32_t>(kV));
 
     executor.unload_weights();
+}
+
+// ── Borrowed embeddings/head (ADR 0013: the drafter GGUF ships neither —
+//    upstream's ctx_other equivalent) ─────────────────────────────────────
+
+TEST(dflash2_borrowed_embd_head) {
+    // Donor: the full fixture. Borrower: the SAME model minus token_embd/output
+    // (rng-aligned — every other weight is bit-identical). Without a donor the
+    // borrower must fail loud; with set_borrowed_weights the inject+block
+    // must produce bit-identical logits AND lattice to the donor's.
+    auto model_full = make_dflash2_model();
+    DflashOpts no_embd;
+    no_embd.with_embd_head = false;
+    auto model_borrow = make_dflash2_model(no_embd);
+
+    const std::vector<uint32_t> block = {7, 15, 15, 15};
+    const std::vector<int32_t> block_pos = {4, 5, 6, 7};
+    const int64_t row_w = kTopK + kTopK * kTopK;
+
+    CpuBackend backend_full, backend_borrow;
+    auto alloc_full = std::make_shared<CpuMemoryAllocator>();
+    auto alloc_borrow = std::make_shared<CpuMemoryAllocator>();
+    TransformerExecutor donor(build_model_graph(*model_full), 64, 16, &backend_full, alloc_full);
+    TransformerExecutor borrower(build_model_graph(*model_borrow), 64, 16, &backend_borrow, alloc_borrow);
+    donor.load_weights(*model_full);
+    borrower.load_weights(*model_borrow);
+    donor.init_kv_cache(64);
+    borrower.init_kv_cache(64);
+
+    // No donor → loud failure (the real drafter GGUF has neither tensor).
+    bool threw = false;
+    try {
+        std::vector<float> lat_x(static_cast<size_t>(kBlock * row_w), 0.0f);
+        Tensor lx = borrower.execute_dflash2_block(block, 0, block_pos, lat_x.data());
+    } catch (const std::exception&) { threw = true; }
+    CHECK(threw == true);
+
+    borrower.set_borrowed_weights(donor);
+
+    // Same features → same injected context on both sides.
+    std::mt19937 rng(3);
+    std::uniform_real_distribution<float> dist(-0.3f, 0.3f);
+    std::vector<float> features(static_cast<size_t>(4 * 4 * kE));
+    for (auto& x : features) x = dist(rng);
+    const std::vector<int32_t> inject_pos = {0, 1, 2, 3};
+    donor.execute_dflash2_inject(features.data(), 4, 0, inject_pos.data());
+    borrower.execute_dflash2_inject(features.data(), 4, 0, inject_pos.data());
+
+    std::vector<float> lat_f(static_cast<size_t>(kBlock * row_w), 0.0f);
+    std::vector<float> lat_b(static_cast<size_t>(kBlock * row_w), 0.0f);
+    Tensor lf = donor.execute_dflash2_block(block, 0, block_pos, lat_f.data());
+    Tensor lb = borrower.execute_dflash2_block(block, 0, block_pos, lat_b.data());
+    const float* pf = static_cast<const float*>(lf.data_ptr());
+    const float* pb = static_cast<const float*>(lb.data_ptr());
+    bool same = true;
+    for (int64_t i = 0; i < kBlock * kV; ++i) {
+        if (pf[i] != pb[i]) { same = false; break; }
+    }
+    for (int64_t i = 0; same && i < kBlock * row_w; ++i) {
+        if (lat_f[static_cast<size_t>(i)] != lat_b[static_cast<size_t>(i)]) same = false;
+    }
+    CHECK(same == true);
+
+    donor.unload_weights();
+    borrower.unload_weights();
 }
 
 // ── spec_accept_row: the shared acceptance decision (MTP + DFlash2 rounds) ──

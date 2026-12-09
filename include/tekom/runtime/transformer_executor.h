@@ -309,6 +309,16 @@ public:
     const Tensor& dflash2_h_rows() const { return dflash2_h_rows_; }
 
     /**
+     * @brief DFlash2 (ADR 0013): borrow another executor's weights for the
+     * names this one lacks (token_embd / LM head — the drafter GGUF ships
+     * neither; upstream's ctx_other equivalent). Non-owning: the donor must
+     * outlive the borrower. Local weights always win; only missing names
+     * fall through to the donor. CPU<->CPU (same-device) only — the borrowed
+     * FP32 views are read on this executor's device.
+     */
+    void set_borrowed_weights(const TransformerExecutor& donor);
+
+    /**
      * @brief Allocate an execute_mtp h_in buffer [n_rows, hc*n_embd]: copies
      * `rows` (n_rows*hc_dim floats) and zero-fills anything missing (the
      * reference pairs a sequence's first token with a zero pending_h).
@@ -584,6 +594,9 @@ private:
 
     // Weight dispatcher (quantization-aware)
     std::unique_ptr<WeightDispatcher> weight_dispatcher_;
+    // DFlash2 (ADR 0013): the donor dispatcher for borrowed weights (see
+    // set_borrowed_weights). Null = nothing borrowed.
+    WeightDispatcher* borrowed_dispatcher_ = nullptr;
 
     // Layer execution scheduler (overlaps compute and memory movement)
     std::unique_ptr<LayerExecutionScheduler> scheduler_;

@@ -29,6 +29,12 @@ const float* TransformerExecutor::weight_bias_data(const std::string& name) {
     return static_cast<const float*>(w->gpu_tensor.data_ptr());
 }
 
+void TransformerExecutor::set_borrowed_weights(const TransformerExecutor& donor) {
+    // Same class → private access is fine. Non-owning: the donor (target
+    // executor) outlives the borrower (drafter) by construction.
+    borrowed_dispatcher_ = donor.weight_dispatcher_.get();
+}
+
 void TransformerExecutor::apply_stage_norm(const NormSpec& spec, const float* in,
                                            const float* gamma, const float* beta,
                                            float* out, int64_t n_tokens, int64_t n_embd) {

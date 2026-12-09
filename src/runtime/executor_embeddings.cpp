@@ -64,7 +64,12 @@ void TransformerExecutor::lookup_token_embeddings(
     const std::vector<uint32_t>& tokens,
     Tensor& output)
 {
+    // DFlash2 drafter: the GGUF ships no token_embd — fall back to the
+    // borrowed (target) dispatcher (set_borrowed_weights, ADR 0013).
     const auto* embed_weights = weight_dispatcher_->get_weight("token_embd");
+    if (!embed_weights && borrowed_dispatcher_) {
+        embed_weights = borrowed_dispatcher_->get_weight("token_embd");
+    }
     if (!embed_weights) throw std::runtime_error("Token embedding weights not loaded");
 
     // The embedding table is always FP32-resident (row-gathered on every
@@ -352,12 +357,26 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
     }
 
     // Weight-tied models (e.g. LFM2) have no separate "output" tensor — the
-    // LM head reuses the token embedding table. Fall back to "token_embd".
-    const char* lm_head_name = "output";
-    if (!weight_dispatcher_->has_weight("output")) {
+    // LM head reuses the token embedding table. DFlash2 drafter: neither is
+    // local — the borrowed (target) dispatcher supplies them (ADR 0013).
+    // Local weights always win; only missing names fall through.
+    WeightDispatcher* head_disp = weight_dispatcher_.get();
+    const char* lm_head_name = nullptr;
+    if (weight_dispatcher_->has_weight("output")) {
+        lm_head_name = "output";
+    } else if (weight_dispatcher_->has_weight("token_embd")) {
         lm_head_name = "token_embd";
+    } else if (borrowed_dispatcher_) {
+        if (borrowed_dispatcher_->has_weight("output")) {
+            lm_head_name = "output";
+            head_disp = borrowed_dispatcher_;
+        } else if (borrowed_dispatcher_->has_weight("token_embd")) {
+            lm_head_name = "token_embd";
+            head_disp = borrowed_dispatcher_;
+        }
     }
-    const auto* lm_head_weights = weight_dispatcher_->get_weight(lm_head_name);
+    const auto* lm_head_weights =
+        lm_head_name ? head_disp->get_weight(lm_head_name) : nullptr;
     if (!lm_head_weights) throw std::runtime_error("LM head weights not loaded");
 
     int64_t n_tokens = normalized_states.shape().dims[0];
@@ -382,8 +401,9 @@ Tensor TransformerExecutor::project_lm_head(const Tensor& normalized_states)
     //   - M == 1 (decode): native GEMV kernel on the raw quant bytes
     //   - M > 1 (prefill): shared-scratch dequant + matmul
     // (Replaces the old single-threaded CPU triple loop, which was
-    // O(n_vocab * n_embd) per token on the host.)
-    weight_dispatcher_->dispatch_gemm(lm_head_name,
+    // O(n_vocab * n_embd) per token on the host.) The borrowed path runs on
+    // the donor's dispatcher (its raw bytes + dequant scratch live there).
+    head_disp->dispatch_gemm(lm_head_name,
         static_cast<const float*>(normalized_states.data_ptr()),
         logits_ptr, n_tokens, n_embd, n_vocab);
 
