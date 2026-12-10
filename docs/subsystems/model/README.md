@@ -176,9 +176,16 @@ Model loading, the KV cache + inference context, token sampling, and the batched
       the scatter-add — found via a per-phase activation dump (attention/conv/norm
       all ~O(1); only the MoE expert gemm blew up). With the fix the real model
       is COHERENT: greedy "The capital of France is" -> " Paris. The capital of
-      the..." (top-1 " Paris"), matching the upstream oracle (llama.cpp master
-      d4adfb478 -> "The capital of France is Paris..."). The synthetic test (CPU
-      ~5e-07) remains the correctness bar. The fix is host-side
+      the United States is Washington, D.C." (top-1 " Paris"). The upstream
+      oracle (llama.cpp d4adfb478 — the checkout is unchanged since Dec 3; the
+      oracle's own Dec-5 llama-simple binary re-run 2026-12-10 on BOTH Metal
+      and CPU) returns " Paris.\n\nA. Noun\n\nB. Pronoun\n\nC. " for the same
+      5-token prompt (no BOS — `add_bos_token=false`): the engines agree on the
+      opening " Paris." and then diverge — the documented cross-engine drift
+      class, not a regression. (The 2026-12-04 record quoted the CLI's
+      prompt-echo + continuation truncated at the first token — "The capital of
+      France is Paris..." — which overstated the agreement.) The synthetic test
+      (CPU ~5e-07) remains the correctness bar. The fix is host-side
       (backend-agnostic) — CONFIRMED on Metal: a Metal-only probe gave the
       IDENTICAL coherent continuation (" Paris. The capital of the", top-1
       " Paris" logit 27.26, bit-matching CPU). The old ~23.5 CPU<->Metal logit
