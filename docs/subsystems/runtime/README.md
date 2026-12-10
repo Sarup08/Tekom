@@ -613,7 +613,8 @@ project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0
 
 `llama_context` (`src/model/llama_context.cpp`) is the sole wiring point. On init it
 selects the compute backend via `BackendFactory::instance().best_backend()` (CUDA >
-Metal > CPU, logs the chosen `backend_id`) and uses **the backend's own allocator**
+Metal > CPU, logs the chosen `backend_id`; `TEKOM_BACKEND=cpu|metal|cuda` pins the
+selection for reproducible oracle comparisons — unknown/unavailable values throw) and uses **the backend's own allocator**
 for the executor (non-owning `shared_ptr` with a no-op deleter — the factory backend
 is a process-lifetime singleton, so it outlives the executor and the weights it
 allocates). Only when the backend reports no device allocator (e.g. Metal
