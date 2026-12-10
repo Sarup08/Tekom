@@ -109,7 +109,9 @@ POST /v1/chat/completions
     └─ build prompt_text from messages (chat template via build_chat_prompt
        when the model carries one — embedded tokenizer.chat_template or a
        sibling tokenizer_config.json — else the hardcoded "role: content\n";
-       on a template rendering failure the legacy format is used)
+       the request's chat_template_kwargs object is forwarded as extra
+       template context vars; on a template rendering failure the legacy
+       format is used)
   tokenize(prompt_text)           (real tokenizer if model loaded; else identity/demo)
   build llama_sampling_params    (temperature/top_p/top_k/min_p/grammar — GBNF, enforced by the sampler)
   run_inference(prompt_tokens, max_tokens, sampling)
@@ -134,6 +136,14 @@ When the template is absent, or fails to render (e.g. an unsupported structural
 tag such as `{% include %}`, or a malformed expression), the server falls back to
 the legacy hardcoded `role: content\n` format, so the server stays usable on
 models whose templates are outside the supported subset.
+Both endpoints accept a llama.cpp-style `"chat_template_kwargs"` JSON object
+(2026-12-10, ADR 0014): its members are exposed to the template as extra context
+variables (`reasoning_effort`, `enable_thinking`, `tools`, …) with full JSON
+fidelity (scalars, arrays, objects). Extraction is lenient — missing field,
+non-object value or unbalanced braces mean "no kwargs", matching this server's
+find-key parse style — while malformed JSON inside the object makes the renderer
+throw, which lands in the documented legacy fallback above. `/v1/completions`
+renders no template, so the field has no effect there.
 `/v1/messages` uses `parse_anthropic_request()`, which tracks each
 message's role/content by position (an N-message body yields N distinct
 messages; array-form `"content"` blocks are skipped, not stringified).

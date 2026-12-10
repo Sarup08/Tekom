@@ -568,11 +568,17 @@ byte-identical against python jinja2 on the real GGUF chat templates
   `min`, `max`, `len`.
 - Context: `messages` (array of objects with `role`/`content` — string content;
   extra keys are NOT currently passed by the renderer), `add_generation_prompt`,
-  `add_special_tokens`. Templated variables the template expects beyond that
-  (e.g. `tools`, `reasoning_effort`, `bos_token`) resolve to `undefined` — a
-  template that hard-requires them renders with empty/falsy values rather than
-  erroring. Missing mapping keys read through attribute access resolve to
-  `undefined`; `.get()` returns `None` (jinja2 semantics).
+  `add_special_tokens`, plus any extras from `template_kwargs_json` (2026-12-10,
+  ADR 0014): the server forwards the request's `chat_template_kwargs` object
+  verbatim and the renderer parses it into context variables (scalars, arrays and
+  objects alike; malformed JSON throws loudly). Extras merge AFTER the built-ins,
+  so a same-named kwarg overrides them (upstream's extra_context order) — this is
+  how `reasoning_effort` / `enable_thinking` / `tools` reach templates like
+  Inkling-2's. Model-derived context upstream also injects (`bos_token`,
+  `eos_token`) is still not supplied and resolves to `undefined`. Templated
+  variables the template expects beyond all of that render with empty/falsy
+  values rather than erroring. Missing mapping keys read through attribute access
+  resolve to `undefined`; `.get()` returns `None` (jinja2 semantics).
 - Loop variables: `loop.index`/`index0`/`length`/`first`/`last`/`previtem`/`nextitem`
   (by filtered position).
 - `None`/`Undefined` distinction: explicit `none` (renders "None", fails iteration)
@@ -584,10 +590,12 @@ Structural tags outside the implemented set still fail loudly with
 `std::runtime_error` naming the construct (e.g. `{% include %}`).
 Unsupported arbitrary named filters/expressions fail the same way.
 
-The server calls `build_chat_prompt(template, messages)` (`src/server/server.cpp`),
-which renders through the template when one is available and returns the legacy
-hardcoded `role: content\n` format otherwise (demo mode, or a rendering failure —
-the failing message stays available through `render_chat_template`).
+The server calls `build_chat_prompt(template, messages, template_kwargs_json)`
+(`src/server/server.cpp`), which renders through the template when one is
+available and returns the legacy hardcoded `role: content\n` format otherwise
+(demo mode, or a rendering failure — including invalid `chat_template_kwargs`,
+whose loud renderer throw is swallowed here; the failing message stays available
+through `render_chat_template`).
 
 ## How a computation flows
 
