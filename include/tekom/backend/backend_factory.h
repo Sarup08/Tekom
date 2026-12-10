@@ -1,5 +1,9 @@
 #pragma once
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <map>
@@ -125,6 +129,7 @@ public:
      */
     IBackend* best_backend() const {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (has_force_) return backends_.at(forced_).get();  // TEKOM_BACKEND pin
         if (IBackend* b = cuda_backend()) return b;
         if (IBackend* b = metal_backend()) return b;
         return cpu_backend();
@@ -232,11 +237,42 @@ private:
         backends_.emplace(DeviceType::CPU, std::unique_ptr<IBackend>(static_cast<IBackend*>(new CpuBackend())));
         std::cout << "[BackendFactory] Registered CPU backend: "
                   << backends_[DeviceType::CPU]->backend_id() << std::endl;
+
+        // TEKOM_BACKEND pin (cpu|metal|cuda, case-insensitive): oracle
+        // comparisons need the engine on a reproducible backend — best_backend()
+        // (the engine's single dispatch point) then returns only that backend,
+        // and weights/KV land on its allocator. An unknown value or one naming
+        // an unavailable backend fails loudly HERE: a knob that silently
+        // ignores its value would make comparison runs quietly untrustworthy.
+        if (const char* env = std::getenv("TEKOM_BACKEND")) {
+            std::string v(env);
+            std::transform(v.begin(), v.end(), v.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            DeviceType dt;
+            if (v == "cpu") dt = DeviceType::CPU;
+            else if (v == "metal") dt = DeviceType::METAL;
+            else if (v == "cuda") dt = DeviceType::CUDA;
+            else throw std::runtime_error("TEKOM_BACKEND must be one of: cpu, metal, cuda (got '" + std::string(env) + "')");
+            auto it = backends_.find(dt);
+            if (it == backends_.end() || !it->second) {
+                throw std::runtime_error(std::string("TEKOM_BACKEND='") + v +
+                                         "' requested, but that backend is not available on this machine");
+            }
+            forced_ = dt;
+            has_force_ = true;
+            std::cout << "[BackendFactory] TEKOM_BACKEND=" << v << " — pinned to "
+                      << it->second->backend_id() << std::endl;
+        }
     }
 
     // Registered backends, keyed by device type.
     // Order of iteration: CUDA → Metal → CPU (priority order).
     std::map<DeviceType, std::unique_ptr<IBackend>> backends_;
+
+    // TEKOM_BACKEND pin (set in initialize_backends; only when the named
+    // backend registered successfully).
+    DeviceType forced_ = DeviceType::CPU;
+    bool has_force_ = false;
 
     // Mutex for thread-safe backend selection
     mutable std::mutex mutex_;

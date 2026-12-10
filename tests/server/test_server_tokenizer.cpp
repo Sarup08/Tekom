@@ -4,6 +4,7 @@
 //   /v1/chat/completions SSE streaming, auth enforcement, max_tokens clamping
 // Run: ctest --output-on-failure
 #include "tekom/server/server.h"
+#include "tekom/server/reasoning_split.h"
 #include "tekom/tokenizer/tokenizer.h"
 
 #include <iostream>
@@ -279,6 +280,66 @@ TEST(malformed_content_length_closed) {
     CHECK(recv_eof_within(fd, 5));
     ::close(fd);
     server.stop();
+}
+
+// --- Group: reasoning split (Inkling-family output parsing, ADR 0015) ---
+// Unit tests for the header-only splitter; the response wiring (chat
+// reasoning_content field, SSE delta ordering, Anthropic thinking block)
+// is covered by review + the real-model e2e, since demo-mode servers never
+// emit the markers.
+
+TEST(reasoning_split_passthrough_without_markers) {
+    const ReasoningSplit s = split_reasoning_content("Hello world, no markers here.");
+    CHECK(!s.found_markers);
+    CHECK(s.reasoning.empty());
+    CHECK(s.content.empty());
+}
+
+TEST(reasoning_split_thinking_then_text) {
+    const std::string raw =
+        "<|message_model|><|content_thinking|>The user asks about capitals.<|end_message|>"
+        "<|message_model|><|content_text|> Paris.<|end_message|>";
+    const ReasoningSplit s = split_reasoning_content(raw);
+    CHECK(s.found_markers);
+    CHECK(s.reasoning == "The user asks about capitals.");
+    CHECK(s.content == " Paris.");
+}
+
+TEST(reasoning_split_text_only) {
+    const ReasoningSplit s =
+        split_reasoning_content("<|message_model|><|content_text|>Hi<|end_message|>");
+    CHECK(s.found_markers);
+    CHECK(s.reasoning.empty());
+    CHECK(s.content == "Hi");
+}
+
+TEST(reasoning_split_interleaved_blocks_concatenate) {
+    const std::string raw =
+        "<|content_thinking|>a<|end_message|><|content_text|>A<|end_message|>"
+        "<|content_thinking|>b<|end_message|><|content_text|>B<|end_message|>";
+    const ReasoningSplit s = split_reasoning_content(raw);
+    CHECK(s.reasoning == "ab");
+    CHECK(s.content == "AB");
+}
+
+TEST(reasoning_split_unterminated_thinking_takes_rest) {
+    // Generation truncated by max_tokens mid-thought: the open span's body is
+    // the rest of the stream (documented contract).
+    const ReasoningSplit s = split_reasoning_content("<|content_thinking|>truncated mid-thought");
+    CHECK(s.found_markers);
+    CHECK(s.reasoning == "truncated mid-thought");
+    CHECK(s.content.empty());
+}
+
+TEST(reasoning_split_drops_structural_and_tool_tokens) {
+    const std::string raw =
+        "<|message_model|><|content_thinking|>t<|end_message|>"
+        "<|message_model|>get_weather<|content_invoke_tool_json|>{\"name\":\"x\"}<|end_message|>"
+        "<|message_model|><|content_text|>done<|end_message|>";
+    const ReasoningSplit s = split_reasoning_content(raw);
+    CHECK(s.found_markers);
+    CHECK(s.reasoning == "t");
+    CHECK(s.content == "done");  // tool blocks dropped (no tool support in tekom server)
 }
 
 TEST_MAIN();

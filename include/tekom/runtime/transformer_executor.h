@@ -265,6 +265,14 @@ public:
     bool mtp_available() const { return graph_.qwen4.mtp; }
 
     /**
+     * @brief Whether this executor's model is an Inkling-2 (owns per-visit
+     * recurrent KV/conv state with NO sequence dimension — the scheduler
+     * serializes admission for it, ADR 0016, and run_inkling_forward rejects
+     * mixed-seq batches as a backstop for direct callers).
+     */
+    bool inkling_active() const { return graph_.inkling.active; }
+
+    /**
      * @brief The MTP block's layer index (== trunk layer count; weights live
      * under blk.<n_layer>.*, KV slot and kpool slot continue the trunk's).
      */

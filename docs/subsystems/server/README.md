@@ -136,6 +136,7 @@ When the template is absent, or fails to render (e.g. an unsupported structural
 tag such as `{% include %}`, or a malformed expression), the server falls back to
 the legacy hardcoded `role: content\n` format, so the server stays usable on
 models whose templates are outside the supported subset.
+
 Both endpoints accept a llama.cpp-style `"chat_template_kwargs"` JSON object
 (2026-12-10, ADR 0014): its members are exposed to the template as extra context
 variables (`reasoning_effort`, `enable_thinking`, `tools`, …) with full JSON
@@ -144,6 +145,15 @@ non-object value or unbalanced braces mean "no kwargs", matching this server's
 find-key parse style — while malformed JSON inside the object makes the renderer
 throw, which lands in the documented legacy fallback above. `/v1/completions`
 renders no template, so the field has no effect there.
+
+Output parsing (2026-12-10, ADR 0015): Inkling-family generations
+(`<|content_thinking|>`/`<|content_text|>`/`<|end_message|>` markers) are
+split into `reasoning_content` (chat `message` field; SSE delta field, emitted
+before content deltas) and clean `content`; `/v1/messages` prepends a
+`{"type":"thinking"}` block. Streams without those markers pass through
+byte-identical to the old behavior, and `/v1/completions` stays raw (upstream
+parity). Tool blocks are dropped when markers are present (no tool support).
+
 `/v1/messages` uses `parse_anthropic_request()`, which tracks each
 message's role/content by position (an N-message body yields N distinct
 messages; array-form `"content"` blocks are skipped, not stringified).

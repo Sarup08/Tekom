@@ -248,6 +248,13 @@ the block's FFN is the `execute_ffn_moe` path with `do_residual=false`, its
   padded vocab). Weights are the PHYSICAL layer's (`blk.<ip>.*`); the KV/conv
   state is the CACHE SLOT's (`slot = ip` for pass 0, else
   `n_phys + (pass-1)·(end-start) + (ip-start)`).
+- **Single-stream only (ADR 0016):** the state has NO sequence dimension —
+  `run_inkling_forward` throws on a batch mixing seq_ids (before any mutation),
+  and the scheduler serializes admission for inkling models (`max_active=1`):
+  a new request's prefill (`min_pos==0`) resets EVERY visit's state, which
+  would silently wipe an in-flight sequence. `--parallel` degrades to 1 for
+  this arch; a [visit][seq] state refactor is the follow-up if parallel
+  inkling is ever wanted.
 - `blocks` (residual checkpoints) push `cur_in` at `ip % attn_res_block_size ==
   0` (after attention, never before the mix — the reference pushes at the
   block-residual step) — new blocks START a fresh residual stream (no residual
@@ -678,7 +685,8 @@ project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0
 
 `llama_context` (`src/model/llama_context.cpp`) is the sole wiring point. On init it
 selects the compute backend via `BackendFactory::instance().best_backend()` (CUDA >
-Metal > CPU, logs the chosen `backend_id`) and uses **the backend's own allocator**
+Metal > CPU, logs the chosen `backend_id`; `TEKOM_BACKEND=cpu|metal|cuda` pins the
+selection for reproducible oracle comparisons — unknown/unavailable values throw) and uses **the backend's own allocator**
 for the executor (non-owning `shared_ptr` with a no-op deleter — the factory backend
 is a process-lifetime singleton, so it outlives the executor and the weights it
 allocates). Only when the backend reports no device allocator (e.g. Metal
