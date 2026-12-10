@@ -378,19 +378,28 @@ public:
     void restore_spec_state(const SpecStateSnapshot& s);
 
     /**
-     * @brief DFlash2 (ADR 0013) inkling rollback state: the per-slot KV/conv
-     * vectors — inkling's persistent per-position state, which a multi-row
-     * verify pass pollutes at rejected positions. The paged KV view is a
-     * PLACEHOLDER for inkling (the per-slot vectors ARE the cache), so MTP's
-     * kpool/SSM machinery does not apply here: snapshot before the verify
-     * pass, restore on partial acceptance.
+     * @brief DFlash2 (ADR 0013) inkling rollback state: the conv tails + the
+     * pre-verify KV row count, PER LOGICAL LAYER VISIT. Inkling's persistent
+     * state IS the per-visit KV/conv vectors (the paged view is a PLACEHOLDER,
+     * and the vectors are keyed by layer visit 0..n_logical-1 — NOT by batch
+     * slot), so MTP's kpool/SSM machinery does not apply here.
+     *
+     * The verify pass appends K/V rows and pushes the conv for EVERY row it
+     * processes, so a partial round rolls back in two steps (the driver
+     * orchestrates): snapshot before the verify pass; on partial acceptance
+     * rollback_inkling_to() restores the conv and truncates the KV to the
+     * snapshot's row count, and the driver then REPLAYS the committed rows
+     * through the trunk — one multi-row forward that re-appends exactly the
+     * committed K/V and re-pushes the conv, ending in the state plain decode
+     * would have produced. The conv tails are fixed-size, so the snapshot
+     * never copies the (context-length-growing) KV.
      */
-    struct InklingSlotState {
-        std::vector<float> k, v;  // KV rows so far (each row n_kv·head_dim floats)
-        std::vector<float> conv;  // conv tails (n_sconv·(attn_conv_k-1) floats)
+    struct InklingRollbackState {
+        std::vector<std::vector<float>> conv;  // per visit (n_sconv·ntail floats)
+        std::vector<int64_t> nkv;              // per visit, pre-verify row count
     };
-    InklingSlotState snapshot_inkling_slot(int32_t slot) const;
-    void restore_inkling_slot(int32_t slot, const InklingSlotState& s);
+    InklingRollbackState snapshot_inkling_rollback() const;
+    void rollback_inkling_to(const InklingRollbackState& s);
 
     /**
      * @brief Truncate the QSA k-pools to the committed cell counts (ADR

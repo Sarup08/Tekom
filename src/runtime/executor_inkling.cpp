@@ -496,32 +496,47 @@ void TransformerExecutor::set_dflash2_capture(const std::vector<int32_t>& layer_
     if (dflash2_capture_ids_.empty()) dflash2_h_rows_ = Tensor();
 }
 
-TransformerExecutor::InklingSlotState TransformerExecutor::snapshot_inkling_slot(int32_t slot) const {
-    InklingSlotState s;
-    const size_t i = static_cast<size_t>(slot);
-    if (i >= inkling_k_.size()) return s;  // slot not initialized — empty state
-    s.k = inkling_k_[i];
-    s.v = inkling_v_[i];
-    s.conv = inkling_conv_[i];
+TransformerExecutor::InklingRollbackState
+TransformerExecutor::snapshot_inkling_rollback() const {
+    InklingRollbackState s;
+    // Conv tails + row counts only — the KV rows themselves are truncated
+    // (never copied): the driver replays the committed rows to rebuild them.
+    s.conv = inkling_conv_;
+    // Derive the row counts from the KV vectors, NOT from inkling_nkv_: that
+    // member is only (re)set at the START of a forward — zeroed by the
+    // min_pos==0 reset and never refreshed afterwards — so a snapshot taken
+    // after a pure-prefill history would read 0 and truncate the entire
+    // prefill away (the real-model run-4 divergence).
+    const int64_t row_dim = layer_spec(0).attn.n_head_kv *
+                            static_cast<int64_t>(layer_spec(0).attn.head_dim);
+    s.nkv.assign(inkling_k_.size(), 0);
+    for (size_t i = 0; i < inkling_k_.size(); ++i) {
+        s.nkv[i] = row_dim > 0
+                       ? static_cast<int64_t>(inkling_k_[i].size()) / row_dim
+                       : 0;
+    }
     return s;
 }
 
-void TransformerExecutor::restore_inkling_slot(int32_t slot, const InklingSlotState& s) {
-    const size_t i = static_cast<size_t>(slot);
-    if (i >= inkling_k_.size()) {
-        throw std::runtime_error("restore_inkling_slot: slot " + std::to_string(slot) +
-                                 " not initialized (no inkling forward has run for it)");
+void TransformerExecutor::rollback_inkling_to(const InklingRollbackState& s) {
+    if (s.conv.size() != inkling_conv_.size() || s.nkv.size() != inkling_nkv_.size()) {
+        throw std::runtime_error(
+            "rollback_inkling_to: state generation mismatch (no inkling forward "
+            "ran between snapshot and rollback?)");
     }
-    inkling_k_[i] = s.k;
-    inkling_v_[i] = s.v;
-    inkling_conv_[i] = s.conv;
-    // The row count follows the KV vector: run_inkling_forward re-derives
-    // inkling_nkv_ from k.size() at the start of every continued forward, but
-    // keep it consistent for anything reading it before the next forward.
-    const int64_t n_embd_k_gqa = layer_spec(0).attn.n_head_kv *
-                                 static_cast<int64_t>(layer_spec(0).attn.head_dim);
-    inkling_nkv_[i] = n_embd_k_gqa > 0
-        ? static_cast<int64_t>(s.k.size()) / n_embd_k_gqa : 0;
+    // KV row width: n_head_kv × head_dim (uniform across visits — layer_spec(0)).
+    const int64_t row_dim = layer_spec(0).attn.n_head_kv *
+                            static_cast<int64_t>(layer_spec(0).attn.head_dim);
+    for (size_t i = 0; i < inkling_k_.size(); ++i) {
+        inkling_conv_[i] = s.conv[i];
+        const int64_t rows = s.nkv[i];
+        inkling_k_[i].resize(static_cast<size_t>(rows) * static_cast<size_t>(row_dim));
+        inkling_v_[i].resize(static_cast<size_t>(rows) * static_cast<size_t>(row_dim));
+        // The row count follows the KV vector: run_inkling_forward re-derives
+        // inkling_nkv_ from k.size() at the start of every continued forward,
+        // but keep it consistent for anything reading it before the next one.
+        inkling_nkv_[i] = rows;
+    }
 }
 
 // Inkling-2 looped forward (reference llama_model_inkling2_loop::graph::graph):

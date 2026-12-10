@@ -77,11 +77,26 @@ the injection hook, and the serving wiring.
    mismatch commits the corrected token, all-accepted commits a bonus from the
    last row. K == 0 or an empty walk degenerates to a plain single-token step.
 
-4. **Rollback = the inkling slot state only** (`snapshot_inkling_slot` /
-   `restore_inkling_slot`: the per-slot k/v/conv vectors). The paged KV view
-   is a PLACEHOLDER for inkling (the executor vectors ARE its cache), so MTP's
-   kpool/SSM/`rollback_from` machinery does not apply. The snapshot is taken
-   before the verify pass; restored on partial acceptance only.
+4. **Rollback = conv-tail snapshot + KV truncation + committed-row replay.**
+   Inkling's persistent state IS the per-visit KV/conv vectors (the paged view
+   is a PLACEHOLDER), keyed by logical layer visit 0..n_logical-1 — NOT by
+   batch slot — so MTP's kpool/SSM/`rollback_from` machinery does not apply.
+   The verify pass appends a K/V row and pushes the conv for EVERY row it
+   processes, so a partial round cannot simply restore a pre-verify snapshot:
+   that would discard the rows the round just committed. The shipped mechanism
+   (`snapshot_inkling_rollback` / `rollback_inkling_to` + driver-side replay):
+   snapshot the conv tails + row counts (fixed-size — never copies the
+   context-growing KV); on partial acceptance restore the conv, truncate the
+   KV to the pre-verify row count, and replay the committed rows
+   `[t0, d_0..d_{j-1}]` through the trunk in ONE multi-row forward — ending
+   in exactly the state plain decode would have produced.
+   *Phase-4 correction (2026-12-10): the first implementation here snapshotted
+   one vector by batch seq_id and fully restored it. The real-model run caught
+   it two ways: the seq_id indexing touched 1 of 48 visits (the state is keyed
+   by layer visit), and a full restore — even of all visits — erases the
+   committed rows (greedy output diverged from the no-drafter baseline at the
+   second round). The replay design is what the real-model invariance gate
+   forced; the synthetic suite cannot see it (no inkling2 fixture exists).*
 
 5. **Wiring + gates.** `llama_context::complete()` runs rounds when a drafter
    is attached; `llama_scheduler::step()` when `dflash2_available() &&
@@ -128,6 +143,26 @@ the injection hook, and the serving wiring.
   invariance (draft-on == draft-off token-for-token) and the upstream oracle
   pin (`llama-cli --spec-type draft-dflash2 --temp 0 --seed 42`,
   "The capital of France is").
+- **Real model (phase 4, 2026-12-10): invariance GREEN.** Inkling-2-Mini +
+  DFlash2, raw prompt, greedy: draft-on == draft-off token-for-token (16/16;
+  the manual round loop == `complete()` as well). The gate earned its keep:
+  it caught TWO rollback bugs the synthetic lanes structurally cannot see —
+  the seq_id-vs-visit snapshot indexing and the stale `inkling_nkv_`
+  truncation (both corrected above). Drafter health on the real pair: 8 spec
+  rounds / 5 accepted drafts per 16 tokens; upstream's own run reports
+  15 drafts / 9 accepted (same ballpark).
+- **Upstream pin status**: the phase-0 pin's input was the fork CLI's
+  TEMPLATE rendering (`prompt_n=20`, chat template rendered with
+  `thinking=1`); tekom's renderer exposes only
+  `messages/add_generation_prompt/add_special_tokens`, so the pin's exact
+  input cannot be reproduced yet (jinja-track follow-up: Inkling's thinking
+  parameter). The pin itself reproduces bit-exactly on a CLI re-run. The raw-
+  prompt ground-truth cross-check (upstream `llama-server /v1/completions`,
+  target-only greedy) confirms identical 5-token input (`usage.prompt_tokens`
+  parity), a shared " Paris." prefix, then divergence at token 3 — the
+  documented cross-engine drift class (ggml-CPU vs tekom-Metal, MoE expert
+  flips growing with depth; phase 2 measured exactly this). The OFF side
+  shows the same divergence, so it is engine-wide, not speculation-caused.
 
 ## Consequences
 

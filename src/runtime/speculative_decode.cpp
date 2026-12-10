@@ -517,9 +517,9 @@ DFlash2SpecDecoder::RoundResult DFlash2SpecDecoder::run_round(
     // Row i's logits predict the token at pos+i+1, i.e. they verify d_i.
     // The context's inject hook feeds every verify row's captured target
     // features into the draft KV (rejected rows included — upstream's
-    // process()); snapshot the slot's inkling state first — the pass
-    // pollutes the per-slot k/v/conv vectors at rejected positions.
-    const TransformerExecutor::InklingSlotState snap = exec.snapshot_inkling_slot(slot);
+    // process()); snapshot the inkling conv tails + row counts first — the
+    // pass appends a KV row and pushes the conv for EVERY one of its rows.
+    const TransformerExecutor::InklingRollbackState snap = exec.snapshot_inkling_rollback();
     llama_batch vb = llama_batch::init(Kd + 1, 1);
     vb.add_token(t0, pos, slot, true);
     for (int32_t i = 0; i < Kd; ++i) {
@@ -562,12 +562,25 @@ DFlash2SpecDecoder::RoundResult DFlash2SpecDecoder::run_round(
         if (is_eog(bonus)) r.eos = true;
     }
 
-    // ── 6. Rollback (partial acceptance only): the slot's inkling k/v/conv
-    // vectors. The DRAFT KV needs none by design: rows injected at rejected
-    // positions are ≥ the next pos0 (outside every later window) and the
-    // next block overwrites its own positions before any read. ──
+    // ── 6. Rollback (partial acceptance only) ──
+    // Inkling's persistent state IS the per-slot KV/conv vectors, and the
+    // verify pass appends a row + pushes the conv for EVERY one of its Kd+1
+    // rows. Restoring the pre-verify snapshot alone would drop the rows the
+    // round just committed (the first real-model run diverged from the
+    // no-drafter baseline at exactly the second round), so the committed
+    // prefix is replayed through the trunk afterwards: it rewrites k/v and
+    // the conv tails at the committed positions and nothing else. The draft
+    // KV needs no rollback: rows injected at rejected positions are ≥ the
+    // next pos0 (outside every later window) and the next block overwrites
+    // its own positions before any read.
     if (j < Kd) {
-        exec.restore_inkling_slot(slot, snap);
+        exec.rollback_inkling_to(snap);
+        llama_batch rb = llama_batch::init(j + 1, 1);
+        rb.add_token(t0, pos, slot, true);
+        for (int32_t i = 0; i < j; ++i) {
+            rb.add_token(walk.tokens[static_cast<size_t>(i)], pos + 1 + i, slot, true);
+        }
+        ctx_.decode(rb);  // replay: logits discarded, state is the point
     }
     return r;
 }

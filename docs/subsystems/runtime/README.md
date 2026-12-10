@@ -534,11 +534,16 @@ lattice (`dflash2_walk`) replaces MTP's K recursive steps.
   block forward + walk → ONE trunk verify decode of `[t0, d_0..d_{K-1}]` →
   the shared `spec_accept_row` (same math as MTP; q = the walk's per-position
   top-k; rejection draws from the target sampler's rng; the walk's own rng is
-  per-request, seeded `seed ^ 0x85ebca6b`) → on partial acceptance, restore
-  the slot's inkling k/v/conv vectors (`snapshot_inkling_slot` /
-  `restore_inkling_slot` — the paged view is a placeholder for inkling, so
-  MTP's kpool/SSM machinery does not apply). Carry-not-resample, bonus from
-  the last row, K == 0 or an empty walk → plain single-token step.
+  per-request, seeded `seed ^ 0x85ebca6b`) → on partial acceptance, roll the
+  inkling state back and replay: `snapshot_inkling_rollback` captures the conv
+  tails + row counts (keyed by logical layer visit — the paged view is a
+  placeholder for inkling, so MTP's kpool/SSM machinery does not apply);
+  `rollback_inkling_to` restores the conv and truncates the KV, and the driver
+  replays the committed rows `[t0, d_0..d_{j-1}]` through the trunk in ONE
+  forward — the state plain decode would have produced (a full restore would
+  erase the rows the round just committed; the real-model invariance gate
+  caught exactly that, ADR 0013). Carry-not-resample, bonus from the last
+  row, K == 0 or an empty walk → plain single-token step.
 - **Drivers:** `complete()` runs rounds when a drafter is attached; the
   scheduler only when exactly one request is pending (single-stream ceiling,
   the MTP gate shape). Interleaved multi-active steps skip capture → the draft
