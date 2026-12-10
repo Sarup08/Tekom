@@ -307,10 +307,13 @@ public:
 
     /**
      * @brief Build streaming SSE chat completion response.
+     * @param delta_field The delta member name — "content", or
+     *        "reasoning_content" for Inkling-family thinking deltas (ADR 0015).
      */
     std::string build_stream_chunk(const std::string& model_name,
                                     const std::string& content,
-                                    bool done);
+                                    bool done,
+                                    const std::string& delta_field = "content");
 
     /**
      * @brief Build OpenAI completions response.

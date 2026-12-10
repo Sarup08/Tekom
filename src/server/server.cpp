@@ -1,5 +1,6 @@
 #include "tekom/server/server.h"
 #include "tekom/core/log.h"
+#include "tekom/server/reasoning_split.h"
 #include "tekom/tokenizer/chat_template.h"
 #include <sys/socket.h>
 #include <sys/types.h>
@@ -580,7 +581,8 @@ std::string llama_server::build_chat_response(const chat_completion_request& req
 
 std::string llama_server::build_stream_chunk(const std::string& model_name,
                                                const std::string& content,
-                                               bool done) {
+                                               bool done,
+                                               const std::string& delta_field) {
     std::string id = "chatcmpl-stream-" + std::to_string(next_session_id_.load());
     std::string created = std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count());
@@ -594,7 +596,7 @@ std::string llama_server::build_stream_chunk(const std::string& model_name,
     oss << "\"choices\": [";
     oss << "{";
     oss << "\"index\": 0,";
-    oss << "\"delta\": {\"content\": \"" << json_util::escape_json_string(content) << "\"},";
+    oss << "\"delta\": {\"" << delta_field << "\": \"" << json_util::escape_json_string(content) << "\"},";
     if (done) {
         oss << "\"finish_reason\": \"stop\"";
     } else {
@@ -637,14 +639,20 @@ std::string llama_server::build_completions_response(const std::vector<uint32_t>
 std::string llama_server::build_anthropic_response(const std::vector<uint32_t>& tokens,
                                                      const std::string& model_name) {
     std::string text = tokens_to_text(tokens);
+    const ReasoningSplit split = split_reasoning_content(text);
 
     std::ostringstream oss;
     oss << "{";
     oss << "\"id\": \"msg_" << next_session_id_.load() << "\",";
     oss << "\"type\": \"message\",";
     oss << "\"role\": \"assistant\",";
-    oss << "\"content\": [{\"type\": \"text\", \"text\": \""
-        << json_util::escape_json_string(text) << "\"}],";
+    oss << "\"content\": [";
+    if (split.found_markers && !split.reasoning.empty()) {
+        oss << "{\"type\": \"thinking\", \"thinking\": \""
+            << json_util::escape_json_string(split.reasoning) << "\"},";
+    }
+    oss << "{\"type\": \"text\", \"text\": \""
+        << json_util::escape_json_string(split.found_markers ? split.content : text) << "\"}]";
     oss << "\"model\": \"" << json_util::escape_json_string(model_name) << "\",";
     oss << "\"stop_reason\": \"end_turn\",";
     oss << "\"stop_sequence\": null,";
@@ -804,6 +812,10 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         }
     }
 
+    // Inkling-family reasoning split (ADR 0015): thinking-block bodies become
+    // reasoning_content; marker-free streams pass through untouched.
+    const ReasoningSplit split = split_reasoning_content(text);
+
     if (chat_req.stream) {
         // SSE streaming response
         resp.status_code = 200;
@@ -820,10 +832,19 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
              << "\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"},"
              << "\"finish_reason\": null}]}\r\n\r\n";
 
-        // Send content chunks
-        for (size_t i = 0; i < text.size(); ++i += 4) {
-            std::string chunk = text.substr(i, std::min<size_t>(4, text.size() - i));
-            body << "data: " << build_stream_chunk(model_name, chunk, false) << "\r\n\r\n";
+        // Send content chunks — reasoning deltas first when the model emitted
+        // thinking blocks (upstream reasoning_content parity), then content.
+        auto emit_chunks = [&](const std::string& s, const std::string& delta_field) {
+            for (size_t i = 0; i < s.size(); ++i += 4) {
+                const std::string chunk = s.substr(i, std::min<size_t>(4, s.size() - i));
+                body << "data: " << build_stream_chunk(model_name, chunk, false, delta_field) << "\r\n\r\n";
+            }
+        };
+        if (split.found_markers) {
+            emit_chunks(split.reasoning, "reasoning_content");
+            emit_chunks(split.content, "content");
+        } else {
+            emit_chunks(text, "content");
         }
 
         // Send final chunk
@@ -846,7 +867,12 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         oss << "{";
         oss << "\"index\": 0,";
         oss << "\"message\": {\"role\": \"assistant\", \"content\": \""
-            << json_util::escape_json_string(text) << "\"},";
+            << json_util::escape_json_string(split.found_markers ? split.content : text) << "\"";
+        if (split.found_markers && !split.reasoning.empty()) {
+            oss << ", \"reasoning_content\": \""
+                << json_util::escape_json_string(split.reasoning) << "\"";
+        }
+        oss << "},";
         oss << "\"finish_reason\": \"stop\"";
         oss << "}";
         oss << "],";
