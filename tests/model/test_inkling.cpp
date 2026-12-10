@@ -35,6 +35,10 @@
 #include "tekom/backend/cpu/cpu_backend.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
 #include "tekom/test/test_common.h"
+#include "tekom/model/llama_scheduler.h"
+
+#include <chrono>
+#include <future>
 
 using namespace tekom;
 
@@ -946,6 +950,135 @@ TEST(inkling_builder_spec) {
         CHECK(f.route_softmax);
         CHECK(f.n_ff == kF);
         CHECK(std::abs(f.expert_weights_scale - kScale) < 1e-6f);
+    }
+}
+
+// Multi-seq batches fail loudly (ADR 0016): the per-visit state has no seq
+// dimension, so interleaved rows would corrupt every sequence sharing it. The
+// guard fires before any state mutation — a single-seq decode afterwards still
+// works.
+TEST(inkling_multi_seq_batch_throws) {
+    auto model = make_inkling_model();
+    CpuBackend cpu;
+    ModelGraph graph = build_model_graph(*model);
+    auto kv = std::make_unique<llama_kv_cache_view>(
+        static_cast<int32_t>(graph.layers.size()) * graph.loop_factor,
+        graph.layers[0].attn.n_head_kv, graph.layers[0].attn.head_dim, 64, 16, 1);
+    TransformerExecutor executor(graph, 64, kv->block_size(), &cpu,
+                                 std::shared_ptr<IMemoryAllocator>(cpu.allocator(),
+                                                                     [](IMemoryAllocator*) {}));
+    executor.load_weights(*model);
+    executor.attach_kv_cache(kv.get());
+
+    llama_batch pre = llama_batch::init(4, 1);
+    for (uint32_t i = 0; i < 4; ++i) {
+        pre.add_token(i + 1, static_cast<int32_t>(i), 0, true);
+    }
+    executor.prefill(pre);
+
+    llama_batch mixed = llama_batch::init(2, 1);
+    mixed.add_token(5, 4, 0, true);  // seq 0 continues
+    mixed.add_token(6, 4, 1, true);  // seq 1 — a different sequence
+    bool threw = false;
+    bool right_guard = false;
+    try {
+        executor.decode(mixed);
+    } catch (const std::runtime_error& e) {
+        threw = true;
+        right_guard = std::string(e.what()).find("multi-sequence") != std::string::npos;
+    }
+    CHECK(threw);
+    CHECK(right_guard);  // OUR guard fired, not some downstream failure
+
+    // State untouched by the failed batch: single-seq decode still works.
+    llama_batch single = llama_batch::init(1, 1);
+    single.add_token(5, 4, 0, true);
+    Tensor lg = executor.decode(single);
+    CHECK(lg.shape().size() > 0);
+}
+
+// Scheduler gate (ADR 0016): an inkling model admits ONE request at a time.
+// Two concurrent requests must both complete, each token-for-token identical
+// to its own solo run — the unsound batched path would interleave the shared
+// per-visit state (or trip the executor guard and error both requests).
+TEST(inkling_scheduler_serializes_concurrent_requests) {
+    auto model = make_inkling_model();
+    auto ctx = std::make_shared<llama_context>(model, 64, 2);
+
+    llama_sampling_params gp;
+    gp.temperature = 0.0f;
+    gp.top_k = 1;
+    gp.top_p = 1.0f;
+    gp.min_p = 0.0f;
+
+    const std::vector<uint32_t> prompt_a = {1, 2, 3, 4};
+    const std::vector<uint32_t> prompt_b = {5, 6, 7};
+
+    auto make_req = [&](const std::vector<uint32_t>& prompt,
+                        std::shared_ptr<std::promise<std::vector<uint32_t>>> fut) {
+        llama_request r;
+        r.type = request_type::COMPLETE;
+        r.prompt_tokens = prompt;
+        r.sampling = gp;
+        r.n_predict = 4;
+        r.callback = [fut](const std::vector<uint32_t>& t) {
+            try { fut->set_value(t); } catch (const std::future_error&) {}
+        };
+        r.error_callback = [fut](const std::string& e) {
+            try { fut->set_exception(std::make_exception_ptr(std::runtime_error(e))); }
+            catch (const std::future_error&) {}
+        };
+        return r;
+    };
+    auto run_to = [&](std::future<std::vector<uint32_t>>& f) {
+        std::vector<uint32_t> out;
+        if (f.wait_for(std::chrono::seconds(60)) == std::future_status::ready) {
+            try { out = f.get(); } catch (const std::exception&) { out.clear(); }
+        }
+        return out;
+    };
+
+    // Solo references (fresh scheduler each; the min_pos==0 reset makes the
+    // shared ctx clean between runs — same pattern as the continuous-batching
+    // serial references).
+    std::vector<uint32_t> solo_a, solo_b;
+    {
+        auto fut = std::make_shared<std::promise<std::vector<uint32_t>>>();
+        auto f = fut->get_future();
+        llama_scheduler sched(ctx, 2);
+        sched.start();
+        CHECK(sched.submit(make_req(prompt_a, fut)));
+        solo_a = run_to(f);
+        sched.stop();
+    }
+    {
+        auto fut = std::make_shared<std::promise<std::vector<uint32_t>>>();
+        auto f = fut->get_future();
+        llama_scheduler sched(ctx, 2);
+        sched.start();
+        CHECK(sched.submit(make_req(prompt_b, fut)));
+        solo_b = run_to(f);
+        sched.stop();
+    }
+    std::cout << "  solo_a: " << solo_a.size() << " tok, solo_b: " << solo_b.size() << " tok" << std::endl;
+
+    // Concurrent phase: one scheduler, both submitted up front. The gate
+    // admits A; B waits in the queue until A finishes.
+    auto fut_a = std::make_shared<std::promise<std::vector<uint32_t>>>();
+    auto fut_b = std::make_shared<std::promise<std::vector<uint32_t>>>();
+    auto fa = fut_a->get_future();
+    auto fb = fut_b->get_future();
+    {
+        llama_scheduler sched(ctx, 2);
+        sched.start();
+        CHECK(sched.submit(make_req(prompt_a, fut_a)));
+        CHECK(sched.submit(make_req(prompt_b, fut_b)));
+        const std::vector<uint32_t> out_a = run_to(fa);
+        const std::vector<uint32_t> out_b = run_to(fb);
+        sched.stop();
+        std::cout << "  concurrent_a: " << out_a.size() << " tok, concurrent_b: " << out_b.size() << " tok" << std::endl;
+        CHECK(out_a == solo_a);
+        CHECK(out_b == solo_b);
     }
 }
 

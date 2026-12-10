@@ -1342,7 +1342,14 @@ void llama_scheduler::step() {
     int32_t n_vocab = ctx_->model()->n_vocab();
     if (n_vocab <= 0) n_vocab = 32000;
     const int32_t n_slots = ctx_->kv_cache().n_slots();
-    const int32_t max_active = std::min(n_parallel_, n_slots);
+    int32_t max_active = std::min(n_parallel_, n_slots);
+    // Inkling-2 runs serialized (ADR 0016): its per-visit KV/conv state has no
+    // sequence dimension, so concurrent requests would interleave rows into one
+    // shared buffer — and every new prefill (min_pos==0) resets ALL state,
+    // wiping in-flight sequences. max_active=1 is the sound semantics for this
+    // arch; the executor's mixed-seq batch guard is the backstop for direct
+    // ctx_.decode callers.
+    if (ctx_->executor().inkling_active()) max_active = 1;
     const ITokenizer* eos_tok = ctx_->model()->tokenizer();
     const uint32_t eos = eos_tok ? static_cast<uint32_t>(eos_tok->eos_token_id()) : 0u;
 

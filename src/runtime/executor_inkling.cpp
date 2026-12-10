@@ -493,6 +493,17 @@ Tensor TransformerExecutor::execute_inkling_layer(
 // (layer_weight_prefix); the KV/conv state is keyed by the cache slot. A batch
 // starting at position 0 is a new sequence: reset every slot's conv + KV state.
 void TransformerExecutor::run_inkling_forward(Tensor& hidden_states) {
+    // Single-stream only (ADR 0016): the per-visit state vectors below have no
+    // sequence dimension. A batch mixing seq_ids would interleave rows into one
+    // shared KV/conv buffer, and a min_pos==0 row would reset every other
+    // sequence's state. Fail loudly instead — the scheduler serializes inkling
+    // admission; this guard is the backstop for direct batch callers.
+    for (size_t i = 1; i < current_seq_ids_.size(); ++i) {
+        if (current_seq_ids_[i] != current_seq_ids_[0]) {
+            throw std::runtime_error("inkling: multi-sequence batches are not supported "
+                                     "(per-visit state has no sequence dimension)");
+        }
+    }
     const InklingSpec& ink = graph_.inkling;
     const int32_t n_phys = static_cast<int32_t>(graph_.layers.size());
     const int32_t start = ink.loop_start;
