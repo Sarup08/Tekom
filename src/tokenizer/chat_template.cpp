@@ -2809,6 +2809,223 @@ static Value invoke_macro(const EvalCtx& ctx, const EvalCtx::MacroDef& macro, co
 }
 
 // ---------------------------------------------------------------------------
+// chat_template_kwargs: minimal JSON object parser -> Value.
+//
+// The server forwards the request's `chat_template_kwargs` field verbatim
+// (JSON object text); upstream llama.cpp json::parse's every member into the
+// template context (common/chat.cpp, extra_context). Same conversion here,
+// into the renderer's own Value model. Accepts exactly what JSON allows:
+// objects, arrays, strings (\uXXXX escapes incl. surrogate pairs),
+// true/false/null, numbers (integral -> INT, fractional/exponent -> DOUBLE).
+// Fails loudly on anything malformed — the kwargs come from a request body,
+// a trust boundary.
+// ---------------------------------------------------------------------------
+
+struct JsonParser {
+    const std::string& s;
+    size_t pos = 0;
+    int nest = 0;  // recursion depth guard — request bodies are untrusted input
+    explicit JsonParser(const std::string& text) : s(text) {}
+
+    [[noreturn]] void fail(const std::string& what) const {
+        throw std::runtime_error("chat template: chat_template_kwargs: " + what +
+                                 " at offset " + std::to_string(pos));
+    }
+    void ws() { while (pos < s.size() && (s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n' || s[pos] == '\r')) pos++; }
+    char peek() { if (pos >= s.size()) fail("unexpected end of JSON"); return s[pos]; }
+    void expect(char c) { if (peek() != c) fail(std::string("expected '") + c + "'"); pos++; }
+
+    Value parse() {
+        ws();
+        Value v = parse_value();
+        ws();
+        if (pos != s.size()) fail("trailing characters after JSON value");
+        return v;
+    }
+
+    Value parse_value() {
+        ws();  // leading whitespace before any value (every recursion point lands here)
+        if (++nest > 64) fail("nesting too deep");
+        struct NestGuard { int& n; ~NestGuard() { --n; } } guard{nest};
+        char c = peek();
+        if (c == '{') return parse_object();
+        if (c == '[') return parse_array();
+        if (c == '"') return Value::string(parse_string());
+        if (s.compare(pos, 4, "true") == 0) { pos += 4; return Value::boolean(true); }
+        if (s.compare(pos, 5, "false") == 0) { pos += 5; return Value::boolean(false); }
+        if (s.compare(pos, 4, "null") == 0) { pos += 4; return Value::none(); }
+        if (c == '-' || (c >= '0' && c <= '9')) return parse_number();
+        fail(std::string("unexpected character '") + c + "'");
+    }
+
+    Value parse_object() {
+        expect('{');
+        Value obj = Value::object();
+        ws();
+        if (peek() == '}') { pos++; return obj; }
+        while (true) {
+            ws();
+            if (peek() != '"') fail("object key must be a string");
+            const std::string key = parse_string();
+            ws();
+            expect(':');
+            obj.obj[key] = parse_value();  // duplicate keys: last wins (JSON convention)
+            ws();
+            const char c = peek();
+            if (c == ',') { pos++; continue; }
+            if (c == '}') { pos++; return obj; }
+            fail("expected ',' or '}' in object");
+        }
+    }
+
+    Value parse_array() {
+        expect('[');
+        Value arr = Value::array();
+        ws();
+        if (peek() == ']') { pos++; return arr; }
+        while (true) {
+            arr.arr.push_back(parse_value());
+            ws();
+            const char c = peek();
+            if (c == ',') { pos++; continue; }
+            if (c == ']') { pos++; return arr; }
+            fail("expected ',' or ']' in array");
+        }
+    }
+
+    static void append_utf8(std::string& out, uint32_t cp) {
+        if (cp < 0x80) {
+            out += static_cast<char>(cp);
+        } else if (cp < 0x800) {
+            out += static_cast<char>(0xC0 | (cp >> 6));
+            out += static_cast<char>(0x80 | (cp & 0x3F));
+        } else if (cp < 0x10000) {
+            out += static_cast<char>(0xE0 | (cp >> 12));
+            out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (cp & 0x3F));
+        } else {
+            out += static_cast<char>(0xF0 | (cp >> 18));
+            out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+            out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (cp & 0x3F));
+        }
+    }
+
+    uint32_t parse_hex4() {
+        if (pos + 4 > s.size()) fail("truncated \\u escape");
+        uint32_t cp = 0;
+        for (int i = 0; i < 4; i++) {
+            const char c = s[pos++];
+            cp <<= 4;
+            if (c >= '0' && c <= '9') cp |= static_cast<uint32_t>(c - '0');
+            else if (c >= 'a' && c <= 'f') cp |= static_cast<uint32_t>(c - 'a' + 10);
+            else if (c >= 'A' && c <= 'F') cp |= static_cast<uint32_t>(c - 'A' + 10);
+            else { pos--; fail("invalid hex digit in \\u escape"); }
+        }
+        return cp;
+    }
+
+    std::string parse_string() {
+        expect('"');
+        std::string out;
+        while (true) {
+            if (pos >= s.size()) fail("unterminated string");
+            const char c = s[pos++];
+            if (c == '"') return out;
+            if (c == '\\') {
+                if (pos >= s.size()) fail("unterminated escape");
+                const char e = s[pos++];
+                switch (e) {
+                    case '"': out += '"'; break;
+                    case '\\': out += '\\'; break;
+                    case '/': out += '/'; break;
+                    case 'b': out += '\b'; break;
+                    case 'f': out += '\f'; break;
+                    case 'n': out += '\n'; break;
+                    case 'r': out += '\r'; break;
+                    case 't': out += '\t'; break;
+                    case 'u': {
+                        uint32_t cp = parse_hex4();
+                        if (cp >= 0xD800 && cp <= 0xDBFF) {
+                            // High surrogate: a matching low surrogate must follow.
+                            if (pos + 1 < s.size() && s[pos] == '\\' && s[pos + 1] == 'u') {
+                                const size_t save = pos;
+                                pos += 2;
+                                const uint32_t lo = parse_hex4();
+                                if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                                } else {
+                                    pos = save;
+                                    fail("invalid low surrogate after high surrogate");
+                                }
+                            } else {
+                                fail("lone high surrogate in \\u escape");
+                            }
+                        } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+                            fail("lone low surrogate in \\u escape");
+                        }
+                        append_utf8(out, cp);
+                        break;
+                    }
+                    default: fail(std::string("invalid escape '\\") + e + "'");
+                }
+                continue;
+            }
+            if (static_cast<unsigned char>(c) < 0x20) fail("unescaped control character in string");
+            out += c;
+        }
+    }
+
+    Value parse_number() {
+        const size_t start = pos;
+        if (pos < s.size() && s[pos] == '-') pos++;
+        while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9') pos++;
+        bool is_float = false;
+        if (pos < s.size() && s[pos] == '.') {
+            is_float = true;
+            pos++;
+            while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9') pos++;
+        }
+        if (pos < s.size() && (s[pos] == 'e' || s[pos] == 'E')) {
+            is_float = true;
+            pos++;
+            if (pos < s.size() && (s[pos] == '+' || s[pos] == '-')) pos++;
+            while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9') pos++;
+        }
+        const std::string tok = s.substr(start, pos - start);
+        if (!tok.empty() && tok != "-" && tok != ".") {
+            if (!is_float) {
+                try {
+                    size_t end = 0;
+                    const long long iv = std::stoll(tok, &end);
+                    if (end == tok.size()) return Value::integer(static_cast<int64_t>(iv));
+                } catch (const std::exception&) {
+                    // out of int64 range — fall through to double
+                }
+            }
+            try {
+                size_t end = 0;
+                const double dv = std::stod(tok, &end);
+                if (end == tok.size()) return Value::real(dv);
+            } catch (const std::exception&) {
+                // malformed — fail loudly below
+            }
+        }
+        fail("malformed number '" + tok + "'");
+    }
+};
+
+// The top level must be a JSON object (upstream: json_value(..., json::object())).
+static Value parse_template_kwargs(const std::string& text) {
+    JsonParser p(text);
+    Value v = p.parse();
+    if (v.type != Value::OBJECT) {
+        throw std::runtime_error("chat template: chat_template_kwargs: top level must be a JSON object");
+    }
+    return v;
+}
+
+// ---------------------------------------------------------------------------
 // Public entry points
 // ---------------------------------------------------------------------------
 
@@ -2817,12 +3034,14 @@ static Value invoke_macro(const EvalCtx& ctx, const EvalCtx::MacroDef& macro, co
 std::string render_chat_template(const std::string& tmpl,
                                  const std::vector<ChatTemplateMessage>& messages,
                                  bool add_generation_prompt,
-                                 bool add_special_tokens) {
+                                 bool add_special_tokens,
+                                 const std::string& template_kwargs_json) {
     if (tmpl.empty()) return "";
     // Jinja2 drops exactly one trailing newline from the template text.
     if (!tmpl.empty() && tmpl.back() == '\n') {
         const std::string trimmed = tmpl.substr(0, tmpl.size() - 1);
-        return render_chat_template(trimmed, messages, add_generation_prompt, add_special_tokens);
+        return render_chat_template(trimmed, messages, add_generation_prompt, add_special_tokens,
+                                    template_kwargs_json);
     }
     auto raw = tokenize_template(tmpl);
     TemplateParser parser{raw};
@@ -2847,6 +3066,12 @@ std::string render_chat_template(const std::string& tmpl,
     ctx.define("messages", msgs);
     ctx.define("add_generation_prompt", Value::boolean(add_generation_prompt));
     ctx.define("add_special_tokens", Value::boolean(add_special_tokens));
+    // Extra context from the request's chat_template_kwargs (llama.cpp parity):
+    // merged after the built-ins, so same-named kwargs override them.
+    if (!template_kwargs_json.empty()) {
+        const Value kw = parse_template_kwargs(template_kwargs_json);
+        for (const auto& [k, v] : kw.obj) ctx.define(k, v);
+    }
 
     Evaluator ev(ctx, parser.macros);
     ctx.eval_owner = &ev;
@@ -2854,7 +3079,8 @@ std::string render_chat_template(const std::string& tmpl,
 }
 
 std::string build_chat_prompt(const std::string& chat_template,
-                             const std::vector<ChatTemplateMessage>& messages) {
+                             const std::vector<ChatTemplateMessage>& messages,
+                             const std::string& template_kwargs_json) {
     // Legacy hardcoded format: the pre-template behavior.
     std::string hardcoded;
     for (const auto& m : messages) {
@@ -2863,7 +3089,9 @@ std::string build_chat_prompt(const std::string& chat_template,
     if (chat_template.empty()) return hardcoded;
     try {
         return render_chat_template(chat_template, messages,
-                                    /*add_generation_prompt=*/true);
+                                    /*add_generation_prompt=*/true,
+                                    /*add_special_tokens=*/false,
+                                    template_kwargs_json);
     } catch (const std::exception&) {
         // Template rendering failed (unsupported construct, malformed tag, ...);
         // the caller keeps the legacy format and logs the reason.

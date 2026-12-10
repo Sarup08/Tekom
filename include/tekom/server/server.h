@@ -131,6 +131,10 @@ struct chat_completion_request {
     float min_p = 0.05f;
     std::string response_format;
     std::string grammar;
+    // Raw JSON text of the request's "chat_template_kwargs" object (empty when
+    // absent or malformed) — forwarded verbatim to build_chat_prompt, which
+    // parses it into extra template context variables (llama.cpp parity).
+    std::string chat_template_kwargs_json;
     std::vector<std::string> stop;
     float frequency_penalty = 0.0f;
     float presence_penalty = 0.0f;

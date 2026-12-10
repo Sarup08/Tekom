@@ -31,10 +31,12 @@ struct ChatTemplateMessage {
  * @param chat_template  The template source (may be empty).
  * @param messages  Messages with role + string content; entries without
  *                  both are skipped (the callers already filter on empty).
+ * @param template_kwargs_json  Forwarded to render_chat_template (may be empty).
  * @return The prompt string.
  */
 std::string build_chat_prompt(const std::string& chat_template,
-                             const std::vector<ChatTemplateMessage>& messages);
+                             const std::vector<ChatTemplateMessage>& messages,
+                             const std::string& template_kwargs_json = "");
 
 /**
  * @brief Jinja2-3.1.6-semantics chat-template renderer.
@@ -74,6 +76,10 @@ std::string build_chat_prompt(const std::string& chat_template,
  *   - `namespace()` (object with kwargs; `{% set ns.attr = v %}` mutates it)
  *   - special context variables: `messages` (array of the messages),
  *     `add_generation_prompt` (bool), `add_special_tokens` (bool)
+ *   - extra context variables from `template_kwargs_json` (JSON object text;
+ *     the llama.cpp `chat_template_kwargs` request field) — merged AFTER the
+ *     three built-ins, so a same-named kwarg overrides the built-in (mirrors
+ *     upstream's extra_context-over-context merge, common/chat.cpp)
  *   - explicit `none` vs missing `undefined` are distinct: explicit `none` renders
  *     "None" and fails iteration; missing id/attr renders "" and iterates empty.
  *     Missing mapping keys read through attribute access resolve to `undefined`;
@@ -93,12 +99,19 @@ std::string build_chat_prompt(const std::string& chat_template,
  *                  only via explicit user opt — the server always passes >= 1).
  * @param add_generation_prompt  Exposed as the `add_generation_prompt` context var.
  * @param add_special_tokens     Exposed as the `add_special_tokens` context var.
+ * @param template_kwargs_json   Optional JSON object text whose members become
+ *                  extra template context variables (scalars, arrays and
+ *                  objects alike — e.g. a `reasoning_effort` string or a
+ *                  `tools` list). Malformed JSON or a non-object top level
+ *                  throws.
  * @return The rendered prompt string.
- * @throws std::runtime_error  on a parse/eval/unsupported-construct failure.
+ * @throws std::runtime_error  on a parse/eval/unsupported-construct failure,
+ *         or invalid `template_kwargs_json`.
  */
 std::string render_chat_template(const std::string& tmpl,
                                  const std::vector<ChatTemplateMessage>& messages,
                                  bool add_generation_prompt = true,
-                                 bool add_special_tokens = false);
+                                 bool add_special_tokens = false,
+                                 const std::string& template_kwargs_json = "");
 
 } // namespace tekom

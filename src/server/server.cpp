@@ -294,6 +294,38 @@ http_response llama_server::handle_request(const http_request& req) {
     return resp;
 }
 
+// Extract a top-level JSON object field's raw text (balanced-brace scan,
+// string/escape aware) — the llama.cpp `chat_template_kwargs` passthrough.
+// Lenient by design, matching this file's find-key parse style: a missing
+// field, a non-object value or unbalanced braces yield "" (no kwargs).
+// Malformed JSON *inside* the object is the renderer's job (loud throw ->
+// build_chat_prompt's documented fallback).
+static std::string extract_json_object(const std::string& body, const std::string& key) {
+    const std::string search = "\"" + key + "\":";
+    auto pos = body.find(search);
+    if (pos == std::string::npos) return "";
+    pos += search.size();
+    while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n')) pos++;
+    if (pos >= body.size() || body[pos] != '{') return "";
+    int depth = 0;
+    bool in_string = false;
+    for (size_t i = pos; i < body.size(); i++) {
+        const char c = body[i];
+        if (in_string) {
+            if (c == '\\') i++;  // skip the escaped character
+            else if (c == '"') in_string = false;
+            continue;
+        }
+        if (c == '"') { in_string = true; continue; }
+        if (c == '{') depth++;
+        else if (c == '}') {
+            depth--;
+            if (depth == 0) return body.substr(pos, i - pos + 1);
+        }
+    }
+    return "";  // unbalanced — ignore
+}
+
 chat_completion_request llama_server::parse_chat_request(const std::string& body) {
     chat_completion_request req;
 
@@ -375,6 +407,7 @@ chat_completion_request llama_server::parse_chat_request(const std::string& body
     req.presence_penalty = extract_float("presence_penalty", 0.0f);
     req.repeat_penalty = extract_float("repetition_penalty", req.repeat_penalty);
     req.prompt = extract_string("prompt");
+    req.chat_template_kwargs_json = extract_json_object(body, "chat_template_kwargs");
 
     // ── Parameter clamping & validation (security safeguards) ──
     // Clamp max_tokens to prevent excessive memory allocation
@@ -495,6 +528,9 @@ chat_completion_request llama_server::parse_anthropic_request(const std::string&
     req.anthropic_max_tokens = extract_int("max_tokens", 256);
     req.temperature = req.anthropic_temperature;
     req.max_tokens = req.anthropic_max_tokens;
+    // Upstream passes chat_template_kwargs through on the Anthropic route too
+    // (convert_anthropic_to_oai); same lenient extraction.
+    req.chat_template_kwargs_json = extract_json_object(body, "chat_template_kwargs");
 
     // Convert Anthropic messages to OpenAI format. The parse must be
     // position-tracked (same algorithm as parse_chat_request): the
@@ -759,7 +795,8 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
     // Build prompt from messages (model chat template when available)
     std::string prompt_text = build_chat_prompt(
         model_ ? model_->meta().chat_template : "",
-        to_renderer_messages(chat_req.messages));
+        to_renderer_messages(chat_req.messages),
+        chat_req.chat_template_kwargs_json);
 
     // Tokenize (real tokenizer for a loaded model; throws if the model lacks one)
     std::vector<uint32_t> prompt_tokens;
@@ -927,7 +964,8 @@ http_response llama_server::handle_messages(const http_request& req) {
     // Build prompt from Anthropic messages (model chat template when available)
     std::string prompt_text = build_chat_prompt(
         model_ ? model_->meta().chat_template : "",
-        to_renderer_messages(anthropic_req.messages));
+        to_renderer_messages(anthropic_req.messages),
+        anthropic_req.chat_template_kwargs_json);
 
     std::vector<uint32_t> prompt_tokens;
     try {

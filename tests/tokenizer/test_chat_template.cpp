@@ -199,6 +199,102 @@ TEST(build_chat_prompt_no_template_is_legacy) {
     CHECK(out == "user: hello\nassistant: world\n");
 }
 
+// 17. chat_template_kwargs — request-supplied context variables (string,
+//     numbers, bool, null) reach the template; with no kwargs the names stay
+//     undefined (render empty). Numbers: integral -> int repr, fractional ->
+//     python float repr.
+TEST(chat_template_kwargs_scalars) {
+    const std::string t = "[{{ effort }}|{{ n }}|{{ x }}|{{ neg }}|{{ b }}|{{ nil }}]";
+    CHECK(render_chat_template(t, one_user("u"), true, false,
+                               R"({"effort": "low", "n": 3, "x": 0.9, "neg": -2, "b": true, "nil": null})") ==
+          "[low|3|0.9|-2|True|None]");
+    CHECK(render_chat_template("[{{ effort }}|{{ n }}]", one_user("u")) == "[|]");
+    // Integral beyond int64 falls back to double (valid JSON, not malformed).
+    CHECK(render_chat_template("{% if n is number %}num{% endif %}", one_user("u"), true, false,
+                               R"({"n": 99999999999999999999})") == "num");
+}
+
+// 18. `is defined` flips when a kwarg supplies the name — the guard shape the
+//     real Inkling template uses for reasoning_effort.
+TEST(chat_template_kwargs_is_defined) {
+    const std::string t =
+        "{%- if reasoning_effort is defined and reasoning_effort is not none %}set{%- else -%}default{%- endif -%}";
+    CHECK(render_chat_template(t, one_user("u")) == "default");
+    CHECK(render_chat_template(t, one_user("u"), true, false, R"({"reasoning_effort": "high"})") == "set");
+    CHECK(render_chat_template(t, one_user("u"), true, false, R"({"reasoning_effort": null})") == "default");
+}
+
+// 19. Nested containers survive the JSON->Value conversion (upstream passes
+//     whole JSON values through — e.g. a tools list).
+TEST(chat_template_kwargs_nested) {
+    const std::string t =
+        "{% for tool in tools %}{{ tool.function.name }}:{{ tool.function.parameters.type }};{% endfor %}{{ cfg.model }}";
+    CHECK(render_chat_template(t, one_user("u"), true, false,
+          R"({"tools": [{"function": {"name": "get_weather", "parameters": {"type": "object"}}}],"cfg": {"model": "m1"}})") ==
+          "get_weather:object;m1");
+}
+
+// 20. \uXXXX escapes: BMP and surrogate pair both decode to UTF-8.
+TEST(chat_template_kwargs_unicode_escapes) {
+    CHECK(render_chat_template("{{ s }}", one_user("u"), true, false,
+          R"({"s": "caf\u00e9 \ud83d\ude00"})") == "caf\xc3\xa9 \xf0\x9f\x98\x80");
+    // literal UTF-8 in the kwarg passes through untouched
+    CHECK(render_chat_template("{{ s }}", one_user("u"), true, false,
+          R"({"s": "café"})") == "caf\xc3\xa9");
+}
+
+// 21. kwargs override the built-in context vars (upstream's extra_context
+//     merge order); empty kwargs leave the built-ins alone.
+TEST(chat_template_kwargs_override_builtin) {
+    CHECK(render_chat_template("{{ add_generation_prompt }}/{{ add_special_tokens }}", one_user("u"),
+                               true, false, R"({"add_generation_prompt": false})") == "False/False");
+    CHECK(render_chat_template("{{ add_generation_prompt }}", one_user("u"), true, false, "") == "True");
+}
+
+// 22. Malformed or non-object kwargs throw from render_chat_template (loud —
+//     kwargs come from a request body, a trust boundary), and make
+//     build_chat_prompt fall back to the legacy format (it never throws).
+TEST(chat_template_kwargs_malformed) {
+    auto throws = [](const std::string& kw) {
+        try {
+            render_chat_template("{{ x }}", one_user("u"), true, false, kw);
+            return false;
+        } catch (const std::exception&) {
+            return true;
+        }
+    };
+    CHECK(throws(R"({"x": })"));        // truncated
+    CHECK(throws("[1, 2]"));             // top level must be an object
+    CHECK(throws(R"({"x": "\ud800"})")); // lone high surrogate
+    CHECK(throws(R"({"x": "\q"})"));     // invalid escape
+    CHECK(throws("{} {}"));              // trailing characters
+    CHECK(throws(std::string(100, '['))); // unbounded-recursion guard (nesting too deep)
+    CHECK(build_chat_prompt("{{ x }}", one_user("hi"), R"({"x": })") == "user: hi\n");
+}
+
+// 23. Inkling-shaped effort template (the real GGUF template's guard/mapping
+//     structure, scaled down): string key via effort_map (trim + subscript),
+//     numeric passthrough via the float filter, undefined/none -> 0.9 default.
+TEST(chat_template_kwargs_inkling_effort) {
+    const std::string t =
+        "{%- set effort_map = {'none': 0.0, 'low': 0.2, 'high': 0.9} -%}"
+        "{%- set eff = reasoning_effort if reasoning_effort is defined and reasoning_effort is not none else 0.9 -%}"
+        "{%- if eff is string -%}{%- set num = effort_map[eff | trim] -%}"
+        "{%- else -%}{%- set num = eff | float -%}{%- endif -%}"
+        "effort:{{ num }}";
+    CHECK(render_chat_template(t, one_user("u")) == "effort:0.9");
+    CHECK(render_chat_template(t, one_user("u"), true, false, R"({"reasoning_effort": "low"})") == "effort:0.2");
+    CHECK(render_chat_template(t, one_user("u"), true, false, R"({"reasoning_effort": " none "})") == "effort:0.0");
+    CHECK(render_chat_template(t, one_user("u"), true, false, R"({"reasoning_effort": 0.5})") == "effort:0.5");
+    CHECK(render_chat_template(t, one_user("u"), true, false, R"({"reasoning_effort": null})") == "effort:0.9");
+}
+
+// 24. build_chat_prompt forwards kwargs to the renderer.
+TEST(build_chat_prompt_forwards_kwargs) {
+    const std::vector<ChatTemplateMessage> msgs = {{"user", "hi"}};
+    CHECK(build_chat_prompt("{{ effort }}", msgs, R"({"effort": "high"})") == "high");
+}
+
 }  // namespace
 
 TEST_MAIN()
