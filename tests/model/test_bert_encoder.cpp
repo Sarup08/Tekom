@@ -134,10 +134,13 @@ const char* kBertPrompt = "The quick brown fox jumps over the lazy dog.";
 const int32_t kBertCtxSize = 512;
 
 // AGENTS.md step 9 memory gate, sized to this model: bge-small is 64M
-// (~200MB peak with the Metal copy) — the C1 10%-of-RAM threshold is
-// calibrated for GB-scale loads and trips at idle on a 48GiB machine.
+// (~200MB peak with the Metal copy) — the shared C1 10%-of-RAM gate
+// (tekom::enough_memory_to_load_model in test_common.h) is calibrated for
+// GB-scale loads and trips at idle on a 48GiB machine.
 // The scripts/memory_watcher.sh backstop still runs around any ctest run.
-bool enough_memory_to_load_model() {
+// Deliberately NOT named like the shared gate: a same-named definition in
+// this TU would be ambiguous against the tekom:: one at the call site.
+bool enough_memory_to_load_bert() {
 #ifdef __APPLE__
     long long physical = 0;
     size_t len = sizeof(physical);
@@ -323,7 +326,7 @@ TEST(bert_bge_small_real_model) {
     }
     std::fclose(probe);
 
-    REQUIRE(enough_memory_to_load_model());
+    REQUIRE(enough_memory_to_load_bert());
 
     std::vector<float> cpu;
     {
