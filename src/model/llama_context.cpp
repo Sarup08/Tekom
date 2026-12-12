@@ -1008,15 +1008,18 @@ llama_context::llama_context(std::shared_ptr<llama_model> model, int32_t ctx_siz
                   << e.what() << std::endl;
     }
 
-    // A5: the weights are now resident on the device — the WeightDispatcher owns
-    // its own copies (device buffers + the shared dequant scratch). Release the
-    // model's host-side tensor data (quantized raw_data + FP32 weight_data_) so a
-    // large quantized model does not keep a second full copy in host RAM on top of
-    // the device upload. meta_ (dims/vocab/rope) and the tokenizer are untouched,
-    // and the GGUF file itself was already unmapped by the parser (transient
-    // mmap). Reached only on successful or degenerate init: a loaded model whose
-    // executor fails rethrows above (A2) before getting here.
-    if (model_) model_->free();
+    // Host-RAM release (A5) is WeightDispatcher's job, not ours: load_weights
+    // releases each eager tensor's host raw bytes right after its device upload
+    // and deliberately KEEPS borrowed (zero-copy) references, so the model stays
+    // reloadable. The ctor must NOT free the model — it does not own it: the
+    // server keeps model_ alive, and a second llama_context on the same model
+    // (probe, test, set_model re-entry) must still work. model->free() also
+    // clears tensor_names_/tensor_infos_, which made the model single-use: a
+    // second context loaded 0 tensors and its first embedding lookup threw
+    // "Token embedding weights not loaded" (real-model repro: two contexts on a
+    // zero-copy inkling model). Trade-off: F32-type tensors keep their host
+    // FP32 copies (norms/scales for quantized models — small; pure-F32 models
+    // keep a full copy — they are small fixtures/encoders here).
 }
 
 llama_context::~llama_context() {

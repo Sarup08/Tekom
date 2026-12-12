@@ -1,6 +1,7 @@
 // Coverage:
 //   tokenizer.h | Tokenizer::from_json/encode/decode | unigram + BPE round-trip
-//   llama_context.h | llama_context::complete | generation loop, EOS/max-token stop, determinism
+//   llama_context.h | llama_context::complete | generation loop, EOS/max-token stop, determinism,
+//                    model reuse across sequential contexts
 // Run: ctest --output-on-failure
 #include <iostream>
 #include <vector>
@@ -120,6 +121,43 @@ TEST(full_generation_loop) {
     llama_context ctx2(model2, config.ctx_size);
     auto gen2 = ctx2.complete(prompt, n_predict, greedy_params());
     CHECK(gen == gen2);
+}
+
+// --- Group: model/context lifecycle ---
+
+TEST(two_contexts_on_one_model_both_infer) {
+    // The llama_context ctor used to free() the model's tensor data after
+    // upload (A5), silently making a shared model single-use: a second
+    // context on the same model loaded 0 tensors and its first embedding
+    // lookup threw "Token embedding weights not loaded" (real-model repro:
+    // two contexts, zero-copy inkling). full_generation_loop above works
+    // around this by re-creating the model; here both contexts must share
+    // one model and infer identically.
+    SyntheticModel::Config config;
+    config.n_layer = 2;
+    config.n_embd = 32;
+    config.n_head = 4;
+    config.n_head_kv = 4;
+    config.n_ff = 64;
+    config.n_vocab = 1000;
+    config.ctx_size = 256;
+    config.block_size = 8;
+
+    auto model = SyntheticModel(config).create_model();
+    std::vector<uint32_t> prompt = {0, 1, 2};
+
+    std::vector<uint32_t> gen1, gen2;
+    {
+        llama_context ctx1(model, config.ctx_size);
+        gen1 = ctx1.complete(prompt, 8, greedy_params());
+        CHECK(!gen1.empty());
+    }  // ctx1 torn down — the shared model must survive for the next context
+    {
+        llama_context ctx2(model, config.ctx_size);
+        gen2 = ctx2.complete(prompt, 8, greedy_params());
+        CHECK(!gen2.empty());
+    }
+    CHECK(gen1 == gen2);  // same weights, same prompt -> same greedy output
 }
 
 // --- Group: EOS stopping ---
