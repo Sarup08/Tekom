@@ -660,7 +660,8 @@ std::string llama_server::build_stream_chunk(const std::string& model_name,
 }
 
 std::string llama_server::build_completions_response(const std::vector<uint32_t>& tokens,
-                                                       const std::string& model_name) {
+                                                       const std::string& model_name,
+                                                       int32_t prompt_token_count) {
     std::string text = tokens_to_text(tokens);
     std::string created = json_util::now_iso();
 
@@ -679,15 +680,18 @@ std::string llama_server::build_completions_response(const std::vector<uint32_t>
     oss << "\"finish_reason\": \"stop\"";
     oss << "}";
     oss << "],";
-    oss << "\"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": " << tokens.size()
-        << ", \"total_tokens\": " << (1 + tokens.size()) << "}";
+    oss << "\"usage\": {\"prompt_tokens\": " << prompt_token_count
+        << ", \"completion_tokens\": " << tokens.size()
+        << ", \"total_tokens\": "
+        << (prompt_token_count + static_cast<int32_t>(tokens.size())) << "}";
     oss << "}";
 
     return oss.str();
 }
 
 std::string llama_server::build_anthropic_response(const std::vector<uint32_t>& tokens,
-                                                     const std::string& model_name) {
+                                                     const std::string& model_name,
+                                                     int32_t prompt_token_count) {
     std::string text = tokens_to_text(tokens);
     const ReasoningSplit split = split_reasoning_content(text);
 
@@ -706,7 +710,8 @@ std::string llama_server::build_anthropic_response(const std::vector<uint32_t>& 
     oss << "\"model\": \"" << json_util::escape_json_string(model_name) << "\",";
     oss << "\"stop_reason\": \"end_turn\",";
     oss << "\"stop_sequence\": null,";
-    oss << "\"usage\": {\"input_tokens\": 1, \"output_tokens\": " << tokens.size() << "}";
+    oss << "\"usage\": {\"input_tokens\": " << prompt_token_count
+        << ", \"output_tokens\": " << tokens.size() << "}";
     oss << "}";
 
     return oss.str();
@@ -837,6 +842,15 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
     sampling.top_k = chat_req.top_k;
     sampling.min_p = chat_req.min_p;
     sampling.grammar = chat_req.grammar;
+    // Penalty params were parsed into chat_req but never copied here — dead
+    // until now. repeat range = the whole generation (the sampler's history
+    // only ever holds generated tokens, <= max_tokens); the sampler gates
+    // repeat on range > 0 && penalty_repeat > 1.0, so requests that omit the
+    // params pay nothing.
+    sampling.penalty_freq = chat_req.frequency_penalty;
+    sampling.penalty_present = chat_req.presence_penalty;
+    sampling.penalty_repeat = chat_req.repeat_penalty;
+    sampling.penalty_range = chat_req.max_tokens > 0 ? chat_req.max_tokens : 0;
 
     // Generate (demo mode, direct, or scheduler — see run_inference)
     std::vector<uint32_t> generated;
@@ -967,6 +981,12 @@ http_response llama_server::handle_completions(const http_request& req) {
     llama_sampling_params sampling;
     sampling.temperature = chat_req.temperature;
     sampling.top_p = chat_req.top_p;
+    // Same penalty wiring as handle_chat_completions (the legacy endpoint
+    // shares the parsed request struct).
+    sampling.penalty_freq = chat_req.frequency_penalty;
+    sampling.penalty_present = chat_req.presence_penalty;
+    sampling.penalty_repeat = chat_req.repeat_penalty;
+    sampling.penalty_range = chat_req.max_tokens > 0 ? chat_req.max_tokens : 0;
 
     std::vector<uint32_t> generated;
     try {
@@ -979,7 +999,8 @@ http_response llama_server::handle_completions(const http_request& req) {
 
     std::string model_name = model_ ? model_->meta().name : "mlx-engine-model";
     resp.status_code = 200;
-    resp.set_json(build_completions_response(generated, model_name));
+    resp.set_json(build_completions_response(generated, model_name,
+                                             static_cast<int32_t>(prompt_tokens.size())));
     return resp;
 }
 
@@ -1032,7 +1053,8 @@ http_response llama_server::handle_messages(const http_request& req) {
 
     std::string model_name = model_ ? model_->meta().name : "claude-sonnet";
     resp.status_code = 200;
-    resp.set_json(build_anthropic_response(generated, model_name));
+    resp.set_json(build_anthropic_response(generated, model_name,
+                                           static_cast<int32_t>(prompt_tokens.size())));
     return resp;
 }
 
