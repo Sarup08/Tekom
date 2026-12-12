@@ -122,10 +122,11 @@ validation at trust boundaries — not debt.
   `qwen4_mtp_partial_round_preserves_committed_state` RED→GREEN; suite
   97/97. (MTP-on is still slower than MTP-off on this model — low draft
   acceptance is a perf follow-up, not correctness.)
-- **DFlash2: single-active-request, inkling2-only; README still says "not yet
-  real-model verified / phase 4" — likely STALE (track memory records the
-  merged-tree e2e byte-identical to the oracle). ACTIONABLE: verify + update
-  the README line.** (ADR 0013)
+- **DFlash2: single-active-request, inkling2-only.** ~~README still says "not
+  yet real-model verified / phase 4"~~ **STALE — CORRECTED 2026-12-12**: the
+  README bullet now records ADR 0013 phase-4 verification (draft-on ==
+  draft-off token-for-token, 2026-12-10; the real-model gate caught two
+  rollback bugs the synthetic lanes cannot see). (ADR 0013)
 - GPU "plan" is a single op — no kernel-launch overlap (effectively
   synchronous execute).
 - KV staging rebuilt per attention (O(ctx) work) except the Metal decode
@@ -194,12 +195,12 @@ validation at trust boundaries — not debt.
 - **0002**: MiniCPM-V-4.x architecture explicitly deferred; full-page PDF
   rasterization deferred.
 - **0004**: full llama.cpp-style gemma4 port deferred (MoE shared-expert…).
-- **Likely-stale claims (ACTIONABLE: verify + update):** 0008:120 "real-model
-  smoke still deferred" (qwen4 smoke verified 2026-12-05, re-passed
-  2026-12-12); 0013:220 "not yet real-model verified" (memory: e2e
-  byte-identical to oracle, merged); 0015:108 "pending memory budget"
-  (inkling smoke passes under zero-copy now); 0014:7 "merge pending"
-  (merged).
+- ~~Likely-stale claims (ACTIONABLE: verify + update)~~ **DONE 2026-12-12**:
+  all four verified against evidence and corrected in place — 0008:115-120
+  (engram disk-resident by design + smoke verified 12-05/re-passed 12-12),
+  runtime-README DFlash2 bullet (ADR 0013 phase-4 GREEN 2026-12-10; the ADR
+  itself was already current), 0014:6 (0013 merged 2026-12-12), 0015:108
+  (server e2e executed 2026-12-12 — garble investigation, `.tmp/garble4_server.log`).
 
 ## E. Test hygiene
 
@@ -238,7 +239,8 @@ validation at trust boundaries — not debt.
 3. ~~Fix or delete dead `paged_attention_v1`~~ **DONE 2026-12-12**
    (`chore/remove-dead-paged-attention-v1` — fully removed; see the
    backend/metal gap entry).
-4. Verify + update the four stale doc claims in D.
+4. ~~Verify + update the four stale doc claims in D~~ **DONE 2026-12-12**
+   (all four verified against evidence + corrected in place; see D).
 5. Server input-validation / timeout hardening (C/server) — largest genuine
    gap cluster if the server is ever exposed beyond localhost.
 6. Decide the fate of `backup-pre-rebase-release-1` + the three stashes.

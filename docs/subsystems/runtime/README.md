@@ -625,16 +625,21 @@ project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0
   alone cannot catch that class: random-weight SSM contributions are too weak
   to flip any argmax. Remaining perf follow-up: draft acceptance is low
   (MTP-on 24.4s vs MTP-off 10.4s, 16 tokens).
-- **DFlash2 two-model speculation is single-active-request, inkling2-only, and
-  not yet real-model verified (2026-12-09, ADR 0013).** The scheduler runs
-  rounds only when exactly one request is pending; interleaved multi-active
-  steps skip capture, so the draft KV holes there (windows skip unallocated
-  positions — drafts go stale, acceptance keeps the output exact). `p_min`/`n_min`
-  are phase-3 constants (0/1); the drafter KV is paged+window, not upstream's
-  ISWA ring. The round driver + inkling rollback are gated by build, suite, and
-  the sanitizer lanes; the real-model bar (greedy invariance + the upstream
-  `--spec-type draft-dflash2` oracle pin) is phase 4. Both models are resident
-  (~8 GB for the Inkling-2-Mini pair) — the box must be quiet for real-model runs.
+- **DFlash2 two-model speculation is single-active-request, inkling2-only.**
+  Real-model verification EXECUTED 2026-12-10 (ADR 0013 phase 4): draft-on ==
+  draft-off token-for-token on Inkling-2-Mini (greedy, raw prompt, manual
+  round loop == `complete()`); the gate caught two rollback bugs the synthetic
+  lanes structurally cannot see (seq_id-vs-visit snapshot indexing, stale
+  `inkling_nkv_` truncation). Upstream cross-check: shared " Paris." prefix
+  then divergence at token 3 — the documented cross-engine drift class (the
+  draft-OFF side diverges identically, so it is engine-wide, not
+  speculation-caused). The scheduler runs rounds only when exactly one
+  request is pending; interleaved multi-active steps skip capture, so the
+  draft KV holes there (windows skip unallocated positions — drafts go stale,
+  acceptance keeps the output exact). `p_min`/`n_min` are phase-3 constants
+  (0/1); the drafter KV is paged+window, not upstream's ISWA ring. Both models
+  are resident (~8 GB for the Inkling-2-Mini pair) — the box must be quiet for
+  real-model runs.
 - **Flash-attention kernels were pinned only by the contract, not by tests.** No test
   called `dispatch_flash_attention` directly, so a kernel that violates the token-major
   layout (step 5 of `execute_attention`) compiles clean and passes the suite while

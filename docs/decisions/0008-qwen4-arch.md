@@ -112,12 +112,14 @@ novel subsystems not present in any existing tekom arch:
   the executor manages its own persistent state.
 - The reference checkout's tensor names differ from the actual GGUF (fused
   layouts). The executor uses the REAL GGUF names (dumped via gguf-py).
-- The PLE engram (11 GiB) is memory-blocked on this machine; the synthetic
-  test uses a small table. The real-model smoke needs a workstation (≥24 GiB).
+- The PLE engram (11 GiB) is disk-resident by design (borrowed mmap, no
+  upload — ADR 0010: RSS ~6.3 GiB vs ~20 GiB, bit-identical); the synthetic
+  test uses a small table.
 - QSA sparse attention: implemented 2026-12-05 (ADR 0009) — full-attn layers
   with `compress_ratios[i] > 0` run the indexer + masked attention; ratio-0
   layers keep the dense causal path. Host-side selection ceiling noted in
-  `qsa_selection.cpp`; the real-model smoke (workstation) still deferred.
+  `qsa_selection.cpp`; the real-model smoke is verified (2026-12-05, upstream
+  oracle: decode token-identical; re-passed 2026-12-12, pin byte-identical).
 
 ## Alternatives
 

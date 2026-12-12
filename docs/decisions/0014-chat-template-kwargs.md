@@ -4,8 +4,8 @@
 **Date:** 2026-12-10
 **Deciders:** Sarup (request), Claude (implementation)
 **Note:** numbered 0014 — 0013 is taken by the DFlash2 ADR on
-`feat/dflash2-speculative` (merge to release-1 pending); this branch was cut
-from release-1 before that merge.
+`feat/dflash2-speculative` (merged to release-1 2026-12-12); this branch was
+cut from release-1 before that merge.
 
 ## Context
 

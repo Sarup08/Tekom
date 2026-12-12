@@ -105,5 +105,8 @@ A minimal, marker-based split — no PEG machinery:
 - 6 unit tests in `tests/server/test_server_tokenizer.cpp` (pass-through,
   thinking+text, text-only, interleaved concatenation, unterminated thinking,
   structural/tool dropping).
-- Real-model e2e (tekom server + Inkling, chat + streaming): pending memory
-  budget on this box — tracked in the post-phase-4 follow-ups plan.
+- Real-model e2e (tekom server + Inkling, chat + streaming): EXECUTED
+  2026-12-12 (during the server-garble investigation) on Inkling-2-Mini
+  UD-IQ1_M — the run surfaced two server-path bugs (scheduler row-0 admission
+  6c14bff, SSE emit stride 9a43eb2, both fixed) and verified the split
+  end-to-end (`reasoning_content` 187 tokens / `content` "Paris").
