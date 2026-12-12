@@ -67,31 +67,27 @@ void TransformerExecutor::execute_ssm(
     const float* conv_bias = weight_bias_data(prefix + "ssm_conv1d.bias");
     const float* dt_bias = weight_bias_data(prefix + "ssm_dt.bias");
 
-    // ── Persistent state (executor-global per SSM layer) ─────────────────
+    // ── Persistent state (per-slot, per SSM layer — ADR 0018) ────────────
     // Scan state [n_heads, state, d_head] + conv tail: the last (conv_k-1)
     // pre-activation conv-input rows (oldest first, each conv_dim floats).
-    // Reset when this batch starts at position 0 (new sequence). ponytail:
-    // concurrent requests on one executor share the state — single-stream
-    // ceiling (the shortconv precedent).
+    // Batch rows are grouped by seq_id (the KV slot); each group's scan runs
+    // against ITS slot's state (lazily allocated), and a group containing
+    // position 0 resets only that slot — concurrent streams are independent.
+    // The grouping call doubles as the batch guard: it throws on an
+    // out-of-range seq_id BEFORE any state mutation.
+    const SlotGroups slot_groups = batch_rows_by_slot(n_tokens);
     const int32_t n_steps = n_layers();
     if (static_cast<int32_t>(ssm_states_.size()) < n_steps) {
         ssm_states_.resize(static_cast<size_t>(n_steps));
         ssm_conv_tails_.resize(static_cast<size_t>(n_steps));
     }
-    std::vector<float>& sstate =
+    std::vector<std::vector<float>>& slot_states =
         ssm_states_[static_cast<size_t>(layer_idx)];
-    std::vector<float>& tail =
+    std::vector<std::vector<float>>& slot_tails =
         ssm_conv_tails_[static_cast<size_t>(layer_idx)];
-    if (sstate.empty()) {
-        sstate.assign(static_cast<size_t>(n_heads * state * d_head), 0.0f);
-        tail.assign(static_cast<size_t>((conv_k - 1) * conv_dim), 0.0f);
-    }
-    const std::vector<int32_t>& positions = current_positions_;
-    int32_t min_pos = positions.empty() ? 0 : positions[0];
-    for (int32_t p : positions) min_pos = std::min(min_pos, p);
-    if (min_pos == 0) {
-        std::fill(sstate.begin(), sstate.end(), 0.0f);
-        std::fill(tail.begin(), tail.end(), 0.0f);
+    if (slot_states.size() < static_cast<size_t>(slot_groups.n_slots)) {
+        slot_states.resize(static_cast<size_t>(slot_groups.n_slots));
+        slot_tails.resize(static_cast<size_t>(slot_groups.n_slots));
     }
 
     // 1. Stage norm (the SSM block's attn_norm, like the attention blocks).
@@ -137,80 +133,107 @@ void TransformerExecutor::execute_ssm(
     float* bc_ptr = static_cast<float*>(bc_buf.data_ptr());
     float* crow = static_cast<float*>(conv_row.data_ptr());
 
-    // 3-6. Sequential conv + selective scan (token t depends on t-1: the
-    // conv tail and the scan state both carry across tokens, so prefill is a
-    // sequential pass — the chunked SSD scan is the same recurrence
-    // parallelized, not a different math).
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        const float* prow = proj_ptr + t * in_width;
-        float* grow = gate_ptr + t * inner;
-        float* xrow = x_ptr + t * inner;
-        float* brow = bc_ptr + t * groups * state;
-        float* crow2 = bc_ptr + t * groups * state + groups * state;
-        const float* dtrow = prow + inner + conv_dim;
-        float* yrow = y_ptr + t * inner;
-
-        std::memcpy(grow, prow, static_cast<size_t>(inner) * sizeof(float));
-        float* bcrew = const_cast<float*>(prow + inner);  // activated in place
-
-        // Depthwise causal conv (bias + conv + silu) over the B_C row.
-        // `tail` holds the (conv_k-1) previous pre-activation rows with
-        // tail[0] = oldest. Causal: out[t] = sum_{j<conv_k-1} W[j]*tail[j]
-        // + W[conv_k-1]*current (W[0] oldest tap, W[conv_k-1] the current one
-        // — matches causal_conv1d and the llama.cpp ssm_conv kernel). The
-        // current row is pushed into tail only AFTER the conv, so this token
-        // sees strictly the past.
-        std::memcpy(crow, bcrew, static_cast<size_t>(conv_dim) * sizeof(float));
-        for (int64_t c = 0; c < conv_dim; ++c) {
-            float acc = conv_bias ? conv_bias[c] : 0.0f;
-            const float* wc = conv_w + c * conv_k;
-            for (int64_t j = 0; j < conv_k - 1; ++j)
-                acc += wc[j] * tail[static_cast<size_t>(j * conv_dim + c)];
-            acc += wc[conv_k - 1] * crow[c];
-            bcrew[c] = silu(acc);
+    // 3-6. Sequential conv + selective scan, per slot group (token t depends
+    // on t-1 within its group: the conv tail and the scan state both carry
+    // across tokens, so each stream is a sequential pass — the chunked SSD
+    // scan is the same recurrence parallelized, not a different math).
+    // Groups are independent and rows keep their batch positions (every
+    // row-local buffer is indexed by t), so outputs stay 1:1 with the batch.
+    for (int32_t slot : slot_groups.slots) {
+        const std::vector<int64_t>& rows =
+            slot_groups.rows[static_cast<size_t>(slot)];
+        std::vector<float>& sstate = slot_states[static_cast<size_t>(slot)];
+        std::vector<float>& tail = slot_tails[static_cast<size_t>(slot)];
+        if (sstate.empty()) {
+            sstate.assign(static_cast<size_t>(n_heads * state * d_head), 0.0f);
+            tail.assign(static_cast<size_t>((conv_k - 1) * conv_dim), 0.0f);
         }
-        if (conv_k > 1) {
-            std::memmove(tail.data(), tail.data() + conv_dim,
-                         static_cast<size_t>((conv_k - 2) * conv_dim) *
-                             sizeof(float));
-            std::memcpy(tail.data() + (conv_k - 2) * conv_dim, crow,
-                        static_cast<size_t>(conv_dim) * sizeof(float));
-        }
-        // x | B | C split of the activated row.
-        std::memcpy(xrow, bcrew, static_cast<size_t>(inner) * sizeof(float));
-        std::memcpy(brow, bcrew + inner,
-                    static_cast<size_t>(groups * state) * sizeof(float));
-        std::memcpy(crow2, bcrew + inner + groups * state,
-                    static_cast<size_t>(groups * state) * sizeof(float));
-
-        // Per-head selective scan: state[h] = [state, d_head].
-        //   d  = softplus(dt[t,h] + dt_bias[h])          (no clamp: the
-        //        time_step_limit default (0,inf) is absent from the GGUF)
-        //   dA = exp(d * A_h);  A_h = raw ssm_a (already the negative decay)
-        //   state = dA*state + (d*B[t,s])*x[t,h,d]      (update ...)
-        //   y[t,h,d] = sum_s C[t,s]*state[h,s,d] + D_h*x[t,h,d]  (... read)
-        for (int64_t h = 0; h < n_heads; ++h) {
-            const float delta =
-                softplus(dtrow[h] + (dt_bias ? dt_bias[h] : 0.0f));
-            const float dA = std::exp(delta * a_ptr[static_cast<size_t>(h)]);
-            const float* xh = xrow + h * d_head;
-            float* sh = sstate.data() + (h * state) * d_head;
-            float* yh = yrow + h * d_head;
-            for (int64_t s = 0; s < state; ++s) {
-                const float db = delta *
-                    brow[(s / state_per_group) * state_per_group +
-                         (s % state_per_group)];
-                float* sd = sh + s * d_head;
-                for (int64_t d = 0; d < d_head; ++d) {
-                    sd[d] = dA * sd[d] + db * xh[d];
-                }
+        // Per-slot reset: a group containing position 0 starts fresh
+        // (chunked prefill — only a slot's first chunk has pos 0; the old
+        // batch-global min_pos==0 wipe would erase other streams).
+        bool reset = current_positions_.empty();
+        for (int64_t t : rows) {
+            if (static_cast<size_t>(t) < current_positions_.size() &&
+                current_positions_[static_cast<size_t>(t)] == 0) {
+                reset = true;
+                break;
             }
-            for (int64_t d = 0; d < d_head; ++d) {
-                float acc = d_ptr[h] * xh[d];
+        }
+        if (reset) {
+            std::fill(sstate.begin(), sstate.end(), 0.0f);
+            std::fill(tail.begin(), tail.end(), 0.0f);
+        }
+        for (int64_t t : rows) {
+            const float* prow = proj_ptr + t * in_width;
+            float* grow = gate_ptr + t * inner;
+            float* xrow = x_ptr + t * inner;
+            float* brow = bc_ptr + t * groups * state;
+            float* crow2 = bc_ptr + t * groups * state + groups * state;
+            const float* dtrow = prow + inner + conv_dim;
+            float* yrow = y_ptr + t * inner;
+
+            std::memcpy(grow, prow, static_cast<size_t>(inner) * sizeof(float));
+            float* bcrew = const_cast<float*>(prow + inner);  // activated in place
+
+            // Depthwise causal conv (bias + conv + silu) over the B_C row.
+            // `tail` holds the (conv_k-1) previous pre-activation rows with
+            // tail[0] = oldest. Causal: out[t] = sum_{j<conv_k-1} W[j]*tail[j]
+            // + W[conv_k-1]*current (W[0] oldest tap, W[conv_k-1] the current one
+            // — matches causal_conv1d and the llama.cpp ssm_conv kernel). The
+            // current row is pushed into tail only AFTER the conv, so this token
+            // sees strictly the past.
+            std::memcpy(crow, bcrew, static_cast<size_t>(conv_dim) * sizeof(float));
+            for (int64_t c = 0; c < conv_dim; ++c) {
+                float acc = conv_bias ? conv_bias[c] : 0.0f;
+                const float* wc = conv_w + c * conv_k;
+                for (int64_t j = 0; j < conv_k - 1; ++j)
+                    acc += wc[j] * tail[static_cast<size_t>(j * conv_dim + c)];
+                acc += wc[conv_k - 1] * crow[c];
+                bcrew[c] = silu(acc);
+            }
+            if (conv_k > 1) {
+                std::memmove(tail.data(), tail.data() + conv_dim,
+                             static_cast<size_t>((conv_k - 2) * conv_dim) *
+                                 sizeof(float));
+                std::memcpy(tail.data() + (conv_k - 2) * conv_dim, crow,
+                            static_cast<size_t>(conv_dim) * sizeof(float));
+            }
+            // x | B | C split of the activated row.
+            std::memcpy(xrow, bcrew, static_cast<size_t>(inner) * sizeof(float));
+            std::memcpy(brow, bcrew + inner,
+                        static_cast<size_t>(groups * state) * sizeof(float));
+            std::memcpy(crow2, bcrew + inner + groups * state,
+                        static_cast<size_t>(groups * state) * sizeof(float));
+
+            // Per-head selective scan: state[h] = [state, d_head].
+            //   d  = softplus(dt[t,h] + dt_bias[h])          (no clamp: the
+            //        time_step_limit default (0,inf) is absent from the GGUF)
+            //   dA = exp(d * A_h);  A_h = raw ssm_a (already the negative decay)
+            //   state = dA*state + (d*B[t,s])*x[t,h,d]      (update ...)
+            //   y[t,h,d] = sum_s C[t,s]*state[h,s,d] + D_h*x[t,h,d]  (... read)
+            for (int64_t h = 0; h < n_heads; ++h) {
+                const float delta =
+                    softplus(dtrow[h] + (dt_bias ? dt_bias[h] : 0.0f));
+                const float dA = std::exp(delta * a_ptr[static_cast<size_t>(h)]);
+                const float* xh = xrow + h * d_head;
+                float* sh = sstate.data() + (h * state) * d_head;
+                float* yh = yrow + h * d_head;
                 for (int64_t s = 0; s < state; ++s) {
-                    acc += crow2[s] * sh[s * d_head + d];
+                    const float db = delta *
+                        brow[(s / state_per_group) * state_per_group +
+                             (s % state_per_group)];
+                    float* sd = sh + s * d_head;
+                    for (int64_t d = 0; d < d_head; ++d) {
+                        sd[d] = dA * sd[d] + db * xh[d];
+                    }
                 }
-                yh[d] = acc;
+                for (int64_t d = 0; d < d_head; ++d) {
+                    float acc = d_ptr[h] * xh[d];
+                    for (int64_t s = 0; s < state; ++s) {
+                        acc += crow2[s] * sh[s * d_head + d];
+                    }
+                    yh[d] = acc;
+                }
             }
         }
     }

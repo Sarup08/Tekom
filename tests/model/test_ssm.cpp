@@ -12,6 +12,11 @@
 //   selected) on a 2-expert top-1 no-op-attention model — top-1 makes the
 //   selected weight exactly 1.0, so the sigmoid flavor (weight sigmoid(l)
 //   != 1) is caught.
+//   Also: 2-stream concurrency — an interleaved prefill/decode timeline on
+//   two KV slots keeps each stream's state independent (a mid-stream pos-0
+//   prefill on slot 1 must not wipe slot 0; a mixed decode batch's rows must
+//   match the solo runs), and an out-of-range seq_id is rejected loudly
+//   before any state mutation.
 // Run: ctest --output-on-failure
 #include <algorithm>
 #include <cmath>
@@ -22,6 +27,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "tekom/core/tensor.h"
@@ -175,13 +181,13 @@ struct ExecutorEnv {
     CpuBackend backend;
     std::shared_ptr<IMemoryAllocator> allocator;
     std::unique_ptr<TransformerExecutor> ex;
-    explicit ExecutorEnv(llama_model& model) {
+    explicit ExecutorEnv(llama_model& model, int32_t n_slots = 1) {
         ModelGraph graph = build_model_graph(model);
         if (graph.layers.empty()) throw std::runtime_error("empty graph");
         kv = std::make_unique<llama_kv_cache_view>(
             static_cast<int32_t>(graph.layers.size()) * graph.loop_factor,
             graph.layers[0].attn.n_head_kv, graph.layers[0].attn.head_dim, 64,
-            16, 1);
+            16, n_slots);
         allocator = std::make_shared<CpuMemoryAllocator>();
         ex = std::make_unique<TransformerExecutor>(
             graph, 64, kv->block_size(), &backend, allocator);
@@ -191,10 +197,11 @@ struct ExecutorEnv {
 };
 
 std::vector<float> prefill(const std::unique_ptr<ExecutorEnv>& env,
-                           const std::vector<uint32_t>& toks) {
+                           const std::vector<uint32_t>& toks,
+                           int32_t slot = 0) {
     llama_batch b = llama_batch::init(static_cast<int32_t>(toks.size()), 1);
     for (size_t i = 0; i < toks.size(); ++i) {
-        b.add_token(toks[i], static_cast<int32_t>(i), 0, true);
+        b.add_token(toks[i], static_cast<int32_t>(i), slot, true);
     }
     Tensor out = env->ex->prefill(b);
     const int64_t d0 = out.shape().dims[0];
@@ -216,6 +223,24 @@ std::vector<float> prefill_then_decode(
     const int64_t d1 = out.shape().dims[1];
     const float* p = static_cast<const float*>(out.data_ptr());
     return {p, p + d1};
+}
+
+// Decode a multi-row batch on an EXISTING env; rows are (token, position,
+// slot). Returns the flattened [n_rows, kV] logits. The multi-slot driver
+// for the concurrency test.
+std::vector<float> decode_rows(
+    ExecutorEnv& env,
+    const std::vector<std::tuple<uint32_t, int32_t, int32_t>>& rows) {
+    llama_batch b = llama_batch::init(static_cast<int32_t>(rows.size()), 2);
+    for (const auto& r : rows) {
+        const auto& [tok, pos, slot] = r;
+        b.add_token(tok, pos, slot, true);
+    }
+    Tensor out = env.ex->decode(b);
+    const int64_t n = out.shape().dims[0];
+    const int64_t d1 = out.shape().dims[1];
+    const float* p = static_cast<const float*>(out.data_ptr());
+    return {p, p + n * d1};
 }
 
 // ── Reference (independent re-derivation of the same math) ──────────────
@@ -550,6 +575,97 @@ TEST(ssm_deterministic) {
         identical = (la[i] == lb[i]);
     }
     CHECK(identical);
+}
+
+// ── Concurrency: two interleaved streams keep independent state ─────────
+// The 2-slot dual env interleaves stream A (slot 0) and stream B (slot 1):
+// B's position-0 prefill lands mid-stream of A, then both decode in ONE
+// mixed batch. Every comparison is against the same timeline run alone in a
+// fresh single-slot env. Before per-slot state this fails three ways: B's
+// prefill wipes A's shared state (the batch-global min_pos==0 reset), the
+// mixed batch folds B's token into A's scan, and an out-of-range seq_id is
+// never rejected. Tolerances: 1e-5 single-row (M==1 GEMV both sides), 1e-4
+// for the mixed batch (M>1 matmul accumulates differently).
+TEST(ssm_concurrent_streams_keep_independent_state) {
+    auto model = make_ssm_model();
+    const std::vector<uint32_t> a = {1, 2, 3, 4};  // slot 0 timeline
+    const std::vector<uint32_t> b = {5, 6, 7};     // slot 1 timeline
+    // Fixed decode tokens per timeline (identical on both sides of every
+    // comparison — a decoded token feeds the next position's state).
+    const std::vector<uint32_t> a_dec = {9, 10, 11};  // positions 4, 5, 6
+    const std::vector<uint32_t> b_dec = {12, 13};     // positions 3, 4
+
+    auto max_diff = [](const std::vector<float>& x, const std::vector<float>& y) {
+        double m = 0.0;
+        for (size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
+            m = std::max(m, std::abs(static_cast<double>(x[i]) -
+                                     static_cast<double>(y[i])));
+        }
+        return m;
+    };
+    auto argmax = [](const std::vector<float>& x) {
+        return static_cast<int64_t>(
+            std::max_element(x.begin(), x.end()) - x.begin());
+    };
+
+    // Solo references: each timeline alone, in fresh 1-slot envs.
+    auto solo_a = std::make_unique<ExecutorEnv>(*model);
+    prefill(solo_a, a);
+    const std::vector<float> ref_a4 = decode_rows(*solo_a, {{a_dec[0], 4, 0}});
+    const std::vector<float> ref_a5 = decode_rows(*solo_a, {{a_dec[1], 5, 0}});
+    const std::vector<float> ref_a6 = decode_rows(*solo_a, {{a_dec[2], 6, 0}});
+    auto solo_b = std::make_unique<ExecutorEnv>(*model);
+    prefill(solo_b, b);
+    const std::vector<float> ref_b3 = decode_rows(*solo_b, {{b_dec[0], 3, 0}});
+    const std::vector<float> ref_b4 = decode_rows(*solo_b, {{b_dec[1], 4, 0}});
+
+    // Dual env (2 slots), interleaved timeline.
+    auto dual = std::make_unique<ExecutorEnv>(*model, 2);
+    prefill(dual, a, /*slot=*/0);
+
+    // Sanity: A's first decode (before B exists) matches solo — holds today.
+    const std::vector<float> got_a4 = decode_rows(*dual, {{a_dec[0], 4, 0}});
+    double err = max_diff(got_a4, ref_a4);
+    std::cout << "  A@4 vs solo: " << err << std::endl;
+    CHECK(err < 1e-5);
+
+    // B's pos-0 prefill on slot 1 must NOT touch A's state.
+    prefill(dual, b, /*slot=*/1);
+    const std::vector<float> got_a5 = decode_rows(*dual, {{a_dec[1], 5, 0}});
+    err = max_diff(got_a5, ref_a5);
+    std::cout << "  A@5 after B prefill vs solo: " << err << std::endl;
+    CHECK(err < 1e-5);
+
+    // One mixed decode batch: A@6 (slot 0) + B@3 (slot 1).
+    const std::vector<float> mixed = decode_rows(*dual, {{a_dec[2], 6, 0},
+                                                         {b_dec[0], 3, 1}});
+    const int64_t vocab = static_cast<int64_t>(kV);
+    const std::vector<float> row_a(mixed.begin(), mixed.begin() + vocab);
+    const std::vector<float> row_b(mixed.begin() + vocab, mixed.end());
+    err = max_diff(row_a, ref_a6);
+    std::cout << "  mixed A@6 vs solo: " << err << std::endl;
+    CHECK(err < 1e-4);
+    CHECK(argmax(row_a) == argmax(ref_a6));
+    err = max_diff(row_b, ref_b3);
+    std::cout << "  mixed B@3 vs solo: " << err << std::endl;
+    CHECK(err < 1e-4);
+    CHECK(argmax(row_b) == argmax(ref_b3));
+
+    // Out-of-range seq_id: rejected loudly, before any state mutation.
+    bool threw = false;
+    try {
+        decode_rows(*dual, {{14, 7, 2}});
+    } catch (const std::runtime_error& e) {
+        threw = true;
+        std::string msg = e.what();
+        CHECK(msg.find("out of range") != std::string::npos);
+    }
+    CHECK(threw);
+    // State intact after the rejected batch: B continues correctly.
+    const std::vector<float> got_b4 = decode_rows(*dual, {{b_dec[1], 4, 1}});
+    err = max_diff(got_b4, ref_b4);
+    std::cout << "  B@4 after rejected OOB batch vs solo: " << err << std::endl;
+    CHECK(err < 1e-5);
 }
 
 // ── Granite router flavor: raw-logits top-k, softmax over the k ─────────

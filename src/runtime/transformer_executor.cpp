@@ -589,6 +589,35 @@ void TransformerExecutor::clear_kv() {
     if (kv_cache_) kv_cache_->clear();
 }
 
+TransformerExecutor::SlotGroups
+TransformerExecutor::batch_rows_by_slot(int64_t n_tokens) const {
+    SlotGroups g;
+    g.n_slots = kv_cache_ ? kv_cache_->n_slots() : 1;
+    if (g.n_slots < 1) g.n_slots = 1;
+    g.rows.resize(static_cast<size_t>(g.n_slots));
+    // Legacy batches without per-row seq_ids run as one stream at slot 0
+    // (matches the prefill/decode fallback).
+    const bool legacy =
+        current_seq_ids_.size() != static_cast<size_t>(n_tokens);
+    for (int64_t t = 0; t < n_tokens; ++t) {
+        const int32_t slot =
+            legacy ? 0 : current_seq_ids_[static_cast<size_t>(t)];
+        if (slot < 0 || slot >= g.n_slots) {
+            throw std::runtime_error("Batch seq_id out of range: " +
+                                     std::to_string(slot) +
+                                     " (recurrent state has " +
+                                     std::to_string(g.n_slots) + " slots)");
+        }
+        g.rows[static_cast<size_t>(slot)].push_back(t);
+    }
+    for (int32_t s = 0; s < g.n_slots; ++s) {
+        if (!g.rows[static_cast<size_t>(s)].empty()) {
+            g.slots.push_back(s);
+        }
+    }
+    return g;
+}
+
 void TransformerExecutor::attach_kv_cache(llama_kv_cache_view* view) {
     if (kv_cache_initialized_) reset_kv_cache();
     // Non-owning: the caller (llama_context) owns the view and its lifetime.

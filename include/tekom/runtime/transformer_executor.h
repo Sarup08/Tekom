@@ -683,12 +683,27 @@ private:
     // read by execute_gemma4_ple_layer. Empty for non-gemma4 graphs.
     Tensor ple_inputs_;
 
-    // SSM (granitehybrid) persistent per-layer state, indexed by layer_idx:
-    // ssm_states_[l] = [dt_rank, ssm_state, d_head] FP32 scan state (zero at
-    // start), ssm_conv_tails_[l] = (ssm_conv_k - 1) * conv_dim conv tail.
-    // Both reset when a batch's minimum position is 0 (new sequence).
-    std::vector<std::vector<float>> ssm_states_;
-    std::vector<std::vector<float>> ssm_conv_tails_;
+    // Per-slot grouping of the current batch's rows (ADR 0018): rows are
+    // grouped by current_seq_ids_ (the KV slot each row belongs to) so each
+    // recurrent family runs its scan per stream against per-slot state.
+    // Throws on a seq_id outside [0, n_slots) — callers invoke it BEFORE any
+    // state mutation, so a rejected batch leaves state intact. Batches
+    // without per-row seq_ids (legacy single-stream) run as one group at
+    // slot 0, identical to the pre-ADR-0018 iteration.
+    struct SlotGroups {
+        std::vector<std::vector<int64_t>> rows;  // rows[slot], batch order
+        std::vector<int32_t> slots;              // non-empty slots, ascending
+        int32_t n_slots = 1;
+    };
+    SlotGroups batch_rows_by_slot(int64_t n_tokens) const;
+
+    // SSM (granitehybrid) persistent state, indexed [layer][slot] (ADR 0018):
+    // ssm_states_[l][s] = [dt_rank, ssm_state, d_head] FP32 scan state,
+    // ssm_conv_tails_[l][s] = (ssm_conv_k - 1) * conv_dim conv tail. Slots
+    // allocate lazily on first use (an untouched slot never allocates). A
+    // group of rows whose minimum position is 0 resets ONLY that slot.
+    std::vector<std::vector<std::vector<float>>> ssm_states_;
+    std::vector<std::vector<std::vector<float>>> ssm_conv_tails_;
 
     // Shortconv (LFM2) persistent per-layer conv state: the last (l_cache-1)
     // pre-conv rows, oldest first, each n_embd floats. HF LFM2 keeps a
@@ -879,9 +894,10 @@ private:
      * then global RMS over d_inner) → out_proj → ×residual_scale → residual
      * add.
      *
-     * State: executor-global per SSM layer (ponytail: concurrent requests on
-     * one executor share the SSM state — single-stream ceiling, the shortconv
-     * precedent). Reset when a batch's minimum position is 0 (new sequence).
+     * State: per-slot per SSM layer — ssm_states_[l][slot] / conv tails
+     * (ADR 0018). Batch rows are grouped by seq_id; each group's scan runs
+     * against its own slot's state, and a group whose minimum position is 0
+     * resets only that slot (concurrent streams are independent).
      *
      * @param layer_idx Layer index (SSM block)
      * @param input Input tensor [n_tokens, n_embd]
