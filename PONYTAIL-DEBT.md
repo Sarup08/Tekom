@@ -25,14 +25,14 @@ latent bug (upgraded from doc debt).
   (`llama_context.cpp:1458`); ADR 0016's Context documents both corruption
   modes (interleaving; silent prefill-wipe) for exactly this state shape, and
   SSM/LinearLa/KDA/Qwen35Recr/shortconv have it with no clamp and no guard.
-  Status: **open — DEFERRED by user decision 2026-12-12** (cleanup-only
-  pass). The ceiling stays documented; the concurrent-recurrent corruption
-  stays latent. The full enforcement plan is recorded in `.plan.md` Phase 1
-  as the upgrade path if the deferral is revisited.
+  Status: **resolved 2026-12-12** (ADR 0018 — the deferral was reversed the
+  same day by user decision: per-slot state for all five families,
+  `[layer][slot]` containers + `batch_rows_by_slot` grouping with a loud OOB
+  throw + per-group pos-0 reset; concurrent streams no longer share state).
 - `src/runtime/executor_recurrent.cpp:73`, same single-stream ceiling marked
   at the execute_ssm site (`:327` notes it again for LinearLa). ceiling:
-  single-stream. upgrade: none. **no-trigger**. Status: **open — deferred
-  with the :881 row** (user decision 2026-12-12).
+  single-stream. upgrade: none. **no-trigger**. Status: **resolved 2026-12-12**
+  (markers removed with the per-slot rewrite — ADR 0018).
 - `src/runtime/executor_attention.cpp:653`, B×KV staging memcpys per layer.
   ceiling: per-slot staging copy. upgrade: one varlen flash-attention kernel.
   Status: **resolved 2026-12-12** (Phase 4 — trigger tightened to "concurrent
@@ -106,16 +106,16 @@ latent bug (upgraded from doc debt).
 ## Doc references (not separate debt)
 
 - `docs/subsystems/runtime/README.md:173,205,237` — restate the single-stream
-  ceiling for Mamba2 / LinearLa / KDA, no upgrade paths. Deferred with the
-  code markers (user decision 2026-12-12); if enforcement ever lands (ADR
-  0018 path in `.plan.md`), all three update to "single-stream enforced".
+  ceiling for Mamba2 / LinearLa / KDA, no upgrade paths. **resolved
+  2026-12-12** (ADR 0018 landed — all three restate the per-slot state; the
+  shortconv + inkling sections updated in the same pass).
 
 ## Tally
 
-21 markers → **12 remaining** after the 2026-12-12 cleanup pass:
-6 healthy (unchanged), 3 with tightened measurable triggers (Phase 4),
-2 deferred single-stream (Phase 1, user decision 2026-12-12; enforcement
-plan recorded in `.plan.md`), 1 canonical memory gate in `test_common.h`
-(Phase 2 — now triggered, replacing the 7 untriggered copies). 3 reclassified
-as non-debt (Phase 3, prefixes dropped). Plus the 3 doc refs deferred with
-the single-stream pair.
+21 markers → **10 remaining** after the 2026-12-12 cleanup pass + the
+single-stream resolution (ADR 0018, same day): 6 healthy (unchanged),
+3 with tightened measurable triggers (Phase 4), 1 canonical memory gate in
+`test_common.h` (Phase 2 — now triggered, replacing the 7 untriggered
+copies). 3 reclassified as non-debt (Phase 3, prefixes dropped). The 2
+deferred single-stream markers + their 3 doc refs are RESOLVED by ADR 0018
+(per-slot recurrent state — concurrent streams no longer share state).

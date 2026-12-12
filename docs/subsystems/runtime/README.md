@@ -169,9 +169,11 @@ standard `execute_ffn`/MoE path):
    causal_conv1d / llama.cpp `ssm_conv`) → split `x | B | C` → per-head scan
    (`d = softplus(dt + dt_bias)`, `dA = exp(d·A)` with the raw negative-decay
    `ssm_a`, `state = dA·state + (d·B)·x`, `y = C·state + D·x`). The scan state
-   `[n_heads, d_state, d_head]` + conv tail are executor-global per SSM layer,
-   reset when a batch starts at position 0. ponytail: single-stream ceiling —
-   concurrent requests on one executor share the state.
+    `[n_heads, d_state, d_head]` + conv tail are per KV slot (`[layer][slot]`,
+    ADR 0018): the token loop runs per slot group (`batch_rows_by_slot`, loud
+    OOB throw before any mutation), slots allocate lazily, and a group whose
+    minimum position is 0 resets ONLY that slot — concurrent streams never
+    share state.
 4. Host gated RMSNorm: `y·SiLU(gate)` → global RMS over d_inner → learned
    `ssm_norm` scale.
 5. `ssm_out` GEMM (d_inner → n_embd); when `residual_scale ≠ 1`
@@ -201,10 +203,11 @@ block's FFN is the standard `execute_ffn`/MoE path):
    `out = proj + residual_scale·normed` — the raw input is NOT in the residual;
    MiniMax-01 carries the scaled stage-normed input (the `residual_is_normed`
    branch shared with `execute_attention`/`execute_ffn_moe`).
-The per-head states (`la_states_`) are executor-global per LinearLa layer,
-reset when a batch starts at position 0. ponytail: single-stream ceiling —
-concurrent requests on one executor share the state. Quantized LinearLa weights
-throw (an FP32 view is required) — the host recurrence has no quantized kernel.
+The per-head states (`la_states_`) are per KV slot (`[layer][slot]`, ADR 0018):
+the recurrence runs per slot group (`batch_rows_by_slot`), slots allocate
+lazily, and a group whose minimum position is 0 resets ONLY that slot.
+Quantized LinearLa weights throw (an FP32 view is required) — the host
+recurrence has no quantized kernel.
 
 **`execute_kda`** (Q7, Kimi Delta Attention — a gated delta-net linear
 attention; Kimi-Linear; the block's FFN is the standard `execute_ffn`/MoE path):
@@ -232,11 +235,11 @@ attention; Kimi-Linear; the block's FFN is the standard `execute_ffn`/MoE path):
    `g2`.
 6. `attn_output` GEMM (`d_inner` → n_embd) + **standard** residual add of the
    raw input.
-The per-head states (`kda_states_`) + conv tails (`kda_conv_tails_`) are
-executor-global per Kda layer, reset when a batch starts at position 0.
-ponytail: single-stream ceiling — concurrent requests on one executor share the
-state. Quantized KDA weights throw (an FP32 view is required) — the host
-recurrence has no quantized kernel.
+The per-head states (`kda_states_`) + conv tails (`kda_conv_tails_`) are per
+KV slot (`[layer][slot]`, ADR 0018): the scan runs per slot group
+(`batch_rows_by_slot`), slots allocate lazily, and a group whose minimum
+position is 0 resets ONLY that slot. Quantized KDA weights throw (an FP32
+view is required) — the host recurrence has no quantized kernel.
 
 **`run_inkling_forward` / `execute_inkling_layer`** (Inkling-2 — `inkling2_loop`;
 the block's FFN is the `execute_ffn_moe` path with `do_residual=false`, its
@@ -248,15 +251,17 @@ the block's FFN is the `execute_ffn_moe` path with `do_residual=false`, its
   — ADR 0011 compaction; the dflash2 captures still take every position's
   hidden state, they read hidden, not logits → logit soft-cap → drop the
   padded vocab). Weights are the PHYSICAL layer's (`blk.<ip>.*`); the KV/conv
-  state is the CACHE SLOT's (`slot = ip` for pass 0, else
-  `n_phys + (pass-1)·(end-start) + (ip-start)`).
-- **Single-stream only (ADR 0016):** the state has NO sequence dimension —
-  `run_inkling_forward` throws on a batch mixing seq_ids (before any mutation),
-  and the scheduler serializes admission for inkling models (`max_active=1`):
-  a new request's prefill (`min_pos==0`) resets EVERY visit's state, which
-  would silently wipe an in-flight sequence. `--parallel` degrades to 1 for
-  this arch; a [visit][seq] state refactor is the follow-up if parallel
-  inkling is ever wanted.
+   state is keyed by layer VISIT (`visit = ip` for pass 0, else
+   `n_phys + (pass-1)·(end-start) + (ip-start)`) AND sequence.
+- **Per-seq state (ADR 0018, superseding ADR 0016):** the state is
+  `[visit][seq]` — `run_inkling_forward` groups the batch by seq_id
+  (`batch_rows_by_slot`, loud OOB throw before any mutation), a sequence whose
+  group contains position 0 resets ONLY its own columns across all visits, and
+  each row's conv/KV/attention stay within its sequence (`P = nkv[visit][seq]
+  + the row's within-sequence index`). Inkling runs concurrently like every
+  other arch (the old `max_active=1` clamp is gone). The DFlash2 capture still
+  SKIPS multi-slot batches (drafts go stale under concurrency; the verify pass
+  is authoritative, tokens exact).
 - `blocks` (residual checkpoints) push `cur_in` at `ip % attn_res_block_size ==
   0` (after attention, never before the mix — the reference pushes at the
   block-residual step) — new blocks START a fresh residual stream (no residual
@@ -323,9 +328,9 @@ block's layers; the block's FFN is the standard `execute_ffn` path):
    LFM2 bug. taps[0] is oldest, taps[l_cache−1] the current token (the
    causal_conv1d convention), against a persistent state of the (l_cache−1)
    previous `bx` rows (zero at position 0; the current row is pushed AFTER the
-   conv, so the token sees strictly the past). The state is executor-global per
-   shortconv layer, persists ACROSS batches and resets when a batch starts at
-   position 0 — HF LFM2 keeps this conv_state in the cache
+   predecessors. The state is per KV slot (`[layer][slot]`, ADR 0018),
+   persists ACROSS batches, and a group whose minimum position is 0 resets
+   ONLY that slot — HF LFM2 keeps this conv_state in the cache
    (`causal_conv1d_update`), so a 1-token decode still sees its l_cache−1
    predecessors. Then the gate: `c·conv_out`.
 3. GPU island: `shortconv.out_proj` GEMM + residual add.

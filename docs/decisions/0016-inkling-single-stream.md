@@ -1,6 +1,9 @@
 # 0016. Inkling-2 single-stream: scheduler serialization + mixed-seq batch guard
 
-**Status:** Accepted
+**Status:** Accepted — **superseded by 0018** (2026-12-12): the
+[visit][seq] refactor this ADR recorded as the follow-up landed; inkling now
+runs concurrently and the clamp + mixed-seq guard are gone. The Context's
+corruption-mode analysis remains the historical record of why.
 **Date:** 2026-12-10
 **Deciders:** Sarup (request), Claude (implementation)
 **Note:** numbered 0016 — 0013/0014/0015 are taken by ADRs on unmerged
