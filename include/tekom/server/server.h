@@ -297,13 +297,22 @@ public:
 
     /**
      * @brief Parse a JSON request body into chat_completion_request.
+     * @param defaults Server-wide sampling defaults (the CLI-flag set)
+     *        used for fields the request omits; request-level values
+     *        override. Pass server_config{} for the documented defaults.
      */
-    static chat_completion_request parse_chat_request(const std::string& body);
+    static chat_completion_request parse_chat_request(
+        const std::string& body,
+        const server_config& defaults);
 
     /**
      * @brief Parse Anthropic messages request body.
+     * @param defaults Same sampling-defaults semantics as parse_chat_request
+     *        (temperature/top_p/top_k are the Anthropic sampling surface).
      */
-    static chat_completion_request parse_anthropic_request(const std::string& body);
+    static chat_completion_request parse_anthropic_request(
+        const std::string& body,
+        const server_config& defaults);
 
     /**
      * @brief Build OpenAI chat completion response.

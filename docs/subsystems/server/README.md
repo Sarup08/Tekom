@@ -113,7 +113,7 @@ POST /v1/chat/completions
        template context vars; on a template rendering failure the legacy
        format is used)
   tokenize(prompt_text)           (real tokenizer if model loaded; else identity/demo)
-  build llama_sampling_params    (temperature/top_p/top_k/min_p/grammar — GBNF, enforced by the sampler)
+  build llama_sampling_params    (temperature/top_p/top_k/min_p/grammar/penalties — GBNF, enforced by the sampler; sampling defaults resolved from server_config, see below)
   run_inference(prompt_tokens, max_tokens, sampling)
     ├─ no model:  synthetic tokens from std::mt19937(42)   (demo mode)
     ├─ scheduler stopped (set_model before start): direct ctx_->complete()
@@ -158,11 +158,22 @@ parity). Tool blocks are dropped when markers are present (no tool support).
 message's role/content by position (an N-message body yields N distinct
 messages; array-form `"content"` blocks are skipped, not stringified).
 
+Sampling defaults (2026-12-12): both parse functions take the server's
+`server_config` as defaults — the CLI flags (`--temp`/`--top-k`/`--top-p`/
+`--min-p`/`--repeat-penalty`) fill in whatever field the request omits, and
+request-level JSON values override. The Anthropic route's sampling surface
+is temperature/top_p/top_k (the API defines no min_p or penalty fields) and
+it applies the same clamps as chat (temperature [0,2], top_p [0,1],
+top_k [1,1000], max_tokens [1,4096] — it previously clamped nothing).
+`/v1/completions` copies
+the full sampling set (temperature/top_p/top_k/min_p + penalties). Pinned
+by `tests/server/test_sampling_defaults.cpp`.
+
 If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, generation is synthetic (seeded RNG), and responses are the placeholder tokens. When a model is loaded, `tokenize()`/`detokenize()` go through the model's real `Tokenizer`, so prompt lengths and generated text reflect the model's actual vocabulary.
 
 ## CLI flags
 
-`main_server.cpp` parses reference-implementation-style flags (via `getopt_long`): model path (`-m`), alias (`-M`), LoRA (`-L`/`-S`), `--draft-model` (DFlash2 block-diffusion drafter GGUF for an inkling2 target — two-model speculative decoding, output-identical; attached before the scheduler starts, a geometry violation fails startup loudly), host/port, `--ctx-size`, `--n-gpu-layers`, batch/ubatch sizes, threads, `--flash-attn`, `--kv-cache-type`, `--no-mmap`/`--zero-copy`/`--mlock`, `--api-key`, `--path` (web root), `--timeout`, `--threads-http`, `--parallel`, sampling flags (`--temp`/`--top-k`/`--top-p`/`--min-p`/`--repeat-penalty` — parsed into `server_config` but not yet applied; request-level sampling params are the live surface), `--log-level`/`-v`. Installs a SIGINT handler that calls `g_server->stop()`.
+`main_server.cpp` parses reference-implementation-style flags (via `getopt_long`): model path (`-m`), alias (`-M`), LoRA (`-L`/`-S`), `--draft-model` (DFlash2 block-diffusion drafter GGUF for an inkling2 target — two-model speculative decoding, output-identical; attached before the scheduler starts, a geometry violation fails startup loudly), host/port, `--ctx-size`, `--n-gpu-layers`, batch/ubatch sizes, threads, `--flash-attn`, `--kv-cache-type`, `--no-mmap`/`--zero-copy`/`--mlock`, `--api-key`, `--path` (web root), `--timeout`, `--threads-http`, `--parallel`, sampling flags (`--temp`/`--top-k`/`--top-p`/`--min-p`/`--repeat-penalty` — server-wide defaults applied when a request omits the field; request-level values override, see "Sampling defaults" above), `--log-level`/`-v`. Installs a SIGINT handler that calls `g_server->stop()`.
 
 ## Integration
 
