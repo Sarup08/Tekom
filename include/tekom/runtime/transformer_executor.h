@@ -719,14 +719,14 @@ private:
     // use; a group of rows whose minimum position is 0 resets ONLY that slot.
     std::vector<std::vector<std::vector<float>>> la_states_;
 
-    // KDA (Kimi-Linear "Kimi Delta Attention") persistent per-layer state,
-    // indexed by layer_idx: kda_states_[l] = [n_head, d, d] FP32 (the per-head
-    // delta-rule S_h matrix), kda_conv_tails_[l] = 3·(kda_conv_k-1)·d_inner
-    // (the causal-conv tails for Q, K, V each, oldest first). Zero at start;
-    // both reset when a batch's minimum position is 0 (new sequence). Same
-    // single-stream shared-state ceiling as the SSM/shortconv/La states.
-    std::vector<std::vector<float>> kda_states_;
-    std::vector<std::vector<float>> kda_conv_tails_;
+    // KDA (Kimi-Linear "Kimi Delta Attention") persistent state, indexed
+    // [layer][slot] (ADR 0018): kda_states_[l][s] = [n_head, d, d] FP32 (the
+    // per-head delta-rule S_h matrix), kda_conv_tails_[l][s] =
+    // 3·(kda_conv_k-1)·d_inner (the causal-conv tails for Q, K, V each,
+    // oldest first). Zero at start; slots allocate lazily on first use; a
+    // group of rows whose minimum position is 0 resets ONLY that slot.
+    std::vector<std::vector<std::vector<float>>> kda_states_;
+    std::vector<std::vector<std::vector<float>>> kda_conv_tails_;
 
     // Qwen3.5 (Track 3) persistent per-layer state, indexed by layer_idx:
     // qwen35_states_[l] = [num_v_heads, d, d] FP32 (the per-v-head delta-rule

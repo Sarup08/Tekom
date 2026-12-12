@@ -551,28 +551,23 @@ void TransformerExecutor::execute_kda(
             ": ssm_g_b output " + std::to_string(wg_b->shape.dims[1]) +
             " != d_inner " + std::to_string(d_inner));
 
-    // Persistent per-layer state (delta-rule S_h + conv tails), reset on a
-    // batch that starts at position 0 (new sequence).
+    // Persistent per-layer state (delta-rule S_h + conv tails), per KV slot
+    // (ADR 0018): a group of rows whose minimum position is 0 resets ONLY
+    // that slot's state. Slots allocate lazily on first use.
+    const SlotGroups slot_groups = batch_rows_by_slot(n_tokens);
     if (static_cast<int32_t>(kda_states_.size()) < static_cast<int32_t>(n_layers()))
         kda_states_.resize(static_cast<size_t>(n_layers()));
     if (static_cast<int32_t>(kda_conv_tails_.size()) < static_cast<int32_t>(n_layers()))
         kda_conv_tails_.resize(static_cast<size_t>(n_layers()));
-    std::vector<float>& S = kda_states_[static_cast<size_t>(layer_idx)];
-    std::vector<float>& tails = kda_conv_tails_[static_cast<size_t>(layer_idx)];
-    if (S.empty())
-        S.assign(static_cast<size_t>(n_head) * static_cast<size_t>(d) *
-                     static_cast<size_t>(d),
-                 0.0f);
+    std::vector<std::vector<float>>& slot_states =
+        kda_states_[static_cast<size_t>(layer_idx)];
+    std::vector<std::vector<float>>& slot_tails =
+        kda_conv_tails_[static_cast<size_t>(layer_idx)];
+    if (slot_states.size() < static_cast<size_t>(slot_groups.n_slots))
+        slot_states.resize(static_cast<size_t>(slot_groups.n_slots));
+    if (slot_tails.size() < static_cast<size_t>(slot_groups.n_slots))
+        slot_tails.resize(static_cast<size_t>(slot_groups.n_slots));
     const size_t tail_sz = static_cast<size_t>(d_conv - 1) * static_cast<size_t>(d_inner);
-    if (tails.empty())
-        tails.assign(3 * tail_sz, 0.0f);
-    const std::vector<int32_t>& positions = current_positions_;
-    int32_t min_pos = positions.empty() ? 0 : positions[0];
-    for (int32_t p : positions) min_pos = std::min(min_pos, p);
-    if (min_pos == 0) {
-        std::fill(S.begin(), S.end(), 0.0f);
-        std::fill(tails.begin(), tails.end(), 0.0f);
-    }
 
     // 1. Stage norm (attn_norm).
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
@@ -670,12 +665,9 @@ void TransformerExecutor::execute_kda(
             tail[(T - 1) * d_inner + c] = pre_row[c];
     };
 
-    const float* q_tail = tails.data();
-    const float* k_tail = tails.data() + tail_sz;
-    const float* v_tail = tails.data() + 2 * tail_sz;
-
     // 3-9. Sequential per-token scan (token t reads token t-1's S_h + conv
-    // tails — the chunked kernel is the same recurrence parallelized).
+    // tails — the chunked kernel is the same recurrence parallelized). Runs
+    // per slot group; the q/k/v tail pointers point into the slot's tails.
     const size_t dsize = static_cast<size_t>(d);
     std::vector<float> qh_b(dsize), kh_b(dsize), vh_b(dsize), stk_b(dsize), delta_b(dsize);
     float* qh = qh_b.data();
@@ -683,77 +675,106 @@ void TransformerExecutor::execute_kda(
     float* vh = vh_b.data();
     float* stk = stk_b.data();
     float* delta = delta_b.data();
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        const float* q_pre = qkv_ptr + t * (3 * d_inner);
-        const float* k_pre = q_pre + d_inner;
-        const float* v_pre = q_pre + 2 * d_inner;
-        float* qconv = conv_scratch_ptr;                   // per-token 3-row conv working set
-        float* kconv = qconv + d_inner;
-        float* vconv = qconv + 2 * d_inner;
-        conv1d(const_cast<float*>(q_tail), cwq, q_pre, qconv);
-        conv1d(const_cast<float*>(k_tail), cwk, k_pre, kconv);
-        conv1d(const_cast<float*>(v_tail), cwv, v_pre, vconv);
-
-        const float* g1_t = g1_ptr + t * d_inner;
-        const float* g2_t = g2_ptr + t * d_inner;
-        const float* beta_t = beta_ptr + t * n_head;
-
-        float* orow = out_ptr + t * d_inner;  // final per-token output [d_inner]
-        for (int64_t h = 0; h < n_head; ++h) {
-            double qs = 0.0, ks = 0.0;
-            for (int64_t i = 0; i < d; ++i) {
-                qh[i] = qconv[h * d + i];
-                kh[i] = kconv[h * d + i];
-                vh[i] = vconv[h * d + i];
-                qs += static_cast<double>(qh[i]) * static_cast<double>(qh[i]);
-                ks += static_cast<double>(kh[i]) * static_cast<double>(kh[i]);
-            }
-            // L2-normalize q/k over the head dim (x/sqrt(Σx²+eps)); the query
-            // also folds in the 1/sqrt(d) scale before the recurrence.
-            const float qnorm =
-                std::sqrt(static_cast<float>(qs + static_cast<double>(eps))) *
-                std::sqrt(static_cast<float>(d));
-            const float knorm =
-                std::sqrt(static_cast<float>(ks + static_cast<double>(eps)));
-            for (int64_t i = 0; i < d; ++i) {
-                qh[i] /= qnorm;
-                kh[i] /= knorm;
-            }
-            float* S_h = S.data() + (h * d) * d;
-            for (int64_t i = 0; i < d; ++i)
-                for (int64_t j = 0; j < d; ++j)
-                    S_h[i * d + j] *= std::exp(g1_t[h * d + j]);  // decay columns
-            for (int64_t j = 0; j < d; ++j) {
-                float acc = 0.0f;
-                for (int64_t i = 0; i < d; ++i)
-                    acc += S_h[i * d + j] * kh[i];
-                stk[j] = acc;
-            }
-            const float beta_h = 1.0f / (1.0f + std::exp(-beta_t[h]));
-            for (int64_t j = 0; j < d; ++j)
-                delta[j] = (vh[j] - stk[j]) * beta_h;
-            for (int64_t i = 0; i < d; ++i)
-                for (int64_t j = 0; j < d; ++j)
-                    S_h[i * d + j] += kh[i] * delta[j];
-            // o = Sᵀ · q_scaled: orow[h*d+j] = Σ_i S_h[i*d+j] * qh[i]
-            for (int64_t j = 0; j < d; ++j) {
-                float acc = 0.0f;
-                for (int64_t i = 0; i < d; ++i)
-                    acc += S_h[i * d + j] * qh[i];
-                orow[h * d + j] = acc;
+    for (int32_t slot : slot_groups.slots) {
+        const std::vector<int64_t>& rows =
+            slot_groups.rows[static_cast<size_t>(slot)];
+        std::vector<float>& S = slot_states[static_cast<size_t>(slot)];
+        if (S.empty())
+            S.assign(static_cast<size_t>(n_head) * static_cast<size_t>(d) *
+                         static_cast<size_t>(d),
+                     0.0f);
+        std::vector<float>& tails = slot_tails[static_cast<size_t>(slot)];
+        if (tails.empty())
+            tails.assign(3 * tail_sz, 0.0f);
+        const float* q_tail = tails.data();
+        const float* k_tail = tails.data() + tail_sz;
+        const float* v_tail = tails.data() + 2 * tail_sz;
+        // Per-slot reset: a group containing position 0 starts fresh
+        // (chunked prefill — only a slot's first chunk has pos 0).
+        bool reset = current_positions_.empty();
+        for (int64_t t : rows) {
+            if (static_cast<size_t>(t) < current_positions_.size() &&
+                current_positions_[static_cast<size_t>(t)] == 0) {
+                reset = true;
+                break;
             }
         }
-        // o_norm (RMS over d per head, ssm_norm) · sigmoid(gate g2).
-        for (int64_t h = 0; h < n_head; ++h) {
-            double ss = 0.0;
-            for (int64_t i = 0; i < d; ++i)
-                ss += static_cast<double>(orow[h * d + i]) *
-                      static_cast<double>(orow[h * d + i]);
-            const float rms =
-                1.0f / std::sqrt(static_cast<float>(ss / static_cast<double>(d)) + eps);
-            for (int64_t i = 0; i < d; ++i)
-                orow[h * d + i] =
-                    (orow[h * d + i] * rms * onrm[i]) / (1.0f + std::exp(-g2_t[h * d + i]));
+        if (reset) {
+            std::fill(S.begin(), S.end(), 0.0f);
+            std::fill(tails.begin(), tails.end(), 0.0f);
+        }
+        for (int64_t t : rows) {
+            const float* q_pre = qkv_ptr + t * (3 * d_inner);
+            const float* k_pre = q_pre + d_inner;
+            const float* v_pre = q_pre + 2 * d_inner;
+            float* qconv = conv_scratch_ptr;                   // per-token 3-row conv working set
+            float* kconv = qconv + d_inner;
+            float* vconv = qconv + 2 * d_inner;
+            conv1d(const_cast<float*>(q_tail), cwq, q_pre, qconv);
+            conv1d(const_cast<float*>(k_tail), cwk, k_pre, kconv);
+            conv1d(const_cast<float*>(v_tail), cwv, v_pre, vconv);
+
+            const float* g1_t = g1_ptr + t * d_inner;
+            const float* g2_t = g2_ptr + t * d_inner;
+            const float* beta_t = beta_ptr + t * n_head;
+
+            float* orow = out_ptr + t * d_inner;  // final per-token output [d_inner]
+            for (int64_t h = 0; h < n_head; ++h) {
+                double qs = 0.0, ks = 0.0;
+                for (int64_t i = 0; i < d; ++i) {
+                    qh[i] = qconv[h * d + i];
+                    kh[i] = kconv[h * d + i];
+                    vh[i] = vconv[h * d + i];
+                    qs += static_cast<double>(qh[i]) * static_cast<double>(qh[i]);
+                    ks += static_cast<double>(kh[i]) * static_cast<double>(kh[i]);
+                }
+                // L2-normalize q/k over the head dim (x/sqrt(Σx²+eps)); the query
+                // also folds in the 1/sqrt(d) scale before the recurrence.
+                const float qnorm =
+                    std::sqrt(static_cast<float>(qs + static_cast<double>(eps))) *
+                    std::sqrt(static_cast<float>(d));
+                const float knorm =
+                    std::sqrt(static_cast<float>(ks + static_cast<double>(eps)));
+                for (int64_t i = 0; i < d; ++i) {
+                    qh[i] /= qnorm;
+                    kh[i] /= knorm;
+                }
+                float* S_h = S.data() + (h * d) * d;
+                for (int64_t i = 0; i < d; ++i)
+                    for (int64_t j = 0; j < d; ++j)
+                        S_h[i * d + j] *= std::exp(g1_t[h * d + j]);  // decay columns
+                for (int64_t j = 0; j < d; ++j) {
+                    float acc = 0.0f;
+                    for (int64_t i = 0; i < d; ++i)
+                        acc += S_h[i * d + j] * kh[i];
+                    stk[j] = acc;
+                }
+                const float beta_h = 1.0f / (1.0f + std::exp(-beta_t[h]));
+                for (int64_t j = 0; j < d; ++j)
+                    delta[j] = (vh[j] - stk[j]) * beta_h;
+                for (int64_t i = 0; i < d; ++i)
+                    for (int64_t j = 0; j < d; ++j)
+                        S_h[i * d + j] += kh[i] * delta[j];
+                // o = Sᵀ · q_scaled: orow[h*d+j] = Σ_i S_h[i*d+j] * qh[i]
+                for (int64_t j = 0; j < d; ++j) {
+                    float acc = 0.0f;
+                    for (int64_t i = 0; i < d; ++i)
+                        acc += S_h[i * d + j] * qh[i];
+                    orow[h * d + j] = acc;
+                }
+            }
+            // o_norm (RMS over d per head, ssm_norm) · sigmoid(gate g2).
+            for (int64_t h = 0; h < n_head; ++h) {
+                double ss = 0.0;
+                for (int64_t i = 0; i < d; ++i)
+                    ss += static_cast<double>(orow[h * d + i]) *
+                          static_cast<double>(orow[h * d + i]);
+                const float rms =
+                    1.0f / std::sqrt(static_cast<float>(ss / static_cast<double>(d)) + eps);
+                for (int64_t i = 0; i < d; ++i)
+                    orow[h * d + i] =
+                        (orow[h * d + i] * rms * onrm[i]) / (1.0f + std::exp(-g2_t[h * d + i]));
+            }
         }
     }
 
