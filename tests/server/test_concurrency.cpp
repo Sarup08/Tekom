@@ -4,6 +4,7 @@
 //     (pre-D6: the single accept thread blocked in read_full_request, so no
 //     other connection was even accepted until the stall timed out)
 //   - two concurrent chat completions both succeed
+//   - streaming SSE deltas reconstruct the full text (emit-loop losslessness)
 //   - stop() drains the worker pool and the server can be restarted
 // Run: ctest --output-on-failure
 #include "tekom/server/server.h"
@@ -128,6 +129,46 @@ std::string completion_body(int max_tokens) {
            "\r\n" + body;
 }
 
+std::string stream_body(int max_tokens) {
+    std::string body =
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":" +
+        std::to_string(max_tokens) + ",\"stream\":true}";
+    return "POST /v1/chat/completions HTTP/1.1\r\n"
+           "Host: " + std::string(kHost) + "\r\n"
+           "content-type: application/json\r\n"
+           "content-length: " + std::to_string(body.size()) + "\r\n"
+           "\r\n" + body;
+}
+
+// Extract the JSON string value of the first `"key": "` occurrence at or
+// after `from`, keeping backslash escapes as-is (both response sides escape
+// identically, so escaped forms compare equal byte for byte). On success
+// *cursor is set past the closing quote.
+bool next_json_string(const std::string& s, const std::string& key,
+                      size_t from, size_t* cursor, std::string& out) {
+    const std::string pat = "\"" + key + "\": \"";
+    size_t p = s.find(pat, from);
+    if (p == std::string::npos) return false;
+    p += pat.size();
+    std::string val;
+    for (size_t i = p; i < s.size(); ++i) {
+        char c = s[i];
+        if (c == '\\' && i + 1 < s.size()) {
+            val += c;
+            val += s[i + 1];
+            ++i;
+            continue;
+        }
+        if (c == '"') {
+            out = val;
+            *cursor = i + 1;
+            return true;
+        }
+        val += c;
+    }
+    return false;
+}
+
 }  // namespace
 
 TEST(health_not_blocked_by_stalled_request) {
@@ -199,6 +240,45 @@ TEST(server_restart_after_stop) {
     CHECK(http_get(kTestPort, "/health").status == 200);
 
     server.stop();  // dtor stops again — must be a no-op, not a hang
+}
+
+// The streaming emit loop chunks the response text 4 characters at a time;
+// a stride typo there (`++i += 4` advances 5) silently dropped every 5th
+// character of every streamed response — deterministic garble that no
+// non-streaming test and no memory checker can see. Demo-mode generation is
+// deterministic (rng seeded 42 per request), so the streamed deltas must
+// reconstruct exactly the text the non-streaming response returns.
+TEST(streaming_deltas_match_nonstreaming_text) {
+    llama_server::server_config cfg;
+    cfg.port = kTestPort;
+    llama_server server(cfg);
+    server.start_async();
+    CHECK(wait_listening(kTestPort));
+
+    auto plain = http_roundtrip(kTestPort, completion_body(8));
+    auto stream = http_roundtrip(kTestPort, stream_body(8));
+    CHECK(plain.ok);
+    CHECK(plain.status == 200);
+    CHECK(stream.ok);
+    CHECK(stream.status == 200);
+
+    std::string expected;
+    size_t cur = 0;
+    CHECK(next_json_string(plain.body, "content", 0, &cur, expected));
+    CHECK(!expected.empty());
+
+    std::string got;
+    cur = 0;
+    while (true) {
+        std::string v;
+        size_t nxt = 0;
+        if (!next_json_string(stream.body, "content", cur, &nxt, v)) break;
+        got += v;
+        cur = nxt;
+    }
+    CHECK(got == expected);
+
+    server.stop();
 }
 
 TEST_MAIN()
