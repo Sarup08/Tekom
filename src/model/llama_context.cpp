@@ -1091,6 +1091,7 @@ int32_t llama_context::sampling_vocab() const {
 
 void llama_context::clear_slot(int32_t slot) {
     kv_cache_->clear_slot(slot);
+    if (executor_) executor_->clear_recurrent_state(slot);
     if (dflash2_) dflash2_->clear_slot(slot);
 }
 

@@ -567,6 +567,16 @@ public:
     void clear_kv();
 
     /**
+     * @brief Release one KV slot's persistent RECURRENT state (ADR 0018):
+     * clears the slot's column of every [layer][slot] state container and
+     * drops its MTP pending-h / qwen4 token-history entries. Insurance —
+     * the per-slot pos-0 reset already guarantees a reused slot starts
+     * clean; this stops stale map entries growing across slot reuses and
+     * keeps released slots' memory from being held.
+     */
+    void clear_recurrent_state(int32_t slot);
+
+    /**
      * @brief Attach an externally owned KV cache view (non-owning).
      *
      * llama_context uses this so the context and the executor share ONE

@@ -589,6 +589,28 @@ void TransformerExecutor::clear_kv() {
     if (kv_cache_) kv_cache_->clear();
 }
 
+void TransformerExecutor::clear_recurrent_state(int32_t slot) {
+    // Empty the slot's column of every [layer][slot] container (an empty
+    // column = unassigned → realloc'd lazily on next use) + drop the
+    // slot's MTP/PLE bookkeeping. Insurance: the per-slot pos-0 reset
+    // already guarantees a reused slot starts clean.
+    const size_t s = static_cast<size_t>(slot);
+    auto clear_column = [s](std::vector<std::vector<std::vector<float>>>& c) {
+        for (auto& per_layer : c)
+            if (s < per_layer.size()) per_layer[s].clear();
+    };
+    clear_column(ssm_states_);
+    clear_column(ssm_conv_tails_);
+    clear_column(shortconv_states_);
+    clear_column(la_states_);
+    clear_column(kda_states_);
+    clear_column(kda_conv_tails_);
+    clear_column(qwen35_states_);
+    clear_column(qwen35_conv_tails_);
+    mtp_h_pending_.erase(slot);
+    qwen4_token_hist_.erase(slot);
+}
+
 TransformerExecutor::SlotGroups
 TransformerExecutor::batch_rows_by_slot(int64_t n_tokens) const {
     SlotGroups g;
