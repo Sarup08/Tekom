@@ -315,13 +315,6 @@ public:
         const server_config& defaults);
 
     /**
-     * @brief Build OpenAI chat completion response.
-     */
-    std::string build_chat_response(const chat_completion_request& req,
-                                     const std::vector<uint32_t>& tokens,
-                                     const std::string& model_name);
-
-    /**
      * @brief Build streaming SSE chat completion response.
      * @param delta_field The delta member name — "content", or
      *        "reasoning_content" for Inkling-family thinking deltas (ADR 0015).

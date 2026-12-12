@@ -626,35 +626,6 @@ chat_completion_request llama_server::parse_anthropic_request(const std::string&
     return req;
 }
 
-std::string llama_server::build_chat_response(const chat_completion_request& req,
-                                                const std::vector<uint32_t>& tokens,
-                                                const std::string& model_name) {
-    std::string text = tokens_to_text(tokens);
-    std::string created = json_util::now_iso();
-
-    std::ostringstream oss;
-    oss << "{";
-    oss << "\"id\": \"chatcmpl-" << (req.stream ? "stream-" : "") << next_session_id_.load() << "\",";
-    oss << "\"object\": \"chat.completion\",";
-    oss << "\"created\": " << std::chrono::duration_cast<std::chrono::seconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count() << ",";
-    oss << "\"model\": \"" << json_util::escape_json_string(model_name) << "\",";
-    oss << "\"choices\": [";
-    oss << "{";
-    oss << "\"index\": 0,";
-    oss << "\"message\": {\"role\": \"assistant\", \"content\": \""
-        << json_util::escape_json_string(text) << "\"},";
-    oss << "\"finish_reason\": \"stop\"";
-    oss << "}";
-    oss << "],";
-    oss << "\"usage\": {\"prompt_tokens\": " << req.messages.size()
-        << ", \"completion_tokens\": " << tokens.size()
-        << ", \"total_tokens\": " << (req.messages.size() + tokens.size()) << "}";
-    oss << "}";
-
-    return oss.str();
-}
-
 std::string llama_server::build_stream_chunk(const std::string& model_name,
                                                const std::string& content,
                                                bool done,
