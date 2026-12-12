@@ -201,10 +201,11 @@ validation at trust boundaries — not debt.
 
 ## E. Test hygiene
 
-- **ACTIONABLE**: `tests/parser/test_gguf_min.cpp` writes hardcoded
-  `/tmp/t1.gguf` + `/tmp/t2.gguf` and never checks the write succeeded —
-  one-off CHECK failure under `-j8` (violates the repo's `.tmp/` rule).
-  Fix: move to `.tmp/` + verify `f.good()`.
+- ~~`tests/parser/test_gguf_min.cpp` writes hardcoded `/tmp` files without
+  checking the write~~ **FIXED 2026-12-12** (`fix/gguf-min-tmp-writes`):
+  writes now go to `../.tmp/test_gguf_min_t{1,2}.gguf` (created on demand,
+  open + post-close failure REQUIRE-checked); 20-parallel + 10-sequential
+  stress runs, 0 failures.
 
 ## F. Git-level
 
@@ -230,7 +231,8 @@ validation at trust boundaries — not debt.
    (per-round dump), `.tmp/run_upstream_mtp.sh` (llama-server /completion —
    NOTE: llama-cli b12964 enters interactive chat mode with -p and blocks on
    stdin; never use it unattended).
-2. `test_gguf_min.cpp` → `.tmp/` + write verification.
+2. ~~`test_gguf_min.cpp` → `.tmp/` + write verification~~ **DONE 2026-12-12**
+   (`fix/gguf-min-tmp-writes`; stress-verified, see the Test-hygiene entry).
 3. Fix or delete dead `paged_attention_v1` (reads uninitialized memory).
 4. Verify + update the four stale doc claims in D.
 5. Server input-validation / timeout hardening (C/server) — largest genuine
