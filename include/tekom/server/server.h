@@ -324,15 +324,19 @@ public:
 
     /**
      * @brief Build OpenAI completions response.
+     * @param prompt_token_count Real size of the encoded prompt (usage report).
      */
     std::string build_completions_response(const std::vector<uint32_t>& tokens,
-                                            const std::string& model_name);
+                                            const std::string& model_name,
+                                            int32_t prompt_token_count);
 
     /**
      * @brief Build Anthropic messages response.
+     * @param prompt_token_count Real size of the encoded prompt (usage report).
      */
     std::string build_anthropic_response(const std::vector<uint32_t>& tokens,
-                                          const std::string& model_name);
+                                          const std::string& model_name,
+                                          int32_t prompt_token_count);
 
     /**
      * @brief Build models list response.

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 #include <random>
+#include <unordered_map>
 #include <chrono>
 #include <iostream>
 
@@ -828,7 +829,14 @@ void llama_sampler::accept(uint32_t token_id) {
     // The grammar state is committed in sample() on pick; accept() only
     // carries the repetition-penalty history.
 
-    // Apply repetition penalty
+    // Apply repetition penalty to the just-accepted token (k occurrences in
+    // the window -> k-fold suppression). Direction is llama.cpp's: positive
+    // logits are DIVIDED by the penalty, negative ones multiplied — the old
+    // code did the reverse and BOOSTED repeats. It was unreachable until the
+    // server penalty wiring exposed it (penalty_range defaulted to 0 and
+    // nothing set it). Scope note: only the accepted token is suppressed
+    // here (anti-immediate-repeat); count-based suppression is the frequency
+    // penalty's job, below.
     if (params_.penalty_repeat > 1.0f && params_.penalty_range > 0) {
         int32_t start = std::max(0, n_prev - params_.penalty_range);
         for (int32_t i = start; i < n_prev; ++i) {
@@ -836,13 +844,32 @@ void llama_sampler::accept(uint32_t token_id) {
                 for (auto& c : candidates_) {
                     if (c.id == token_id) {
                         if (c.logit > 0) {
-                            c.logit *= params_.penalty_repeat;
+                            c.logit /= params_.penalty_repeat;
                         } else {
-                            c.logit *= (1.0f / params_.penalty_repeat);
+                            c.logit *= params_.penalty_repeat;
                         }
                     }
                 }
             }
+        }
+    }
+
+    // Frequency/presence penalties (OpenAI-style additive logit biases,
+    // llama.cpp penalties.cpp): every candidate that appears in the history
+    // loses freq × count, plus present once if it appeared at all. The
+    // history is GENERATED tokens only — the sampler never sees prompt ids —
+    // a documented gap vs OpenAI's full-context counting. Gated on non-zero:
+    // requests that omit the params pay nothing.
+    if ((params_.penalty_freq != 0.0f || params_.penalty_present != 0.0f) && n_prev > 0) {
+        std::unordered_map<uint32_t, int32_t> counts;
+        for (int32_t i = 0; i < n_prev; ++i) {
+            ++counts[prev_tokens_[static_cast<size_t>(i)]];
+        }
+        for (auto& c : candidates_) {
+            auto it = counts.find(c.id);
+            if (it == counts.end()) continue;
+            c.logit -= params_.penalty_freq * static_cast<float>(it->second);
+            c.logit -= params_.penalty_present;
         }
     }
 }

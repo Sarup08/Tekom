@@ -6,6 +6,7 @@
 //   - two concurrent chat completions both succeed
 //   - streaming SSE deltas reconstruct the full text (emit-loop losslessness)
 //   - stop() drains the worker pool and the server can be restarted
+//   - usage reports real prompt token counts (completions/anthropic were fake)
 // Run: ctest --output-on-failure
 #include "tekom/server/server.h"
 
@@ -169,6 +170,24 @@ bool next_json_string(const std::string& s, const std::string& key,
     return false;
 }
 
+// POST a JSON body to an endpoint; full HTTP round trip.
+http_result http_post(int port, const std::string& path, const std::string& body) {
+    return http_roundtrip(port,
+        "POST " + path + " HTTP/1.1\r\n"
+        "Host: " + std::string(kHost) + "\r\n"
+        "content-type: application/json\r\n"
+        "content-length: " + std::to_string(body.size()) + "\r\n"
+        "\r\n" + body);
+}
+
+// Integer value of `"key": N` (usage fields are plain ints); -1 when absent.
+int extract_int_field(const std::string& s, const std::string& key) {
+    const std::string pat = "\"" + key + "\": ";
+    size_t p = s.find(pat);
+    if (p == std::string::npos) return -1;
+    return std::stoi(s.substr(p + pat.size()));
+}
+
 }  // namespace
 
 TEST(health_not_blocked_by_stalled_request) {
@@ -277,6 +296,44 @@ TEST(streaming_deltas_match_nonstreaming_text) {
         cur = nxt;
     }
     CHECK(got == expected);
+
+    server.stop();
+}
+
+// usage must report REAL prompt token counts. They were fake: the completions
+// builder hardcoded prompt_tokens=1 and the Anthropic builder input_tokens=1
+// (the live chat handler already reported real sizes — its assertion here is
+// a regression pin). Demo mode tokenizes by whitespace split, so the
+// completions count is exact; chat/anthropic prompts may pick up rendering
+// scaffolding, hence >=.
+TEST(usage_reports_real_prompt_token_counts) {
+    llama_server::server_config cfg;
+    cfg.port = kTestPort;
+    llama_server server(cfg);
+    server.start_async();
+    CHECK(wait_listening(kTestPort));
+
+    auto chat = http_post(kTestPort, "/v1/chat/completions",
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hello there again friend\"}],"
+        "\"max_tokens\":4,\"stream\":false}");
+    CHECK(chat.ok);
+    CHECK(chat.status == 200);
+    CHECK(extract_int_field(chat.body, "prompt_tokens") >= 4);
+
+    // (identifier note: bare `compl` is rejected by Apple clang 21's C++
+    // frontend — a toolchain quirk, not C++ — hence `completion`.)
+    auto completion = http_post(kTestPort, "/v1/completions",
+        "{\"prompt\":\"one two three\",\"max_tokens\":4}");
+    CHECK(completion.ok);
+    CHECK(completion.status == 200);
+    CHECK(extract_int_field(completion.body, "prompt_tokens") == 3);
+
+    auto anth = http_post(kTestPort, "/v1/messages",
+        "{\"model\":\"test\",\"messages\":[{\"role\":\"user\",\"content\":\"alpha beta gamma\"}],"
+        "\"max_tokens\":4}");
+    CHECK(anth.ok);
+    CHECK(anth.status == 200);
+    CHECK(extract_int_field(anth.body, "input_tokens") >= 3);
 
     server.stop();
 }

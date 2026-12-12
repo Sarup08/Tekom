@@ -1,5 +1,6 @@
 // Coverage:
-//   llama_context.h | llama_sampler | greedy argmax, top_k/top_p/min_p filters, temperature, RNG determinism, softmax
+//   llama_context.h | llama_sampler | greedy argmax, top_k/top_p/min_p filters, temperature, RNG determinism, softmax,
+//                    repetition/frequency/presence penalties
 // Run: ctest --output-on-failure
 #include "tekom/model/llama_context.h"
 
@@ -316,6 +317,100 @@ TEST(softmax_normalization) {
     float sum = 0.0f;
     for (const auto& c : cands) sum += c.p;
     CHECK(std::fabs(sum - 1.0f) < 1e-4f);
+}
+
+// --- Group: penalties (wired 2026-12-12; parsed-but-dead until then) ---
+
+// accept() runs AFTER the next init() (complete()/scheduler order: sample →
+// decode → init(new logits) → accept(prev token)), so penalties applied in
+// accept() shape the NEXT sample. Direction is llama.cpp's: positive logits
+// are DIVIDED by repetition_penalty, negative ones multiplied — the old code
+// was inverted (it boosted repeats) and unreachable (nothing set
+// penalty_range).
+TEST(repetition_penalty_suppresses_recent_token) {
+    std::vector<float> l1 = {0.0f, 5.0f, 0.1f, 0.2f};  // token 1 wins step 1
+    std::vector<float> l2 = {0.0f, 2.5f, 1.0f, 0.1f};  // token 1 wins unpenalized
+
+    llama_sampling_params params;
+    params.temperature = 0.0f;
+    params.top_k = 0;
+    params.top_p = 1.0f;
+    params.min_p = 0.0f;
+
+    // Control: no penalty -> argmax of l2 is token 1.
+    {
+        llama_sampler s(params);
+        s.init(l2.data(), 4);
+        CHECK(s.sample() == 1);
+    }
+    // penalty_repeat=3.0 over the full history: token 1 (just accepted, and
+    // in history) drops 2.5/3 = 0.83 < 1.0 -> token 2 wins.
+    params.penalty_repeat = 3.0f;
+    params.penalty_range = 16;
+    {
+        llama_sampler s(params);
+        s.init(l1.data(), 4);
+        uint32_t t1 = s.sample();  // token 1
+        CHECK(t1 == 1);
+        s.init(l2.data(), 4);      // fresh candidates for step 2
+        s.accept(t1);               // pushes history + suppresses token 1
+        CHECK(s.sample() == 2);
+    }
+}
+
+// frequency penalty scales with the candidate's count in the history;
+// presence is binary. Both act on GENERATED history only (the sampler never
+// sees prompt ids) — a documented gap vs OpenAI's full-context counting.
+TEST(frequency_penalty_scales_with_count) {
+    std::vector<float> l1 = {0.0f, 1.0f, 2.0f, 3.0f};  // throwaway seed target
+    std::vector<float> l2 = {0.0f, 3.0f, 0.5f, 4.0f};  // token 3 wins unpenalized
+
+    llama_sampling_params params;
+    params.temperature = 0.0f;
+    params.top_k = 0;
+    params.top_p = 1.0f;
+    params.min_p = 0.0f;
+    params.penalty_freq = 1.0f;
+
+    llama_sampler s(params);
+    s.init(l1.data(), 4);  // seed the history on throwaway candidates
+    s.accept(3);
+    s.accept(3);
+    s.init(l2.data(), 4);  // measured candidates
+    s.accept(3);           // count=3 -> token 3: 4.0 - 3 = 1.0 < 3.0 -> token 1
+    CHECK(s.sample() == 1);
+
+    // Control: freq=0 -> token 3 still wins on the same logits.
+    llama_sampling_params plain = params;
+    plain.penalty_freq = 0.0f;
+    llama_sampler s2(plain);
+    s2.init(l2.data(), 4);
+    CHECK(s2.sample() == 3);
+}
+
+// presence is BINARY (once if seen), not count-scaled: three occurrences
+// still subtract present exactly once.
+TEST(presence_penalty_is_binary_not_count_scaled) {
+    std::vector<float> l1 = {0.0f, 1.0f, 2.0f, 3.0f};  // throwaway seed target
+    std::vector<float> l2 = {0.0f, 2.0f, 0.5f, 3.5f};  // token 3 wins unpenalized
+
+    llama_sampling_params params;
+    params.temperature = 0.0f;
+    params.top_k = 0;
+    params.top_p = 1.0f;
+    params.min_p = 0.0f;
+    params.penalty_present = 1.0f;
+
+    llama_sampler s(params);
+    s.init(l1.data(), 4);  // seed the history on throwaway candidates
+    s.accept(3);
+    s.accept(3);
+    s.accept(3);
+    s.init(l2.data(), 4);  // measured candidates
+    s.accept(3);           // history [3,3,3,3] -> count=4; binary: 3.5 - 1 =
+                           // 2.5 > 2.0 -> token 3 STILL wins (a count-scaled
+                           // implementation would give 3.5 - 4 -> token 1)
+    CHECK(s.sample() == 3);
 }
 
 TEST_MAIN();
