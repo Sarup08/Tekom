@@ -341,7 +341,8 @@ static std::string extract_json_object(const std::string& body, const std::strin
     return "";  // unbalanced — ignore
 }
 
-chat_completion_request llama_server::parse_chat_request(const std::string& body) {
+chat_completion_request llama_server::parse_chat_request(const std::string& body,
+                                                         const server_config& defaults) {
     chat_completion_request req;
 
     // Simple JSON field extraction (no external JSON library)
@@ -409,18 +410,21 @@ chat_completion_request llama_server::parse_chat_request(const std::string& body
     };
 
     req.model = extract_string("model");
-    req.temperature = extract_float("temperature", 0.7f);
-    req.top_p = extract_float("top_p", 0.95f);
+    // Sampling defaults come from the server config (the CLI flags); a
+    // request-level field overrides when present. Single-arg callers get
+    // server_config's own defaults = the documented CLI-default set.
+    req.temperature = extract_float("temperature", defaults.temperature);
+    req.top_p = extract_float("top_p", defaults.top_p);
     req.n = extract_int("n", 1);
     req.max_tokens = extract_int("max_tokens", 256);
     req.stream = extract_bool("stream", false);
-    req.top_k = extract_int("top_k", 40);
-    req.min_p = extract_float("min_p", 0.05f);
+    req.top_k = extract_int("top_k", defaults.top_k);
+    req.min_p = extract_float("min_p", defaults.min_p);
     req.response_format = extract_string("response_format");
     req.grammar = extract_string("grammar");
     req.frequency_penalty = extract_float("frequency_penalty", 0.0f);
     req.presence_penalty = extract_float("presence_penalty", 0.0f);
-    req.repeat_penalty = extract_float("repetition_penalty", req.repeat_penalty);
+    req.repeat_penalty = extract_float("repetition_penalty", defaults.repeat_penalty);
     req.prompt = extract_string("prompt");
     req.chat_template_kwargs_json = extract_json_object(body, "chat_template_kwargs");
 
@@ -488,7 +492,8 @@ chat_completion_request llama_server::parse_chat_request(const std::string& body
     return req;
 }
 
-chat_completion_request llama_server::parse_anthropic_request(const std::string& body) {
+chat_completion_request llama_server::parse_anthropic_request(const std::string& body,
+                                                              const server_config& defaults) {
     chat_completion_request req;
 
     auto extract_string = [&](const std::string& key) -> std::string {
@@ -539,10 +544,26 @@ chat_completion_request llama_server::parse_anthropic_request(const std::string&
 
     req.model = "claude-sonnet";
     req.anthropic_version = extract_string("anthropic_version");
-    req.anthropic_temperature = extract_float("temperature", 0.7f);
+    // Same defaults semantics as parse_chat_request: the CLI-flag values
+    // fill in whatever the request omits. The Anthropic API's sampling
+    // surface is temperature/top_p/top_k (it defines no min_p or penalty
+    // fields), and top_p/top_k were never extracted here before — the
+    // handler silently used the struct defaults.
+    req.anthropic_temperature = extract_float("temperature", defaults.temperature);
+    req.top_p = extract_float("top_p", defaults.top_p);
+    req.top_k = extract_int("top_k", defaults.top_k);
     req.anthropic_max_tokens = extract_int("max_tokens", 256);
     req.temperature = req.anthropic_temperature;
     req.max_tokens = req.anthropic_max_tokens;
+
+    // Same clamps as the chat path — this route previously clamped nothing.
+    if (req.temperature < 0.0f) req.temperature = 0.0f;
+    if (req.temperature > 2.0f) req.temperature = 2.0f;
+    req.anthropic_temperature = req.temperature;
+    if (req.top_p < 0.0f) req.top_p = 0.0f;
+    if (req.top_p > 1.0f) req.top_p = 1.0f;
+    if (req.top_k < 1) req.top_k = 1;
+    if (req.top_k > 1000) req.top_k = 1000;
     // Upstream passes chat_template_kwargs through on the Anthropic route too
     // (convert_anthropic_to_oai); same lenient extraction.
     req.chat_template_kwargs_json = extract_json_object(body, "chat_template_kwargs");
@@ -811,7 +832,7 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         return resp;
     }
 
-    chat_completion_request chat_req = parse_chat_request(req.body);
+    chat_completion_request chat_req = parse_chat_request(req.body, config_);
     if (chat_req.messages.empty()) {
         resp.status_code = 400;
         resp.status_text = "Bad Request";
@@ -961,7 +982,7 @@ http_response llama_server::handle_completions(const http_request& req) {
         return resp;
     }
 
-    auto chat_req = parse_chat_request(req.body);
+    auto chat_req = parse_chat_request(req.body, config_);
     // Legacy /completions API: a top-level "prompt" field wins; otherwise
     // fall back to the first message (OpenAI-style chat body).
     std::string prompt = chat_req.prompt;
@@ -981,6 +1002,8 @@ http_response llama_server::handle_completions(const http_request& req) {
     llama_sampling_params sampling;
     sampling.temperature = chat_req.temperature;
     sampling.top_p = chat_req.top_p;
+    sampling.top_k = chat_req.top_k;
+    sampling.min_p = chat_req.min_p;
     // Same penalty wiring as handle_chat_completions (the legacy endpoint
     // shares the parsed request struct).
     sampling.penalty_freq = chat_req.frequency_penalty;
@@ -1014,7 +1037,7 @@ http_response llama_server::handle_messages(const http_request& req) {
         return resp;
     }
 
-    chat_completion_request anthropic_req = parse_anthropic_request(req.body);
+    chat_completion_request anthropic_req = parse_anthropic_request(req.body, config_);
     if (anthropic_req.messages.empty()) {
         resp.status_code = 400;
         resp.status_text = "Bad Request";
