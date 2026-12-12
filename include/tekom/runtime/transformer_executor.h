@@ -373,17 +373,25 @@ public:
      * acceptance. The QSA k-pools roll back by TRUNCATION instead (their
      * per-cell mirror keeps the committed cells exact — spec_kpool_rollback),
      * and the KV block table via llama_kv_cache_view::rollback_from.
-     * ponytail: the snapshot copies the full state (~60 MB/round for
-     * qwen4-35B's SSM scan states) even on full acceptance; the verify pass
-     * dominates anyway — per-layer lazy snapshots if MTP-round profiling
-     * ever shows the snapshot copy hot.
+     * Slot-scoped since ADR 0018: the SSM vectors are [layer][slot], so the
+     * snapshot captures only the round's slot column — another slot's state
+     * is never copied or clobbered.
+     * ponytail: the snapshot copies the captured slot's full state (~60
+     * MB/round for qwen4-35B's SSM scan states) even on full acceptance;
+     * the verify pass dominates anyway — per-layer lazy snapshots if
+     * MTP-round profiling ever shows the snapshot copy hot.
      */
     struct SpecStateSnapshot {
+        int32_t slot = -1;  // the KV slot whose columns were captured (>= 0)
+        // Per layer: the captured slot's state blob (empty = the slot had
+        // no column yet — restore skips it). qwen4's PLE conv is
+        // batch-global (single-stream), copied whole.
         std::vector<std::vector<float>> ssm_states;
         std::vector<std::vector<float>> ssm_conv_tails;
         std::vector<std::vector<float>> ple_conv_states;
     };
-    SpecStateSnapshot snapshot_spec_state();
+    /// @param slot the KV slot (>= 0) the verify pass will run at
+    SpecStateSnapshot snapshot_spec_state(int32_t slot);
     void restore_spec_state(const SpecStateSnapshot& s);
 
     /**
@@ -728,13 +736,16 @@ private:
     std::vector<std::vector<std::vector<float>>> kda_states_;
     std::vector<std::vector<std::vector<float>>> kda_conv_tails_;
 
-    // Qwen3.5 (Track 3) persistent per-layer state, indexed by layer_idx:
-    // qwen35_states_[l] = [num_v_heads, d, d] FP32 (the per-v-head delta-rule
-    // S_h matrix), qwen35_conv_tails_[l] = (conv_k-1)·conv_channels (the
-    // causal-conv tail for the fused Q|K|V buffer, oldest first). Zero at
-    // start; both reset when a batch's minimum position is 0 (new sequence).
-    std::vector<std::vector<float>> qwen35_states_;
-    std::vector<std::vector<float>> qwen35_conv_tails_;
+    // Qwen3.5 (Track 3) persistent state, indexed [layer][slot] (ADR 0018):
+    // qwen35_states_[l][s] = [num_v_heads, d, d] FP32 (the per-v-head
+    // delta-rule S_h matrix), qwen35_conv_tails_[l][s] = (conv_k-1)·
+    // conv_channels (the causal-conv tail for the fused Q|K|V buffer, oldest
+    // first). Zero at start; slots allocate lazily on first use; a group of
+    // rows whose minimum position is 0 resets ONLY that slot. Shared with
+    // qwen4's SSM branch (executor_qwen4.cpp — single-stream, indexed by
+    // the request's slot) and copied slot-scoped by the MTP spec snapshot.
+    std::vector<std::vector<std::vector<float>>> qwen35_states_;
+    std::vector<std::vector<std::vector<float>>> qwen35_conv_tails_;
 
     // Qwen4 (qwen4exp) HyperConnections wide residual state, indexed by
     // layer_idx: qwen4_hc_[l] = [hc, n_tokens, n_embd] FP32. Layer 0

@@ -460,17 +460,41 @@ Tensor TransformerExecutor::mtp_h_input(const float* rows, int64_t n_rows) {
     return out;
 }
 
-TransformerExecutor::SpecStateSnapshot TransformerExecutor::snapshot_spec_state() {
+TransformerExecutor::SpecStateSnapshot TransformerExecutor::snapshot_spec_state(int32_t slot) {
     SpecStateSnapshot s;
-    s.ssm_states = qwen35_states_;
-    s.ssm_conv_tails = qwen35_conv_tails_;
-    s.ple_conv_states = qwen4_ple_conv_state_;
+    s.slot = slot;
+    // Slot-scoped (ADR 0018): copy only the captured slot's column per layer
+    // — the verify pass rolls back its own request's state, never another
+    // slot's, and the copy stays at one slot's cost (~60 MB, not ×n_slots).
+    const size_t n_l = std::max(qwen35_states_.size(), qwen35_conv_tails_.size());
+    s.ssm_states.resize(n_l);
+    s.ssm_conv_tails.resize(n_l);
+    for (size_t l = 0; l < n_l; ++l) {
+        if (static_cast<size_t>(slot) < qwen35_states_[l].size())
+            s.ssm_states[l] = qwen35_states_[l][static_cast<size_t>(slot)];
+        if (static_cast<size_t>(slot) < qwen35_conv_tails_[l].size())
+            s.ssm_conv_tails[l] = qwen35_conv_tails_[l][static_cast<size_t>(slot)];
+    }
+    s.ple_conv_states = qwen4_ple_conv_state_;  // batch-global (single-stream)
     return s;
 }
 
 void TransformerExecutor::restore_spec_state(const SpecStateSnapshot& s) {
-    qwen35_states_ = s.ssm_states;
-    qwen35_conv_tails_ = s.ssm_conv_tails;
+    const size_t slot = static_cast<size_t>(s.slot);
+    for (size_t l = 0; l < s.ssm_states.size(); ++l) {
+        if (s.ssm_states[l].empty()) continue;  // the slot had no column yet
+        if (qwen35_states_.size() <= l) qwen35_states_.resize(l + 1);
+        if (qwen35_states_[l].size() <= slot)
+            qwen35_states_[l].resize(slot + 1);
+        qwen35_states_[l][slot] = s.ssm_states[l];
+    }
+    for (size_t l = 0; l < s.ssm_conv_tails.size(); ++l) {
+        if (s.ssm_conv_tails[l].empty()) continue;
+        if (qwen35_conv_tails_.size() <= l) qwen35_conv_tails_.resize(l + 1);
+        if (qwen35_conv_tails_[l].size() <= slot)
+            qwen35_conv_tails_[l].resize(slot + 1);
+        qwen35_conv_tails_[l][slot] = s.ssm_conv_tails[l];
+    }
     qwen4_ple_conv_state_ = s.ple_conv_states;
 }
 
@@ -876,13 +900,24 @@ void TransformerExecutor::execute_qwen4_layer(
 
         // Causal depthwise conv1d + SiLU over the qkv buffer.
         const float* conv_w = static_cast<const float*>(wconv->gpu_tensor.data_ptr());
-        // Persistent conv tail state (reuse qwen35_conv_tails_ for qwen4 SSM layers).
+        // Persistent conv tail state (qwen35_conv_tails_ is [layer][slot] —
+        // ADR 0018). qwen4 stays single-stream (the QSA path throws loudly on
+        // multi-slot batches), so index the state by the batch's seq — the
+        // active request's slot, which spec rounds also run at (possibly
+        // non-zero); every row of a single-stream batch carries the same seq.
         if (static_cast<int32_t>(qwen35_conv_tails_.size()) < static_cast<int32_t>(n_layers()))
             qwen35_conv_tails_.resize(static_cast<size_t>(n_layers()));
-        std::vector<float>& tails = qwen35_conv_tails_[static_cast<size_t>(layer_idx)];
+        std::vector<std::vector<float>>& tail_slots =
+            qwen35_conv_tails_[static_cast<size_t>(layer_idx)];
         const size_t tail_sz = static_cast<size_t>(conv_k - 1) * static_cast<size_t>(conv_channels);
-        if (min_pos == 0 || tails.empty()) { tails.assign(tail_sz, 0.0f); }
-        float* tail = tails.data();
+        const int32_t state_seq =
+            (!current_seq_ids_.empty() && current_seq_ids_[0] >= 0)
+                ? current_seq_ids_[0] : 0;
+        if (tail_slots.size() <= static_cast<size_t>(state_seq))
+            tail_slots.resize(static_cast<size_t>(state_seq) + 1);
+        if (min_pos == 0 || tail_slots[static_cast<size_t>(state_seq)].empty())
+            tail_slots[static_cast<size_t>(state_seq)].assign(tail_sz, 0.0f);
+        float* tail = tail_slots[static_cast<size_t>(state_seq)].data();
 
         Tensor qconv = allocate_scratch({n_tokens * key_dim});
         Tensor kconv = allocate_scratch({n_tokens * key_dim});
@@ -928,12 +963,18 @@ void TransformerExecutor::execute_qwen4_layer(
         l2_norm_rows(kconv_ptr, n_k_heads, n_tokens);
 
         const float q_scale = 1.0f / std::sqrt(static_cast<float>(hd));
-        // Persistent SSM state (reuse qwen35_states_ for qwen4 SSM layers).
+        // Persistent SSM state (qwen35_states_ is [layer][slot] — ADR 0018;
+        // same single-stream seq indexing as the conv tails above).
         if (static_cast<int32_t>(qwen35_states_.size()) < static_cast<int32_t>(n_layers()))
             qwen35_states_.resize(static_cast<size_t>(n_layers()));
-        std::vector<float>& S = qwen35_states_[static_cast<size_t>(layer_idx)];
+        std::vector<std::vector<float>>& ssm_slots =
+            qwen35_states_[static_cast<size_t>(layer_idx)];
         const size_t s_sz = static_cast<size_t>(n_v_heads) * hd * hd;
-        if (min_pos == 0 || S.empty()) S.assign(s_sz, 0.0f);
+        if (ssm_slots.size() <= static_cast<size_t>(state_seq))
+            ssm_slots.resize(static_cast<size_t>(state_seq) + 1);
+        if (min_pos == 0 || ssm_slots[static_cast<size_t>(state_seq)].empty())
+            ssm_slots[static_cast<size_t>(state_seq)].assign(s_sz, 0.0f);
+        std::vector<float>& S = ssm_slots[static_cast<size_t>(state_seq)];
 
         Tensor attn_out = allocate_scratch({n_tokens, value_dim});
         float* ao_ptr = static_cast<float*>(attn_out.data_ptr());

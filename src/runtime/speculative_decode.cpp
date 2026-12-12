@@ -129,7 +129,7 @@ MtpSpecDecoder::RoundResult MtpSpecDecoder::run_round(
     // Snapshot the trunk's per-position state first: the pass pollutes the
     // SSM scan states / PLE conv windows for the rejected rows, and only a
     // snapshot undoes that (the QSA kpools truncate instead — step 6).
-    const TransformerExecutor::SpecStateSnapshot trunk_snap = exec.snapshot_spec_state();
+    const TransformerExecutor::SpecStateSnapshot trunk_snap = exec.snapshot_spec_state(slot);
 
     llama_batch vb = llama_batch::init(K + 1, 1);
     vb.add_token(t0, pos, slot, true);

@@ -847,26 +847,26 @@ void TransformerExecutor::execute_qwen35_recr(
     require_fp32("ssm_a", wa);
     require_fp32("ssm_norm", wonrm);
 
-    // Persistent per-layer state (delta-rule S_h + conv tail), reset on a
-    // batch that starts at position 0 (new sequence).
+    // Persistent per-layer state (delta-rule S_h + conv tail), per KV slot
+    // (ADR 0018): a group of rows whose minimum position is 0 resets ONLY
+    // that slot's state. Slots allocate lazily on first use. Shared with
+    // qwen4's SSM branch (single-stream) and the MTP spec snapshot.
+    const SlotGroups slot_groups = batch_rows_by_slot(n_tokens);
     if (static_cast<int32_t>(qwen35_states_.size()) < static_cast<int32_t>(n_layers()))
         qwen35_states_.resize(static_cast<size_t>(n_layers()));
     if (static_cast<int32_t>(qwen35_conv_tails_.size()) < static_cast<int32_t>(n_layers()))
         qwen35_conv_tails_.resize(static_cast<size_t>(n_layers()));
-    std::vector<float>& S = qwen35_states_[static_cast<size_t>(layer_idx)];
-    std::vector<float>& tails = qwen35_conv_tails_[static_cast<size_t>(layer_idx)];
+    std::vector<std::vector<float>>& slot_states =
+        qwen35_states_[static_cast<size_t>(layer_idx)];
+    std::vector<std::vector<float>>& slot_tails =
+        qwen35_conv_tails_[static_cast<size_t>(layer_idx)];
+    if (slot_states.size() < static_cast<size_t>(slot_groups.n_slots))
+        slot_states.resize(static_cast<size_t>(slot_groups.n_slots));
+    if (slot_tails.size() < static_cast<size_t>(slot_groups.n_slots))
+        slot_tails.resize(static_cast<size_t>(slot_groups.n_slots));
     const size_t s_sz = static_cast<size_t>(n_v_heads) * static_cast<size_t>(hd) *
                         static_cast<size_t>(hd);
-    if (S.empty()) S.assign(s_sz, 0.0f);
     const size_t tail_sz = static_cast<size_t>(conv_k - 1) * static_cast<size_t>(conv_channels);
-    if (tails.empty()) tails.assign(tail_sz, 0.0f);
-    const std::vector<int32_t>& positions = current_positions_;
-    int32_t min_pos = positions.empty() ? 0 : positions[0];
-    for (int32_t p : positions) min_pos = std::min(min_pos, p);
-    if (min_pos == 0) {
-        std::fill(S.begin(), S.end(), 0.0f);
-        std::fill(tails.begin(), tails.end(), 0.0f);
-    }
 
     // 1. Stage norm (attn_norm).
     const float* input_ptr = static_cast<const float*>(input.data_ptr());
@@ -928,35 +928,54 @@ void TransformerExecutor::execute_qwen35_recr(
     float* qconv_ptr = static_cast<float*>(qconv.data_ptr());
     float* kconv_ptr = static_cast<float*>(kconv.data_ptr());
     float* vconv_ptr = static_cast<float*>(vconv.data_ptr());
-    float* tail = tails.data();
     const auto silu = [](float x) { return x / (1.0f + std::expf(-x)); };
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        const float* pre = qkv_ptr + t * pre_conv;
-        // conv → per-channel accumulator, silu → split into q/k/v
-        // (q: channels [0, key_dim), k: [key_dim, 2*key_dim), v: [2*key_dim, conv_channels))
-        float* q_dst = qconv_ptr + t * key_dim;
-        float* k_dst = kconv_ptr + t * key_dim;
-        float* v_dst = vconv_ptr + t * value_dim;
-        for (int64_t c = 0; c < conv_channels; ++c) {
-            float acc = 0.0f;
-            for (int64_t j = 0; j < conv_k; ++j) {
-                const float rowj = (j < conv_k - 1) ? tail[j * pre_conv + c] : pre[c];
-                acc += conv_w[j + c * conv_k] * rowj;
+    for (int32_t slot : slot_groups.slots) {
+        const std::vector<int64_t>& rows =
+            slot_groups.rows[static_cast<size_t>(slot)];
+        std::vector<float>& tails = slot_tails[static_cast<size_t>(slot)];
+        if (tails.empty()) tails.assign(tail_sz, 0.0f);
+        float* tail = tails.data();
+        // Per-slot reset: a group containing position 0 starts fresh
+        // (chunked prefill — only a slot's first chunk has pos 0).
+        bool reset = current_positions_.empty();
+        for (int64_t t : rows) {
+            if (static_cast<size_t>(t) < current_positions_.size() &&
+                current_positions_[static_cast<size_t>(t)] == 0) {
+                reset = true;
+                break;
             }
-            acc = silu(acc);
-            // split
-            if (c < key_dim) q_dst[c] = acc;
-            else if (c < 2 * key_dim) k_dst[c - key_dim] = acc;
-            else v_dst[c - 2 * key_dim] = acc;
         }
-        // push the pre-conv row into the tail (oldest first): shift the oldest
-        // (conv_k - 2) rows, then append the current row at the last slot.
-        for (int64_t j = 0; j < conv_k - 2; ++j) {
+        if (reset) {
+            std::fill(tails.begin(), tails.end(), 0.0f);
+        }
+        for (int64_t t : rows) {
+            const float* pre = qkv_ptr + t * pre_conv;
+            // conv → per-channel accumulator, silu → split into q/k/v
+            // (q: channels [0, key_dim), k: [key_dim, 2*key_dim), v: [2*key_dim, conv_channels))
+            float* q_dst = qconv_ptr + t * key_dim;
+            float* k_dst = kconv_ptr + t * key_dim;
+            float* v_dst = vconv_ptr + t * value_dim;
+            for (int64_t c = 0; c < conv_channels; ++c) {
+                float acc = 0.0f;
+                for (int64_t j = 0; j < conv_k; ++j) {
+                    const float rowj = (j < conv_k - 1) ? tail[j * pre_conv + c] : pre[c];
+                    acc += conv_w[j + c * conv_k] * rowj;
+                }
+                acc = silu(acc);
+                // split
+                if (c < key_dim) q_dst[c] = acc;
+                else if (c < 2 * key_dim) k_dst[c - key_dim] = acc;
+                else v_dst[c - 2 * key_dim] = acc;
+            }
+            // push the pre-conv row into the tail (oldest first): shift the oldest
+            // (conv_k - 2) rows, then append the current row at the last slot.
+            for (int64_t j = 0; j < conv_k - 2; ++j) {
+                for (int64_t c = 0; c < conv_channels; ++c)
+                    tail[j * pre_conv + c] = tail[(j + 1) * pre_conv + c];
+            }
             for (int64_t c = 0; c < conv_channels; ++c)
-                tail[j * pre_conv + c] = tail[(j + 1) * pre_conv + c];
+                tail[(conv_k - 2) * pre_conv + c] = pre[c];
         }
-        for (int64_t c = 0; c < conv_channels; ++c)
-            tail[(conv_k - 2) * pre_conv + c] = pre[c];
     }
 
     // 5. Per (token, v-head): L2-norm q/k (over the head dim), the 1/sqrt(hd)
@@ -990,69 +1009,88 @@ void TransformerExecutor::execute_qwen35_recr(
     std::vector<float> k_tmp(static_cast<size_t>(hd));
     std::vector<double> sk_acc(static_cast<size_t>(hd));
 
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        const float* q_t = qconv_ptr + t * key_dim;
-        const float* k_t = kconv_ptr + t * key_dim;
-        const float* v_t = vconv_ptr + t * value_dim;
-        float* orow = out_ptr + t * value_dim;
-        const float* beta_t = betas_tok.data() + t * n_v_heads;
-        const float* gate_t = gates_tok.data() + t * n_v_heads;
-
-        for (int64_t h = 0; h < n_v_heads; ++h) {
-            // MODULO head sharing, as the reference's gated-delta-net op
-            // (ggml ops.cpp: iq1 = iv1 % neq1) — NOT contiguous replication.
-            const int64_t k_head = h % n_k_heads;
-            float* q_tmp_ptr = q_tmp.data();
-            float* k_tmp_ptr = k_tmp.data();
-            for (int64_t i = 0; i < hd; ++i) {
-                q_tmp_ptr[i] = q_t[k_head * hd + i] * q_scale;
-                k_tmp_ptr[i] = k_t[k_head * hd + i];
-            }
-            const float b = beta_t[h];
-            const float g = gate_t[h];
-            const float decay = std::exp(g);
-            float* S_h = S.data() + static_cast<size_t>(h) * hd * hd;
-            // exp decay
-            for (int64_t i = 0; i < hd; ++i)
-                for (int64_t j = 0; j < hd; ++j)
-                    S_h[i * hd + j] *= decay;
-            // sk = s^T k  (sk[j] = sum_i s[i,j] k[i])
-            for (int64_t j = 0; j < hd; ++j) {
-                double acc = 0.0;
-                for (int64_t i = 0; i < hd; ++i)
-                    acc += static_cast<double>(S_h[i * hd + j]) * static_cast<double>(k_tmp_ptr[i]);
-                sk_acc[j] = acc;
-            }
-            // d = (v - sk) * beta
-            for (int64_t j = 0; j < hd; ++j) {
-                const float v_j = v_t[h * hd + j];
-                const float d_j = (v_j - static_cast<float>(sk_acc[j])) * b;
-                for (int64_t i = 0; i < hd; ++i)
-                    S_h[i * hd + j] += k_tmp_ptr[i] * d_j;
-            }
-            // o = s^T q  (o[j] = sum_i s[i,j] q[i])
-            for (int64_t j = 0; j < hd; ++j) {
-                double acc = 0.0;
-                for (int64_t i = 0; i < hd; ++i)
-                    acc += static_cast<double>(S_h[i * hd + j]) * static_cast<double>(q_tmp_ptr[i]);
-                orow[h * hd + j] = static_cast<float>(acc);
+    for (int32_t slot : slot_groups.slots) {
+        const std::vector<int64_t>& rows =
+            slot_groups.rows[static_cast<size_t>(slot)];
+        std::vector<float>& S = slot_states[static_cast<size_t>(slot)];
+        if (S.empty()) S.assign(s_sz, 0.0f);
+        // Per-slot reset: a group containing position 0 starts fresh
+        // (chunked prefill — only a slot's first chunk has pos 0).
+        bool reset = current_positions_.empty();
+        for (int64_t t : rows) {
+            if (static_cast<size_t>(t) < current_positions_.size() &&
+                current_positions_[static_cast<size_t>(t)] == 0) {
+                reset = true;
+                break;
             }
         }
+        if (reset) {
+            std::fill(S.begin(), S.end(), 0.0f);
+        }
+        for (int64_t t : rows) {
+            const float* q_t = qconv_ptr + t * key_dim;
+            const float* k_t = kconv_ptr + t * key_dim;
+            const float* v_t = vconv_ptr + t * value_dim;
+            float* orow = out_ptr + t * value_dim;
+            const float* beta_t = betas_tok.data() + t * n_v_heads;
+            const float* gate_t = gates_tok.data() + t * n_v_heads;
 
-        // z-gated output: rms_norm(o, ssm_norm) * silu(z).
-        const float* onrm = static_cast<const float*>(wonrm->gpu_tensor.data_ptr());
-        const float* z_t = z_ptr + t * value_dim;
-        for (int64_t h = 0; h < n_v_heads; ++h) {
-            double ss = 0.0;
-            for (int64_t i = 0; i < hd; ++i) {
-                const float o = orow[h * hd + i];
-                ss += static_cast<double>(o) * static_cast<double>(o);
+            for (int64_t h = 0; h < n_v_heads; ++h) {
+                // MODULO head sharing, as the reference's gated-delta-net op
+                // (ggml ops.cpp: iq1 = iv1 % neq1) — NOT contiguous replication.
+                const int64_t k_head = h % n_k_heads;
+                float* q_tmp_ptr = q_tmp.data();
+                float* k_tmp_ptr = k_tmp.data();
+                for (int64_t i = 0; i < hd; ++i) {
+                    q_tmp_ptr[i] = q_t[k_head * hd + i] * q_scale;
+                    k_tmp_ptr[i] = k_t[k_head * hd + i];
+                }
+                const float b = beta_t[h];
+                const float g = gate_t[h];
+                const float decay = std::exp(g);
+                float* S_h = S.data() + static_cast<size_t>(h) * hd * hd;
+                // exp decay
+                for (int64_t i = 0; i < hd; ++i)
+                    for (int64_t j = 0; j < hd; ++j)
+                        S_h[i * hd + j] *= decay;
+                // sk = s^T k  (sk[j] = sum_i s[i,j] k[i])
+                for (int64_t j = 0; j < hd; ++j) {
+                    double acc = 0.0;
+                    for (int64_t i = 0; i < hd; ++i)
+                        acc += static_cast<double>(S_h[i * hd + j]) * static_cast<double>(k_tmp_ptr[i]);
+                    sk_acc[j] = acc;
+                }
+                // d = (v - sk) * beta
+                for (int64_t j = 0; j < hd; ++j) {
+                    const float v_j = v_t[h * hd + j];
+                    const float d_j = (v_j - static_cast<float>(sk_acc[j])) * b;
+                    for (int64_t i = 0; i < hd; ++i)
+                        S_h[i * hd + j] += k_tmp_ptr[i] * d_j;
+                }
+                // o = s^T q  (o[j] = sum_i s[i,j] q[i])
+                for (int64_t j = 0; j < hd; ++j) {
+                    double acc = 0.0;
+                    for (int64_t i = 0; i < hd; ++i)
+                        acc += static_cast<double>(S_h[i * hd + j]) * static_cast<double>(q_tmp_ptr[i]);
+                    orow[h * hd + j] = static_cast<float>(acc);
+                }
             }
-            const float rms = 1.0f / std::sqrt(static_cast<float>(ss / static_cast<double>(hd)) + eps);
-            for (int64_t i = 0; i < hd; ++i) {
-                const float o = orow[h * hd + i] * rms * onrm[i];
-                const float z = z_t[h * hd + i];
-                orow[h * hd + i] = o * (z / (1.0f + std::expf(-z)));
+
+            // z-gated output: rms_norm(o, ssm_norm) * silu(z).
+            const float* onrm = static_cast<const float*>(wonrm->gpu_tensor.data_ptr());
+            const float* z_t = z_ptr + t * value_dim;
+            for (int64_t h = 0; h < n_v_heads; ++h) {
+                double ss = 0.0;
+                for (int64_t i = 0; i < hd; ++i) {
+                    const float o = orow[h * hd + i];
+                    ss += static_cast<double>(o) * static_cast<double>(o);
+                }
+                const float rms = 1.0f / std::sqrt(static_cast<float>(ss / static_cast<double>(hd)) + eps);
+                for (int64_t i = 0; i < hd; ++i) {
+                    const float o = orow[h * hd + i] * rms * onrm[i];
+                    const float z = z_t[h * hd + i];
+                    orow[h * hd + i] = o * (z / (1.0f + std::expf(-z)));
+                }
             }
         }
     }
