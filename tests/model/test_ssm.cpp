@@ -17,11 +17,16 @@
 //   prefill on slot 1 must not wipe slot 0; a mixed decode batch's rows must
 //   match the solo runs), and an out-of-range seq_id is rejected loudly
 //   before any state mutation.
+//   Also (scheduler level): two concurrent requests through llama_scheduler
+//   on a 2-slot context match two serial complete() runs token-for-token
+//   (the ADR 0018 gold test).
 // Run: ctest --output-on-failure
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <random>
@@ -33,6 +38,7 @@
 #include "tekom/core/tensor.h"
 #include "tekom/model/llama_context.h"
 #include "tekom/model/llama_model.h"
+#include "tekom/model/llama_scheduler.h"
 #include "tekom/model/model_graph_builder.h"
 #include "tekom/runtime/transformer_executor.h"
 #include "tekom/backend/cpu/cpu_backend.h"
@@ -666,6 +672,76 @@ TEST(ssm_concurrent_streams_keep_independent_state) {
     err = max_diff(got_b4, ref_b4);
     std::cout << "  B@4 after rejected OOB batch vs solo: " << err << std::endl;
     CHECK(err < 1e-5);
+}
+
+// ── Scheduler level: two concurrent SSM requests match two serial runs ───
+// The gold test for per-slot state (ADR 0018): the full path — scheduler
+// admission, ONE batched decode across both requests, the grouped scan —
+// must produce exactly the tokens each request produces run alone (the
+// deterministic seeded weights + temp-0 oracle from test_continuous_batching
+// — which this mirrors on an SSM model). The executor-level test above
+// recorded the pre-change failure this eliminates (B's pos-0 prefill wiped
+// A's shared state; the mixed batch interleaved the two scans).
+TEST(concurrent_ssm_requests_match_serial_generation) {
+    auto model = make_ssm_model();
+    auto ctx = std::make_shared<llama_context>(model, 64, 2);
+
+    const std::vector<uint32_t> prompt_a = {1, 2, 3, 4};
+    const std::vector<uint32_t> prompt_b = {5, 6, 7};
+    const int32_t n_predict = 6;
+
+    llama_sampling_params greedy;
+    greedy.temperature = 0.0f;
+    greedy.top_k = 40;
+    greedy.top_p = 0.95f;
+    greedy.min_p = 0.05f;
+
+    // Serial reference: the historical single-stream path, fresh 1-slot
+    // context. make_ssm_model is seeded (rng 4242) → identical weights.
+    auto ref_model = make_ssm_model();
+    llama_context ref(ref_model, 64);
+    auto ref_a = ref.complete(prompt_a, n_predict, greedy);
+    auto ref_b = ref.complete(prompt_b, n_predict, greedy);
+    REQUIRE(!ref_a.empty() && !ref_b.empty());
+
+    auto fut_a = std::make_shared<std::promise<std::vector<uint32_t>>>();
+    auto fut_b = std::make_shared<std::promise<std::vector<uint32_t>>>();
+    auto fa = fut_a->get_future();
+    auto fb = fut_b->get_future();
+
+    llama_scheduler sched(ctx, 2);
+    llama_request ra;
+    ra.type = request_type::COMPLETE;
+    ra.prompt_tokens = prompt_a;
+    ra.sampling = greedy;
+    ra.n_predict = n_predict;
+    ra.callback = [fut_a](const std::vector<uint32_t>& t) {
+        try { fut_a->set_value(t); } catch (const std::future_error&) {}
+    };
+    ra.error_callback = [fut_a](const std::string& e) {
+        try { fut_a->set_exception(std::make_exception_ptr(std::runtime_error(e))); }
+        catch (const std::future_error&) {}
+    };
+    llama_request rb = ra;
+    rb.prompt_tokens = prompt_b;
+    rb.callback = [fut_b](const std::vector<uint32_t>& t) {
+        try { fut_b->set_value(t); } catch (const std::future_error&) {}
+    };
+    rb.error_callback = [fut_b](const std::string& e) {
+        try { fut_b->set_exception(std::make_exception_ptr(std::runtime_error(e))); }
+        catch (const std::future_error&) {}
+    };
+
+    sched.start();
+    REQUIRE(sched.submit(ra));
+    REQUIRE(sched.submit(rb));
+    REQUIRE(fa.wait_for(std::chrono::seconds(60)) == std::future_status::ready);
+    REQUIRE(fb.wait_for(std::chrono::seconds(60)) == std::future_status::ready);
+    auto got_a = fa.get();
+    auto got_b = fb.get();
+    CHECK(got_a == ref_a);
+    CHECK(got_b == ref_b);
+    sched.stop();
 }
 
 // ── Granite router flavor: raw-logits top-k, softmax over the k ─────────
