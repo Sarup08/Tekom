@@ -2862,125 +2862,6 @@ kernel void dequant_transpose_nvfp4_kernel(
 }
 )METAL";
 
-static const char* PAGED_ATTN_V1_SHADER_SOURCE = R"METAL(
-#include <metal_stdlib>
-using namespace metal;
-
-kernel void paged_attention_v1(
-    constant const float* Q [[buffer(0)]],
-    constant const float* K_cache [[buffer(1)]],
-    constant const float* V_cache [[buffer(2)]],
-    device float* Out [[buffer(3)]],
-    constant const int32_t* block_tables [[buffer(4)]],
-    constant const int32_t* context_lens [[buffer(5)]],
-    constant const int& seq_q [[buffer(6)]],
-    constant const int& n_heads [[buffer(7)]],
-    constant const int& n_kv_heads [[buffer(8)]],
-    constant const int& head_dim [[buffer(9)]],
-    constant const int& block_size [[buffer(10)]],
-    constant const int& max_blocks_per_seq [[buffer(11)]],
-    constant const float& scale [[buffer(12)]],
-    uint3 gid [[threadgroup_position_in_grid]],
-    uint3 tid [[thread_position_in_threadgroup]],
-    uint3 tpb [[threads_per_threadgroup]]
-) {
-    int total_tokens = gid.x;
-    int head_idx = gid.y;
-    int dim_idx = tid.x;
-
-    if (total_tokens >= seq_q || head_idx >= n_heads || dim_idx >= head_dim) return;
-
-    int batch_idx = total_tokens / seq_q;
-    int seq_pos = total_tokens % seq_q;
-
-    int context_len = context_lens[batch_idx];
-    if (seq_pos >= context_len) return;
-
-    int kv_head_idx = head_idx / (n_heads / n_kv_heads);
-
-    thread float q_val[128];
-    for (int d = 0; d < head_dim; d += tpb.x) {
-        int d_idx = d + tid.x;
-        if (d_idx < head_dim) {
-            q_val[d_idx] = Q[total_tokens * n_heads * head_dim + head_idx * head_dim + d_idx];
-        }
-    }
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-    float m_i = -3.4028235e+38f;
-    float l_i = 0.0f;
-    thread float acc[128];
-    for (int d = 0; d < head_dim; ++d) acc[d] = 0.0f;
-
-    int num_blocks = (context_len + block_size - 1) / block_size;
-    for (int b = 0; b < num_blocks && b < max_blocks_per_seq; ++b) {
-        int block_idx = block_tables[batch_idx * max_blocks_per_seq + b];
-        if (block_idx < 0) break;
-
-        int block_start = b * block_size;
-        int block_end = min(block_start + block_size, context_len);
-
-        for (int t = block_start; t < block_end; ++t) {
-            int token_idx_in_block = t - block_start;
-
-            thread float k_val[128];
-            for (int d = 0; d < head_dim; d += tpb.x) {
-                int d_idx = d + tid.x;
-                if (d_idx < head_dim) {
-                    k_val[d_idx] = K_cache[block_idx * n_kv_heads * head_dim * block_size +
-                                          kv_head_idx * head_dim * block_size +
-                                          d_idx * block_size + token_idx_in_block];
-                }
-            }
-
-            float score = 0.0f;
-            for (int d = 0; d < head_dim; ++d) {
-                score += q_val[d] * k_val[d];
-            }
-            score *= scale;
-
-            if (t > seq_pos) continue;
-
-            float exp_score = exp(score);
-            float m_new = max(m_i, score);
-            float exp_diff = exp(m_i - m_new);
-
-            l_i = l_i * exp_diff + exp_score;
-            m_i = m_new;
-
-            for (int d = 0; d < head_dim; d += tpb.x) {
-                int d_idx = d + tid.x;
-                if (d_idx < head_dim) {
-                    float v_val = V_cache[block_idx * n_kv_heads * block_size * head_dim +
-                                         kv_head_idx * block_size * head_dim +
-                                         token_idx_in_block * head_dim + d_idx];
-                    acc[d_idx] = acc[d_idx] * exp_diff + exp_score * v_val;
-                }
-            }
-        }
-    }
-
-    float norm = 1.0f / l_i;
-    for (int d = 0; d < head_dim; d += tpb.x) {
-        int d_idx = d + tid.x;
-        if (d_idx < head_dim) {
-            Out[total_tokens * n_heads * head_dim + head_idx * head_dim + d_idx] = acc[d_idx] * norm;
-        }
-    }
-}
-)METAL";
-
-// Decode paged attention over the llama_kv_cache_view's contiguous pools
-// (Q2). One query token per slot at the tail of its context — the cache holds
-// exactly the causal prefix, so the kernel attends to every cached token with
-// no mask. K/V are FP32; per (block, offset, layer) the row base is
-//   block * n_layers * n_kv_heads * head_dim * block_size
-// + (offset * n_layers + layer) * n_kv_heads * head_dim
-// and token t's (block, offset) come from the per-token tables, so the kernel
-// stays correct across defragmentation and shared (refcounted) blocks.
-// One threadgroup of 32 lanes per (slot, head); each lane owns the head_dim
-// elements [lane + 32*i] (head_dim <= 128), the per-token score is a
-// threadgroup reduction, and the softmax is the online (flash) variant.
 static const char* PAGED_ATTN_V2_SHADER_SOURCE = R"METAL(
 #include <metal_stdlib>
 using namespace metal;
@@ -3102,7 +2983,6 @@ void register_all_pipelines(MetalBackend& backend) {
         {FLASH_ATTN_V2_SHADER_SOURCE, "flash_attention_v2", "flash_attention_v2"},
         {FLASH_ATTN_V2_MASKED_SHADER_SOURCE, "flash_attention_v2_masked", "flash_attention_v2_masked"},
         {FLASH_ATTN_Q_SHADER_SOURCE.c_str(), "flash_attention_quant", "flash_attention_quant"},
-        {PAGED_ATTN_V1_SHADER_SOURCE, "paged_attention_v1", "paged_attention_v1"},
         {PAGED_ATTN_V2_SHADER_SOURCE, "paged_attention_v2", "paged_attention_v2"},
         {FUSED_RMS_NORM_GEMV_SHADER_SOURCE, "fused_rms_norm_gemv", "fused_rms_norm_gemv"},
         {FUSED_ADD_SWIGLU_SHADER_SOURCE, "fused_add_swiglu", "fused_add_swiglu"},

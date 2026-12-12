@@ -324,40 +324,15 @@ std::unique_ptr<Program> IRExecutor::compile(const IRGraph& graph) {
                 break;
             }
             case IRLayer::OpType::PAGED_ATTENTION: {
-                // GPU dispatch if backend is available
-                if (backend_) {
-                    auto& q = tensors_[layer.input_names[0]];
-                    auto& k_cache = tensors_[layer.input_names[1]];
-                    auto& v_cache = tensors_[layer.input_names[2]];
-                    auto out_shape = q.shape();
-                    auto out = make_tensor(out_shape, q.dtype(), allocator_);
-                    auto* q_ptr = static_cast<const float*>(q.data_ptr());
-                    auto* k_ptr = static_cast<const float*>(k_cache.data_ptr());
-                    auto* v_ptr = static_cast<const float*>(v_cache.data_ptr());
-                    auto* out_ptr = static_cast<float*>(out.data_ptr());
-                    // Note: block_tables and context_lens need to be provided
-                    // For now, use placeholder values
-                    std::vector<int32_t> block_tables_data(100, 0);  // Placeholder
-                    std::vector<int32_t> context_lens_data(1, 100);   // Placeholder
-                    int64_t batch_size = 1;
-                    int64_t n_heads = q.shape().dims[2];
-                    int64_t n_kv_heads = n_heads;  // Assume MHA for now
-                    int64_t head_dim = q.shape().dims[3];
-                    int64_t block_size = 16;
-                    int64_t max_blocks = 100;
-                    float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
-                    backend_->dispatch_paged_attention(q_ptr, k_ptr, v_ptr, out_ptr,
-                                                      block_tables_data.data(),
-                                                      context_lens_data.data(),
-                                                      batch_size, n_heads, n_kv_heads,
-                                                      head_dim, block_size, max_blocks, scale);
-                    tensors_[layer.output_names[0]] = out;
-                } else {
-                    // CPU fallback (placeholder)
-                    std::cerr << "[IRExecutor] PagedAttention: CPU fallback not implemented." << std::endl;
-                }
+                // The v1 paged-attention kernel was removed (dead code: this
+                // op only ever ran with placeholder block tables, and the
+                // kernel read uninitialized thread-local memory). The
+                // production decode path is dispatch_paged_attention_cache.
+                std::cerr << "[IRExecutor] PagedAttention: not implemented."
+                          << std::endl;
                 break;
             }
+
             case IRLayer::OpType::FUSED_RMSNORM_GEMV: {
                 // Use active backend (GPU if set, else CPU)
                 auto* be = active_backend();

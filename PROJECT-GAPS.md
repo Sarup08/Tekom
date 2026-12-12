@@ -62,9 +62,11 @@ validation at trust boundaries — not debt.
 - `dispatch_gemv` dequant fallback holds a full `n_rows × n_cols` FP32 copy
   per matrix (4× raw size, cached for the backend's lifetime).
 - `matmul_kernel` + attention kernels are reference implementations (no MPS).
-- **`paged_attention_v1` is dead code** — never routed, and its score loop
-  reads uninitialized thread-local memory; kept only for the CUDA interface
-  mirror. **ACTIONABLE (cleanup candidate).**
+- ~~`paged_attention_v1` is dead code~~ **REMOVED 2026-12-12**
+  (`chore/remove-dead-paged-attention-v1`): the interface virtual, both
+  backends' implementations, the MSL shader, the CUDA kernel, and the
+  write-only `caps.paged_attention` flag are gone; the IR placeholder path
+  now reports "not implemented" like its CPU branch always did.
 
 ### core
 - `GradientTape` is FP32-only, handful of ops (not autodiff).
@@ -233,7 +235,9 @@ validation at trust boundaries — not debt.
    stdin; never use it unattended).
 2. ~~`test_gguf_min.cpp` → `.tmp/` + write verification~~ **DONE 2026-12-12**
    (`fix/gguf-min-tmp-writes`; stress-verified, see the Test-hygiene entry).
-3. Fix or delete dead `paged_attention_v1` (reads uninitialized memory).
+3. ~~Fix or delete dead `paged_attention_v1`~~ **DONE 2026-12-12**
+   (`chore/remove-dead-paged-attention-v1` — fully removed; see the
+   backend/metal gap entry).
 4. Verify + update the four stale doc claims in D.
 5. Server input-validation / timeout hardening (C/server) — largest genuine
    gap cluster if the server is ever exposed beyond localhost.

@@ -148,17 +148,7 @@ public:
         float scale, bool is_causal,
         const int32_t* positions = nullptr) override;
 
-    /**
-     * @brief Dispatch PagedAttention to Metal GPU.
-     */
-    void dispatch_paged_attention(
-        const float* q, const float* k_cache, const float* v_cache, float* out,
-        const int32_t* block_tables, const int32_t* context_lens,
-        int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
-        int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
-        float scale);
-
-    /**
+        /**
      * @brief Decode paged attention over the KV view's contiguous FP32 pools.
      *        See IBackend::dispatch_paged_attention_cache for the contract.
      */

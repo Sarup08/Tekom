@@ -44,7 +44,6 @@ public:
         caps.matmul_nk = true;  // D1: host-transpose + matmul (behavior-identical)
         caps.flash_attention = true;   // naive O(N^2) CPU fallback
         caps.flash_attention_quant = true;  // D3: dequant rows, then naive 3-pass
-        caps.paged_attention = false;  // not implemented on CPU
         caps.paged_attention_fp8 = false;
         caps.paged_attention_int8 = false;
         caps.fused_rms_norm_gemv = true;
@@ -1085,17 +1084,6 @@ public:
         dispatch_flash_attention(q, k_deq.data(), v_deq.data(), out,
                                  batch_size, n_heads, n_kv_heads,
                                  seq_q, seq_k, head_dim, scale, is_causal, positions);
-    }
-
-    // ── Phase 4: PagedAttention (CPU fallback — not implemented) ───────
-    void dispatch_paged_attention(
-        const float* q, const float* k_cache, const float* v_cache, float* out,
-        const int32_t* block_tables, const int32_t* context_lens,
-        int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
-        int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
-        float scale) override
-    {
-        std::cerr << "[CpuBackend] PagedAttention CPU fallback not implemented." << std::endl;
     }
 
     void dispatch_paged_attention_fp8(

@@ -132,45 +132,6 @@ void flash_attn_split_k_cuda(const float* q, const float* k, const float* v, flo
 // CUDA Kernel Declarations — Phase 4 PagedAttention
 // ============================================================================
 
-/**
- * @brief PagedAttention V1 kernel with non-contiguous KV cache.
- *
- * Implements the PagedAttention algorithm with:
- * - Dynamic block_table indexing for non-contiguous KV cache
- * - GQA/MQA head broadcasting (kv_head_idx = head_idx / (n_heads / n_kv_heads))
- * - Online softmax reduction across sequence blocks
- * - Context length handling for variable-length sequences
- *
- * @param q Query tensor [batch_size * seq_q, n_heads, head_dim]
- * @param k_cache KV cache [max_num_blocks, n_kv_heads, head_dim, block_size]
- * @param v_cache Value cache [max_num_blocks, n_kv_heads, block_size, head_dim]
- * @param out Output tensor [batch_size * seq_q, n_heads, head_dim]
- * @param block_tables [batch_size, max_blocks_per_seq]
- * @param context_lens [batch_size]
- * @param seq_q Query sequence length (per token)
- * @param n_heads Number of query heads
- * @param n_kv_heads Number of KV heads
- * @param head_dim Dimension per head
- * @param block_size Size of each KV cache block
- * @param max_blocks_per_seq Maximum blocks per sequence
- * @param scale Scaling factor (1/sqrt(head_dim))
- * @param stream CUDA stream for async execution
- */
-void paged_attention_v1_cuda(
-    const float* q,
-    const float* k_cache,
-    const float* v_cache,
-    float* out,
-    const int32_t* block_tables,
-    const int32_t* context_lens,
-    int64_t seq_q,
-    int64_t n_heads,
-    int64_t n_kv_heads,
-    int64_t head_dim,
-    int64_t block_size,
-    int64_t max_blocks_per_seq,
-    float scale,
-    cudaStream_t stream);
 
 // ============================================================================
 // CUDA Kernel Declarations — Phase 5 Quantized KV Cache

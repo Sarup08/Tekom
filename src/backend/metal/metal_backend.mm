@@ -246,7 +246,6 @@ KernelCapability MetalBackend::capabilities() const {
     caps.flash_attention = true;
     // D3: quantized-KV flash attention (KV stays in cache-type storage).
     caps.flash_attention_quant = true;
-    caps.paged_attention = true;
     caps.paged_attention_cache = true;
     // FP8 and INT8 paged attention are stubs — not yet implemented
     caps.paged_attention_fp8 = false;

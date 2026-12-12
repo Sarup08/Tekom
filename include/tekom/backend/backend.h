@@ -61,7 +61,6 @@ struct KernelCapability {
     bool flash_attention_quant = false;
 
     // Phase 4: PagedAttention
-    bool paged_attention = false;
     bool paged_attention_fp8 = false;
     bool paged_attention_int8 = false;
 
@@ -91,7 +90,6 @@ struct KernelCapability {
         if (op_name == "matmul_nk") return matmul_nk;
         if (op_name == "flash_attention") return flash_attention;
         if (op_name == "flash_attention_quant") return flash_attention_quant;
-        if (op_name == "paged_attention") return paged_attention;
         if (op_name == "paged_attention_cache") return paged_attention_cache;
         if (op_name == "paged_attention_fp8") return paged_attention_fp8;
         if (op_name == "paged_attention_int8") return paged_attention_int8;
@@ -117,7 +115,6 @@ struct KernelCapability {
         matmul_nk = matmul_nk || other.matmul_nk;
         flash_attention = flash_attention || other.flash_attention;
         flash_attention_quant = flash_attention_quant || other.flash_attention_quant;
-        paged_attention = paged_attention || other.paged_attention;
         paged_attention_fp8 = paged_attention_fp8 || other.paged_attention_fp8;
         paged_attention_int8 = paged_attention_int8 || other.paged_attention_int8;
         fused_rms_norm_gemv = fused_rms_norm_gemv || other.fused_rms_norm_gemv;
@@ -514,24 +511,6 @@ public:
     }
 
     // ── Phase 4: PagedAttention Kernels ────────────────────────────────
-
-    /**
-     * @brief PagedAttention with non-contiguous KV cache (vLLM-style).
-     */
-    virtual void dispatch_paged_attention(
-        const float* q,
-        const float* k_cache,
-        const float* v_cache,
-        float* out,
-        const int32_t* block_tables,
-        const int32_t* context_lens,
-        int64_t batch_size,
-        int64_t n_heads,
-        int64_t n_kv_heads,
-        int64_t head_dim,
-        int64_t block_size,
-        int64_t max_blocks_per_seq,
-        float scale) = 0;
 
     /**
      * @brief Decode paged attention over the llama_kv_cache_view's contiguous

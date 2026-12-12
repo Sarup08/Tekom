@@ -107,7 +107,7 @@ resulting `MTLComputePipelineState` is cached in `pipeline_cache_`.
   (add, mul, fill, matmul, rms_norm, rms_norm_with_weights, swiglu, swiglu_oai, yarn_rope,
   gemv_fp32, gemv_fp8_e5m2, gemv_q4_0_raw/gemv_q8_0_raw, gemv_q2_k/q3_k/q4_k/q5_k/q6_k/q8_k,
   gemv_q4_1/q5_0/q5_1/q8_1, gemv_iq2xxs/iq2xs/iq2s/iq3xxs/iq3s/iq1s/iq1m/iq4nl/iq4xs,
-  flash_attention_v2, paged_attention_v1, paged_attention_v2, fused_rms_norm_gemv,
+  flash_attention_v2, paged_attention_v2, fused_rms_norm_gemv,
   fused_add_swiglu)
   and calls `compile_pipeline(source, function, key)` for each. Compilation is
   independent per kernel: a failure logs the MSL compiler message to stderr and
@@ -292,7 +292,6 @@ Each shader is a `kernel void` entry point, indexed into Metal buffers
 | Dequant+transpose (24 types, M>1) | `dequant_transpose_q4_0_kernel` / `..._q8_0` / `..._fp8_e5m2` / `..._q2_k` / `..._q3_k` / `..._q4_k` / `..._q5_k` / `..._q6_k` / `..._q8_k` / `..._q4_1` / `..._q5_0` / `..._q5_1` / `..._q8_1` / `..._q2_0` / `..._nvfp4` / `..._iq2xxs` / `..._iq2xs` / `..._iq2s` / `..._iq3xxs` / `..._iq3s` / `..._iq1s` / `..._iq1m` / `..._iq4nl` / `..._iq4xs` |
 | FlashAttention-2 | `flash_attention_v2` |
 | FlashAttention-2, quantized KV (D3) | `flash_attention_quant` |
-| Paged Attention | `paged_attention_v1` |
 | Paged Attention (decode over the KV view's pools, Q2) | `paged_attention_v2` |
 | Fused RMS-Norm + GEMV | `fused_rms_norm_gemv` |
 | Fused Add + SwiGLU | `fused_add_swiglu` |
@@ -346,9 +345,9 @@ dequant fallback).
   `runtime/README.md`). Pinned by `backend_test_paged_attention_cache`
   (GQA 8:2 multi-block, MHA partial block, empty ctx, gap semantics,
   realistic N(0,1) magnitudes, multi-slot) against a CPU reference.
-  `paged_attention_v1` is dead (never routed, and its score loop reads
-  uninitialized thread-local memory) — kept only for the CUDA interface
-  mirror.
+  `paged_attention_v1` was removed 2026-12-12: dead code — only the IR
+  placeholder path called it (with fabricated block tables), and its score
+  loop read uninitialized thread-local memory.
 
 ## Integration
 

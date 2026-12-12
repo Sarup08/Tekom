@@ -106,7 +106,6 @@ wrapper. Implemented:
 | GEMV (FP8 E5M2) | `gemv_fp8_e5m2_kernel` |
 | FlashAttention-2 | `flash_attn_v2_kernel` |
 | FlashAttention (Split-K) | `flash_attn_split_k_kernel` + reduce kernel (long sequences) |
-| Paged Attention | `paged_attention_v1_kernel` |
 | Paged Attention FP8 | `paged_attention_fp8_kernel` |
 | Paged Attention INT8 | `paged_attention_int8_kernel` |
 | Fused RMS-Norm + GEMV | `fused_rms_norm_gemv_kernel` |

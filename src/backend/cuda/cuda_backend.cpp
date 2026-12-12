@@ -165,7 +165,6 @@ KernelCapability CudaBackend::capabilities() const {
     // unverified; the executor's host RoPE path is used instead (D4).
     caps.gemv_fp8_e5m2 = true;
     caps.flash_attention = true;
-    caps.paged_attention = true;
     caps.paged_attention_fp8 = true;
     caps.paged_attention_int8 = true;
     caps.fused_rms_norm_gemv = true;
@@ -343,28 +342,6 @@ void CudaBackend::dispatch_flash_attention(
 
     CUDA_CHECK(cudaFree(stage));
     if (pos_dev) CUDA_CHECK(cudaFree(pos_dev));
-}
-
-void CudaBackend::dispatch_paged_attention(
-    const float* q, const float* k_cache, const float* v_cache, float* out,
-    const int32_t* block_tables, const int32_t* context_lens,
-    int64_t batch_size, int64_t n_heads, int64_t n_kv_heads,
-    int64_t head_dim, int64_t block_size, int64_t max_blocks_per_seq,
-    float scale)
-{
-    // Flatten batch dimension for kernel launch
-    // q: [batch_size * seq_q, n_heads, head_dim]
-    // out: [batch_size * seq_q, n_heads, head_dim]
-    int64_t total_tokens = batch_size;  // seq_q is per-batch
-    size_t bytes = (total_tokens * n_heads * head_dim +
-                   max_blocks_per_seq * n_kv_heads * head_dim * block_size +
-                   max_blocks_per_seq * n_kv_heads * block_size * head_dim) * sizeof(float);
-
-    CUDA_PROFILE(stream_->get(), "paged_attention_v1", bytes);
-    paged_attention_v1_cuda(q, k_cache, v_cache, out, block_tables, context_lens,
-                           total_tokens, n_heads, n_kv_heads, head_dim,
-                           block_size, max_blocks_per_seq, scale, stream_->get());
-    CUDA_PROFILE_END(stream_->get(), "paged_attention_v1", bytes);
 }
 
 void CudaBackend::dispatch_fused_rms_norm_gemv(
@@ -566,7 +543,6 @@ void CudaBackend::dispatch_yarn_rope(float*, float*, const int32_t*, int64_t, in
 void CudaBackend::dispatch_gemv_fp8_e5m2(const uint8_t*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_gemv(QuantType, const uint8_t*, const float*, float*, int64_t, int64_t) {}
 void CudaBackend::dispatch_flash_attention(const float*, const float*, const float*, float*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float, bool, const int32_t*, int64_t, const float*, const float*) {}
-void CudaBackend::dispatch_paged_attention(const float*, const float*, const float*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
 void CudaBackend::dispatch_paged_attention_fp8(const float*, const uint8_t*, const uint8_t*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
 void CudaBackend::dispatch_paged_attention_int8(const float*, const int8_t*, const int8_t*, const float*, const float*, float*, const int32_t*, const int32_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, float) {}
 void CudaBackend::dispatch_fused_rms_norm_gemv(const float*, const float*, float*, int64_t, int64_t, float) {}
