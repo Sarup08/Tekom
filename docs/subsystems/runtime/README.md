@@ -617,9 +617,14 @@ project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0
   single-stream (ADR 0009), and multi-slot qwen4 batched decode threw before
   MTP anyway. The per-round trunk-state snapshot copies the SSM scan states
   (~60 MB for qwen4-35B) even on full acceptance. Real-model verification
-  (smoke pin + the upstream `--spec-type draft-mtp` oracle) is deferred — the
-  workstation is memory-blocked; the synthetic greedy output-invariance test
-  (MTP-on == MTP-off token-for-token) is the current bar.
+  EXECUTED 2026-12-12 (upstream `llama-server --spec-type draft-mtp` oracle +
+  the smoke pin): MTP-on first diverged from the pin — the partial-acceptance
+  rollback erased the committed rows' SSM/PLE folds — and now reproduces the
+  pin byte-identical (K=1/2/3, gather A/B) after the committed-prefix replay
+  fix (ed36c0d; ADR 0012 addendum). The synthetic greedy-invariance test
+  alone cannot catch that class: random-weight SSM contributions are too weak
+  to flip any argmax. Remaining perf follow-up: draft acceptance is low
+  (MTP-on 24.4s vs MTP-off 10.4s, 16 tokens).
 - **DFlash2 two-model speculation is single-active-request, inkling2-only, and
   not yet real-model verified (2026-12-09, ADR 0013).** The scheduler runs
   rounds only when exactly one request is pending; interleaved multi-active

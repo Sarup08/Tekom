@@ -169,3 +169,62 @@ Two tekom facts shaped the design:
 - **Catch-up on every row (upstream's process() hook), then roll back.** More
   MTP work per round (rejected rows caught up then discarded); committed-rows
   -only is strictly less work with the same persistent state.
+
+---
+
+## Addendum (2026-12-12): the partial-acceptance rollback erased committed folds
+
+**Status:** the real-model verification this ADR deferred was executed
+2026-12-12 (qwen4-35B UD-IQ1_S, unwatched under a user waiver with passive
+memory monitors) — and immediately found a correctness bug. Fixed same day
+(`ed36c0d`, branch `fix/mtp-realmodel-invariance`).
+
+**Bug:** the partial-acceptance rollback restored the pre-verify SSM/PLE
+snapshot wholesale — erasing the COMMITTED rows' folds (positions
+pos..pos+j) along with the rejected ones. Later rounds then ran on state
+missing committed positions. Greedy tokens diverged from the upstream-verified
+pin from position 11 on (first wrong sample: round-3 row 0, K=3). The
+synthetic greedy-invariance tests passed throughout: with random weights the
+SSM contribution is too weak to flip any argmax, so the erasure was invisible
+there. Upstream `llama-server --spec-type draft-mtp` (b12964) and the
+`TEKOM_MTP=0` twin both reproduced the pin exactly on the same file+prompt →
+isolated to tekom's round machinery.
+
+**Diagnosis:** a public-API round driver (`.tmp/mtp_round_probe.cpp`,
+per-round dumps of pos/commits/n_accepted/carry) swept n_draft_max K=1/2/3
+plus a TEKOM_QSA_GATHER A/B: every divergence followed a partial-acceptance
+rollback; QSA gather was exonerated (gather=0 identical); the K=1 run
+pinpointed the mechanism (full-accept rounds all correct; the first divergence
+came right after its first rollback, missing exactly one committed fold).
+Code reading confirmed it: `restore_spec_state` puts back the pre-verify
+snapshot — committed folds included.
+
+**Fix:** the partial-acceptance rollback now replays the committed prefix
+`[t0@pos .. d_{j-1}@pos+j]` through `ctx_.decode` after the restore — the
+pools truncate to `pos` first so the replay re-pushes the committed cells
+cleanly, and `vh` is re-fetched because the replay reassigns `mtp_h_rows_`.
+This is exactly the committed-prefix replay `DFlash2SpecDecoder::run_round`
+already performs for inkling state (its comment records the same
+second-round-divergence symptom) — the MTP driver was missing its twin.
+Determinism makes the replay idempotent: same tokens, positions, and entering
+state → same hidden states → same KV/kpool/hist writes. Cost: one extra trunk
+decode per partial round (j+1 rows) — a ceiling on the "Cost per round"
+bullet above; a single-row replay also runs decode()'s internal MTP
+catch-up, whose MTP cells the existing truncate discards before step 7
+re-pushes.
+
+**Verification:** regression test
+`qwen4_mtp_partial_round_preserves_committed_state` (state-level,
+deterministic, no argmax fragility): RED (2× CHECK failures) pre-fix, GREEN
+after. Real model: MTP-on == pinned continuation byte-identical at K=1/2/3
+and gather-off (pre-fix divergences at all three K values). Suite 97/97
+(`ctest -E smoke`); targeted qwen4 11/11. An earlier token-level test idea
+(amplify ssm_out ×30) was abandoned: the gain made the first argmax an EOG
+token, so generation stopped before any rollback round — vacuous.
+
+**Perf note (follow-up, not correctness):** MTP-on is slower than MTP-off on
+this model (24.4s vs 10.4s for 16 tokens) — draft acceptance is low (mostly
+j=0–1 of 3). Draft quality (the MTP block's quantized weights / h-input
+chain) is the optimization target if MTP speed ever matters; the per-round
+n_accepted counter exists but is never aggregated, so the acceptance rate
+itself is unmeasured.
