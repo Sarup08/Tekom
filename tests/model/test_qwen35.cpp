@@ -6,6 +6,10 @@
 //   + tensor presence + qwen35 metadata into the right graph, and the
 //   executor must run it bit-comparably against the independent in-test
 //   reference (reference math = llama.cpp qwen35.cpp).
+//   Also: the decode-continues-prefill state round trip, and 2-stream
+//   concurrency — an interleaved prefill/decode timeline on two KV slots
+//   keeps each stream's recurrent state independent (ADR 0018; mirrors
+//   ssm_concurrent_streams_keep_independent_state in test_ssm.cpp).
 // Run: ctest --output-on-failure
 #include <algorithm>
 #include <cmath>
@@ -17,6 +21,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "tekom/core/tensor.h"
@@ -613,6 +618,62 @@ std::vector<float> executor_forward(const std::shared_ptr<llama_model>& model,
     return out;
 }
 
+// ── Concurrency harness (ADR 0018): multi-slot executor + row drivers ────
+struct Qwen35Env {
+    std::unique_ptr<llama_kv_cache_view> kv;  // declared first: outlives exec
+    std::unique_ptr<TransformerExecutor> exec;
+};
+
+Qwen35Env make_qwen35_env(const std::shared_ptr<llama_model>& model, int32_t n_slots) {
+    static CpuBackend backend;  // must outlive every executor
+    ModelGraph graph = build_model_graph(*model);
+    // KV geometry mirrors executor_forward: only the full-attention layers
+    // (kv_slot >= 0) own cache rows.
+    int32_t kv_layers = 0, kv_dim = 0, kv_kv = 0;
+    for (const auto& l : graph.layers) {
+        if (l.attn.kind == AttentionSpec::Kind::Softmax && l.attn.kv_slot >= 0) {
+            kv_layers = std::max(kv_layers, l.attn.kv_slot + 1);
+            kv_dim = std::max(kv_dim, l.attn.head_dim);
+            kv_kv = std::max(kv_kv, l.attn.n_head_kv);
+        }
+    }
+    Qwen35Env env;
+    env.kv = std::make_unique<llama_kv_cache_view>(kv_layers, kv_kv, kv_dim, 16, 16,
+                                                   n_slots);
+    env.kv->set_cache_type(model->kv_cache_type());
+    env.exec = std::make_unique<TransformerExecutor>(
+        graph, 16, env.kv->block_size(), &backend,
+        std::make_shared<CpuMemoryAllocator>());
+    env.exec->load_weights(*model);
+    env.exec->attach_kv_cache(env.kv.get());
+    return env;
+}
+
+// Multi-slot batch drivers (mirror test_ssm.cpp's helpers): prefill all
+// tokens at one slot, or decode a multi-row batch of (token, position, slot)
+// rows. Returns the flattened [n_rows, kV] logits.
+std::vector<float> prefill_rows(Qwen35Env& env, const std::vector<uint32_t>& toks,
+                                int32_t slot) {
+    llama_batch b = llama_batch::init(static_cast<int32_t>(toks.size()), 2);
+    for (size_t i = 0; i < toks.size(); ++i)
+        b.add_token(toks[i], static_cast<int32_t>(i), slot, true);
+    Tensor out = env.exec->prefill(b);
+    const float* p = static_cast<const float*>(out.data_ptr());
+    return {p, p + out.shape().dims[0] * out.shape().dims[1]};
+}
+
+std::vector<float> decode_rows(
+    Qwen35Env& env, const std::vector<std::tuple<uint32_t, int32_t, int32_t>>& rows) {
+    llama_batch b = llama_batch::init(static_cast<int32_t>(rows.size()), 2);
+    for (const auto& r : rows) {
+        const auto& [tok, pos, slot] = r;
+        b.add_token(tok, pos, slot, true);
+    }
+    Tensor out = env.exec->decode(b);
+    const float* p = static_cast<const float*>(out.data_ptr());
+    return {p, p + out.shape().dims[0] * out.shape().dims[1]};
+}
+
 }  // namespace
 
 TEST(qwen35_builder_sanity) {
@@ -661,6 +722,118 @@ TEST(qwen35_forward) {
     std::cout << "  executor vs reference: max abs err " << max_err
               << " (logits rows " << ref.size() / static_cast<size_t>(model->n_vocab()) << ")" << std::endl;
     CHECK(max_err < 5e-3);
+}
+
+// ── Decode-after-prefill: the persistent recurrent state round trip ──────
+TEST(qwen35_decode_continues_prefill) {
+    auto model = make_qwen35_model();
+    // Leg A: prefill all three at once; take the LAST row (position 2).
+    std::vector<float> full = executor_forward(model, {1, 2, 3});
+    const int64_t vocab = kV;
+    std::vector<float> rowA(full.begin() + 2 * vocab, full.begin() + 3 * vocab);
+    // Leg B: prefill two, decode the third (the SSM state must carry over).
+    Qwen35Env env = make_qwen35_env(model, 1);
+    prefill_rows(env, {1, 2}, 0);
+    std::vector<float> rowB = decode_rows(env, {{3, 2, 0}});
+    CHECK(rowB.size() == rowA.size());
+    if (rowB.size() == rowA.size()) {
+        double max_err = 0.0;
+        for (size_t i = 0; i < rowB.size(); ++i)
+            max_err = std::max(max_err,
+                               std::abs(static_cast<double>(rowB[i]) -
+                                        static_cast<double>(rowA[i])));
+        std::cout << "  qwen35 decode-after-prefill max err: " << max_err << std::endl;
+        // M==1 GEMV vs M>1 matmul accumulate differently — tight, not exact.
+        CHECK(max_err < 1e-5);
+    }
+}
+
+// ── Concurrency: two interleaved streams keep independent SSM state ───────
+// The per-slot-state pattern (ADR 0018): B's pos-0 prefill on slot 1 must
+// not wipe A's delta-rule state + conv tail, a mixed decode batch's rows
+// must match the solo runs, and an out-of-range seq_id must be rejected
+// loudly with state intact. Tolerances: 1e-5 single-row, 1e-4 mixed batch.
+TEST(qwen35_two_streams_keep_independent_state) {
+    auto model = make_qwen35_model();
+    const std::vector<uint32_t> a = {1, 2, 3, 4};   // slot 0 timeline
+    const std::vector<uint32_t> b = {0, 1, 2};      // slot 1 timeline
+    const std::vector<uint32_t> a_dec = {5, 6, 7};  // positions 4, 5, 6
+    const std::vector<uint32_t> b_dec = {3, 4};     // positions 3, 4
+
+    auto max_diff = [](const std::vector<float>& x, const std::vector<float>& y) {
+        double m = 0.0;
+        for (size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
+            m = std::max(m, std::abs(static_cast<double>(x[i]) -
+                                     static_cast<double>(y[i])));
+        }
+        return m;
+    };
+    auto argmax = [](const std::vector<float>& x) {
+        return static_cast<int64_t>(
+            std::max_element(x.begin(), x.end()) - x.begin());
+    };
+    auto row = [&](const std::vector<float>& flat, int64_t j) {
+        return std::vector<float>(flat.begin() + j * kV,
+                                  flat.begin() + (j + 1) * kV);
+    };
+
+    // Solo references: each timeline alone, fresh 1-slot executors.
+    Qwen35Env solo_a = make_qwen35_env(model, 1);
+    prefill_rows(solo_a, a, 0);
+    const std::vector<float> ref_a4 = decode_rows(solo_a, {{5, 4, 0}});
+    const std::vector<float> ref_a5 = decode_rows(solo_a, {{6, 5, 0}});
+    const std::vector<float> ref_a6 = decode_rows(solo_a, {{7, 6, 0}});
+    Qwen35Env solo_b = make_qwen35_env(model, 1);
+    prefill_rows(solo_b, b, 0);
+    const std::vector<float> ref_b3 = decode_rows(solo_b, {{3, 3, 0}});
+    const std::vector<float> ref_b4 = decode_rows(solo_b, {{4, 4, 0}});
+
+    // Dual executor (2 slots), interleaved timeline.
+    Qwen35Env dual = make_qwen35_env(model, 2);
+    prefill_rows(dual, a, 0);
+
+    // Sanity: A's first decode (before B exists) matches solo — holds today.
+    const std::vector<float> got_a4 = decode_rows(dual, {{5, 4, 0}});
+    double err = max_diff(got_a4, ref_a4);
+    std::cout << "  A@4 vs solo: " << err << std::endl;
+    CHECK(err < 1e-5);
+
+    // B's pos-0 prefill on slot 1 must NOT touch A's state.
+    prefill_rows(dual, b, 1);
+    const std::vector<float> got_a5 = decode_rows(dual, {{6, 5, 0}});
+    err = max_diff(got_a5, ref_a5);
+    std::cout << "  A@5 after B prefill vs solo: " << err << std::endl;
+    CHECK(err < 1e-5);
+
+    // One mixed decode batch: A@6 (slot 0) + B@3 (slot 1).
+    const std::vector<float> mixed =
+        decode_rows(dual, {{7, 6, 0}, {3, 3, 1}});
+    const std::vector<float> row_a = row(mixed, 0);
+    const std::vector<float> row_b = row(mixed, 1);
+    err = max_diff(row_a, ref_a6);
+    std::cout << "  mixed A@6 vs solo: " << err << std::endl;
+    CHECK(err < 1e-4);
+    CHECK(argmax(row_a) == argmax(ref_a6));
+    err = max_diff(row_b, ref_b3);
+    std::cout << "  mixed B@3 vs solo: " << err << std::endl;
+    CHECK(err < 1e-4);
+    CHECK(argmax(row_b) == argmax(ref_b3));
+
+    // Out-of-range seq_id: rejected loudly, before any state mutation.
+    bool threw = false;
+    try {
+        decode_rows(dual, {{5, 7, 2}});
+    } catch (const std::runtime_error& e) {
+        threw = true;
+        std::string msg = e.what();
+        CHECK(msg.find("out of range") != std::string::npos);
+    }
+    CHECK(threw);
+    // State intact after the rejected batch: B continues correctly.
+    const std::vector<float> got_b4 = decode_rows(dual, {{4, 4, 1}});
+    err = max_diff(got_b4, ref_b4);
+    std::cout << "  B@4 after rejected OOB batch vs solo: " << err << std::endl;
+    CHECK(err < 1e-5);
 }
 
 TEST_MAIN()
