@@ -546,7 +546,7 @@ void TransformerExecutor::rollback_inkling_to(const InklingRollbackState& s) {
 // + drop the padded vocabulary). Weights are keyed by the physical layer
 // (layer_weight_prefix); the KV/conv state is keyed by the cache slot. A batch
 // starting at position 0 is a new sequence: reset every slot's conv + KV state.
-void TransformerExecutor::run_inkling_forward(Tensor& hidden_states) {
+void TransformerExecutor::run_inkling_forward(Tensor& hidden_states, const llama_batch& batch) {
     // Single-stream only (ADR 0016): the per-visit state vectors below have no
     // sequence dimension. A batch mixing seq_ids would interleave rows into one
     // shared KV/conv buffer, and a min_pos==0 row would reset every other
@@ -719,13 +719,48 @@ void TransformerExecutor::run_inkling_forward(Tensor& hidden_states) {
     // build_output registers t_layer_inp[n_layer] AFTER mix + output_norm —
     // inkling2.cpp:441-445), i.e. `onormed`, not the raw postlude `cur`.
     capture_visit(n_logical, onormed);
-    Tensor logits_full = allocate_scratch({n_tokens, graph_.embed.n_vocab});
+    // Flagged-row compaction (the ADR 0011 batch.logits contract; ADR 0017
+    // follow-up): the dflash2 captures above need EVERY position's hidden
+    // state, but the LM head only needs the flagged rows — one per chunk for
+    // prefill, the single row for decode. Projecting every position cost an
+    // O(T*n_vocab) head GEMM + T x vocab buffers; this is the same win
+    // ADR 0011 gave the generic path. Legacy batches without a full flag
+    // vector keep all rows; zero flagged rows skips the head.
+    const int64_t n_vocab_out =
+        graph_.embed.n_vocab_unpadded > 0 ? graph_.embed.n_vocab_unpadded : graph_.embed.n_vocab;
+    int64_t n_rows = n_tokens;
+    if (static_cast<int32_t>(batch.logits.size()) == batch.n_tokens) {
+        n_rows = 0;
+        for (int32_t t = 0; t < batch.n_tokens; ++t) {
+            if (batch.logits[static_cast<size_t>(t)]) ++n_rows;
+        }
+        if (n_rows < n_tokens) {
+            Tensor sel = allocate_scratch({n_rows, n_embd});
+            float* sel_ptr = static_cast<float*>(sel.data_ptr());
+            const float* on = static_cast<const float*>(onormed.data_ptr());
+            int64_t r = 0;
+            for (int32_t t = 0; t < batch.n_tokens; ++t) {
+                if (batch.logits[static_cast<size_t>(t)]) {
+                    std::memcpy(sel_ptr + r * n_embd, on + t * n_embd,
+                                static_cast<size_t>(n_embd) * sizeof(float));
+                    ++r;
+                }
+            }
+            onormed = std::move(sel);
+        }
+    }
+    if (n_rows == 0) {
+        LOG_DEBUG("Inkling forward: no logits requested.");
+        hidden_states = allocate_scratch({0, n_vocab_out});
+        return;
+    }
+    Tensor logits_full = allocate_scratch({n_rows, graph_.embed.n_vocab});
     {
         backend_->begin_gpu_scope();
         weight_dispatcher_->dispatch_gemm("output",
                                           static_cast<const float*>(onormed.data_ptr()),
                                           static_cast<float*>(logits_full.data_ptr()),
-                                          n_tokens, n_embd, graph_.embed.n_vocab);
+                                          n_rows, n_embd, graph_.embed.n_vocab);
         backend_->end_gpu_scope();
         backend_->synchronize();
     }
@@ -733,16 +768,14 @@ void TransformerExecutor::run_inkling_forward(Tensor& hidden_states) {
     if (cap != 0.0f) {
         float* lp = static_cast<float*>(logits_full.data_ptr());
         const int64_t nv = graph_.embed.n_vocab;
-        for (size_t i2 = 0; i2 < static_cast<size_t>(n_tokens) * nv; ++i2)
+        for (size_t i2 = 0; i2 < static_cast<size_t>(n_rows) * nv; ++i2)
             lp[i2] = cap * std::tanh(lp[i2] / cap);
     }
-    const int64_t n_vocab_out =
-        graph_.embed.n_vocab_unpadded > 0 ? graph_.embed.n_vocab_unpadded : graph_.embed.n_vocab;
     if (n_vocab_out != graph_.embed.n_vocab) {
-        Tensor logits = allocate_scratch({n_tokens, n_vocab_out});
+        Tensor logits = allocate_scratch({n_rows, n_vocab_out});
         const float* lp = static_cast<const float*>(logits_full.data_ptr());
         float* lo = static_cast<float*>(logits.data_ptr());
-        for (int64_t t = 0; t < n_tokens; ++t)
+        for (int64_t t = 0; t < n_rows; ++t)
             std::memcpy(lo + t * n_vocab_out, lp + t * graph_.embed.n_vocab,
                         static_cast<size_t>(n_vocab_out) * sizeof(float));
         hidden_states = logits;

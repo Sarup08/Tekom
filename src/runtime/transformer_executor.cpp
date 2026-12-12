@@ -150,7 +150,7 @@ Tensor TransformerExecutor::prefill(const llama_batch& batch) {
     if (graph_.inkling.active) {
         // Inkling-2 owns its own stack + output stage (depth-mix, output_norm,
         // LM head, logit soft-cap, padded-vocab drop).
-        run_inkling_forward(hidden_states);
+        run_inkling_forward(hidden_states, batch);
         current_positions_.clear();
         current_seq_ids_.clear();
         ple_inputs_ = Tensor();
@@ -302,7 +302,7 @@ Tensor TransformerExecutor::decode(const llama_batch& batch) {
     if (graph_.inkling.active) {
         // Inkling-2 owns its own stack + output stage (depth-mix, output_norm,
         // LM head, logit soft-cap, padded-vocab drop).
-        run_inkling_forward(hidden_states);
+        run_inkling_forward(hidden_states, batch);
         current_positions_.clear();
         current_seq_ids_.clear();
         ple_inputs_ = Tensor();

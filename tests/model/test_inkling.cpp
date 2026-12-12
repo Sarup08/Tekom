@@ -868,6 +868,55 @@ TEST(inkling_matches_reference) {
     }
 }
 
+// Flagged-row compaction (ADR 0017 follow-up): prefill projects only the
+// batch's FLAGGED rows through the LM head (the ADR-0011 contract). A batch
+// flagging just the last token must return exactly one row, equal to the
+// all-rows reference's final row. (Pre-fix: every row was projected.)
+TEST(inkling_prefill_compacts_to_flagged_rows) {
+    auto model = make_inkling_model();
+    const std::vector<uint32_t> toks = {1, 2, 3, 4};
+
+    CpuBackend cpu;
+    std::vector<float> got;
+    int64_t rows = -1;
+    {
+        ModelGraph graph = build_model_graph(*model);
+        auto kv = std::make_unique<llama_kv_cache_view>(
+            static_cast<int32_t>(graph.layers.size()) * graph.loop_factor,
+            graph.layers[0].attn.n_head_kv, graph.layers[0].attn.head_dim, 64, 16, 1);
+        TransformerExecutor executor(graph, 64, kv->block_size(), &cpu,
+                                     std::shared_ptr<IMemoryAllocator>(cpu.allocator(),
+                                                                       [](IMemoryAllocator*) {}));
+        executor.load_weights(*model);
+        executor.attach_kv_cache(kv.get());
+
+        llama_batch b = llama_batch::init(static_cast<int32_t>(toks.size()), 1);
+        for (size_t i = 0; i < toks.size(); ++i)
+            b.add_token(toks[i], static_cast<int32_t>(i), 0, i + 1 == toks.size());
+        Tensor logits = executor.prefill(b);
+        rows = static_cast<int64_t>(logits.shape().dims[0]);
+        got.assign(static_cast<const float*>(logits.data_ptr()),
+                   static_cast<const float*>(logits.data_ptr()) + logits.shape().size());
+    }
+
+    std::vector<float> want = inkling_reference(*model, toks);  // [T * n_vocab]
+    CHECK(rows == 1);
+    const int64_t n_vocab =
+        static_cast<int64_t>(want.size()) / static_cast<int64_t>(toks.size());
+    CHECK(static_cast<int64_t>(got.size()) == n_vocab);
+    if (static_cast<int64_t>(got.size()) == n_vocab) {
+        double max_err = 0.0;
+        for (int64_t i = 0; i < n_vocab; ++i) {
+            max_err = std::max(max_err, std::abs(static_cast<double>(got[i]) -
+                                                 static_cast<double>(
+                                                     want[(toks.size() - 1) * n_vocab + i])));
+        }
+        std::cout << "  compacted-row max err vs reference last row: " << max_err << std::endl;
+        CHECK(max_err < 1e-3);
+    }
+}
+
+
 // Decode-path test: tekom executor vs the reference forward for a 5-token
 // sequence — prefill 4 tokens, then decode the greedy argmax as the 5th token.
 TEST(inkling_decode_matches_reference) {
