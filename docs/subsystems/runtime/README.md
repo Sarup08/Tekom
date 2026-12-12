@@ -575,7 +575,8 @@ execute_layer → execute_attention (QKV + optional QK-norm + RoPE/YaRN + KV cac
                + flash attn + optional attn gate + o_proj + resid)
               → execute_ffn (rmsnorm + gate/up + SwiGLU + down + resid)
       ▼
-project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0011) → logits
+project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0011;
+               inkling's output stage runs before compaction → ALL rows, ADR 0017) → logits
 ```
 
 ## Gaps / caveats

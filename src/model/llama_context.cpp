@@ -1503,11 +1503,18 @@ void llama_scheduler::step() {
             const uint32_t s = aseq.req.sampling.seed;
             aseq.dflash2_rng.seed(s != 0 ? (s ^ 0x85ebca6b) : rd());
         }
-        // Prefill logits are compacted to the FLAGGED rows (executor contract:
-        // exactly the last token of each chunk is flagged), so the prediction
-        // row is row 0. Indexing by absolute position read out of bounds for
-        // multi-chunk prompts.
-        const float* last_row = static_cast<const float*>(logits.data_ptr());
+        // The prediction row is the LAST row of the returned prefill logits —
+        // mirroring complete()'s last_logits_row. The generic executor path
+        // compacts prefill logits to the flagged rows (exactly the last token
+        // of each chunk is flagged -> one row here, so last == row 0), but
+        // inkling returns ALL rows: its output stage runs before compaction
+        // (the dflash2 capture needs every position). Row 0 there is the
+        // FIRST prompt position — sampling from it corrupts the entire
+        // continuation (pre-fix bug: server text garbled from token one).
+        const int64_t n_logits_rows =
+            static_cast<int64_t>(logits.shape().size()) / n_vocab;
+        const float* last_row = static_cast<const float*>(logits.data_ptr()) +
+                                (n_logits_rows - 1) * n_vocab;
         aseq.sampler->init(last_row, n_vocab);
         active_.push_back(std::move(aseq));
     }

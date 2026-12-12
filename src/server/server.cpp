@@ -886,7 +886,7 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         // Send content chunks — reasoning deltas first when the model emitted
         // thinking blocks (upstream reasoning_content parity), then content.
         auto emit_chunks = [&](const std::string& s, const std::string& delta_field) {
-            for (size_t i = 0; i < s.size(); ++i += 4) {
+            for (size_t i = 0; i < s.size(); i += 4) {
                 const std::string chunk = s.substr(i, std::min<size_t>(4, s.size() - i));
                 body << "data: " << build_stream_chunk(model_name, chunk, false, delta_field) << "\r\n\r\n";
             }
