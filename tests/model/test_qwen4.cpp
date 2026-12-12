@@ -30,6 +30,7 @@
 #include "tekom/model/llama_scheduler.h"
 #include "tekom/model/model_graph_builder.h"
 #include "tekom/runtime/transformer_executor.h"
+#include "tekom/runtime/speculative_decode.h"
 #include "tekom/core/log.h"
 #include "tekom/backend/cpu/cpu_backend.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
@@ -599,6 +600,88 @@ TEST(qwen4_mtp_complete_invariance) {
     for (size_t i = 0; i < tok_off.size(); ++i)
         if (tok_off[i] != tok_on[i]) same = false;
     CHECK(same == true);
+}
+
+// RED→GREEN regression for the MTP partial-acceptance rollback (found on
+// the real qwen4-35B, 2026-12-12): the verify pass folds EVERY row into the
+// persistent SSM/PLE state, and the rollback restores the pre-verify
+// snapshot — which erased the COMMITTED rows' folds too, so later rounds ran
+// on state missing committed positions (real-model tokens diverged from the
+// pinned continuation). Direct mechanism check, no argmax fragility: after a
+// round where rollback MUST have run (n_accepted < K), the persistent state
+// must differ from the pre-round snapshot — the committed folds survive.
+// Pre-fix the state is byte-identical to the snapshot (everything erased).
+// The token-level invariance test cannot see this: with random weights the
+// SSM contribution is too weak to flip any argmax.
+TEST(qwen4_mtp_partial_round_preserves_committed_state) {
+    QsaOpts o;
+    o.compress = 4;
+    o.mtp = true;
+    auto model = make_qwen4_model(o);
+    llama_context ctx(model, 64, 1);
+    auto& exec = ctx.executor();
+
+    const std::vector<uint32_t> prompt = {1, 2, 3, 4, 5};
+    llama_batch b = llama_batch::init(static_cast<int32_t>(prompt.size()), 1);
+    for (size_t i = 0; i < prompt.size(); ++i)
+        b.add_token(prompt[i], static_cast<int32_t>(i), 0,
+                    i + 1 == prompt.size());
+    Tensor logits = ctx.encode(b);
+
+    // Prefill logits are FLAGGED-ROWS-ONLY (ADR 0011) — the last row is the
+    // one that predicts the first generated token.
+    const int32_t n_vocab = model->n_vocab();
+    const auto sh = logits.shape();
+    REQUIRE(!sh.dims.empty() && sh.dims.back() == n_vocab);
+    const int64_t n_rows = sh.size() / n_vocab;
+    REQUIRE(n_rows >= 1);
+
+    llama_sampling_params params;
+    params.temperature = 0.0f;
+    params.top_k = 1;
+    params.top_p = 1.0f;
+    params.min_p = 0.0f;
+    llama_sampler sampler(params, model->tokenizer());
+    sampler.init(
+        static_cast<const float*>(logits.data_ptr()) + (n_rows - 1) * n_vocab,
+        n_vocab);
+
+    MtpSpecDecoder spec(ctx);  // K defaults to 3, mirroring complete()
+    int32_t pos = static_cast<int32_t>(prompt.size());
+    uint32_t carry = MtpSpecDecoder::kMtpNoCarry;
+    int32_t generated = 0;
+    int partial_rounds = 0;
+    const int32_t n_predict = 8;
+    while (generated < n_predict) {
+        const int32_t budget = n_predict - generated;
+        const int32_t K = std::min(3, std::max<int32_t>(0, budget - 2));
+        const auto before = exec.snapshot_spec_state(0);
+        const auto r = spec.run_round(sampler, 0, pos, budget, 0, carry);
+        generated += static_cast<int32_t>(r.tokens.size());
+        if (r.n_accepted < K) {
+            // Rollback ran — the committed folds must survive it.
+            const auto after = exec.snapshot_spec_state(0);
+            bool changed = after.ple_conv_states != before.ple_conv_states;
+            for (size_t l = 0;
+                 !changed && l < before.ssm_states.size() &&
+                 l < after.ssm_states.size();
+                 ++l) {
+                changed = after.ssm_states[l] != before.ssm_states[l] ||
+                          (l < before.ssm_conv_tails.size() &&
+                           l < after.ssm_conv_tails.size() &&
+                           after.ssm_conv_tails[l] != before.ssm_conv_tails[l]);
+            }
+            CHECK(changed);
+            ++partial_rounds;
+        }
+        pos = r.next_pos;
+        carry = r.carry;
+        if (r.eos) break;
+    }
+    // The fixture must actually produce a partial round, or this proves
+    // nothing (deterministic: seeded weights, so this either always holds
+    // or the test needs a different prompt — never silently vacuous).
+    CHECK(partial_rounds >= 1);
 }
 
 // Stochastic MTP (rejection acceptance): the run completes within budget

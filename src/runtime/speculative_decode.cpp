@@ -181,6 +181,27 @@ MtpSpecDecoder::RoundResult MtpSpecDecoder::run_round(
     if (j < K) {
         exec.restore_spec_state(trunk_snap);
         kv.rollback_from(slot, pos + j + 1);
+        // The snapshot restore undoes EVERY verify fold — including the
+        // COMMITTED rows' folds (positions pos..pos+j), which the next round
+        // must see. (Real model: the missing committed folds diverged the
+        // greedy tokens from position 11 on, 2026-12-12.) Replay the
+        // committed prefix [t0@pos .. d_{j-1}@pos+j] through the trunk —
+        // the same committed-prefix replay DFlash2SpecDecoder::run_round
+        // does for inkling state. Deterministic: same tokens, positions and
+        // entering state → same hidden states → same KV/kpool/hist writes
+        // (idempotent overwrites). Truncate the pools to `pos` first so the
+        // replay re-pushes the committed cells cleanly; a single-row replay
+        // also runs decode()'s internal MTP catch-up, whose MTP cells the
+        // truncate below discards before step 7 re-pushes. vh is re-fetched:
+        // the replay reassigns mtp_h_rows_ (rows 0..j carry the same values;
+        // the pointer may move).
+        exec.spec_kpool_rollback(pos, pos);
+        llama_batch rb = llama_batch::init(j + 1, 1);
+        rb.add_token(t0, pos, slot, true);
+        for (int32_t i = 0; i < j; ++i)
+            rb.add_token(drafts[static_cast<size_t>(i)], pos + 1 + i, slot, true);
+        ctx_.decode(rb);  // replay: logits discarded, state is the point
+        vh = static_cast<const float*>(exec.mtp_h_rows().data_ptr());
     }
     // QSA kpools: the trunk's committed cells (verify computed them from the
     // correct `cur`) stay — truncate away the rejected positions'; the MTP
