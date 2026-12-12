@@ -564,6 +564,11 @@ chat_completion_request llama_server::parse_anthropic_request(const std::string&
     if (req.top_p > 1.0f) req.top_p = 1.0f;
     if (req.top_k < 1) req.top_k = 1;
     if (req.top_k > 1000) req.top_k = 1000;
+    // max_tokens bound = the chat path's [1, 4096]; handle_messages
+    // generates with anthropic_max_tokens, so clamp that (and mirror).
+    if (req.anthropic_max_tokens < 1) req.anthropic_max_tokens = 1;
+    if (req.anthropic_max_tokens > 4096) req.anthropic_max_tokens = 4096;
+    req.max_tokens = req.anthropic_max_tokens;
     // Upstream passes chat_template_kwargs through on the Anthropic route too
     // (convert_anthropic_to_oai); same lenient extraction.
     req.chat_template_kwargs_json = extract_json_object(body, "chat_template_kwargs");

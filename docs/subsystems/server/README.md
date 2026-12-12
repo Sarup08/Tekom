@@ -164,7 +164,8 @@ Sampling defaults (2026-12-12): both parse functions take the server's
 request-level JSON values override. The Anthropic route's sampling surface
 is temperature/top_p/top_k (the API defines no min_p or penalty fields) and
 it applies the same clamps as chat (temperature [0,2], top_p [0,1],
-top_k [1,1000] — it previously clamped nothing). `/v1/completions` copies
+top_k [1,1000], max_tokens [1,4096] — it previously clamped nothing).
+`/v1/completions` copies
 the full sampling set (temperature/top_p/top_k/min_p + penalties). Pinned
 by `tests/server/test_sampling_defaults.cpp`.
 

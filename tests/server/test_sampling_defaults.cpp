@@ -93,7 +93,8 @@ TEST(anthropic_defaults_and_override) {
 
 TEST(anthropic_out_of_range_values_clamped) {
     // Same clamps as the chat path (temperature [0,2], top_p [0,1],
-    // top_k [1,1000]) — the Anthropic route previously clamped nothing.
+    // top_k [1,1000], max_tokens [1,4096]) — the Anthropic route
+    // previously clamped nothing.
     auto cfg = llama_server::server_config{};
     auto req = llama_server::parse_anthropic_request(
         "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],"
@@ -102,6 +103,17 @@ TEST(anthropic_out_of_range_values_clamped) {
     EXPECT_EQ(req.anthropic_temperature, 2.0f);
     EXPECT_EQ(req.top_p, 1.0f);
     EXPECT_EQ(req.top_k, 1000);
+
+    auto big = llama_server::parse_anthropic_request(
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":99999}",
+        cfg);
+    EXPECT_EQ(big.anthropic_max_tokens, 4096);
+    EXPECT_EQ(big.max_tokens, 4096);
+
+    auto tiny = llama_server::parse_anthropic_request(
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":0}",
+        cfg);
+    EXPECT_EQ(tiny.anthropic_max_tokens, 1);
 }
 
 TEST_MAIN()
