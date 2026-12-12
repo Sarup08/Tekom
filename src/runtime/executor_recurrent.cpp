@@ -344,24 +344,18 @@ void TransformerExecutor::execute_linear_la(
         decay[static_cast<size_t>(h)] = std::expf(-slope * slope_scale);
     }
 
-    // ── Persistent state (executor-global per LinearLa layer) ─────────────
+    // ── Persistent state (per LinearLa layer, per KV slot — ADR 0018) ─────
     // Per-head S_h [d, d], head-major: state[h][i][j] at (h*d+i)*d+j. Zero at
-    // start; reset when this batch starts at position 0 (new sequence). Same
-    // single-stream shared-state ceiling as the SSM/shortconv states.
+    // start; a group of rows whose minimum position is 0 resets ONLY that
+    // slot (chunked prefill — only a slot's first chunk has pos 0).
+    const SlotGroups slot_groups = batch_rows_by_slot(n_tokens);
     if (static_cast<int32_t>(la_states_.size()) < static_cast<int32_t>(n_layer)) {
         la_states_.resize(static_cast<size_t>(n_layer));
     }
-    std::vector<float>& la = la_states_[static_cast<size_t>(layer_idx)];
-    if (la.empty()) {
-        la.assign(static_cast<size_t>(n_head) * static_cast<size_t>(d) *
-                      static_cast<size_t>(d),
-                  0.0f);
-    }
-    const std::vector<int32_t>& positions = current_positions_;
-    int32_t min_pos = positions.empty() ? 0 : positions[0];
-    for (int32_t p : positions) min_pos = std::min(min_pos, p);
-    if (min_pos == 0) {
-        std::fill(la.begin(), la.end(), 0.0f);
+    std::vector<std::vector<float>>& slot_states =
+        la_states_[static_cast<size_t>(layer_idx)];
+    if (slot_states.size() < static_cast<size_t>(slot_groups.n_slots)) {
+        slot_states.resize(static_cast<size_t>(slot_groups.n_slots));
     }
 
     // 1. Stage norm (attn_norm) — also the norm-residual base.
@@ -404,43 +398,66 @@ void TransformerExecutor::execute_linear_la(
     // exactly like execute_ssm — the chunked form is the same recurrence
     // parallelized.
     const float eps = graph_.norm_eps;
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        float* out_row = out_ptr + t * hd;
-        double rms_sum = 0.0;
-        for (int64_t h = 0; h < n_head; ++h) {
-            // Q_h[i] = qkv[h*3d+i], K_h[i] = qkv[h*3d+d+i], V_h[i] = qkv[h*3d+2d+i]
-            // (head-major, [Q|K|V] within each head — the W_qkv output layout).
-            const float* qrow = qkv_ptr + t * qkv_out + h * (3 * d);
-            const float* krow = qrow + d;
-            const float* vrow = qrow + 2 * d;
-            float* S = la.data() + (h * d) * d;  // S_h [d,d], row-major
-            const float dec = decay[static_cast<size_t>(h)];
-            float* orow = out_row + h * d;
-            float kq = 0.0f;
-            for (int64_t i = 0; i < d; ++i) kq += krow[i] * qrow[i];
-            for (int64_t i = 0; i < d; ++i) {
-                float acc = 0.0f;
-                const float* Srow = S + i * d;
-                for (int64_t j = 0; j < d; ++j)
-                    acc += Srow[j] * (qrow[j] * dec);
-                orow[i] = acc + vrow[i] * kq;
-            }
-            for (int64_t i = 0; i < d; ++i)
-                rms_sum += static_cast<double>(orow[i]) * static_cast<double>(orow[i]);
-            // State update (after the read): S_h = S_h*dec + K_h outer V_h.
-            for (int64_t i = 0; i < d; ++i) {
-                float* Srow = S + i * d;
-                for (int64_t j = 0; j < d; ++j)
-                    Srow[j] = Srow[j] * dec + krow[i] * vrow[j];
+    for (int32_t slot : slot_groups.slots) {
+        const std::vector<int64_t>& rows =
+            slot_groups.rows[static_cast<size_t>(slot)];
+        std::vector<float>& la = slot_states[static_cast<size_t>(slot)];
+        if (la.empty()) {
+            la.assign(static_cast<size_t>(n_head) * static_cast<size_t>(d) *
+                          static_cast<size_t>(d),
+                      0.0f);
+        }
+        // Per-slot reset: a group containing position 0 starts fresh
+        // (chunked prefill — only a slot's first chunk has pos 0).
+        bool reset = current_positions_.empty();
+        for (int64_t t : rows) {
+            if (static_cast<size_t>(t) < current_positions_.size() &&
+                current_positions_[static_cast<size_t>(t)] == 0) {
+                reset = true;
+                break;
             }
         }
-        // RMS over the full [n_head*d], then attn_norm_2, then the sigmoid gate.
-        const float rms =
-            1.0f / std::sqrt(static_cast<float>(rms_sum / static_cast<double>(hd)) + eps);
-        const float* grow = g_ptr + t * hd;
-        for (int64_t i = 0; i < hd; ++i)
-            out_row[i] = (1.0f / (1.0f + std::exp(-grow[i]))) *
-                         (out_row[i] * rms * attn_norm_2_w[i]);
+        if (reset) {
+            std::fill(la.begin(), la.end(), 0.0f);
+        }
+        for (int64_t t : rows) {
+            float* out_row = out_ptr + t * hd;
+            double rms_sum = 0.0;
+            for (int64_t h = 0; h < n_head; ++h) {
+                // Q_h[i] = qkv[h*3d+i], K_h[i] = qkv[h*3d+d+i], V_h[i] = qkv[h*3d+2d+i]
+                // (head-major, [Q|K|V] within each head — the W_qkv output layout).
+                const float* qrow = qkv_ptr + t * qkv_out + h * (3 * d);
+                const float* krow = qrow + d;
+                const float* vrow = qrow + 2 * d;
+                float* S = la.data() + (h * d) * d;  // S_h [d,d], row-major
+                const float dec = decay[static_cast<size_t>(h)];
+                float* orow = out_row + h * d;
+                float kq = 0.0f;
+                for (int64_t i = 0; i < d; ++i) kq += krow[i] * qrow[i];
+                for (int64_t i = 0; i < d; ++i) {
+                    float acc = 0.0f;
+                    const float* Srow = S + i * d;
+                    for (int64_t j = 0; j < d; ++j)
+                        acc += Srow[j] * (qrow[j] * dec);
+                    orow[i] = acc + vrow[i] * kq;
+                }
+                for (int64_t i = 0; i < d; ++i)
+                    rms_sum += static_cast<double>(orow[i]) * static_cast<double>(orow[i]);
+                // State update (after the read): S_h = S_h*dec + K_h outer V_h.
+                for (int64_t i = 0; i < d; ++i) {
+                    float* Srow = S + i * d;
+                    for (int64_t j = 0; j < d; ++j)
+                        Srow[j] = Srow[j] * dec + krow[i] * vrow[j];
+                }
+            }
+            // RMS over the full [n_head*d], then attn_norm_2, then the sigmoid gate.
+            const float rms =
+                1.0f / std::sqrt(static_cast<float>(rms_sum / static_cast<double>(hd)) + eps);
+            const float* grow = g_ptr + t * hd;
+            for (int64_t i = 0; i < hd; ++i)
+                out_row[i] = (1.0f / (1.0f + std::exp(-grow[i]))) *
+                             (out_row[i] * rms * attn_norm_2_w[i]);
+        }
     }
 
     // 6. O projection ([n_head*d] -> n_embd), then the norm-residual add:

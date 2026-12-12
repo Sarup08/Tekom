@@ -713,12 +713,11 @@ private:
     // position is 0 resets ONLY that slot.
     std::vector<std::vector<std::vector<float>>> shortconv_states_;
 
-    // Lightning-attention (MiniMax-01) persistent per-layer recurrent state,
-    // indexed by layer_idx: la_states_[l] = [n_head, d, d] FP32 (the per-head
-    // S_h matrix). Zero at start; reset when a batch's minimum position is 0
-    // (new sequence). Same single-stream shared-state ceiling as the SSM/
-    // shortconv states.
-    std::vector<std::vector<float>> la_states_;
+    // Lightning-attention (MiniMax-01) persistent state, indexed
+    // [layer][slot] (ADR 0018): la_states_[l][s] = [n_head, d, d] FP32 (the
+    // per-head S_h matrix). Zero at start; slots allocate lazily on first
+    // use; a group of rows whose minimum position is 0 resets ONLY that slot.
+    std::vector<std::vector<std::vector<float>>> la_states_;
 
     // KDA (Kimi-Linear "Kimi Delta Attention") persistent per-layer state,
     // indexed by layer_idx: kda_states_[l] = [n_head, d, d] FP32 (the per-head
