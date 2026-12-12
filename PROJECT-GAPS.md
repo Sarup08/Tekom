@@ -104,10 +104,16 @@ validation at trust boundaries — not debt.
 - RoPE is a host computation, serialized with the layer.
 - QSA gather is decode-only; prefill stays masked-dense (varlen gather kernel
   would be needed; MoE-GEMM-dominated anyway).
-- **MTP speculative decoding: single-active-request, qwen4-only; real-model
-  verification (smoke pin + upstream `--spec-type draft-mtp` oracle) DEFERRED
-  — memory-blocked. ACTIONABLE candidate: retry unwatched (the base qwen4
-  smoke passed unwatched 2026-12-12).** (ADR 0012)
+- **MTP speculative decoding: single-active-request, qwen4-only. Real-model
+  verification EXECUTED 2026-12-12 (unwatched) and found a bug**: upstream
+  `llama-server --spec-type draft-mtp` on the same GGUF+prompt reproduces the
+  pinned text exactly; tekom MTP-off (`TEKOM_MTP=0`) matches the pin exactly;
+  tekom MTP-on (`complete()` spec rounds, `MTP_AVAILABLE=1`) DIVERGES at
+  token 7 (" Paris. The capital of France." instead of the pinned
+  continuation) and is slower (18.5s vs 10.4s — low acceptance + round
+  overhead). The synthetic greedy-invariance test passes, so this is a
+  real-weights-only fault in the round machinery. Root-cause + fix =
+  actionable #1. (ADR 0012)
 - **DFlash2: single-active-request, inkling2-only; README still says "not yet
   real-model verified / phase 4" — likely STALE (track memory records the
   merged-tree e2e byte-identical to the oracle). ACTIONABLE: verify + update
@@ -206,8 +212,17 @@ validation at trust boundaries — not debt.
 
 ## Actionable summary (no trigger, no owner)
 
-1. Retry MTP real-model smoke + upstream oracle unwatched (base qwen4 smoke
-   passed unwatched 2026-12-12; box permitting).
+1. **Root-cause + fix the real-model MTP spec-round bug** (found 2026-12-12;
+   evidence: upstream draft-mtp oracle == pin == tekom MTP-off, tekom MTP-on
+   diverges at token 7). Suspect classes: QSA kpool truncate/catch-up under
+   rounds, SSM/PLE snapshot-restore on partial acceptance, HC state,
+   quantized MTP-block weights in draft steps. Synthetic invariance passes →
+   the differentiator is real-weights state. Methodology: per-phase
+   activation dumps vs the upstream oracle toolchain (the approach that
+   cracked the inkling MoE-scale bug). Tooling that works: `.tmp/mtp_oracle_driver.cpp`
+   (complete(), prints MTP_AVAILABLE/tokens/text/time), `.tmp/run_upstream_mtp.sh`
+   (llama-server /completion — NOTE: llama-cli b12964 enters interactive chat
+   mode with -p and blocks on stdin; never use it unattended).
 2. `test_gguf_min.cpp` → `.tmp/` + write verification.
 3. Fix or delete dead `paged_attention_v1` (reads uninitialized memory).
 4. Verify + update the four stale doc claims in D.
