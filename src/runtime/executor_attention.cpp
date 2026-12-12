@@ -774,6 +774,16 @@ void TransformerExecutor::run_flash_with_cache(
                 out_group = static_cast<float*>(out_stage.data_ptr());
                 scatter = true;
             }
+            if (scatter) {
+                // The flash kernel ACCUMULATES (+=) into out_group (CPU
+                // contract: the caller hands it a zeroed buffer), and
+                // out_stage is reused across groups — so zero this group's
+                // slice before every dispatch. Without this, group N's
+                // output accumulates on group N-1's stale staged rows
+                // (the full-`out` zero-fill above covers the single-group
+                // direct path only; the Metal kernel zeros its own output).
+                backend_->dispatch_fill(0.0f, out_group, n_s * q_row_elems);
+            }
 
             if (n_s == 1 && n_groups == 1 && mask == nullptr &&
                 backend_->capabilities().paged_attention_cache &&
