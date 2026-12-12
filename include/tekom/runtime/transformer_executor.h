@@ -705,12 +705,13 @@ private:
     std::vector<std::vector<std::vector<float>>> ssm_states_;
     std::vector<std::vector<std::vector<float>>> ssm_conv_tails_;
 
-    // Shortconv (LFM2) persistent per-layer conv state: the last (l_cache-1)
-    // pre-conv rows, oldest first, each n_embd floats. HF LFM2 keeps a
-    // conv_state across decode steps (causal_conv1d_update); without it a
-    // 1-token decode sees only its own row. Reset when a batch's minimum
-    // position is 0 (new sequence).
-    std::vector<std::vector<float>> shortconv_states_;
+    // Shortconv (LFM2) persistent state, indexed [layer][slot] (ADR 0018):
+    // the last (l_cache-1) pre-conv rows per slot, oldest first, each
+    // n_embd floats. HF LFM2 keeps a conv_state across decode steps
+    // (causal_conv1d_update); without it a 1-token decode sees only its own
+    // row. Slots allocate lazily on first use; a group of rows whose minimum
+    // position is 0 resets ONLY that slot.
+    std::vector<std::vector<std::vector<float>>> shortconv_states_;
 
     // Lightning-attention (MiniMax-01) persistent per-layer recurrent state,
     // indexed by layer_idx: la_states_[l] = [n_head, d, d] FP32 (the per-head

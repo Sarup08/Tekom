@@ -1104,48 +1104,66 @@ void TransformerExecutor::execute_shortconv(int32_t layer_idx, const Tensor& inp
     // i.e. taps[0] hits the oldest row and taps[l_cache-1] the current one.
     // The state holds the (l_cache-1) previous bx rows (oldest first) and
     // persists ACROSS batches — HF LFM2 keeps this conv_state in the cache,
-    // so a 1-token decode still sees its l_cache-1 predecessors. Reset when
-    // this batch starts at position 0 (new sequence). Mirrors the SSM
+    // so a 1-token decode still sees its l_cache-1 predecessors. Per-slot
+    // (ADR 0018): each group's conv below runs against ITS slot's tail, and
+    // a group containing position 0 resets only that slot. Mirrors the SSM
     // conv-tail machinery.
+    const SlotGroups slot_groups = batch_rows_by_slot(n_tokens);
     const int32_t n_steps = n_layers();
     if (static_cast<int32_t>(shortconv_states_.size()) < n_steps) {
         shortconv_states_.resize(static_cast<size_t>(n_steps));
     }
-    std::vector<float>& cstate = shortconv_states_[static_cast<size_t>(layer_idx)];
-    if (cstate.empty()) {
-        cstate.assign(static_cast<size_t>((l_cache - 1) * n_embd), 0.0f);
-    }
-    const std::vector<int32_t>& positions = current_positions_;
-    int32_t min_pos = positions.empty() ? 0 : positions[0];
-    for (int32_t p : positions) min_pos = std::min(min_pos, p);
-    if (min_pos == 0) {
-        std::fill(cstate.begin(), cstate.end(), 0.0f);
+    std::vector<std::vector<float>>& slot_states =
+        shortconv_states_[static_cast<size_t>(layer_idx)];
+    if (slot_states.size() < static_cast<size_t>(slot_groups.n_slots)) {
+        slot_states.resize(static_cast<size_t>(slot_groups.n_slots));
     }
 
     Tensor conv_out = allocate_scratch({n_tokens, n_embd});
     float* conv_ptr = static_cast<float*>(conv_out.data_ptr());
     const int64_t last_tap = l_cache - 1;
-    for (int64_t t = 0; t < n_tokens; ++t) {
-        const float* bxrow = bx_ptr + t * n_embd;
-        float* crow = conv_ptr + t * n_embd;
-        for (int64_t d = 0; d < n_embd; ++d) {
-            // conv_taps is channel-major: element (tap j, channel d) lives at
-            // d*l_cache + j (dims[0]=l_cache is innermost). cstate is tekom's
-            // own [l_cache-1, n_embd] row-major state, unchanged.
-            const float* tap = conv_taps + d * l_cache;
-            float acc = 0.0f;
-            for (int64_t j = 0; j < last_tap; ++j)
-                acc += tap[j] * cstate[static_cast<size_t>(j * n_embd + d)];
-            acc += tap[last_tap] * bxrow[d];
-            crow[d] = acc;
+    for (int32_t slot : slot_groups.slots) {
+        const std::vector<int64_t>& rows =
+            slot_groups.rows[static_cast<size_t>(slot)];
+        std::vector<float>& cstate = slot_states[static_cast<size_t>(slot)];
+        if (cstate.empty()) {
+            cstate.assign(static_cast<size_t>((l_cache - 1) * n_embd), 0.0f);
         }
-        // Push this row in AFTER the conv: this token sees strictly the past.
-        if (l_cache > 1) {
-            std::memmove(cstate.data(), cstate.data() + n_embd,
-                         static_cast<size_t>((l_cache - 2) * n_embd) *
-                             sizeof(float));
-            std::memcpy(cstate.data() + (last_tap - 1) * n_embd, bxrow,
-                        static_cast<size_t>(n_embd) * sizeof(float));
+        // Per-slot reset: a group containing position 0 starts fresh
+        // (chunked prefill — only a slot's first chunk has pos 0).
+        bool reset = current_positions_.empty();
+        for (int64_t t : rows) {
+            if (static_cast<size_t>(t) < current_positions_.size() &&
+                current_positions_[static_cast<size_t>(t)] == 0) {
+                reset = true;
+                break;
+            }
+        }
+        if (reset) {
+            std::fill(cstate.begin(), cstate.end(), 0.0f);
+        }
+        for (int64_t t : rows) {
+            const float* bxrow = bx_ptr + t * n_embd;
+            float* crow = conv_ptr + t * n_embd;
+            for (int64_t d = 0; d < n_embd; ++d) {
+                // conv_taps is channel-major: element (tap j, channel d) lives at
+                // d*l_cache + j (dims[0]=l_cache is innermost). cstate is tekom's
+                // own [l_cache-1, n_embd] row-major state, unchanged.
+                const float* tap = conv_taps + d * l_cache;
+                float acc = 0.0f;
+                for (int64_t j = 0; j < last_tap; ++j)
+                    acc += tap[j] * cstate[static_cast<size_t>(j * n_embd + d)];
+                acc += tap[last_tap] * bxrow[d];
+                crow[d] = acc;
+            }
+            // Push this row in AFTER the conv: this token sees strictly the past.
+            if (l_cache > 1) {
+                std::memmove(cstate.data(), cstate.data() + n_embd,
+                             static_cast<size_t>((l_cache - 2) * n_embd) *
+                                 sizeof(float));
+                std::memcpy(cstate.data() + (last_tap - 1) * n_embd, bxrow,
+                            static_cast<size_t>(n_embd) * sizeof(float));
+            }
         }
     }
 

@@ -10,7 +10,11 @@
 // causal_conv1d convention) over a token stream with zero padding,
 //     conv_out[t] = t0*bx[t-2] + t1*bx[t-1] + t2*bx[t]   (t < 0 = 0)
 // where bx = b*x (the gated in_proj output). The conv state persists across
-// batches (HF LFM2 keeps it in the cache) and resets at position 0.
+// batches (HF LFM2 keeps it in the cache) and is per-slot: a group of rows
+// whose minimum position is 0 resets only that slot (ADR 0018).
+//   Also: 2-stream concurrency — an interleaved prefill/decode timeline on
+//   two KV slots keeps each stream's conv state independent (mirrors
+//   ssm_concurrent_streams_keep_independent_state in test_ssm.cpp).
 //
 // Run: ctest --output-on-failure
 #include "tekom/runtime/transformer_executor.h"
@@ -19,7 +23,9 @@
 #include "tekom/backend/cpu/cpu_backend.h"
 #include "tekom/backend/cpu/cpu_allocator.h"
 
+#include <algorithm>
 #include <iostream>
+#include <tuple>
 #include <vector>
 #include <cmath>
 #include <memory>
@@ -127,7 +133,8 @@ std::shared_ptr<llama_model> build_model() {
     return model;
 }
 
-std::shared_ptr<TransformerExecutor> make_executor(llama_model& model) {
+std::shared_ptr<TransformerExecutor> make_executor(llama_model& model,
+                                                   int32_t n_slots = 1) {
     static CpuBackend backend;  // must outlive the executor
     auto allocator = std::make_shared<CpuMemoryAllocator>();
     // Build the graph from the model itself: the builder detects the
@@ -136,7 +143,7 @@ std::shared_ptr<TransformerExecutor> make_executor(llama_model& model) {
     ModelGraph graph = build_model_graph(model);
     auto exec = std::make_shared<TransformerExecutor>(graph, 32, 4, &backend, allocator);
     exec->load_weights(model);
-    exec->init_kv_cache(32);
+    exec->init_kv_cache(32, "f32", n_slots);
     return exec;
 }
 
@@ -146,6 +153,33 @@ llama_batch make_batch() {
         b.add_token(static_cast<uint32_t>(t), t, 0, true);
     }
     return b;
+}
+
+// Multi-slot batch drivers for the concurrency test (mirror test_ssm.cpp's
+// helpers): prefill all tokens at one slot, or decode a multi-row batch of
+// (token, position, slot) rows. Returns the flattened [n_rows, T] logits.
+std::vector<float> prefill_rows(const std::shared_ptr<TransformerExecutor>& exec,
+                                const std::vector<uint32_t>& toks, int32_t slot) {
+    llama_batch b = llama_batch::init(static_cast<int32_t>(toks.size()), 2);
+    for (size_t i = 0; i < toks.size(); ++i) {
+        b.add_token(toks[i], static_cast<int32_t>(i), slot, true);
+    }
+    Tensor out = exec->prefill(b);
+    const float* p = static_cast<const float*>(out.data_ptr());
+    return {p, p + out.shape().dims[0] * out.shape().dims[1]};
+}
+
+std::vector<float> decode_rows(
+    const std::shared_ptr<TransformerExecutor>& exec,
+    const std::vector<std::tuple<uint32_t, int32_t, int32_t>>& rows) {
+    llama_batch b = llama_batch::init(static_cast<int32_t>(rows.size()), 2);
+    for (const auto& r : rows) {
+        const auto& [tok, pos, slot] = r;
+        b.add_token(tok, pos, slot, true);
+    }
+    Tensor out = exec->decode(b);
+    const float* p = static_cast<const float*>(out.data_ptr());
+    return {p, p + out.shape().dims[0] * out.shape().dims[1]};
 }
 
 }  // namespace
@@ -443,6 +477,95 @@ TEST(shortconv_decode_continues_prefill) {
                                                      want[static_cast<size_t>(v)])));
         CHECK(max_err < 1e-4);
     }
+}
+
+// ── Concurrency: two interleaved streams keep independent conv state ─────
+// The per-slot-state pattern (ADR 0018) on the shortconv family, mirroring
+// ssm_concurrent_streams_keep_independent_state: B's pos-0 prefill on slot 1
+// must not wipe A's tail, a mixed decode batch's rows must match the solo
+// runs, and an out-of-range seq_id must be rejected loudly with state intact.
+// Token ids are in [0, T=5). Tolerances: 1e-5 single-row, 1e-4 mixed batch
+// (M==1 GEMV vs M>1 matmul accumulate differently).
+TEST(shortconv_two_streams_keep_independent_state) {
+    auto model = build_shortconv_model();
+    const std::vector<uint32_t> a = {1, 2, 3, 4};   // slot 0 timeline
+    const std::vector<uint32_t> b = {2, 3, 4};      // slot 1 timeline
+    const std::vector<uint32_t> a_dec = {0, 1, 2};  // positions 4, 5, 6
+    const std::vector<uint32_t> b_dec = {1, 0};     // positions 3, 4
+
+    auto max_diff = [](const std::vector<float>& x, const std::vector<float>& y) {
+        double m = 0.0;
+        for (size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
+            m = std::max(m, std::abs(static_cast<double>(x[i]) -
+                                     static_cast<double>(y[i])));
+        }
+        return m;
+    };
+    auto argmax = [](const std::vector<float>& x) {
+        return static_cast<int64_t>(
+            std::max_element(x.begin(), x.end()) - x.begin());
+    };
+    auto row = [&](const std::vector<float>& flat, int64_t j) {
+        return std::vector<float>(flat.begin() + j * T, flat.begin() + (j + 1) * T);
+    };
+
+    // Solo references: each timeline alone, fresh 1-slot executors.
+    auto solo_a = make_executor(*model);
+    prefill_rows(solo_a, a, 0);
+    const std::vector<float> ref_a4 = decode_rows(solo_a, {{a_dec[0], 4, 0}});
+    const std::vector<float> ref_a5 = decode_rows(solo_a, {{a_dec[1], 5, 0}});
+    const std::vector<float> ref_a6 = decode_rows(solo_a, {{a_dec[2], 6, 0}});
+    auto solo_b = make_executor(*model);
+    prefill_rows(solo_b, b, 0);
+    const std::vector<float> ref_b3 = decode_rows(solo_b, {{b_dec[0], 3, 0}});
+    const std::vector<float> ref_b4 = decode_rows(solo_b, {{b_dec[1], 4, 0}});
+
+    // Dual executor (2 slots), interleaved timeline.
+    auto dual = make_executor(*model, 2);
+    prefill_rows(dual, a, 0);
+
+    // Sanity: A's first decode (before B exists) matches solo — holds today.
+    const std::vector<float> got_a4 = decode_rows(dual, {{a_dec[0], 4, 0}});
+    double err = max_diff(got_a4, ref_a4);
+    std::cout << "  A@4 vs solo: " << err << std::endl;
+    CHECK(err < 1e-5);
+
+    // B's pos-0 prefill on slot 1 must NOT touch A's state.
+    prefill_rows(dual, b, 1);
+    const std::vector<float> got_a5 = decode_rows(dual, {{a_dec[1], 5, 0}});
+    err = max_diff(got_a5, ref_a5);
+    std::cout << "  A@5 after B prefill vs solo: " << err << std::endl;
+    CHECK(err < 1e-5);
+
+    // One mixed decode batch: A@6 (slot 0) + B@3 (slot 1).
+    const std::vector<float> mixed =
+        decode_rows(dual, {{a_dec[2], 6, 0}, {b_dec[0], 3, 1}});
+    const std::vector<float> row_a = row(mixed, 0);
+    const std::vector<float> row_b = row(mixed, 1);
+    err = max_diff(row_a, ref_a6);
+    std::cout << "  mixed A@6 vs solo: " << err << std::endl;
+    CHECK(err < 1e-4);
+    CHECK(argmax(row_a) == argmax(ref_a6));
+    err = max_diff(row_b, ref_b3);
+    std::cout << "  mixed B@3 vs solo: " << err << std::endl;
+    CHECK(err < 1e-4);
+    CHECK(argmax(row_b) == argmax(ref_b3));
+
+    // Out-of-range seq_id: rejected loudly, before any state mutation.
+    bool threw = false;
+    try {
+        decode_rows(dual, {{4, 7, 2}});
+    } catch (const std::runtime_error& e) {
+        threw = true;
+        std::string msg = e.what();
+        CHECK(msg.find("out of range") != std::string::npos);
+    }
+    CHECK(threw);
+    // State intact after the rejected batch: B continues correctly.
+    const std::vector<float> got_b4 = decode_rows(dual, {{b_dec[1], 4, 1}});
+    err = max_diff(got_b4, ref_b4);
+    std::cout << "  B@4 after rejected OOB batch vs solo: " << err << std::endl;
+    CHECK(err < 1e-5);
 }
 
 TEST_MAIN();
