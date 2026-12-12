@@ -178,8 +178,15 @@ single-group runs unaffected.
   identical), **granite_hybrid** (SSM), **inkling** — all PASS. The inkling
   eager load hit the watcher's available-memory floor (~4.8 GiB) and the
   watcher killed it; the zero-copy borrowed-mmap path
-  (`TEKOM_ZERO_COPY_WEIGHTS=1`) passes under the watcher. qwen4's smoke
-  self-skipped (only the 47 GB Q6_K variant on disk; the synthetic qwen4
-  tests cover the changed code).
+  (`TEKOM_ZERO_COPY_WEIGHTS=1`) passes under the watcher. **qwen4** (real
+  UD-IQ1_S shards on disk; zero-copy with the engram table disk-resident):
+  three watcher runs were killed mid-decode by system-wide available-memory
+  pressure (the ~4.8 GiB floor; a co-tenant process spiked to ~15 GiB RSS
+  during the runs — the load itself is ~9 GiB RSS and completes in seconds).
+  An unwatched run (user-directed, passive sampling) then PASSED:
+  continuation byte-identical to the pinned upstream-verified greedy text,
+  CPU↔Metal first-16-tokens identical, max prefill diff 3.1e-05. The kills
+  were environmental, not a regression: the track's diff does not touch the
+  weight-load path, and the killed runs died minutes into decode.
 - Every executor-level 2-stream comparison on the synthetic fixtures was
   bit-identical (0.0), well inside the 1e-5/1e-4 bar.
