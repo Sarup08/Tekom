@@ -168,3 +168,18 @@ single-group runs unaffected.
   bit-identical (0.0) on the synthetic fixtures.
 - Full suite `ctest -E smoke` + ASan/TSan/leaks lanes + real-model smokes
   under the memory watcher (track verification notes).
+
+### Results (2026-12-12)
+
+- Full suite 97/97; ASan+UBSan lane 96/96; TSan lane 94/94; leaks lane
+  98/98 clean (lane exclusions per `scripts/sanitize_check.sh`).
+- Real-model smokes, each behind `scripts/memory_watcher.sh` (48 GiB
+  machine): **lfm2** (shortconv), **qwen35** (CPU↔Metal first-16-tokens
+  identical), **granite_hybrid** (SSM), **inkling** — all PASS. The inkling
+  eager load hit the watcher's available-memory floor (~4.8 GiB) and the
+  watcher killed it; the zero-copy borrowed-mmap path
+  (`TEKOM_ZERO_COPY_WEIGHTS=1`) passes under the watcher. qwen4's smoke
+  self-skipped (only the 47 GB Q6_K variant on disk; the synthetic qwen4
+  tests cover the changed code).
+- Every executor-level 2-stream comparison on the synthetic fixtures was
+  bit-identical (0.0), well inside the 1e-5/1e-4 bar.
