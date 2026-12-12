@@ -1,0 +1,216 @@
+# PROJECT-GAPS.md — repo-wide flagged-work inventory
+
+Swept 2026-12-12 (release-1 @ 3dac3de). Sources: every `TODO`/`FIXME` in
+code, all `ponytail:` markers (cross-checked against `PONYTAIL-DEBT.md`),
+the "Gaps / caveats" + "Known limitations" sections of all 11 subsystem
+READMEs, deferred/follow-up entries in every ADR, `.plan.md`, and git state
+(unmerged branches, stashes, unpushed commits).
+
+This is a dated snapshot, not a live ledger — `PONYTAIL-DEBT.md` remains the
+canonical marker ledger; the subsystem READMEs remain the canonical per-file
+gap docs. Items marked **ACTIONABLE** have no trigger and no owner; the rest
+are documented limitations or trigger-gated deferrals (leave alone).
+
+## A. Code TODOs (7)
+
+- `src/backend/cuda/cuda_backend.cpp:521,532` — FP8 / INT8 paged-attention
+  dispatch bodies are stubs logging "not yet implemented".
+- `src/backend/metal/metal_dispatch_attn.mm:29,40` — same two stubs (Metal).
+- `src/backend/gpu_backend.cpp:11` — `dispatch_add`: TODO launch CUDA/Metal
+  kernel (falls back to host add).
+- `src/core/observability.mm:512` — TODO: use `[device totalMemory]` when the
+  SDK supports it (macOS 13.0+).
+- `src/core/observability.mm:533` — TODO: VRAM tracking via
+  MetalMemoryAllocator buffer accounting (unimplemented).
+
+All other "unsupported" hits under `src/` are legitimate `fail()`/throw
+validation at trust boundaries — not debt.
+
+## B. `ponytail:` markers — 10 remaining, all triaged (PONYTAIL-DEBT.md)
+
+- **6 healthy — leave**: `src/runtime/qsa_selection.cpp:83` (per-token host
+  sort), `src/backend/metal/metal_backend.mm:111` (wrap_buffer exact-base),
+  `src/backend/metal/metal_shaders.mm:217` + `include/tekom/backend/cpu/cpu_backend.h:926`
+  (block-scale re-reads, profiler-triggered), `src/core/quantization.cpp:88`
+  (1-byte scale caps block_max at 7.0), `src/core/turbo_quant.cpp:107`
+  (per-row heap buffer, profiler-triggered).
+- **3 with tightened measurable triggers**:
+  `include/tekom/runtime/transformer_executor.h:371` (spec-rollback snapshot
+  copies ~60 MB/round — trigger: MTP-round profiling shows it hot),
+  `src/runtime/executor_attention.cpp:653` (B×KV staging memcpy per layer —
+  trigger: concurrent slots > ~4 or profiled),
+  `src/runtime/executor_ffn.cpp:141` (one round-trip per row — trigger:
+  dispatch count dominates prefill).
+- **1 canonical memory gate**: `include/tekom/test/test_common.h:63`
+  (one-shot snapshot, real trigger — replaced the 7 untriggered copies).
+- Observation (not a marker): 3 copies of the memory-measure body remain
+  (`test_bert_encoder.cpp`, `test_deepseek_mla_smoke.cpp`, `test_common.h`)
+  — shared helper optional if a fourth appears.
+
+## C. Subsystem README gaps (canonical sections; one line each)
+
+### backend/cuda
+- Quantized `dispatch_gemv` not implemented / not advertised (only direct
+  `gemv_fp8_e5m2` wired); `dispatch_matmul` naive (cuBLAS/tiled in production);
+  flash attention loops head-by-head with a fixed `seq_k > 2048` split
+  heuristic.
+- **CUDA `dispatch_flash_attention` indexes head-major and "needs a different
+  fix" (per-head gather/transpose) — unverified, no CUDA device here.**
+  (runtime README)
+
+### backend/metal
+- `dispatch_gemv` dequant fallback holds a full `n_rows × n_cols` FP32 copy
+  per matrix (4× raw size, cached for the backend's lifetime).
+- `matmul_kernel` + attention kernels are reference implementations (no MPS).
+- **`paged_attention_v1` is dead code** — never routed, and its score loop
+  reads uninitialized thread-local memory; kept only for the CUDA interface
+  mirror. **ACTIONABLE (cleanup candidate).**
+
+### core
+- `GradientTape` is FP32-only, handful of ops (not autodiff).
+- `MemoryPlanner` scratch sizes hardcoded; `try_reuse_buffer` is a documented
+  dead path (`buffer_slots_` never populated).
+- Staging buffers fall back to the regular allocator (no real pinned/shared
+  memory).
+- Off-CPU quantized GEMV is partial: CUDA `dispatch_gemv` throws — all quant
+  types fall back to FP32 matmul there.
+- Q8_1 dequant (`qs*d`) is a tekom addition (no reference scalar dequant);
+  covered by the golden byte-exact test.
+
+### grammar
+- No memoization (`accepts`/`advance` re-normalize from scratch).
+- Token elements `<[id]>` / `<name>` throw; no lazy triggers / mid-generation
+  rule switches; user grammars not prefilled.
+
+### ir
+- RoPE GPU-only with hardcoded defaults; CPU fallback logs "not implemented".
+- PagedAttention uses placeholder block tables/context lens, assumes MHA
+  (`n_kv_heads == n_heads`); CPU fallback unimplemented.
+- ONNX parser is a simplified hand-rolled decoder, not ONNX-runtime.
+- Graph output = last weight tensor (convention, not a termination rule).
+
+### model
+- LoRA re-quantization is reference-types-only; other quants throw at load;
+  supported types pay an extra quantize/dequantize round (step-level noise).
+- Per-arch `name_map` is small — a GGUF with an unknown embedding-tensor name
+  loads everything else then throws `Token embedding weights not loaded`.
+- `handle_sigint` does nothing beyond printing.
+- `llama_scheduler` impl lives in `llama_context.cpp` (tight coupling).
+
+### runtime
+- M>1 dequant runs on host for the 8 legacy/unkernelled types and all
+  non-Metal backends; embedding table stays FP32 (~4 GB @ 248k vocab);
+  norm weights assumed F32 (quantized norm throws).
+- RoPE is a host computation, serialized with the layer.
+- QSA gather is decode-only; prefill stays masked-dense (varlen gather kernel
+  would be needed; MoE-GEMM-dominated anyway).
+- **MTP speculative decoding: single-active-request, qwen4-only; real-model
+  verification (smoke pin + upstream `--spec-type draft-mtp` oracle) DEFERRED
+  — memory-blocked. ACTIONABLE candidate: retry unwatched (the base qwen4
+  smoke passed unwatched 2026-12-12).** (ADR 0012)
+- **DFlash2: single-active-request, inkling2-only; README still says "not yet
+  real-model verified / phase 4" — likely STALE (track memory records the
+  merged-tree e2e byte-identical to the oracle). ACTIONABLE: verify + update
+  the README line.** (ADR 0013)
+- GPU "plan" is a single op — no kernel-launch overlap (effectively
+  synchronous execute).
+- KV staging rebuilt per attention (O(ctx) work) except the Metal decode
+  fast path; KV writes host-side per token per KV head.
+- GEMM transposes on host for CUDA + CPU uncovered-type paths (bounded by
+  reusable scratch buffers).
+- MLA K/V rows are full-width: V zero-padded to 192 (~33% extra KV bytes);
+  latent-width native MLA cache/kernel would cut it.
+
+### server
+- `/health` returns 200 regardless of state; vocab-size mismatch warned, not
+  reconciled; `llama_context::complete()` hardcodes EOS as token 0.
+- **No timeout enforcement** (`timeout_seconds` parsed, never applied).
+- **Request bodies parsed by string search — no JSON validation** (malformed
+  JSON / missing `content` / non-string values pass; only
+  `messages.empty()` is checked).
+- Demo-mode hack: repeated-character / `"77"` output overwritten with a
+  canned success message — masks real generation failures.
+- JSON responses hand-built; `escape_json_string` handles only `"\ \n \r \t`.
+- One request per connection (no keep-alive despite the SSE header);
+  `handle_messages` has no `x-api-key` / `anthropic-version` validation.
+- qwen4 interim caveat: single-stream (QSA kpool/PLE-conv batch-global;
+  QSA multi-slot throws loudly; a qwen4 variant WITHOUT QSA layers is
+  unprotected — pre-existing, ADR 0018-recorded).
+
+### tokeniser
+- BPE pre-tokenizer is a hand-rolled LLAMA3-regex equivalent (validated on
+  the 5896-case oracle fuzz); `RegexSplitter` is a PCRE subset (unsupported
+  constructs throw).
+- tiktoken GGUF-embedded path: o200k pattern + per-model special ids not
+  wired (cl100k constant only); HF `tokenizer.json` path is complete.
+- `tokenizer.ggml.normalizer` ignored on the BPE path; `clean_spaces` not
+  applied.
+- Streaming decode holds the final fed token (output can lag one token).
+- Unigram is deterministic best-path only (no NBest/sampling); SentencePiece
+  engine covers BPE only.
+- `Precompiled` normalizer is per-code-point, not per-grapheme-cluster.
+- `json_parser.h` known high-complexity hotspot (cognitive complexity ≥ 18).
+- One documented oracle divergence (0.22.2 fold-optimized BPE lossy case);
+  tekom follows canonical lossless BPE, corpus carries the correction.
+- `test_hf_corpus.cpp` self-skips when real tokenizer files are absent.
+
+### util
+- Util sources double-compiled into both `tekom_util` and `tekom` static libs
+  (harmless today; matters only if ever linked together with differing defs).
+
+### vision
+- MiniCPM-V: no local fixture; encoder best-effort; Metal path documented
+  unverified.
+- PDF: no full-page rasterizer; JBIG2/CCITT/JPX images, raw-Flate PNG-style
+  predictors, indexed/ICC color spaces, ToUnicode mapping all throw with
+  context; no OCR.
+- `qwen3vl_metal_parity` opt-in (~4 min, memory-heavy) — excluded from this
+  machine's ctest gate.
+
+## D. ADR-recorded follow-ups & deferred verification
+
+- **0018** (2026-12-12): qwen4 per-slot kpool = the follow-up if qwen4
+  concurrency is ever wanted; qwen4-without-QSA unprotected under multi-slot
+  (pre-existing).
+- **0012**: MTP real-model smoke + oracle deferred (memory-blocked) — see C.
+- **0009**: quantized pooled keys (f16) deferred, not rejected (FP32 first).
+- **0011**: row-parallel matmul deferred until re-measurement.
+- **0017**: output-stage throughput follow-up deferred (must run after the
+  dflash2 stage).
+- **0002**: MiniCPM-V-4.x architecture explicitly deferred; full-page PDF
+  rasterization deferred.
+- **0004**: full llama.cpp-style gemma4 port deferred (MoE shared-expert…).
+- **Likely-stale claims (ACTIONABLE: verify + update):** 0008:120 "real-model
+  smoke still deferred" (qwen4 smoke verified 2026-12-05, re-passed
+  2026-12-12); 0013:220 "not yet real-model verified" (memory: e2e
+  byte-identical to oracle, merged); 0015:108 "pending memory budget"
+  (inkling smoke passes under zero-copy now); 0014:7 "merge pending"
+  (merged).
+
+## E. Test hygiene
+
+- **ACTIONABLE**: `tests/parser/test_gguf_min.cpp` writes hardcoded
+  `/tmp/t1.gguf` + `/tmp/t2.gguf` and never checks the write succeeded —
+  one-off CHECK failure under `-j8` (violates the repo's `.tmp/` rule).
+  Fix: move to `.tmp/` + verify `f.good()`.
+
+## F. Git-level
+
+- **release-1 is 117 commits ahead of origin/release-1 — NOT pushed**
+  (push only on explicit ask).
+- Unmerged branch: `backup-pre-rebase-release-1` (stale pre-rebase backup —
+  deletion candidate, confirm before removing).
+- 3 stashes: two GitHub Desktop backups
+  (`backup-pre-rebase-release-1`, `main`) + "user gitignore tweaks
+  pre-consolidation 2026-11-07" on `feat/tokenizer-hf-support`.
+
+## Actionable summary (no trigger, no owner)
+
+1. Retry MTP real-model smoke + upstream oracle unwatched (base qwen4 smoke
+   passed unwatched 2026-12-12; box permitting).
+2. `test_gguf_min.cpp` → `.tmp/` + write verification.
+3. Fix or delete dead `paged_attention_v1` (reads uninitialized memory).
+4. Verify + update the four stale doc claims in D.
+5. Server input-validation / timeout hardening (C/server) — largest genuine
+   gap cluster if the server is ever exposed beyond localhost.
+6. Decide the fate of `backup-pre-rebase-release-1` + the three stashes.
