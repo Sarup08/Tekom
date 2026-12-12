@@ -341,6 +341,14 @@ static std::string extract_json_object(const std::string& body, const std::strin
     return "";  // unbalanced — ignore
 }
 
+// Shared sampling clamps — the chat and Anthropic routes must stay in sync.
+static void clamp_sampling(chat_completion_request& r) {
+    r.temperature = std::clamp(r.temperature, 0.0f, 2.0f);
+    r.top_p = std::clamp(r.top_p, 0.0f, 1.0f);
+    r.top_k = std::clamp(r.top_k, 1, 1000);
+    r.max_tokens = std::clamp(r.max_tokens, 1, 4096);
+}
+
 chat_completion_request llama_server::parse_chat_request(const std::string& body,
                                                          const server_config& defaults) {
     chat_completion_request req;
@@ -411,8 +419,7 @@ chat_completion_request llama_server::parse_chat_request(const std::string& body
 
     req.model = extract_string("model");
     // Sampling defaults come from the server config (the CLI flags); a
-    // request-level field overrides when present. Single-arg callers get
-    // server_config's own defaults = the documented CLI-default set.
+    // request-level field overrides when present.
     req.temperature = extract_float("temperature", defaults.temperature);
     req.top_p = extract_float("top_p", defaults.top_p);
     req.n = extract_int("n", 1);
@@ -429,26 +436,11 @@ chat_completion_request llama_server::parse_chat_request(const std::string& body
     req.chat_template_kwargs_json = extract_json_object(body, "chat_template_kwargs");
 
     // ── Parameter clamping & validation (security safeguards) ──
-    // Clamp max_tokens to prevent excessive memory allocation
-    static constexpr int32_t MAX_MAX_TOKENS = 4096;
-    req.max_tokens = std::min(req.max_tokens, MAX_MAX_TOKENS);
-    if (req.max_tokens < 1) req.max_tokens = 1;
+    clamp_sampling(req);
 
     // Validate n (number of completions)
     if (req.n < 1) req.n = 1;
     if (req.n > 8) req.n = 8;
-
-    // Clamp temperature to reasonable range
-    if (req.temperature < 0.0f) req.temperature = 0.0f;
-    if (req.temperature > 2.0f) req.temperature = 2.0f;
-
-    // Clamp top_p to [0, 1]
-    if (req.top_p < 0.0f) req.top_p = 0.0f;
-    if (req.top_p > 1.0f) req.top_p = 1.0f;
-
-    // Clamp top_k to positive range
-    if (req.top_k < 1) req.top_k = 1;
-    if (req.top_k > 1000) req.top_k = 1000;
 
     // Parse messages array
     size_t pos = 0;
@@ -556,18 +548,11 @@ chat_completion_request llama_server::parse_anthropic_request(const std::string&
     req.temperature = req.anthropic_temperature;
     req.max_tokens = req.anthropic_max_tokens;
 
-    // Same clamps as the chat path — this route previously clamped nothing.
-    if (req.temperature < 0.0f) req.temperature = 0.0f;
-    if (req.temperature > 2.0f) req.temperature = 2.0f;
+    // Shared clamps (see clamp_sampling); handle_messages generates with
+    // anthropic_max_tokens, so clamp that and mirror both aliases.
+    clamp_sampling(req);
     req.anthropic_temperature = req.temperature;
-    if (req.top_p < 0.0f) req.top_p = 0.0f;
-    if (req.top_p > 1.0f) req.top_p = 1.0f;
-    if (req.top_k < 1) req.top_k = 1;
-    if (req.top_k > 1000) req.top_k = 1000;
-    // max_tokens bound = the chat path's [1, 4096]; handle_messages
-    // generates with anthropic_max_tokens, so clamp that (and mirror).
-    if (req.anthropic_max_tokens < 1) req.anthropic_max_tokens = 1;
-    if (req.anthropic_max_tokens > 4096) req.anthropic_max_tokens = 4096;
+    req.anthropic_max_tokens = std::clamp(req.anthropic_max_tokens, 1, 4096);
     req.max_tokens = req.anthropic_max_tokens;
     // Upstream passes chat_template_kwargs through on the Anthropic route too
     // (convert_anthropic_to_oai); same lenient extraction.
