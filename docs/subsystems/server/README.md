@@ -162,7 +162,7 @@ If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, gene
 
 ## CLI flags
 
-`main_server.cpp` parses reference-implementation-style flags (via `getopt_long`): model path (`-m`), alias (`-M`), LoRA (`-L`/`-S`), `--draft-model` (DFlash2 block-diffusion drafter GGUF for an inkling2 target — two-model speculative decoding, output-identical; attached before the scheduler starts, a geometry violation fails startup loudly), host/port, `--ctx-size`, `--n-gpu-layers`, batch/ubatch sizes, threads, `--flash-attn`, `--kv-cache-type`, `--no-mmap`/`--zero-copy`/`--mlock`, `--api-key`, `--path` (web root), `--timeout`, `--threads-http`, `--parallel`, sampling defaults (`--temp`/`--top-k`/`--top-p`/`--min-p`/`--repeat-penalty`), `--log-level`/`-v`. Installs a SIGINT handler that calls `g_server->stop()`.
+`main_server.cpp` parses reference-implementation-style flags (via `getopt_long`): model path (`-m`), alias (`-M`), LoRA (`-L`/`-S`), `--draft-model` (DFlash2 block-diffusion drafter GGUF for an inkling2 target — two-model speculative decoding, output-identical; attached before the scheduler starts, a geometry violation fails startup loudly), host/port, `--ctx-size`, `--n-gpu-layers`, batch/ubatch sizes, threads, `--flash-attn`, `--kv-cache-type`, `--no-mmap`/`--zero-copy`/`--mlock`, `--api-key`, `--path` (web root), `--timeout`, `--threads-http`, `--parallel`, sampling flags (`--temp`/`--top-k`/`--top-p`/`--min-p`/`--repeat-penalty` — parsed into `server_config` but not yet applied; request-level sampling params are the live surface), `--log-level`/`-v`. Installs a SIGINT handler that calls `g_server->stop()`.
 
 ## Integration
 

@@ -578,7 +578,8 @@ execute_layer → execute_attention (QKV + optional QK-norm + RoPE/YaRN + KV cac
               → execute_ffn (rmsnorm + gate/up + SwiGLU + down + resid)
       ▼
 project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0011;
-               inkling's output stage runs before compaction → ALL rows, ADR 0017) → logits
+               inkling's output stage compacts too, AFTER its dflash2 captures —
+               ADR 0017 follow-up) → logits
 ```
 
 ## Gaps / caveats
@@ -703,12 +704,13 @@ route through the executor, which is device-agnostic through `IBackend`.
 During upload, each raw-only (quantized) tensor's host bytes are released the
 moment its device copy succeeds (`WeightDispatcher::load_weights` →
 `llama_model::release_tensor`), so the growing device copy and the full host
-file never co-reside (the 2×-file-size load peak). FP32-resident host data
-(norms, test-hook models) is kept so the model stays re-loadable and
-inspectable. After successful init (or the degenerate no-content fallback) the
-context then releases the remainder via `model->free()` (A5): the dispatcher's
-device buffers + shared dequant scratch are the resident copy, so a large
-quantized model does not keep a second full copy in host RAM. The Metal
+file never co-reside (the 2×-file-size load peak); borrowed (zero-copy)
+references are NEVER released. FP32-resident host data (norms, test-hook
+models) is kept for the same reason: the model stays re-loadable and
+inspectable. The context ctor no longer calls `model->free()` after init —
+it used to (A5), but that made a shared model single-use and broke a second
+`llama_context` on the same model (it loaded 0 tensors), so the model now
+survives context teardown. The Metal
 backend compiles with ARC so its per-dispatch throwaway MTLBuffers are
 released on scope exit (pre-ARC a prefill leaked several GiB of GPU buffers);
 see the flag comment in `CMakeLists.txt`. `meta_` (dims/vocab/rope) and the tokenizer stay on the model, and the

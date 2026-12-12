@@ -202,17 +202,19 @@ Model loading, the KV cache + inference context, token sampling, and the batched
   set (upstream semantics; chunked prefill flags exactly the last token of each chunk,
   so `encode()` returns a single row). Batches whose flag vector does not match
   `n_tokens` keep the legacy all-rows behavior; `decode()` is unchanged (all rows,
-  one per request). **Exception — inkling-2:** its `prefill()` branch returns before
-  compaction (inkling owns the output stage — depth-mix → output_norm → LM head →
-  soft-cap → padded-vocab drop — inside `run_inkling_forward`, and the dflash2 capture
-  needs every position), so inkling prefill logits carry **all rows**. Consumers must
-  predict from the **LAST** row: `complete()` does (`last_logits_row`) and the
-  scheduler's admission now does too (ADR 0017 — it read row 0 before, corrupting
-  every server-side generation from token one).
+  one per request). Inkling-2 owns its output stage (depth-mix → output_norm → LM
+  head → soft-cap → padded-vocab drop) inside `run_inkling_forward` and used to be
+  the exception — returning **all rows** (ADR 0017). Its output stage now compacts
+  the head to the flagged rows **after** the dflash2 captures (which need every
+  position's hidden state), so inkling meets the generic contract too. Consumers
+  must predict from the **LAST** row: `complete()` does (`last_logits_row`) and the
+  scheduler's admission does too (ADR 0017 — it read row 0 before, corrupting
+  every server-side generation from token one); with compaction last == the single
+  flagged row.
 - `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.
 - `complete()` = chunked prefill + autoregressive decode loop. Each step: `decode()` → `sampler.init(logits)` → `sampler.sample()`. Stops on token 0 **or** the model tokenizer's real EOS id (A4) — read from `ITokenizer::eos_token_id()` (learned from GGUF `tokenizer.ggml.eos_token_id` / the sidecar `eos_token_id`); with no tokenizer loaded it falls back to stopping on token 0 only.
 - **Fallback**: `forward_pass`/`decode` return **zero-filled placeholder logits** of shape `{n_tokens, n_vocab}` (32000 when the model reports no vocab size) only when the executor is null. For a loaded model, executor-init failure is **fatal** — the ctor rethrows (A2), so a real model never silently degrades to placeholder logits; the no-content (n_layer 0, no tensors) degenerate case is the only fallback.
-- **Host tensor data is released after upload (A5)**: after successful init (or the degenerate fallback), the ctor calls `model->free()`, clearing `weight_data_` + `tensor_infos_` + `tensor_names_` — the weights are resident on the device (the WeightDispatcher owns the device buffers + shared dequant scratch; see `runtime/README.md`), so a large quantized model does not keep a second full copy in host RAM. `meta_` (dims/vocab/rope) and the tokenizer stay on the model, and the GGUF file is unmapped on `llama_model` teardown (the eager path never mapped it beyond the parse; the zero-copy path keeps the mmap alive inside each borrowed slice until `free()` drops the last reference). A failed init rethrows (A2) before the release, so the model's data is still inspectable on error.
+- **Host tensor data is released per-tensor during upload (A5, rescoped):** `WeightDispatcher::load_weights` releases each eager tensor's host raw bytes the moment its device copy succeeds, and borrowed (zero-copy) references are never released — the model stays reloadable. The `llama_context` ctor no longer calls `model->free()` after init (it used to — that made a shared model single-use: a second context loaded 0 tensors and failed its first embedding lookup), so the model survives context teardown and can back another `llama_context`. `meta_` (dims/vocab/rope) and the tokenizer stay on the model; the GGUF file is unmapped on `llama_model` teardown; the zero-copy mmap lives as long as the model's borrowed references. Trade-off: F32-type tensors keep their host FP32 copies (norms/scales for quantized models — small), and eager quantized models stay single-upload by design (a second load throws the loud "already consumed — re-parse" error). A failed init rethrows (A2).
 
 ### KV cache
 
@@ -263,7 +265,7 @@ MiniCPM5: 16×128=2048 ≠ 1536).
 - `apply_min_p()` — keep tokens whose probability ≥ `min_p * max_prob` (equivalently, after the max-logit shift, `exp(logit − max) ≥ min_p`). Mask-only: losers go to `−∞` in place — no compaction, which would double-count a survivor that stayed in its original slot (C2 bug).
 - `apply_temperature()` — scale logits by `1/temperature` (no-op when temperature ≤ 0, which routes `sample()` to the greedy argmax path above).
 - `apply_grammar()` — GBNF constrained decoding (B4, implemented). The grammar is parsed once by `build_grammar()` (first `sample()`; `tekom::gbnf::grammar`, see `grammar/README.md`); a full-vocab token-text table is built once per request (ITokenizer has no single-token id→text API). A candidate is allowed iff the token's text keeps some live derivation of the root rule — except EoG tokens (`0` and the tokenizer's `eos_token_id()`, matching `complete()`'s stop condition), which are allowed only once the grammar is complete. Disallowed tokens and non-EoG empty-text (control) tokens are masked to `−∞`; if nothing is allowed the sample throws (unsatisfiable grammar for this vocabulary) instead of NaN-softmaxing. The chosen token's grammar state is committed inside `sample()` on pick.
-- `accept()` — pushes token to history and applies repetition penalty (`penalty_repeat`, `penalty_range`) by rescaling matching logits. (The grammar state is committed in `sample()`, so `accept()` no longer touches it.)
+- `accept()` — pushes token to history and applies penalties: repetition (`penalty_repeat`/`penalty_range`; llama.cpp direction — positive logits divided, negative multiplied; it ran INVERTED until the server penalty wiring exposed it) and additive frequency/presence (`penalty_freq` × the candidate's count in the history, `penalty_present` binary; history = generated tokens only — the sampler never sees prompt ids). (The grammar state is committed in `sample()`, so `accept()` no longer touches it.)
 - PRNG: `rng_next()` is a xorshift64 returning the full 64-bit state (C2: the old `>> 33` made the categorical draw `r < 1.2e-10` always, so "stochastic" sampling silently returned the first live candidate). Seeded from `llama_sampling_params::seed` — 0 (default) draws a per-sampler seed from the OS RNG, so concurrent requests are uncorrelated; a nonzero seed makes a request's sampling reproducible. (C2: the old implicit seed was the constant 42 for every sampler in the process.) Pinned by `model_test_sampling` — empirical distributions match the analytic softmax/min_p/top_p values, and seeds are reproducible.
 
 ## llama_scheduler — continuous batching
