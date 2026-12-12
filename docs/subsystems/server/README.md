@@ -81,6 +81,10 @@ Embedded HTTP server exposing an OpenAI/Anthropic-compatible API on top of the r
 
 `check_auth()` — if `api_key` is empty, auth is disabled (server runs open — logged as a warning at startup). Otherwise the `authorization` header (matched case-sensitively) must be `Bearer <key>` or the bare key.
 
+### Request validation (trust boundary)
+
+Before routing, the three POST inference bodies pass `validate_request_body` (2026-12-12, ADR 0019): the body must parse as a well-formed JSON **object** (the tokenizer subsystem's `JsonParser` — depth-capped against hostile nesting), and a `messages` field must be an array of objects with string `role` and string `content`. A violation is a **400** carrying the parser's message. The handlers' string-search extraction stays lenient by design — the gate is the validator. `/v1/completions` additionally 400s when neither a `prompt` nor a usable message is present. Pinned by `tests/server/test_server_validation.cpp`.
+
 ### Tokenization (real tokenizer, with demo fallback)
 
 `tokenize()` / `detokenize()` route through the model's real tokenizer when one is loaded:
@@ -105,6 +109,8 @@ The fallback exists so the server still runs without a model/tokenizer file, but
 
 ```
 POST /v1/chat/completions
+  handle_request gate: validate_request_body()   (ADR 0019: 400 on garbage /
+    non-object / mistyped message fields, before any parsing)
   parse_chat_request()            (also parse_anthropic_request for /v1/messages)
     └─ build prompt_text from messages (chat template via build_chat_prompt
        when the model carries one — embedded tokenizer.chat_template or a
@@ -156,7 +162,10 @@ parity). Tool blocks are dropped when markers are present (no tool support).
 
 `/v1/messages` uses `parse_anthropic_request()`, which tracks each
 message's role/content by position (an N-message body yields N distinct
-messages; array-form `"content"` blocks are skipped, not stringified).
+messages). Array-form `"content"` blocks (Anthropic's block list) are
+rejected by the trust-boundary gate with a 400 (2026-12-12, ADR 0019) —
+this server is text-only, and a clear 400 beats silently dropping messages
+mid-conversation; they used to be skipped.
 
 Sampling defaults (2026-12-12): both parse functions take the server's
 `server_config` as defaults — the CLI flags (`--temp`/`--top-k`/`--top-p`/
@@ -185,8 +194,8 @@ If no `--model` is given, the server runs in **demo mode**: `ctx_` is null, gene
 - **Concurrent inference is truly batched** (D6-P3): concurrent completions queue on the `llama_scheduler` (admitted up to `parallel` at a time, priority-ordered) and then run TOGETHER — each admitted request owns a KV slot, and every scheduler step decodes all in-flight requests in ONE executor pass (one token per slot). `parallel` is therefore both the admission cap and the KV slot count (`llama_context` is built with `n_slots = config.parallel`). The real-model A/B oracle (MiniCPM5-1B-Q8_0, 40-token greedy) is token-identical for a single request and for two concurrent requests vs the serial path. Recurrent (stateful) models are covered too: the SSM/shortconv/LinearLa/KDA/qwen35-Recr and Inkling-2 states are per KV slot (`[layer][slot]` / `[visit][seq]`, ADR 0018), so concurrent prefill+decode streams never corrupt each other — inkling previously serialized under ADR 0016 (clamp dropped), and the other recurrent families were silently corrupting before ADR 0018. **qwen4 interim caveat:** still single-stream — its QSA kpool/PLE-conv state is batch-global; QSA layers throw loudly on multi-slot batches, and a qwen4 variant WITHOUT QSA layers is not protected (pre-existing).
 - **Health check is trivial**: `/health` returns `200 "OK"` regardless of model/inference state.
 - **Real tokenizer now integrated**: `tokenize()`/`detokenize()` route through the model's `Tokenizer` when a model is loaded; the identity/hash tokenizer is retained only as a demo-mode fallback (no model). Remaining follow-ups: vocab-size mismatch is warned (not reconciled), and `llama_context::complete()` still hardcodes EOS as token 0.
-- **No timeout enforcement**: `timeout_seconds` is parsed but never applied to in-flight requests.
-- **Prompt leak / no validation**: request bodies are parsed with string search only; malformed JSON, missing `content`, and non-string values are not validated. `chat_req.messages.empty()` is the only structural check.
+- ~~No timeout enforcement~~ **RESOLVED 2026-12-12 (ADR 0019)**: `timeout_seconds` (`--timeout`) now bounds the scheduler wait in `run_inference` — expiry throws → **504**. Ceilings: the worker is released but the queued request is NOT cancelled (the scheduler still runs it on); the direct `ctx_->complete()` path has no seam and cannot be interrupted.
+- ~~Prompt leak / no validation~~ **RESOLVED 2026-12-12 (ADR 0019)**: POST inference bodies pass a trust-boundary gate (`validate_request_body`, reusing the tokenizer's `JsonParser`) — well-formed JSON object + `messages` shaped as an array of objects with string `role`/`content`; violations are a loud **400**. `/v1/completions` additionally requires a prompt or messages (it used to generate from an empty prompt). The field extraction itself stays lenient by design; the gate is the validator.
 - **Demo-mode hack**: if generated text is mostly repeated characters or contains `"77"`, it's overwritten with a canned success message — masks real generation failures.
 - **Simplified JSON**: response bodies are hand-built string streams; `escape_json_string` handles `"\ \n \r \t` only (not full JSON string escaping).
 - **One-shot per connection**: `accept_connection` reads one request and closes the socket; no HTTP keep-alive despite `Connection: keep-alive` in SSE headers.

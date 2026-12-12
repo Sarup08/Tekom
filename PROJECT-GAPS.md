@@ -139,10 +139,16 @@ validation at trust boundaries — not debt.
 ### server
 - `/health` returns 200 regardless of state; vocab-size mismatch warned, not
   reconciled; `llama_context::complete()` hardcodes EOS as token 0.
-- **No timeout enforcement** (`timeout_seconds` parsed, never applied).
-- **Request bodies parsed by string search — no JSON validation** (malformed
-  JSON / missing `content` / non-string values pass; only
-  `messages.empty()` is checked).
+- ~~No timeout enforcement~~ **RESOLVED 2026-12-12 (ADR 0019)**:
+  `timeout_seconds` bounds the scheduler wait → 504 on expiry. Ceiling: the
+  worker is released but the queued request is not cancelled; the direct
+  `ctx_->complete()` path has no seam.
+- ~~Request bodies parsed by string search — no JSON validation~~
+  **RESOLVED 2026-12-12 (ADR 0019)**: trust-boundary gate (tokenizer
+  `JsonParser`) — well-formed JSON object + string role/content messages,
+  else 400; `/v1/completions` requires prompt-or-messages. Extraction stays
+  lenient by design; the gate is the validator. Pinned by
+  `tests/server/test_server_validation.cpp`.
 - Demo-mode hack: repeated-character / `"77"` output overwritten with a
   canned success message — masks real generation failures.
 - JSON responses hand-built; `escape_json_string` handles only `"\ \n \r \t`.
@@ -241,6 +247,8 @@ validation at trust boundaries — not debt.
    backend/metal gap entry).
 4. ~~Verify + update the four stale doc claims in D~~ **DONE 2026-12-12**
    (all four verified against evidence + corrected in place; see D).
-5. Server input-validation / timeout hardening (C/server) — largest genuine
-   gap cluster if the server is ever exposed beyond localhost.
+5. ~~Server input-validation / timeout hardening~~ **DONE 2026-12-12**
+   (`fix/server-trust-boundary`, ADR 0019 — gate + 400s + scheduler-path
+   timeout; see the C/server entries for the ceilings). Remaining server
+   gaps (demo-mode hack, hand-built JSON, no keep-alive) are unchanged.
 6. Decide the fate of `backup-pre-rebase-release-1` + the three stashes.

@@ -2,6 +2,7 @@
 #include "tekom/core/log.h"
 #include "tekom/server/reasoning_split.h"
 #include "tekom/tokenizer/chat_template.h"
+#include "tekom/tokenizer/json_parser.h"
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <netinet/in.h>
@@ -276,6 +277,46 @@ std::string llama_server::url() const {
     return "http://" + config_.host + ":" + std::to_string(config_.port);
 }
 
+// Thrown by run_inference when the configured request timeout expires; the
+// handlers map it to 504 (distinct from a 500 inference failure).
+struct server_timeout_error : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+// Trust-boundary gate for POST inference bodies: the body must be a
+// well-formed JSON object, and a "messages" field must be shaped the way the
+// lenient string-search extraction can actually parse (array of objects with
+// string role + string content). The extraction itself stays lenient by
+// design; this gate is what rejects garbage before it can produce a silent
+// default-everything parse. Text-only server: non-string "content" (e.g.
+// Anthropic's array-of-blocks form) is rejected here rather than silently
+// dropped mid-conversation.
+static void validate_request_body(const std::string& body) {
+    JsonValue root = JsonParser::parse(body);  // throws std::runtime_error on syntax errors
+    if (!root.is_object()) {
+        throw std::runtime_error("request body must be a JSON object");
+    }
+    if (!root.has_key("messages")) return;
+    const JsonValue& messages = root["messages"];
+    if (!messages.is_array()) {
+        throw std::runtime_error("\"messages\" must be an array");
+    }
+    for (size_t i = 0; i < messages.size(); i++) {
+        const JsonValue& msg = messages[i];
+        if (!msg.is_object()) {
+            throw std::runtime_error("each message must be an object");
+        }
+        if (!msg["role"].is_string()) {
+            throw std::runtime_error("message " + std::to_string(i) +
+                                     ": \"role\" must be a string");
+        }
+        if (!msg["content"].is_string()) {
+            throw std::runtime_error("message " + std::to_string(i) +
+                                     ": \"content\" must be a string (text-only server)");
+        }
+    }
+}
+
 http_response llama_server::handle_request(const http_request& req) {
     // Check auth
     if (!check_auth(req)) {
@@ -284,6 +325,23 @@ http_response llama_server::handle_request(const http_request& req) {
         resp.status_text = "Unauthorized";
         resp.set_json(error_response(401, "Invalid or missing API key"));
         return resp;
+    }
+
+    // Trust-boundary gate (POST inference routes only; GET routes carry no
+    // body). Malformed or mistyped bodies become a loud 400 here instead of
+    // a silent default-everything parse in the handlers.
+    if (req.method == "POST" &&
+        (req.path == "/v1/chat/completions" || req.path == "/v1/completions" ||
+         req.path == "/v1/messages")) {
+        try {
+            validate_request_body(req.body);
+        } catch (const std::exception& e) {
+            http_response resp;
+            resp.status_code = 400;
+            resp.status_text = "Bad Request";
+            resp.set_json(error_response(400, std::string("Invalid request body: ") + e.what()));
+            return resp;
+        }
     }
 
     // Route
@@ -838,6 +896,11 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
     std::vector<uint32_t> generated;
     try {
         generated = run_inference(prompt_tokens, chat_req.max_tokens, sampling);
+    } catch (const server_timeout_error& e) {
+        resp.status_code = 504;
+        resp.status_text = "Gateway Timeout";
+        resp.set_json(error_response(504, e.what()));
+        return resp;
     } catch (const std::exception& e) {
         resp.status_code = 500;
         resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
@@ -950,6 +1013,14 @@ http_response llama_server::handle_completions(const http_request& req) {
     if (prompt.empty() && !chat_req.messages.empty()) {
         prompt = chat_req.messages[0]["content"];
     }
+    if (prompt.empty()) {
+        // Generating from an empty prompt is meaningless — fail loudly
+        // instead of returning 200 with nonsense.
+        resp.status_code = 400;
+        resp.status_text = "Bad Request";
+        resp.set_json(error_response(400, "No prompt or messages provided"));
+        return resp;
+    }
 
     std::vector<uint32_t> prompt_tokens;
     try {
@@ -975,6 +1046,11 @@ http_response llama_server::handle_completions(const http_request& req) {
     std::vector<uint32_t> generated;
     try {
         generated = run_inference(prompt_tokens, chat_req.max_tokens, sampling);
+    } catch (const server_timeout_error& e) {
+        resp.status_code = 504;
+        resp.status_text = "Gateway Timeout";
+        resp.set_json(error_response(504, e.what()));
+        return resp;
     } catch (const std::exception& e) {
         resp.status_code = 500;
         resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
@@ -1029,6 +1105,11 @@ http_response llama_server::handle_messages(const http_request& req) {
     std::vector<uint32_t> generated;
     try {
         generated = run_inference(prompt_tokens, anthropic_req.anthropic_max_tokens, sampling);
+    } catch (const server_timeout_error& e) {
+        resp.status_code = 504;
+        resp.status_text = "Gateway Timeout";
+        resp.set_json(error_response(504, e.what()));
+        return resp;
     } catch (const std::exception& e) {
         resp.status_code = 500;
         resp.set_json(error_response(500, std::string("Inference error: ") + e.what()));
@@ -1365,6 +1446,18 @@ std::vector<uint32_t> llama_server::run_inference(const std::vector<uint32_t>& p
     };
     if (!scheduler_->submit(std::move(req))) {
         throw std::runtime_error("server shutting down");
+    }
+    // Apply the configured request timeout (--timeout / timeout_seconds) to
+    // the scheduler wait. Ceiling: this releases the WORKER; it does not
+    // cancel the queued request — the scheduler still runs it to completion
+    // and settles a promise nobody reads. The direct path above
+    // (ctx_->complete) has no seam and cannot be interrupted; the timeout
+    // guards the scheduler path only.
+    if (config_.timeout_seconds > 0 &&
+        fut.wait_for(std::chrono::seconds(config_.timeout_seconds)) !=
+            std::future_status::ready) {
+        throw server_timeout_error("request timed out after " +
+                                   std::to_string(config_.timeout_seconds) + "s");
     }
     return fut.get();
 }
