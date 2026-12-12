@@ -1019,8 +1019,12 @@ private:
     *        control) → postlude [loop_end..). Owns the block residual-
     *        checkpoints. Replaces the per-layer execute_layer loop when
     *        graph_.inkling.active. Prefill + decode are one per-token scan.
-    */
-   void run_inkling_forward(Tensor& hidden_states);
+     *        Output logits are compacted to the batch's FLAGGED rows (the
+     *        ADR-0011 contract, ADR 0017 follow-up); the dflash2 captures
+     *        still cover every position (they read hidden states, not
+     *        logits).
+     */
+    void run_inkling_forward(Tensor& hidden_states, const llama_batch& batch);
 
    /**
     * @brief One Inkling-2 layer (attention + causal conv + situ-MoE + ffn

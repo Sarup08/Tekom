@@ -244,7 +244,9 @@ the block's FFN is the `execute_ffn_moe` path with `do_residual=false`, its
 - The Inkling forward is its own stack (not the generic `execute_layer` loop):
   prelude [0, loop_start) → loop_count × core [loop_start, loop_end) →
   postlude [loop_end, n_phys) → the output stage (depth-mix on
-  `output_res_query` → RMS `output_norm` → LM head → logit soft-cap → drop the
+  `output_res_query` → RMS `output_norm` → LM head over the FLAGGED rows only
+  — ADR 0011 compaction; the dflash2 captures still take every position's
+  hidden state, they read hidden, not logits → logit soft-cap → drop the
   padded vocab). Weights are the PHYSICAL layer's (`blk.<ip>.*`); the KV/conv
   state is the CACHE SLOT's (`slot = ip` for pass 0, else
   `n_phys + (pass-1)·(end-start) + (ip-start)`).
