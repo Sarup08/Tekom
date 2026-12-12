@@ -25,6 +25,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "tekom/core/tensor.h"
@@ -1002,55 +1003,120 @@ TEST(inkling_builder_spec) {
     }
 }
 
-// Multi-seq batches fail loudly (ADR 0016): the per-visit state has no seq
-// dimension, so interleaved rows would corrupt every sequence sharing it. The
-// guard fires before any state mutation — a single-seq decode afterwards still
-// works.
-TEST(inkling_multi_seq_batch_throws) {
+// Per-seq batches (ADR 0018): rows of different sequences keep independent
+// per-(visit, seq) KV/conv state. A mixed decode batch's rows must match
+// each sequence's solo run, and an out-of-range seq_id is rejected loudly
+// before any state mutation. (Replaces the ADR 0016 multi-seq THROW test —
+// the guard it pinned is gone; mixed batches are now correct, not rejected.)
+TEST(inkling_multi_seq_batch_produces_per_seq_correct_tokens) {
     auto model = make_inkling_model();
     CpuBackend cpu;
     ModelGraph graph = build_model_graph(*model);
-    auto kv = std::make_unique<llama_kv_cache_view>(
-        static_cast<int32_t>(graph.layers.size()) * graph.loop_factor,
-        graph.layers[0].attn.n_head_kv, graph.layers[0].attn.head_dim, 64, 16, 1);
-    TransformerExecutor executor(graph, 64, kv->block_size(), &cpu,
-                                 std::shared_ptr<IMemoryAllocator>(cpu.allocator(),
-                                                                     [](IMemoryAllocator*) {}));
-    executor.load_weights(*model);
-    executor.attach_kv_cache(kv.get());
+    const int32_t kv_layers =
+        static_cast<int32_t>(graph.layers.size()) * graph.loop_factor;
 
-    llama_batch pre = llama_batch::init(4, 1);
-    for (uint32_t i = 0; i < 4; ++i) {
-        pre.add_token(i + 1, static_cast<int32_t>(i), 0, true);
-    }
-    executor.prefill(pre);
+    // Solo references: each timeline alone, fresh 1-slot executors.
+    auto solo = [&](const std::vector<uint32_t>& pre,
+                    const std::vector<std::pair<uint32_t, int32_t>>& decs) {
+        auto kv = std::make_unique<llama_kv_cache_view>(
+            kv_layers, graph.layers[0].attn.n_head_kv, graph.layers[0].attn.head_dim,
+            64, 16, 1);
+        TransformerExecutor ex(graph, 64, kv->block_size(), &cpu,
+                               std::shared_ptr<IMemoryAllocator>(cpu.allocator(),
+                                                                 [](IMemoryAllocator*) {}));
+        ex.load_weights(*model);
+        ex.attach_kv_cache(kv.get());
+        llama_batch pb = llama_batch::init(static_cast<int32_t>(pre.size()), 1);
+        for (size_t i = 0; i < pre.size(); ++i)
+            pb.add_token(pre[i], static_cast<int32_t>(i), 0, true);
+        ex.prefill(pb);
+        std::vector<std::vector<float>> outs;
+        for (const auto& [tok, pos] : decs) {
+            llama_batch db = llama_batch::init(1, 1);
+            db.add_token(tok, pos, 0, true);
+            Tensor lg = ex.decode(db);
+            const float* p = static_cast<const float*>(lg.data_ptr());
+            outs.emplace_back(p, p + lg.shape().size());
+        }
+        return outs;
+    };
+    const std::vector<float> ref_a = solo({1, 2, 3, 4}, {{5, 4}})[0];
+    const std::vector<std::vector<float>> refs_b = solo({5, 6, 7}, {{8, 3}, {9, 4}});
 
-    llama_batch mixed = llama_batch::init(2, 1);
-    mixed.add_token(5, 4, 0, true);  // seq 0 continues
-    mixed.add_token(6, 4, 1, true);  // seq 1 — a different sequence
+    // Dual executor (2 slots), interleaved timeline: B's pos-0 prefill on
+    // slot 1 must NOT touch A's state.
+    auto kv2 = std::make_unique<llama_kv_cache_view>(
+        kv_layers, graph.layers[0].attn.n_head_kv, graph.layers[0].attn.head_dim,
+        64, 16, 2);
+    TransformerExecutor ex(graph, 64, kv2->block_size(), &cpu,
+                           std::shared_ptr<IMemoryAllocator>(cpu.allocator(),
+                                                             [](IMemoryAllocator*) {}));
+    ex.load_weights(*model);
+    ex.attach_kv_cache(kv2.get());
+
+    llama_batch pre_a = llama_batch::init(4, 2);
+    for (int32_t i = 0; i < 4; ++i)
+        pre_a.add_token(static_cast<uint32_t>(i + 1), i, 0, true);
+    ex.prefill(pre_a);
+    llama_batch pre_b = llama_batch::init(3, 2);
+    for (int32_t i = 0; i < 3; ++i)
+        pre_b.add_token(static_cast<uint32_t>(i + 5), i, 1, true);
+    ex.prefill(pre_b);
+
+    // One mixed decode batch: A@4 (slot 0) + B@3 (slot 1).
+    llama_batch mixed = llama_batch::init(2, 2);
+    mixed.add_token(5, 4, 0, true);
+    mixed.add_token(8, 3, 1, true);
+    Tensor lg = ex.decode(mixed);
+    const int64_t nv = lg.shape().dims[1];
+    const float* p = static_cast<const float*>(lg.data_ptr());
+    std::vector<float> row_a(p, p + nv);
+    std::vector<float> row_b(p + nv, p + 2 * nv);
+    CHECK(row_a.size() == ref_a.size() && row_b.size() == refs_b[0].size());
+    double err_a = 0.0, err_b = 0.0;
+    for (size_t i = 0; i < std::min(row_a.size(), ref_a.size()); ++i)
+        err_a = std::max(err_a, std::abs(static_cast<double>(row_a[i]) -
+                                         static_cast<double>(ref_a[i])));
+    for (size_t i = 0; i < std::min(row_b.size(), refs_b[0].size()); ++i)
+        err_b = std::max(err_b, std::abs(static_cast<double>(row_b[i]) -
+                                         static_cast<double>(refs_b[0][i])));
+    std::cout << "  mixed A@4 vs solo: " << err_a
+              << ", B@3 vs solo: " << err_b << std::endl;
+    // M==1 GEMV vs M>1 matmul accumulate differently — tight, not exact.
+    CHECK(err_a < 1e-4);
+    CHECK(err_b < 1e-4);
+
+    // Out-of-range seq_id: rejected loudly, before any state mutation.
+    llama_batch oob = llama_batch::init(1, 2);
+    oob.add_token(9, 4, 2, true);
     bool threw = false;
-    bool right_guard = false;
     try {
-        executor.decode(mixed);
+        ex.decode(oob);
     } catch (const std::runtime_error& e) {
-        threw = true;
-        right_guard = std::string(e.what()).find("multi-sequence") != std::string::npos;
+        threw = std::string(e.what()).find("out of range") != std::string::npos;
     }
     CHECK(threw);
-    CHECK(right_guard);  // OUR guard fired, not some downstream failure
-
-    // State untouched by the failed batch: single-seq decode still works.
-    llama_batch single = llama_batch::init(1, 1);
-    single.add_token(5, 4, 0, true);
-    Tensor lg = executor.decode(single);
-    CHECK(lg.shape().size() > 0);
+    // State intact after the rejected batch: B continues correctly.
+    llama_batch dec_b2 = llama_batch::init(1, 2);
+    dec_b2.add_token(9, 4, 1, true);
+    Tensor lg2 = ex.decode(dec_b2);
+    const float* p2 = static_cast<const float*>(lg2.data_ptr());
+    std::vector<float> row_b2(p2, p2 + lg2.shape().size());
+    double err_b2 = 0.0;
+    for (size_t i = 0; i < std::min(row_b2.size(), refs_b[1].size()); ++i)
+        err_b2 = std::max(err_b2, std::abs(static_cast<double>(row_b2[i]) -
+                                           static_cast<double>(refs_b[1][i])));
+    std::cout << "  B@4 after rejected OOB batch vs solo: " << err_b2 << std::endl;
+    CHECK(err_b2 < 1e-4);
 }
 
-// Scheduler gate (ADR 0016): an inkling model admits ONE request at a time.
-// Two concurrent requests must both complete, each token-for-token identical
-// to its own solo run — the unsound batched path would interleave the shared
-// per-visit state (or trip the executor guard and error both requests).
-TEST(inkling_scheduler_serializes_concurrent_requests) {
+// Scheduler-level concurrency (ADR 0018; supersedes the ADR 0016
+// serialization gate): two inkling requests run CONCURRENTLY — the scheduler
+// admits both, the batched decode interleaves them — and each completes
+// token-for-token identical to its own solo run. (Replaces
+// inkling_scheduler_serializes_concurrent_requests, which passed by having
+// the clamp make B wait for A.)
+TEST(inkling_concurrent_requests_match_serial_generation) {
     auto model = make_inkling_model();
     auto ctx = std::make_shared<llama_context>(model, 64, 2);
 
@@ -1087,9 +1153,9 @@ TEST(inkling_scheduler_serializes_concurrent_requests) {
         return out;
     };
 
-    // Solo references (fresh scheduler each; the min_pos==0 reset makes the
-    // shared ctx clean between runs — same pattern as the continuous-batching
-    // serial references).
+    // Solo references (fresh scheduler each; the per-seq pos-0 reset + slot
+    // release make the shared ctx clean between runs — same pattern as the
+    // continuous-batching serial references).
     std::vector<uint32_t> solo_a, solo_b;
     {
         auto fut = std::make_shared<std::promise<std::vector<uint32_t>>>();
@@ -1111,8 +1177,8 @@ TEST(inkling_scheduler_serializes_concurrent_requests) {
     }
     std::cout << "  solo_a: " << solo_a.size() << " tok, solo_b: " << solo_b.size() << " tok" << std::endl;
 
-    // Concurrent phase: one scheduler, both submitted up front. The gate
-    // admits A; B waits in the queue until A finishes.
+    // Concurrent phase: one scheduler, both submitted up front. Both are
+    // admitted at once (2 slots) — the batched decode interleaves them.
     auto fut_a = std::make_shared<std::promise<std::vector<uint32_t>>>();
     auto fut_b = std::make_shared<std::promise<std::vector<uint32_t>>>();
     auto fa = fut_a->get_future();

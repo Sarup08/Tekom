@@ -607,6 +607,15 @@ void TransformerExecutor::clear_recurrent_state(int32_t slot) {
     clear_column(kda_conv_tails_);
     clear_column(qwen35_states_);
     clear_column(qwen35_conv_tails_);
+    // Inkling's [visit][seq] columns (seq == the KV slot; ADR 0018).
+    for (auto& per_seq : inkling_conv_)
+        if (s < per_seq.size()) per_seq[s].clear();
+    for (auto& per_seq : inkling_k_)
+        if (s < per_seq.size()) per_seq[s].clear();
+    for (auto& per_seq : inkling_v_)
+        if (s < per_seq.size()) per_seq[s].clear();
+    for (auto& per_seq : inkling_nkv_)
+        if (s < per_seq.size()) per_seq[s] = 0;
     mtp_h_pending_.erase(slot);
     qwen4_token_hist_.erase(slot);
 }

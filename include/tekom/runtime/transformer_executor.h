@@ -265,14 +265,6 @@ public:
     bool mtp_available() const { return graph_.qwen4.mtp; }
 
     /**
-     * @brief Whether this executor's model is an Inkling-2 (owns per-visit
-     * recurrent KV/conv state with NO sequence dimension — the scheduler
-     * serializes admission for it, ADR 0016, and run_inkling_forward rejects
-     * mixed-seq batches as a backstop for direct callers).
-     */
-    bool inkling_active() const { return graph_.inkling.active; }
-
-    /**
      * @brief The MTP block's layer index (== trunk layer count; weights live
      * under blk.<n_layer>.*, KV slot and kpool slot continue the trunk's).
      */
@@ -410,12 +402,16 @@ public:
      * committed K/V and re-pushes the conv, ending in the state plain decode
      * would have produced. The conv tails are fixed-size, so the snapshot
      * never copies the (context-length-growing) KV.
+     * Slot-scoped since ADR 0018: the state vectors are [visit][seq], so the
+     * snapshot captures only the round's seq column.
      */
     struct InklingRollbackState {
+        int32_t seq = -1;  // the KV slot whose columns were captured (>= 0)
         std::vector<std::vector<float>> conv;  // per visit (n_sconv·ntail floats)
         std::vector<int64_t> nkv;              // per visit, pre-verify row count
     };
-    InklingRollbackState snapshot_inkling_rollback() const;
+    /// @param seq the KV slot (>= 0) the verify/replay rounds run at
+    InklingRollbackState snapshot_inkling_rollback(int32_t seq) const;
     void rollback_inkling_to(const InklingRollbackState& s);
 
     /**
@@ -798,22 +794,23 @@ private:
     // single-stream shared-state ceiling applies (same precedent).
     std::vector<std::unique_ptr<KpoolCache>> qwen4_kpool_;
 
-    // Inkling-2 (inkling2_loop) persistent per-SLOT state. n_slots = 48 = 24
-    // physical + (n_passes-1)*(core_end-core_start) re-runs; a slot's weights
-    // come from its PHYSICAL layer (layer_phys), but each slot keeps its own KV
-    // + conv state. All reset when a batch's minimum position is 0 (new
-    // sequence). Single-stream shared-state ceiling (the SSM/shortconv/kda
-    // precedent).
-    //   inkling_conv_[slot] = n_sconv_channels·(n_conv-1) FP32 — the shared
+    // Inkling-2 (inkling2_loop) persistent state, indexed [visit][seq]
+    // (ADR 0018). n_visit = 48 = 24 physical + (n_passes-1)*(core_end-
+    // core_start) re-runs; a visit's weights come from its PHYSICAL layer
+    // (layer_phys), but each (visit, seq) keeps its own KV + conv state —
+    // concurrent sequences never share a buffer. A sequence whose first row
+    // is at position 0 resets ONLY its own columns (run_inkling_forward).
+    //   inkling_conv_[v][s] = n_sconv_channels·(n_conv-1) FP32 — the shared
     //       causal-conv state (K@0, V@n_embd_k_gqa, attn-post@2·n_embd_k_gqa,
     //       ffn-post@2·n_embd_k_gqa+n_embd); conv_state[ch·(n_conv-1)+lag],
     //       lag oldest→recent.
-    //   inkling_k_/v_[slot] = growing KV, each row n_kv·head_dim floats
-    //       (row t = token t); inkling_nkv_[slot] = the row count so far.
-    std::vector<std::vector<float>> inkling_conv_;
-    std::vector<std::vector<float>> inkling_k_;
-    std::vector<std::vector<float>> inkling_v_;
-    std::vector<int64_t> inkling_nkv_;
+    //   inkling_k_/v_[v][s] = growing KV, each row n_kv·head_dim floats
+    //       (row i = the sequence's i-th token); inkling_nkv_[v][s] = the
+    //       row count before the current batch.
+    std::vector<std::vector<std::vector<float>>> inkling_conv_;
+    std::vector<std::vector<std::vector<float>>> inkling_k_;
+    std::vector<std::vector<std::vector<float>>> inkling_v_;
+    std::vector<std::vector<int64_t>> inkling_nkv_;
 
     // ── Layer Execution ────────────────────────────────────────────────
 
@@ -1066,14 +1063,14 @@ private:
 
    /**
     * @brief One Inkling-2 layer (attention + causal conv + situ-MoE + ffn
-    *        conv + residual), keyed by cache slot (KV/conv state) and physical
-    *        layer (weights). `ip` is the block-visit index (ip % attn_res-
-    *        block_size == 0 pushes a residual checkpoint); `blocks` accumulates
-    *        checkpoints; `message` ([4, n_tokens, n_embd]) + the physical
-    *        layer's loop weights carry the cross-pass control (nullptr on
-    *        pass 0 / non-core layers).
+    *        conv + residual), keyed by layer visit (KV/conv state is
+    *        [visit][seq] — ADR 0018) and physical layer (weights). `ip` is
+    *        the block-visit index (ip % attn_res-block_size == 0 pushes a
+    *        residual checkpoint); `blocks` accumulates checkpoints; `message`
+    *        ([4, n_tokens, n_embd]) + the physical layer's loop weights carry
+    *        the cross-pass control (nullptr on pass 0 / non-core layers).
     */
-   Tensor execute_inkling_layer(int32_t slot, int32_t physical, int32_t ip,
+   Tensor execute_inkling_layer(int32_t visit, int32_t physical, int32_t ip,
                                 const Tensor& cur_in, std::vector<Tensor>& blocks,
                                 const Tensor* message);
 

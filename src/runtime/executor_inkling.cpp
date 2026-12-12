@@ -155,7 +155,7 @@ void TransformerExecutor::inkling_control(
 // KV buffer. All weights are the PHYSICAL layer's; the KV/conv state is the
 // cache SLOT's.
 Tensor TransformerExecutor::execute_inkling_layer(
-    int32_t slot, int32_t physical, int32_t ip,
+    int32_t visit, int32_t physical, int32_t ip,
     const Tensor& cur_in, std::vector<Tensor>& blocks,
     const Tensor* message)
 {
@@ -176,11 +176,36 @@ Tensor TransformerExecutor::execute_inkling_layer(
     const float inv_sqrt_head = 1.0f / std::sqrt(static_cast<float>(head));
     std::string prefix = layer_weight_prefix(physical);
 
-    // Per-slot persistent state (sized + zeroed in run_inkling_forward).
-    std::vector<float>& conv_state = inkling_conv_[static_cast<size_t>(slot)];
-    std::vector<float>& kv_k = inkling_k_[static_cast<size_t>(slot)];
-    std::vector<float>& kv_v = inkling_v_[static_cast<size_t>(slot)];
-    const int64_t nkv = inkling_nkv_[static_cast<size_t>(slot)];  // rows before this batch
+    // Per-(visit, seq) persistent state (sized + zeroed in run_inkling_forward;
+    // ADR 0018): row t reads/appends ITS sequence's column. Rows of one
+    // sequence stay sequential within it (batch order = position order), so
+    // interleaved sequences never share a conv state or KV buffer.
+    const SlotGroups sg = batch_rows_by_slot(n_tokens);
+    std::vector<std::vector<float>>& conv_by_seq =
+        inkling_conv_[static_cast<size_t>(visit)];
+    std::vector<std::vector<float>>& kv_k_by_seq =
+        inkling_k_[static_cast<size_t>(visit)];
+    std::vector<std::vector<float>>& kv_v_by_seq =
+        inkling_v_[static_cast<size_t>(visit)];
+    std::vector<int64_t>& nkv_by_seq = inkling_nkv_[static_cast<size_t>(visit)];
+    // Per-row sequence + absolute KV position: P = nkv (rows before this
+    // batch) + the row's within-sequence index.
+    std::vector<int32_t> row_seq(static_cast<size_t>(n_tokens), 0);
+    std::vector<int64_t> row_P(static_cast<size_t>(n_tokens), 0);
+    for (int32_t s : sg.slots) {
+        const std::vector<int64_t>& rows = sg.rows[static_cast<size_t>(s)];
+        const size_t us = static_cast<size_t>(s);
+        if (us >= conv_by_seq.size() || conv_by_seq[us].empty() ||
+            us >= kv_k_by_seq.size() || us >= nkv_by_seq.size())
+            throw std::runtime_error("inkling: visit " + std::to_string(visit) +
+                " has no state column for seq " + std::to_string(s) +
+                " (run_inkling_forward sizes the per-seq state)");
+        for (size_t j = 0; j < rows.size(); ++j) {
+            row_seq[static_cast<size_t>(rows[j])] = s;
+            row_P[static_cast<size_t>(rows[j])] =
+                nkv_by_seq[us] + static_cast<int64_t>(j);
+        }
+    }
 
     // Small per-channel weights (FP32 views; float-typed in the GGUF).
     const float* attn_res_q = weight_bias_data(prefix + "attn_res_query");
@@ -218,8 +243,9 @@ Tensor TransformerExecutor::execute_inkling_layer(
     // 1/sqrt((dyn?2:1)*n_conv+1). ggml_ssm_conv convention: base weight[j] taps
     // j positions back from the current (weight[0] oldest, weight[n_conv-1]
     // current); dynamic[lag] taps lag back (dynamic[0] current).
-    auto convolve = [&](const float* cur, const float* cw, const float* dyn,
-                        int64_t n_ch, int64_t off_ch, float* out) {
+    auto convolve = [&](float* cstate, const float* cur, const float* cw,
+                        const float* dyn, int64_t n_ch, int64_t off_ch,
+                        float* out) {
         const float scale = 1.0f /
             std::sqrt(static_cast<float>((dyn ? 2 : 1) * n_conv + 1));
         for (int64_t c = 0; c < n_ch; ++c) {
@@ -227,19 +253,19 @@ Tensor TransformerExecutor::execute_inkling_layer(
             float acc = cw[static_cast<size_t>(n_conv - 1) + c * n_conv] * cur[c];
             for (int64_t j = 0; j < ntail; ++j)
                 acc += cw[static_cast<size_t>(j) + c * n_conv] *
-                       conv_state[static_cast<size_t>((off_ch + c) * ntail + j)];
+                       cstate[static_cast<size_t>((off_ch + c) * ntail + j)];
             if (dyn) {
                 const int64_t h = c / head;
                 acc += dyn[static_cast<size_t>(h) * n_conv] * cur[c];  // lag 0 (current)
                 for (int64_t lag = 1; lag < n_conv; ++lag)
                     acc += dyn[static_cast<size_t>(lag + h * n_conv)] *
-                           conv_state[static_cast<size_t>((off_ch + c) * ntail + (ntail - lag))];
+                           cstate[static_cast<size_t>((off_ch + c) * ntail + (ntail - lag))];
             }
             out[c] = (cur[c] + acc) * scale;
         }
         // push the current token into the state (shift oldest -> most-recent)
         for (int64_t c = 0; c < n_ch; ++c) {
-            float* st = conv_state.data() + static_cast<size_t>((off_ch + c) * ntail);
+            float* st = cstate + static_cast<size_t>((off_ch + c) * ntail);
             for (int64_t k = 0; k + 1 < ntail; ++k) st[k] = st[k + 1];
             st[ntail - 1] = cur[c];
         }
@@ -345,7 +371,7 @@ Tensor TransformerExecutor::execute_inkling_layer(
                      R + (t * n_head + h) * n_rel, n_rel, ink.relative_clip);
         }
         if (!is_swa) {
-            const int64_t P = nkv + t;
+            const int64_t P = row_P[static_cast<size_t>(t)];
             const float tau = 1.0f + ink.log_scale_alpha *
                 std::log(std::max(1.0f, static_cast<float>(P + 1) / static_cast<float>(ink.log_scale_floor)));
             for (int64_t h = 0; h < n_head; ++h) {
@@ -383,15 +409,20 @@ Tensor TransformerExecutor::execute_inkling_layer(
     std::vector<float> logits;
     std::vector<float> numv(static_cast<size_t>(head));
     for (int64_t t = 0; t < n_tokens; ++t) {
-        const int64_t P = nkv + t;
-        // conv K (offset 0), clip over head per kv, append to the KV buffer
-        convolve(kr + t * n_embd_k_gqa, k_conv_w, !is_swa ? dynk_p + t * n_conv * n_kv : nullptr,
+        const int64_t P = row_P[static_cast<size_t>(t)];
+        const size_t sq = static_cast<size_t>(row_seq[static_cast<size_t>(t)]);
+        std::vector<float>& kv_k = kv_k_by_seq[sq];
+        std::vector<float>& kv_v = kv_v_by_seq[sq];
+        // conv K (offset 0), clip over head per kv, append to THIS seq's KV
+        convolve(conv_by_seq[sq].data(), kr + t * n_embd_k_gqa, k_conv_w,
+                 !is_swa ? dynk_p + t * n_conv * n_kv : nullptr,
                  n_embd_k_gqa, 0, kbuf.data());
         for (int64_t kv = 0; kv < n_kv; ++kv)
             clip_vec(kbuf.data() + kv * head, nullptr, kbuf.data() + kv * head, head, ink.qk_clip);
         kv_k.insert(kv_k.end(), kbuf.begin(), kbuf.end());
         // conv V (offset n_embd_k_gqa), rms over head per kv, append
-        convolve(vr + t * n_embd_k_gqa, v_conv_w, !is_swa ? dynv_p + t * n_conv * n_kv : nullptr,
+        convolve(conv_by_seq[sq].data(), vr + t * n_embd_k_gqa, v_conv_w,
+                 !is_swa ? dynv_p + t * n_conv * n_kv : nullptr,
                  n_embd_k_gqa, n_embd_k_gqa, vbuf.data());
         for (int64_t kv = 0; kv < n_kv; ++kv)
             rms_vec(vbuf.data() + kv * head, vbuf.data() + kv * head, head, eps);
@@ -455,7 +486,8 @@ Tensor TransformerExecutor::execute_inkling_layer(
     float* ca = static_cast<float*>(cur_after.data_ptr());
     std::vector<float> aobuf(static_cast<size_t>(n_embd));
     for (int64_t t = 0; t < n_tokens; ++t) {
-        convolve(ao_in + t * n_embd, ao_conv_w, nullptr, n_embd,
+        convolve(conv_by_seq[static_cast<size_t>(row_seq[static_cast<size_t>(t)])].data(),
+                 ao_in + t * n_embd, ao_conv_w, nullptr, n_embd,
                  2 * n_embd_k_gqa, aobuf.data());
         float* dst = ca + t * n_embd;
         if (new_block) {
@@ -477,7 +509,8 @@ Tensor TransformerExecutor::execute_inkling_layer(
     float* co = static_cast<float*>(cur_out.data_ptr());
     std::vector<float> fobuf(static_cast<size_t>(n_embd));
     for (int64_t t = 0; t < n_tokens; ++t) {
-        convolve(moe_p + t * n_embd, fo_conv_w, nullptr, n_embd,
+        convolve(conv_by_seq[static_cast<size_t>(row_seq[static_cast<size_t>(t)])].data(),
+                 moe_p + t * n_embd, fo_conv_w, nullptr, n_embd,
                  2 * n_embd_k_gqa + n_embd, fobuf.data());
         float* dst = co + t * n_embd;
         for (int64_t i = 0; i < n_embd; ++i) dst[i] = ffn_in[t * n_embd + i] + fobuf[i];
@@ -497,29 +530,36 @@ void TransformerExecutor::set_dflash2_capture(const std::vector<int32_t>& layer_
 }
 
 TransformerExecutor::InklingRollbackState
-TransformerExecutor::snapshot_inkling_rollback() const {
+TransformerExecutor::snapshot_inkling_rollback(int32_t seq) const {
     InklingRollbackState s;
+    s.seq = seq;
     // Conv tails + row counts only — the KV rows themselves are truncated
     // (never copied): the driver replays the committed rows to rebuild them.
-    s.conv = inkling_conv_;
+    // Slot-scoped (ADR 0018): only this seq's column per visit.
+    const size_t us = static_cast<size_t>(seq);
+    s.conv.assign(inkling_conv_.size(), {});
+    for (size_t v = 0; v < inkling_conv_.size(); ++v) {
+        if (us < inkling_conv_[v].size()) s.conv[v] = inkling_conv_[v][us];
+    }
     // Derive the row counts from the KV vectors, NOT from inkling_nkv_: that
-    // member is only (re)set at the START of a forward — zeroed by the
-    // min_pos==0 reset and never refreshed afterwards — so a snapshot taken
-    // after a pure-prefill history would read 0 and truncate the entire
-    // prefill away (the real-model run-4 divergence).
+    // member is only (re)set at the START of a forward — zeroed by the pos-0
+    // reset and never refreshed afterwards — so a snapshot taken after a
+    // pure-prefill history would read 0 and truncate the entire prefill away
+    // (the real-model run-4 divergence).
     const int64_t row_dim = layer_spec(0).attn.n_head_kv *
                             static_cast<int64_t>(layer_spec(0).attn.head_dim);
     s.nkv.assign(inkling_k_.size(), 0);
-    for (size_t i = 0; i < inkling_k_.size(); ++i) {
-        s.nkv[i] = row_dim > 0
-                       ? static_cast<int64_t>(inkling_k_[i].size()) / row_dim
-                       : 0;
+    for (size_t v = 0; v < inkling_k_.size(); ++v) {
+        if (us < inkling_k_[v].size() && row_dim > 0)
+            s.nkv[v] = static_cast<int64_t>(inkling_k_[v][us].size()) / row_dim;
     }
     return s;
 }
 
 void TransformerExecutor::rollback_inkling_to(const InklingRollbackState& s) {
-    if (s.conv.size() != inkling_conv_.size() || s.nkv.size() != inkling_nkv_.size()) {
+    const size_t us = static_cast<size_t>(s.seq);
+    if (s.conv.size() != inkling_conv_.size() || s.nkv.size() != inkling_nkv_.size() ||
+        s.seq < 0 || (!inkling_conv_.empty() && us >= inkling_conv_[0].size())) {
         throw std::runtime_error(
             "rollback_inkling_to: state generation mismatch (no inkling forward "
             "ran between snapshot and rollback?)");
@@ -527,15 +567,15 @@ void TransformerExecutor::rollback_inkling_to(const InklingRollbackState& s) {
     // KV row width: n_head_kv × head_dim (uniform across visits — layer_spec(0)).
     const int64_t row_dim = layer_spec(0).attn.n_head_kv *
                             static_cast<int64_t>(layer_spec(0).attn.head_dim);
-    for (size_t i = 0; i < inkling_k_.size(); ++i) {
-        inkling_conv_[i] = s.conv[i];
-        const int64_t rows = s.nkv[i];
-        inkling_k_[i].resize(static_cast<size_t>(rows) * static_cast<size_t>(row_dim));
-        inkling_v_[i].resize(static_cast<size_t>(rows) * static_cast<size_t>(row_dim));
+    for (size_t v = 0; v < inkling_k_.size(); ++v) {
+        inkling_conv_[v][us] = s.conv[v];
+        const int64_t rows = s.nkv[v];
+        inkling_k_[v][us].resize(static_cast<size_t>(rows) * static_cast<size_t>(row_dim));
+        inkling_v_[v][us].resize(static_cast<size_t>(rows) * static_cast<size_t>(row_dim));
         // The row count follows the KV vector: run_inkling_forward re-derives
         // inkling_nkv_ from k.size() at the start of every continued forward,
         // but keep it consistent for anything reading it before the next one.
-        inkling_nkv_[i] = rows;
+        inkling_nkv_[v][us] = rows;
     }
 }
 
@@ -544,66 +584,73 @@ void TransformerExecutor::rollback_inkling_to(const InklingRollbackState& s) {
 // cross-pass bank/message control -> postlude [loop_end, n_phys) -> the output
 // stage (depth-mix on output_res_query + output_norm + LM head + logit soft-cap
 // + drop the padded vocabulary). Weights are keyed by the physical layer
-// (layer_weight_prefix); the KV/conv state is keyed by the cache slot. A batch
-// starting at position 0 is a new sequence: reset every slot's conv + KV state.
+// (layer_weight_prefix); the KV/conv state is keyed by layer visit AND
+// sequence (KV slot) — ADR 0018. A sequence whose first row is at position 0
+// is new: reset ITS conv + KV state across all visits.
 void TransformerExecutor::run_inkling_forward(Tensor& hidden_states, const llama_batch& batch) {
-    // Single-stream only (ADR 0016): the per-visit state vectors below have no
-    // sequence dimension. A batch mixing seq_ids would interleave rows into one
-    // shared KV/conv buffer, and a min_pos==0 row would reset every other
-    // sequence's state. Fail loudly instead — the scheduler serializes inkling
-    // admission; this guard is the backstop for direct batch callers.
-    for (size_t i = 1; i < current_seq_ids_.size(); ++i) {
-        if (current_seq_ids_[i] != current_seq_ids_[0]) {
-            throw std::runtime_error("inkling: multi-sequence batches are not supported "
-                                     "(per-visit state has no sequence dimension)");
-        }
-    }
     const InklingSpec& ink = graph_.inkling;
     const int32_t n_phys = static_cast<int32_t>(graph_.layers.size());
     const int32_t start = ink.loop_start;
     const int32_t end = ink.loop_end;
     const int32_t n_passes = ink.n_passes;
-    const int64_t n_slot = n_phys + static_cast<int64_t>(n_passes - 1) * (end - start);
+    const int64_t n_visit = n_phys + static_cast<int64_t>(n_passes - 1) * (end - start);
     const int64_t n_embd = graph_.embed.n_embd;
     const int64_t n_embd_k_gqa =
         layer_spec(0).attn.n_head_kv * static_cast<int64_t>(layer_spec(0).attn.head_dim);
     const int64_t n_sconv = 2 * n_embd_k_gqa + 2 * n_embd;
     const int64_t ntail = ink.attn_conv_k - 1;
-
-    // Size + reset the per-slot conv + KV state.
-    if (static_cast<int32_t>(inkling_conv_.size()) < n_slot) {
-        inkling_conv_.resize(static_cast<size_t>(n_slot));
-        inkling_k_.resize(static_cast<size_t>(n_slot));
-        inkling_v_.resize(static_cast<size_t>(n_slot));
-        inkling_nkv_.assign(static_cast<size_t>(n_slot), 0);
-    }
-    const std::vector<int32_t>& positions = current_positions_;
-    int32_t min_pos = positions.empty() ? 0 : positions[0];
-    for (int32_t p : positions) min_pos = std::min(min_pos, p);
-    if (min_pos == 0) {
-        for (int32_t s = 0; s < n_slot; ++s) {
-            auto& cv = inkling_conv_[static_cast<size_t>(s)];
-            const size_t sz = static_cast<size_t>(n_sconv) * static_cast<size_t>(ntail);
-            if (cv.size() != sz) cv.assign(sz, 0.0f);
-            else std::fill(cv.begin(), cv.end(), 0.0f);
-            inkling_k_[static_cast<size_t>(s)].clear();
-            inkling_v_[static_cast<size_t>(s)].clear();
-            inkling_nkv_[static_cast<size_t>(s)] = 0;
-        }
-    } else {
-        // Decode/continued sequence: the per-slot KV/conv state persists
-        // across calls, so the attention offset (rows already in state) is
-        // the current buffer length. Without this, every decode step would
-        // treat the batch as starting at position 0 (attending only to the
-        // newest token) — the cause of garbled generation.
-        for (int32_t s = 0; s < n_slot; ++s) {
-            const auto& k = inkling_k_[static_cast<size_t>(s)];
-            inkling_nkv_[static_cast<size_t>(s)] =
-                static_cast<int64_t>(k.size()) / n_embd_k_gqa;
-        }
-    }
-
     const int64_t n_tokens = hidden_states.shape().dims[0];
+
+    // Per-seq state (ADR 0018): group the batch rows by seq_id (the helper's
+    // OOB throw fires before any mutation); size one column per KV slot.
+    const SlotGroups sg = batch_rows_by_slot(n_tokens);
+    if (static_cast<int32_t>(inkling_conv_.size()) < n_visit) {
+        inkling_conv_.resize(static_cast<size_t>(n_visit));
+        inkling_k_.resize(static_cast<size_t>(n_visit));
+        inkling_v_.resize(static_cast<size_t>(n_visit));
+        inkling_nkv_.resize(static_cast<size_t>(n_visit));
+    }
+    for (int32_t v = 0; v < n_visit; ++v) {
+        const size_t nv = static_cast<size_t>(v);
+        if (inkling_conv_[nv].size() < static_cast<size_t>(sg.n_slots))
+            inkling_conv_[nv].resize(static_cast<size_t>(sg.n_slots));
+        if (inkling_k_[nv].size() < static_cast<size_t>(sg.n_slots))
+            inkling_k_[nv].resize(static_cast<size_t>(sg.n_slots));
+        if (inkling_v_[nv].size() < static_cast<size_t>(sg.n_slots))
+            inkling_v_[nv].resize(static_cast<size_t>(sg.n_slots));
+        if (inkling_nkv_[nv].size() < static_cast<size_t>(sg.n_slots))
+            inkling_nkv_[nv].resize(static_cast<size_t>(sg.n_slots), 0);
+    }
+    // Per-seq reset: a sequence whose group contains position 0 starts fresh —
+    // only ITS conv + KV are cleared, across ALL visits (chunked prefill:
+    // only a sequence's first chunk has pos 0). Continuing sequences keep
+    // their state; nkv = the rows already buffered (without it, every decode
+    // step would treat the batch as starting at position 0 — the cause of
+    // the historical garbled generation).
+    for (int32_t s : sg.slots) {
+        const size_t us = static_cast<size_t>(s);
+        bool reset = current_positions_.empty();
+        for (int64_t t : sg.rows[us]) {
+            if (static_cast<size_t>(t) < current_positions_.size() &&
+                current_positions_[static_cast<size_t>(t)] == 0) {
+                reset = true;
+                break;
+            }
+        }
+        for (int32_t v = 0; v < n_visit; ++v) {
+            const size_t nv = static_cast<size_t>(v);
+            if (reset) {
+                inkling_conv_[nv][us].assign(
+                    static_cast<size_t>(n_sconv) * static_cast<size_t>(ntail), 0.0f);
+                inkling_k_[nv][us].clear();
+                inkling_v_[nv][us].clear();
+                inkling_nkv_[nv][us] = 0;
+            } else {
+                inkling_nkv_[nv][us] =
+                    static_cast<int64_t>(inkling_k_[nv][us].size()) / n_embd_k_gqa;
+            }
+        }
+    }
     Tensor cur = hidden_states;
     std::vector<Tensor> blocks;
 
@@ -611,7 +658,7 @@ void TransformerExecutor::run_inkling_forward(Tensor& hidden_states, const llama
     // layer visits (pre-norm) + the output-normed post-loop final. Upstream
     // indexes captures by layer VISIT, not cache slot (inkling2-loop.cpp:85);
     // `visit` below mirrors that walk exactly. Valid ids: [0, n_logical].
-    // Total layer visits = upstream's n_layer for the loop model: n_slot =
+    // Total layer visits = upstream's n_layer for the loop model: n_visit =
     // n_phys + (n_passes-1)*(core_end-core_start) (inkling2-loop.cpp:24), and
     // GGML_ASSERT(visit == n_layer) holds there (inkling2-loop.cpp:121). The
     // first core pass is already inside n_phys — only passes 2..n add visits.
@@ -675,16 +722,17 @@ void TransformerExecutor::run_inkling_forward(Tensor& hidden_states, const llama
             blocks = prelude_blocks;
         }
         for (int32_t ip = start; ip < end; ++ip) {
-            const int32_t slot = (pass == 0) ? ip
-                                             : n_phys + (pass - 1) * (end - start) + (ip - start);
+            const int32_t visit_id = (pass == 0)
+                                         ? ip
+                                         : n_phys + (pass - 1) * (end - start) + (ip - start);
             capture_visit(visit++, cur);
             if (pass == 0) {
-                cur = execute_inkling_layer(slot, ip, ip, cur, blocks, nullptr);
+                cur = execute_inkling_layer(visit_id, ip, ip, cur, blocks, nullptr);
             } else {
                 const float* msg_q = weight_bias_data(layer_weight_prefix(ip) + "loop_msg_query");
                 message_t = inkling_mix(bank, bank_out, msg_q, 4, n_tokens, n_embd);
                 message = &message_t;
-                cur = execute_inkling_layer(slot, ip, ip, cur, blocks, message);
+                cur = execute_inkling_layer(visit_id, ip, ip, cur, blocks, message);
             }
         }
     }

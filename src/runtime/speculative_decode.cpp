@@ -519,7 +519,7 @@ DFlash2SpecDecoder::RoundResult DFlash2SpecDecoder::run_round(
     // features into the draft KV (rejected rows included — upstream's
     // process()); snapshot the inkling conv tails + row counts first — the
     // pass appends a KV row and pushes the conv for EVERY one of its rows.
-    const TransformerExecutor::InklingRollbackState snap = exec.snapshot_inkling_rollback();
+    const TransformerExecutor::InklingRollbackState snap = exec.snapshot_inkling_rollback(slot);
     llama_batch vb = llama_batch::init(Kd + 1, 1);
     vb.add_token(t0, pos, slot, true);
     for (int32_t i = 0; i < Kd; ++i) {
