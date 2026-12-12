@@ -2,8 +2,10 @@
 #define TEKOM_TEST_COMMON_H
 
 // Single shared test harness: zero dependencies (only <string>, <vector>,
-// <iostream>, <sstream>, <type_traits>). Registration-based tests via TEST(name);
-// TEST_MAIN() runs everything and reports N/N passed + exits non-zero on failure.
+// <iostream>, <sstream>, <type_traits>, <cstdio>, plus Apple-only
+// <sys/sysctl.h>/<unistd.h> for the smoke memory gate). Registration-based
+// tests via TEST(name); TEST_MAIN() runs everything and reports N/N passed
+// + exits non-zero on failure.
 // See standards/test_format.md for the required file/coverage format.
 
 #include <string>
@@ -11,6 +13,11 @@
 #include <iostream>
 #include <sstream>
 #include <type_traits>
+#include <cstdio>
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#include <unistd.h>
+#endif
 
 namespace tekom { namespace test {
 
@@ -46,6 +53,46 @@ std::string fmt(const T&, std::enable_if_t<!is_streamable<T>::value, int> = 0) {
 }  // namespace detail
 
 }}  // namespace tekom::test
+
+namespace tekom {
+
+// AGENTS.md step 9: never load a multi-GB model when the machine is close to
+// OOM. Mirrors scripts/memory_watcher.sh's kill condition (available < 10% of
+// physical RAM); shared by the 7 GB-scale model smokes. The small-model smokes
+// (bert, deepseek-mla) size their own thresholds locally on purpose.
+// ponytail: ceiling — a single snapshot, not a live watcher; the model load
+// is the risk window and it starts right after this check. Upgrade: spawn
+// scripts/memory_watcher.sh from the test if load-time OOM/swap kills appear.
+inline bool enough_memory_to_load_model() {
+#ifdef __APPLE__
+    long long physical = 0;
+    size_t len = sizeof(physical);
+    if (sysctlbyname("hw.memsize", &physical, &len, nullptr, 0) != 0) {
+        return true; // can't measure — don't block the test on it
+    }
+    double free_p = 0, inactive_p = 0, purge_p = 0;
+    FILE* fp = popen("vm_stat", "r");
+    if (!fp) return true;
+    char line[256];
+    while (fgets(line, sizeof(line), fp)) {
+        double v;
+        if (sscanf(line, "Pages free: %lf", &v) == 1) {
+            free_p = v;
+        } else if (sscanf(line, "Pages inactive: %lf", &v) == 1) {
+            inactive_p = v;
+        } else if (sscanf(line, "Purgeable pages: %lf", &v) == 1) {
+            purge_p = v;
+        }
+    }
+    pclose(fp);
+    double available = (free_p + inactive_p + purge_p) * static_cast<double>(getpagesize());
+    return available > 0.10 * static_cast<double>(physical);
+#else
+    return true;
+#endif
+}
+
+}  // namespace tekom
 
 // Register a named test. Each TEST becomes a real function so REQUIRE can return
 // from it; the anonymous registrar object self-registers at static-init time.

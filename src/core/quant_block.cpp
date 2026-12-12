@@ -286,7 +286,8 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             return static_cast<float>(val) * scale - high;
         }
         case QuantType::Q6_0: {  // {bf16 d; u8 qs[16]} 18B/32, 4-bit
-            // ponytail: 16B/32 = 4-bit, self-consistent only (not the real 6-bit Q6_0)
+            // 16B/32 = 4-bit, self-consistent only (not the real 6-bit Q6_0 —
+            // enum 105 is tekom-proprietary, isolated from real GGUF types)
             float scale = bf16_to_float(*reinterpret_cast<const uint16_t*>(blk));
             int val = (blk[2 + (i >> 1)] >> ((i & 1) << 2)) & 0x0F;
             return static_cast<float>(val) * scale;

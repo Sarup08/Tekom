@@ -652,7 +652,8 @@ void TransformerExecutor::run_flash_with_cache(
     // same one dispatch as before.
     // ponytail: B x KV staging memcpys per layer for B concurrent slots.
     // Upgrade path: one varlen flash-attention kernel (per-query slot/length
-    // descriptors) — not needed until B is large enough to matter.
+    // descriptors) — not needed until concurrent slots exceed ~4 or the
+    // staging memcpy shows up in a profile.
     const bool causal = layer_spec(layer_idx).attn.causal;
     // Sliding window + attention sinks (gpt-oss): per-layer window size and the
     // per-head sink logits (attn_sinks, shape n_head). FP32-build flash path only

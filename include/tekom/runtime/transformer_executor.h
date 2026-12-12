@@ -375,7 +375,8 @@ public:
      * and the KV block table via llama_kv_cache_view::rollback_from.
      * ponytail: the snapshot copies the full state (~60 MB/round for
      * qwen4-35B's SSM scan states) even on full acceptance; the verify pass
-     * dominates anyway — per-layer lazy snapshots if that ever matters.
+     * dominates anyway — per-layer lazy snapshots if MTP-round profiling
+     * ever shows the snapshot copy hot.
      */
     struct SpecStateSnapshot {
         std::vector<std::vector<float>> ssm_states;

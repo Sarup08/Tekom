@@ -74,7 +74,7 @@ static const GoldenRef* find_golden(const char* name) {
 }
 
 // Bounded deterministic byte pattern for types without a golden ref.
-// ponytail: bytes stay in 0..62 so every float/f16/bf16/fp8 scale field decodes to
+// bytes stay in 0..62 so every float/f16/bf16/fp8 scale field decodes to
 // a FINITE value (the exponent bits never reach the inf/nan range) — required because
 // the E2E asserts finiteness of every output. (i*7+1)%63 is non-zero and index-
 // dependent; 7|63 so it is a short 9-value cycle, which is fine for a finiteness check.

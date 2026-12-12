@@ -139,7 +139,7 @@ void TransformerExecutor::execute_ffn(
         // fresh bytes (see MetalBackend::wrap_buffer). Out-of-scope dispatches
         // wait per row, so every wrap is created with the queue idle.
         // ponytail: one round trip per row; replace with a batched multi-row
-        // kernel if prefill throughput matters.
+        // kernel if dispatch count dominates prefill in a profile.
         for (int64_t t = 0; t < n_tokens; ++t) {
             backend_->dispatch_swiglu(gate_ptr + t * n_ff, up_ptr + t * n_ff,
                                       hidden_ptr + t * n_ff, n_ff);

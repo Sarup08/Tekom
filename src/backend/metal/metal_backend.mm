@@ -84,7 +84,7 @@ IMemoryAllocator* MetalBackend::allocator() {
 // then releases it. GPU submission is single-threaded per process in
 // practice; thread_local keeps a hypothetical second backend on another
 // thread from sharing the cache.
-// ponytail: linear scan over the vector — a scope wraps at most a few dozen
+// linear scan over the vector — a scope wraps at most a few dozen
 // distinct buffers, so this is a few comparisons per dispatch.
 struct ScopeWrap { const void* ptr; size_t len; void* buffer; };
 static std::vector<ScopeWrap>& scope_wraps() {

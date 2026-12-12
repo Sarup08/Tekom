@@ -30,10 +30,6 @@
 #ifdef HAVE_METAL
 #include "tekom/backend/metal/metal_backend.h"
 #endif
-#ifdef __APPLE__
-#include <sys/sysctl.h>
-#include <unistd.h>
-#endif
 
 using namespace tekom;
 
@@ -55,39 +51,6 @@ const uint32_t kPinnedPrefix[16] = {591, 54, 82, 861, 357, 280, 4447, 304,
                                     2735, 1156, 2251, 3209, 11204, 35, 591, 55};
 const int32_t kCtxSize = 2048;
 const int kDecodeSteps = 16;
-
-// AGENTS.md step 9: never load a multi-GB model when the machine is close to
-// OOM. Mirrors scripts/memory_watcher.sh's kill condition (available < 10% of
-// physical RAM). ponytail: a single snapshot, not a live watcher — the model
-// load is the risk window and it starts right after this check.
-bool enough_memory_to_load_model() {
-#ifdef __APPLE__
-    long long physical = 0;
-    size_t len = sizeof(physical);
-    if (sysctlbyname("hw.memsize", &physical, &len, nullptr, 0) != 0) {
-        return true; // can't measure — don't block the test on it
-    }
-    double free_p = 0, inactive_p = 0, purge_p = 0;
-    FILE* fp = popen("vm_stat", "r");
-    if (!fp) return true;
-    char line[256];
-    while (fgets(line, sizeof(line), fp)) {
-        double v;
-        if (sscanf(line, "Pages free: %lf", &v) == 1) {
-            free_p = v;
-        } else if (sscanf(line, "Pages inactive: %lf", &v) == 1) {
-            inactive_p = v;
-        } else if (sscanf(line, "Purgeable pages: %lf", &v) == 1) {
-            purge_p = v;
-        }
-    }
-    pclose(fp);
-    double available = (free_p + inactive_p + purge_p) * static_cast<double>(getpagesize());
-    return available > 0.10 * static_cast<double>(physical);
-#else
-    return true;
-#endif
-}
 
 std::shared_ptr<llama_model> load_real_model(const std::string& path) {
     llama_model_config cfg;
