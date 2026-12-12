@@ -202,7 +202,13 @@ Model loading, the KV cache + inference context, token sampling, and the batched
   set (upstream semantics; chunked prefill flags exactly the last token of each chunk,
   so `encode()` returns a single row). Batches whose flag vector does not match
   `n_tokens` keep the legacy all-rows behavior; `decode()` is unchanged (all rows,
-  one per request).
+  one per request). **Exception — inkling-2:** its `prefill()` branch returns before
+  compaction (inkling owns the output stage — depth-mix → output_norm → LM head →
+  soft-cap → padded-vocab drop — inside `run_inkling_forward`, and the dflash2 capture
+  needs every position), so inkling prefill logits carry **all rows**. Consumers must
+  predict from the **LAST** row: `complete()` does (`last_logits_row`) and the
+  scheduler's admission now does too (ADR 0017 — it read row 0 before, corrupting
+  every server-side generation from token one).
 - `decode()` allocates paged KV blocks for the position, applies RoPE to cached keys, then `executor_->decode()`.
 - `complete()` = chunked prefill + autoregressive decode loop. Each step: `decode()` → `sampler.init(logits)` → `sampler.sample()`. Stops on token 0 **or** the model tokenizer's real EOS id (A4) — read from `ITokenizer::eos_token_id()` (learned from GGUF `tokenizer.ggml.eos_token_id` / the sidecar `eos_token_id`); with no tokenizer loaded it falls back to stopping on token 0 only.
 - **Fallback**: `forward_pass`/`decode` return **zero-filled placeholder logits** of shape `{n_tokens, n_vocab}` (32000 when the model reports no vocab size) only when the executor is null. For a loaded model, executor-init failure is **fatal** — the ctor rethrows (A2), so a real model never silently degrades to placeholder logits; the no-content (n_layer 0, no tensors) degenerate case is the only fallback.

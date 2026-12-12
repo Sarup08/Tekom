@@ -1082,4 +1082,56 @@ TEST(inkling_scheduler_serializes_concurrent_requests) {
     }
 }
 
+// Regression (ADR 0017): the scheduler's admission must sample from the LAST
+// row of the prefill logits, not row 0. The generic executor path compacts
+// prefill logits to flagged rows (one row), but inkling returns ALL rows (its
+// output stage runs before compaction — the dflash2 capture needs every
+// position), so reading row 0 samples the FIRST prompt position and corrupts
+// the whole continuation. complete() always reads the last row. This test
+// pins scheduler == complete on the same context + prompt.
+TEST(inkling_scheduler_matches_complete_reference) {
+    auto model = make_inkling_model();
+    auto ctx = std::make_shared<llama_context>(model, 64, 1);
+
+    llama_sampling_params gp;
+    gp.temperature = 0.0f;
+    gp.top_k = 1;
+    gp.top_p = 1.0f;
+    gp.min_p = 0.0f;
+
+    const std::vector<uint32_t> prompt = {1, 2, 3, 4, 5, 6, 7, 8};
+
+    // Reference: direct complete() (last-row sampling).
+    const std::vector<uint32_t> ref = ctx->complete(prompt, 4, gp);
+    CHECK(!ref.empty());
+
+    // Scheduler path (what the server runs).
+    auto fut = std::make_shared<std::promise<std::vector<uint32_t>>>();
+    std::future<std::vector<uint32_t>> f = fut->get_future();
+    llama_request r;
+    r.type = request_type::COMPLETE;
+    r.prompt_tokens = prompt;
+    r.sampling = gp;
+    r.n_predict = 4;
+    r.callback = [fut](const std::vector<uint32_t>& t) {
+        try { fut->set_value(t); } catch (const std::future_error&) {}
+    };
+    r.error_callback = [fut](const std::string& e) {
+        try { fut->set_exception(std::make_exception_ptr(std::runtime_error(e))); }
+        catch (const std::future_error&) {}
+    };
+    llama_scheduler sched(ctx, 1);
+    sched.start();
+    CHECK(sched.submit(r));
+    std::vector<uint32_t> got;
+    if (f.wait_for(std::chrono::seconds(60)) == std::future_status::ready) {
+        try { got = f.get(); } catch (const std::exception&) { /* leave empty */ }
+    }
+    sched.stop();
+
+    std::cout << "  complete ref: " << ref.size() << " tok, scheduler: " << got.size()
+              << " tok" << std::endl;
+    CHECK(got == ref);
+}
+
 TEST_MAIN();
