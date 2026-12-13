@@ -2,7 +2,7 @@ class Tekom < Formula
   desc "C++17 LLM inference engine with CPU, CUDA, and Metal backends"
   homepage "https://github.com/Sarup08/Tekom"
   url "https://github.com/Sarup08/Tekom/archive/refs/tags/v0.1.0.tar.gz"
-  sha256 "bbb71db232bd8cb1e19356a2a01f861162097e8f614805e74baf9468b3c45c28"
+  sha256 "f93d5573a9d045a9a172ad9869bafe62eb407614b202d4a757969cb09b47491a"
   license "Apache-2.0"
   head "https://github.com/Sarup08/Tekom.git", branch: "main"
 
