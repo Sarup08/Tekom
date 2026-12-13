@@ -26,7 +26,7 @@ are documented limitations or trigger-gated deferrals (leave alone).
 All other "unsupported" hits under `src/` are legitimate `fail()`/throw
 validation at trust boundaries — not debt.
 
-## B. `ponytail:` markers — 11 remaining, all triaged (PONYTAIL-DEBT.md)
+## B. `ponytail:` markers — 13 remaining, all triaged (PONYTAIL-DEBT.md)
 
 - **6 healthy — leave**: `src/runtime/qsa_selection.cpp:83` (per-token host
   sort), `src/backend/metal/metal_backend.mm:111` (wrap_buffer exact-base),
@@ -43,9 +43,14 @@ validation at trust boundaries — not debt.
   dispatch count dominates prefill).
 - **1 canonical memory gate**: `include/tekom/test/test_common.h:63`
   (one-shot snapshot, real trigger — replaced the 7 untriggered copies).
-- **1 new (2026-12-13, ADR 0020)**: `src/model/llama_context.cpp:51`
+- **3 added 2026-12-13** (KV work): `src/model/llama_context.cpp:52`
   (KV-pool creation-time statvfs ceiling — mid-run disk-full can still
-  SIGBUS; upgrade: Phase-2 admission/quota + write budget).
+  SIGBUS; upgrade: admission/quota + write budget), `:308` (hot-tier
+  enforcement full O(pool_blocks) scan per enforcing call; upgrade: a
+  (stamp, block) heap if it ever shows in a profile), `:349` (madvise range
+  bleeds across page boundaries — block strides aren't page multiples; a
+  demote can spuriously cold one hot neighbour, cost = one refault; upgrade:
+  page-aligned block layout, Splash's 4 KiB pages / MFlashKV).
 - Observation (not a marker): 3 copies of the memory-measure body remain
   (`test_bert_encoder.cpp`, `test_deepseek_mla_smoke.cpp`, `test_common.h`)
   — shared helper optional if a fourth appears.
@@ -199,7 +204,13 @@ validation at trust boundaries — not debt.
 - MiniCPM-V: no local fixture; encoder best-effort; Metal path documented
   unverified.
 
-### build & packaging (bridged for v0.1.0, 2026-12-13 — ADR 0023)
+- PDF: no full-page rasterizer; JBIG2/CCITT/JPX images, raw-Flate PNG-style
+  predictors, indexed/ICC color spaces, ToUnicode mapping all throw with
+  context; no OCR.
+- `qwen3vl_metal_parity` opt-in (~4 min, memory-heavy) — excluded from this
+  machine's ctest gate.
+
+### build & packaging (bridged for v0.1.0, 2026-12-13 — ADRs 0023/0024)
 - Install surface is deliberately minimal: `run_server` + the unified
   `libtekom.a` + `include/tekom/**` (`.DS_Store` excluded). Examples stay
   in-repo (dev tools, run from the build tree); the sub-libraries
@@ -212,11 +223,18 @@ validation at trust boundaries — not debt.
 - `cmake/Version.cmake` is STILL never included by the root CMakeLists (dead
   infra; `project(tekom VERSION 0.1.0)` is the single source of truth) —
   wire or delete before the two can drift.
-- PDF: no full-page rasterizer; JBIG2/CCITT/JPX images, raw-Flate PNG-style
-  predictors, indexed/ICC color spaces, ToUnicode mapping all throw with
-  context; no OCR.
-- `qwen3vl_metal_parity` opt-in (~4 min, memory-heavy) — excluded from this
-  machine's ctest gate.
+- Homebrew (ADR 0024): source-build formula only — NO bottles (needs CI +
+  published release), no dedicated `homebrew-tekom` tap repo (users need
+  the two-argument tap URL because the repo is not named `homebrew-*`).
+  Stable-formula sha256 is a placeholder until release time. **Linux build
+  unverified from this machine** — `project()` requests OBJCXX
+  unconditionally; that is the suspect if a Linux configure breaks (one-line
+  fix — OBJCXX behind `if(APPLE)` — waits for evidence).
+- Repo hygiene (flagged 2026-12-13, not touched): `.venv/` (133 MB,
+  untracked, NOT in .gitignore), stray `Testing/` at the repo root (ctest
+  leftover), ~12 other `scripts/*` files untracked (only the release-critical
+  ones are committed; `package_release.py` was force-added from
+  `.git/info/exclude`).
 
 ## D. ADR-recorded follow-ups & deferred verification
 
@@ -248,8 +266,10 @@ validation at trust boundaries — not debt.
 
 ## F. Git-level
 
-- **release-1 is 117 commits ahead of origin/release-1 — NOT pushed**
-  (push only on explicit ask).
+- **release-1 is 132 commits ahead of origin/release-1 (230 ahead of
+  origin/main) — NOT pushed** (push only on explicit ask; the v0.1.0
+  release act — tag → FF-merge main → push → gh release draft — is staged
+  and gated on the user's GO, head 49cdfbf).
 - Unmerged branch: `backup-pre-rebase-release-1` (stale pre-rebase backup —
   deletion candidate, confirm before removing).
 - 3 stashes: two GitHub Desktop backups

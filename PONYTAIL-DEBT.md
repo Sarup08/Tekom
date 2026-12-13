@@ -105,12 +105,23 @@ latent bug (upgraded from doc debt).
 
 ## Model
 
-- `src/model/llama_context.cpp:51`, KV pool SSD tiering (ADR 0020) — the
+- `src/model/llama_context.cpp:52`, KV pool SSD tiering (ADR 0020) — the
   `fstatvfs` headroom guard is creation-time only. ceiling: a disk filling
   mid-run still SIGBUSes on writeback (uncatchable). upgrade: Phase-2
   Splash-style admission/quota + write budget (machinery list folded into
   the plan file). Status: **open** (Phase-1 by design — the marker names
   the ceiling and its upgrade path).
+- `src/model/llama_context.cpp:308`, hot-tier enforcement (ADR 0022) — a
+  full O(pool_blocks) candidate scan per enforcing call. ceiling: the scan
+  runs only while over budget (self-limiting), so cost is bounded; a stable
+  QSA selection never enforces at all. upgrade: a (stamp, block) heap if
+  enforcement ever shows in a profile. Status: **open by design**.
+- `src/model/llama_context.cpp:349`, hot-tier madvise ranges (ADR 0022) —
+  page-align-outward bleeds across block boundaries (block strides aren't
+  page multiples). ceiling: a demote can spuriously cold one hot neighbour
+  (cost = one refault; hints are advisory). upgrade: page-aligned block
+  layout (Splash's 4 KiB pages, MFlashKV) — not worth re-laying-out pools
+  for hints. Status: **open by design**.
 
 ## Doc references (not separate debt)
 
@@ -129,4 +140,6 @@ copies). 3 reclassified as non-debt (Phase 3, prefixes dropped). The 2
 deferred single-stream markers + their 3 doc refs are RESOLVED by ADR 0018
 (per-slot recurrent state — concurrent streams no longer share state).
 +1 added 2026-12-13 (ADR 0020: the KV-pool creation-time statvfs ceiling,
-open by design) → **11 remaining**.
+open by design) +2 added 2026-12-13 (ADR 0022: the hot-tier enforcement
+scan + the madvise page-boundary bleed, both open by design) → **13
+remaining**.
