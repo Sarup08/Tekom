@@ -1,10 +1,69 @@
 # PROJECT-GAPS.md — repo-wide flagged-work inventory
 
-Swept 2026-12-12 (release-1 @ 3dac3de). Sources: every `TODO`/`FIXME` in
-code, all `ponytail:` markers (cross-checked against `PONYTAIL-DEBT.md`),
-the "Gaps / caveats" + "Known limitations" sections of all 11 subsystem
-READMEs, deferred/follow-up entries in every ADR, `.plan.md`, and git state
-(unmerged branches, stashes, unpushed commits).
+Swept 2026-12-12 (release-1 @ 3dac3de); **refreshed 2026-12-13 (release-1 @
+5ed7af7)**: §B/§F counts re-censused, build&packaging brought current
+(ADRs 0023/0024), repo-hygiene flags + a state synthesis added. Sources:
+every `TODO`/`FIXME` in code, all `ponytail:` markers (cross-checked against
+`PONYTAIL-DEBT.md`), the "Gaps / caveats" + "Known limitations" sections of
+all 11 subsystem READMEs, deferred/follow-up entries in every ADR,
+`.plan.md`, and git state (unmerged branches, stashes, unpushed commits).
+
+## State synthesis (2026-12-13) — the one-screen map
+
+Detail lives in the sections below + the subsystem READMEs + the ADRs.
+Verification posture as of this refresh: suite **101/101** on both storage
+lanes, ASan/TSan/leaks green, qwen4 decode oracle-verified against
+upstream, packaging + brew formula verified end-to-end.
+
+- **Backends** — CUDA: no device on this machine (everything CUDA-side is
+  unverified HERE, not necessarily wrong); FP8/INT8 paged-attn stubs;
+  quantized gemv throws → FP32 fallback; naive matmul; head-major
+  flash-attn "needs a different fix". Metal: dequant fallback holds a 4×
+  FP32 copy (cached); reference kernels (no MPS). CPU: host dequant for 8
+  legacy types; host-serialized RoPE.
+- **Models** — 31 archs route; LoRA re-quant is reference-types-only;
+  small per-arch name_map (late throw on unknown embedding names); qwen4
+  single-stream interim (MTP-on still SLOWER than MTP-off — perf follow-up,
+  correctness oracle-verified); DFlash2 inkling2-only; deepseek2 needs the
+  tokenizer sidecar (embedded fallback rejects its vocab); MiniCPM-V-4.x +
+  full gemma4 port deferred (ADRs 0002/0004); MLA V zero-padded to 192
+  (~33% extra KV bytes); FP32 embeddings (~4 GB @ 248k vocab).
+- **KV cache** — tiering: creation-time headroom guard only (mid-run
+  disk-full → SIGBUS), no admission/quota (Splash parity = north star);
+  NVFP4: no in-kernel dequant, real-model quality unpinned; hot tier:
+  opt-in, QSA-gather-only, macOS-DONTNEED fault tradeoff, page-boundary
+  bleed, insulation benefit unproven (eviction curves deferred); QSA
+  gather decode-only; KV staging rebuilds per attention (except the Metal
+  decode fast path).
+- **IR / grammar / core** — RoPE GPU-only with hardcoded defaults;
+  paged-attn placeholder tables assume MHA; simplified ONNX parser; graph
+  output = last-weight-tensor convention; grammar: no memoization, some
+  elements throw; GradientTape FP32 handful-of-ops; MemoryPlanner dead
+  reuse path; no pinned staging memory; Q8_1 dequant a tekom addition
+  (golden-pinned).
+- **Server** — /health always 200; EOS hardcoded token 0; **demo-mode hack
+  masks real generation failures**; hand-built JSON (limited escaping); no
+  keep-alive; /v1/messages lacks x-api-key/anthropic-version validation;
+  timeout releases the worker but doesn't cancel the queue.
+- **Tokenizer** — hand-rolled LLAMA3-regex-equivalent pre-tokenizer
+  (oracle-fuzzed) + PCRE-subset splitter; tiktoken GGUF-embedded path
+  incomplete; normalizer/clean_spaces ignored on the BPE path; 1-token
+  streaming lag; unigram best-path only; json_parser complexity ≥ 18.
+- **Vision** — MiniCPM-V unverified (no local fixture); PDF codec coverage
+  limited, no OCR; qwen3vl parity opt-in, outside this machine's gate.
+- **Build / release** — install surface minimal by design; CPack TGZ/ZIP
+  only; Version.cmake dead/unwired; Homebrew source-only (no bottles;
+  sha placeholder until release; Linux unverified — OBJCXX suspect);
+  release act pending (tag → merge → push → draft, gated on GO).
+- **Repo hygiene** — `.venv` 133 MB untracked & not gitignored; stray
+  `Testing/`; ~12 untracked scripts; stale backup branch + 3 stashes await
+  decision; release-1 132 ahead of origin/release-1.
+- **Debt** — 13 ponytail markers, all triaged (PONYTAIL-DEBT.md).
+
+**Honest weak spots** (no trigger, no owner): anything CUDA (no device);
+Linux builds; NVFP4 real-model quality; hot-tier insulation under real
+co-tenant churn; the server demo-mode hack. Everything else is either
+documented-as-designed or trigger-gated.
 
 This is a dated snapshot, not a live ledger — `PONYTAIL-DEBT.md` remains the
 canonical marker ledger; the subsystem READMEs remain the canonical per-file
