@@ -25,6 +25,10 @@ AGENTS_ref.md
 goldenref/
 reference/
 
+# Internal working ledgers — local-only, never committed or packaged
+PROJECT-GAPS.md
+PONYTAIL-DEBT.md
+
 # Per-task working plan and current release goal (team-only, never committed)
 .plan.md
 .current_goal.md
