@@ -14,6 +14,8 @@ Writes:
   src/tokenizer/unicode_lowercases.cpp
   include/tekom/tokenizer/unicode_lowercases.h
 """
+from pathlib import Path
+
 from tokenizers import NormalizedString
 from tokenizers.normalizers import Lowercase
 
@@ -101,7 +103,7 @@ lines += ["};",
           "",
           "}  // namespace tekom::unicode", ""]
 
-base = "/Users/sarup/Projects/AIEF/.claude/worktrees/docs-audit"
+base = str(Path(__file__).resolve().parents[3])
 open(f"{base}/include/tekom/tokenizer/unicode_lowercases.h", "w").write(H)
 open(f"{base}/src/tokenizer/unicode_lowercases.cpp", "w").write("\n".join(lines))
 print(f"entries: {len(entries)}, max_len: {max_len}")

@@ -41,9 +41,9 @@ namespace {
 // The pinned oracle: LFM2.5-1.2B-Instruct-Q8_0, raw prompt encode (NO chat
 // template — the prefix was produced that way), temperature 0 / top_k 1,
 // greedy from the last prefill row.
-const char* kDefaultModelPath =
-    "/Users/sarup/.lmstudio/models/lmstudio-community/LFM2.5-1.2B-Instruct-GGUF/"
-    "LFM2.5-1.2B-Instruct-Q8_0.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_LFM2_MODEL to enable this smoke.
+const char* kDefaultModelPath = "";
 const char* kPrompt =
     "A black hole is a region in space where the gravitational pull is so strong that";
 // Greedy continuation: " nothing, not even light, can escape from it. due to its

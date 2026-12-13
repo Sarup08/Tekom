@@ -46,9 +46,9 @@ namespace {
 // release-1, 2026-11-30): not independently verified against llama.cpp —
 // the pin exists to catch regressions in tekom's own numerics, not to
 // certify agreement with the reference.
-const char* kDefaultModelPath =
-    "/Users/sarup/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-MTP-GGUF/"
-    "snapshots/86835bf9949e4d14d6860f7910b1340ad4f271a9/Qwen3.5-4B-UD-Q4_K_XL.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_QWEN35_MODEL to enable this smoke.
+const char* kDefaultModelPath = "";
 const char* kPrompt = "Explain what a black hole is in one sentence.";
 // Greedy continuation (captured 2026-12-05, AFTER the gated-delta-net modulo
 // head-sharing fix 80904fa — the 2026-11-30 pin was self-captured from the

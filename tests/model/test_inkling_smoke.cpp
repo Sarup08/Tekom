@@ -59,9 +59,9 @@ using namespace tekom;
 
 namespace {
 
-const char* kDefaultModelPath =
-    "/Users/sarup/.cache/huggingface/hub/models--unsloth--Inkling-2-Mini-GGUF/"
-    "snapshots/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-IQ1_M.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_INKLING_MODEL to enable this smoke.
+const char* kDefaultModelPath = "";
 const char* kPrompt = "The capital of France is";
 const int32_t kCtxSize = 2048;
 const int kDecodeSteps = 32;

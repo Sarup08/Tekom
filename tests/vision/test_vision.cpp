@@ -37,10 +37,10 @@ using namespace tekom::test;
 
 namespace {
 
-const char* kDefaultGemma4Path =
-    "/Users/sarup/.omlx/gguf/gemma-4-E2B-it-UD-Q4_K_XL-6af85ef5707d/mmproj-BF16.gguf";
-const char* kDefaultQwen3Path =
-    "/Users/sarup/.omlx/gguf/Qwen3.5-4B-UD-Q4_K_XL-0732de404033/mmproj-BF16.gguf";
+// No built-in defaults (local model caches don't travel between machines):
+// set TEKOM_VISION_GEMMA4V / TEKOM_VISION_QWEN3VL to enable these tests.
+const char* kDefaultGemma4Path = "";
+const char* kDefaultQwen3Path = "";
 
 const int kImageW = 128;
 const int kImageH = 128;
@@ -338,9 +338,9 @@ TEST(qwen3vl_metal_parity) {
 }
 
 TEST(minicpmv_documented_skip) {
-    // MiniCPM-V has no local mmproj fixture on this machine (verified:
-    // /Users/sarup/.omlx/gguf has gemma-4-E2B/E4B/12b and Qwen3.5-4B/3.8-27B,
-    // all gemma4v/qwen3vl; no MiniCPM-V). The encoder is exercised by the same
+    // MiniCPM-V has no local mmproj fixture on this machine (verified: the
+    // local fixture set holds only gemma4v/qwen3vl mmproj files — no MiniCPM-V).
+    // The encoder is exercised by the same
     // generic paths as gemma4v/qwen3vl but is NOT smoke-checked here — that is
     // an honest gap, documented in the vision subsystem README, not hidden.
     std::cout << "  SKIP: MiniCPM-V real fixture absent; synthetic-fixture path pending" << std::endl;

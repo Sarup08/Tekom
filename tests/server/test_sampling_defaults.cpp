@@ -6,7 +6,7 @@
 //   "Default ..."). The parse functions are the seam: demo-mode generation
 //   ignores sampling (fixed rng), so default resolution is verified here.
 //   Also pins the documented default numbers (0.8/40/0.95/0.05/1.1) that
-//   --help and specs/plans/LLAMA_CPP_FLAGS_PLAN.md advertise, the Anthropic
+//   --help advertise, the Anthropic
 //   route's top_p/top_k extraction (previously never parsed — the handler
 //   silently used struct defaults), and the Anthropic path's clamps.
 // Run: ctest --output-on-failure

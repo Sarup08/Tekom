@@ -14,6 +14,7 @@ build-asan/
 build-tsan/
 # Language-server / tooling caches
 .cache/
+compile_commands.json
 
 # OS cruft
 .DS_Store

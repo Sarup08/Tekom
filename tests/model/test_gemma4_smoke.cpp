@@ -45,9 +45,9 @@ namespace {
 // release-1, 2026-11-29): not independently verified against llama.cpp —
 // the pin exists to catch regressions in tekom's own numerics, not to
 // certify agreement with the reference.
-const char* kDefaultModelPath =
-    "/Users/sarup/.omlx/gguf/gemma-4-E2B-it-UD-Q4_K_XL-6af85ef5707d/"
-    "gemma-4-E2B-it-UD-Q4_K_XL.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_GEMMA4_MODEL to enable this smoke.
+const char* kDefaultModelPath = "";
 const char* kPrompt = "Explain what a black hole is in one sentence.";
 // Greedy continuation (captured 2026-11-29, see above). 16 tokens pinned.
 const uint32_t kPinnedPrefix[16] = {

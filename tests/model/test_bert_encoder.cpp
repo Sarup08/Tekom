@@ -127,9 +127,9 @@ std::vector<float> run_synthetic_bert(const std::shared_ptr<llama_model>& model,
 }
 
 // ── Real-model fixture (bge-small-en-v1.5) ─────────────────────────────
-const char* kDefaultBertModelPath =
-    "/Users/sarup/.omlx/gguf/bge-small-en-v1.5-f16-c3d8424c2cc3/"
-    "bge-small-en-v1.5-f16.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_BERT_MODEL to enable this test.
+const char* kDefaultBertModelPath = "";
 const char* kBertPrompt = "The quick brown fox jumps over the lazy dog.";
 const int32_t kBertCtxSize = 512;
 

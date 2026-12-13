@@ -318,7 +318,7 @@ target_link_libraries(custom_backend PRIVATE tekom)
 set_target_properties(custom_backend PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${EXAMPLE_OUTPUT_DIR})
 
 # ============================================================
-# AIEF Engine Server (runnable)
+# tekom server (runnable)
 # ============================================================
 # The only path that loads a real model and serves the API. main_server.cpp's
 # main() is also compiled into the tekom/tekom_server static libs, but a static

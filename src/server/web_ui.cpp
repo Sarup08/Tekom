@@ -9,7 +9,7 @@ std::string WebUI::get_html() {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AIEF Engine Chat</title>
+    <title>tekom Chat</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
@@ -46,7 +46,7 @@ std::string WebUI::get_html() {
                 </svg>
             </div>
             <div>
-                <h1 class="text-xl font-bold text-white">AIEF Engine Chat</h1>
+                <h1 class="text-xl font-bold text-white">tekom Chat</h1>
                 <p class="text-xs text-gray-400">Local LLM Inference Server</p>
             </div>
         </div>
@@ -77,7 +77,7 @@ std::string WebUI::get_html() {
                     </div>
                     <div class="message-bubble bg-gray-900 border border-gray-800 rounded-2xl rounded-tl-sm p-4">
                         <p class="text-gray-200 leading-relaxed">
-                            Hello! I'm powered by the <strong>AIEF Engine</strong> — a high-performance local LLM inference server.<br><br>
+                            Hello! I'm powered by the <strong>tekom engine</strong> — a high-performance local LLM inference server.<br><br>
                             How can I help you today?
                         </p>
                     </div>
@@ -103,7 +103,7 @@ std::string WebUI::get_html() {
                         <span>Send</span>
                     </button>
                 </div>
-                <p class="text-center text-xs text-gray-600 mt-3">AIEF Engine v0.9.0 | Local inference • No data leaves your machine</p>
+                <p class="text-center text-xs text-gray-600 mt-3">tekom v0.1.0 | Local inference • No data leaves your machine</p>
             </div>
         </div>
 

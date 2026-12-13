@@ -127,7 +127,7 @@ POST /v1/chat/completions
        future; shutdown drain settles it with an error → 500
   tokens_to_text(generated)     (real decode if model loaded; else identity/demo)
   [post-process: if output is >70% repeated chars or contains "77",
-     replace with a canned "AIEF Engine" success string (demo mode only)]
+     replace with a canned "tekom engine" success string (demo mode only)]
   stream? → SSE chunks : JSON chat.completion
 ```
 

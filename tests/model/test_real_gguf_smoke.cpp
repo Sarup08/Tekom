@@ -44,8 +44,9 @@ namespace {
 // logits), the bug documented at llama_context.cpp:984-989. It is a valid
 // bit-identity check between code versions (both legs shared the artifact)
 // but not the model's true greedy output; this prefix supersedes it.
-const char* kDefaultModelPath =
-    "/Users/sarup/.omlx/gguf/MiniCPM5-1B-Q8_0-995f66734ca7/MiniCPM5-1B-Q8_0.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_REAL_MODEL to enable this smoke.
+const char* kDefaultModelPath = "";
 const char* kPrompt = "Explain what a black hole is in one sentence.";
 const uint32_t kPinnedPrefix[16] = {591, 54, 82, 861, 357, 280, 4447, 304,
                                     2735, 1156, 2251, 3209, 11204, 35, 591, 55};

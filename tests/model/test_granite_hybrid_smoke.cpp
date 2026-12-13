@@ -44,9 +44,9 @@ namespace {
 // the 6 — GraniteMoeHybridTopKRouter). llama.cpp's build_moe_ffn does softmax
 // over ALL 64 experts and THEN takes the top 6, so its greedy tokens are not
 // the anchor for this prefix; tekom's HF-matching output is.
-const char* kDefaultModelPath =
-    "/Users/sarup/.cache/huggingface/hub/models--ibm-granite--granite-4.0-h-tiny-GGUF/"
-    "snapshots/08d5a8a9741dd5c1a95d2d39e25253226aa1464e/granite-4.0-h-tiny-Q4_K_M.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_M5_MODEL to enable this smoke.
+const char* kDefaultModelPath = "";
 const char* kPrompt =
     "A black hole is a region in space where the gravitational pull is so strong that";
 const uint32_t kPinnedPrefix[16] = {4400, 11, 539, 1524, 3177, 11, 649, 12731,

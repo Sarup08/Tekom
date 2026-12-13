@@ -59,10 +59,9 @@ using namespace tekom;
 
 namespace {
 
-const char* kDefaultModelPath =
-    "/Users/sarup/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/"
-    "snapshots/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ1_S/"
-    "Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_QWEN4_MODEL to enable this smoke.
+const char* kDefaultModelPath = "";
 const char* kPrompt = "The capital of France is";
 const int32_t kCtxSize = 2048;
 const int kDecodeSteps = 16;

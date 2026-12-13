@@ -193,19 +193,13 @@ bool run_model(const char* model_name, const char* env_var,
 TEST(hf_corpus_qwen) {
     // Qwen3.8-27B: base vocab 248044, 33 added tokens (max id 248076)
     // -> vocab_size 248077.
-    run_model("qwen3.8-27b", "HF_TOKENIZER_QWEN",
-              "/Users/sarup/.cache/huggingface/hub/mlx-community/"
-              "Qwen3.8-27B-OptiQ-4bit/tokenizer.json",
-              248077);
+    run_model("qwen3.8-27b", "HF_TOKENIZER_QWEN", "", 248077);
 }
 
 TEST(hf_corpus_cyber) {
     // Cyber-Tiel: base vocab 248044, 26 added tokens (max id 248069)
     // -> vocab_size 248070.
-    run_model("cyber-tiel", "HF_TOKENIZER_CYBER",
-              "/Users/sarup/.cache/huggingface/hub/peculiar-ragdoll/"
-              "Cyber-Tiel-Coder-35B-A3B-MLX-oQ4e-MTP/tokenizer.json",
-              248070);
+    run_model("cyber-tiel", "HF_TOKENIZER_CYBER", "", 248070);
 }
 
 TEST(hf_corpus_gpt2) {

@@ -17,6 +17,7 @@ Tables from CPython's unicodedata (same UCD the `regex` module uses):
 """
 
 import unicodedata
+from pathlib import Path
 
 N = 0x110000
 SILL_LO, SILL_HI = 0xAC00, 0xD7A3
@@ -173,9 +174,8 @@ out.append("    sizeof(kCcc) / sizeof(kCcc[0]);")
 out.append("")
 out.append("}  // namespace tekom::unicode")
 
-with open(
-    "/Users/sarup/Projects/AIEF/src/tokenizer/unicode_normalization.cpp", "w"
-) as f:
+repo_root = Path(__file__).resolve().parents[3]
+with open(repo_root / "src/tokenizer/unicode_normalization.cpp", "w") as f:
     f.write("\n".join(out) + "\n")
 
 print(

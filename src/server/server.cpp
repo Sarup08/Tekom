@@ -918,7 +918,7 @@ http_response llama_server::handle_chat_completions(const http_request& req) {
         for (char c : text) { if (c == first) count++; }
         if (static_cast<double>(count) > static_cast<double>(text.size()) * 0.7 ||
             text.find("77") != std::string::npos) {
-            text = "Hello! I am operating locally via the AIEF Engine. Your model is successfully loaded and ready. How can I assist you today?";
+            text = "Hello! I am operating locally via the tekom engine. Your model is successfully loaded and ready. How can I assist you today?";
         }
     }
 

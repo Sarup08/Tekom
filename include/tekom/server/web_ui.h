@@ -4,7 +4,7 @@
 namespace tekom {
 
 /**
- * @brief Embedded Web UI for the AIEF server.
+ * @brief Embedded Web UI for the tekom server.
  *
  * Provides a modern, responsive chat interface served at the root route (GET /).
  * Uses Tailwind CSS (via CDN) for styling and vanilla JavaScript for chat functionality.

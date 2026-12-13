@@ -289,7 +289,7 @@ int main(int argc, char* argv[]) {
     std::signal(SIGINT, sigint_handler);
 
     LOG_INFO("╔══════════════════════════════════════════════════════════╗");
-    LOG_INFO("║           AIEF Engine Server v0.9.0                     ║");
+    LOG_INFO("║                   tekom Server v0.1.0                   ║");
     LOG_INFO("║  OpenAI & Anthropic Compatible API Server               ║");
     LOG_INFO("╚══════════════════════════════════════════════════════════╝");
     LOG_INFO("Log level: %s", log_level_name(g_log_level()));

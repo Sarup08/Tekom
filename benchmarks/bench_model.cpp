@@ -50,10 +50,9 @@ using namespace tekom;
 using Clock = std::chrono::high_resolution_clock;
 
 // ── Defaults ────────────────────────────────────────────────────────────────
-// The C1 keystone (pinned true-greedy prefix, passes the real-model smoke):
-// a stable, known-good baseline so the benchmark is meaningful out of the box.
-const char* kDefaultModelPath =
-    "/Users/sarup/.omlx/gguf/MiniCPM5-1B-Q8_0-995f66734ca7/MiniCPM5-1B-Q8_0.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_BENCH_MODEL to point this benchmark at a GGUF.
+const char* kDefaultModelPath = "";
 const char* kPrompt = "Explain what a black hole is in one sentence.";
 const int32_t kCtxSize = 2048;
 const int kDecodeSteps = 32;

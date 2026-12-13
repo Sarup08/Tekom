@@ -415,35 +415,6 @@ tekom/
 │   ├── review_format.md               # review format
 │   └── test_format.md                 # test report format
 │
-├── specs/
-│   ├── state.yaml                     # current project state
-│   ├── some docs.md                   # Phase 9 spec (OpenAI/Anthropic-compatible serving)
-│   ├── test.md                        # scratch notes
-│   ├── diagnostic/
-│   │   ├── kv_cache_diagnostic_report.md # diagnostic report
-│   │   ├── phase_6.11.6_diagnostic_report.md # diagnostic report
-│   │   ├── phase_6.11.8_diagnostic_report.md # diagnostic report
-│   │   └── src_vs_include_tekom_analysis.md # src-vs-include analysis
-│   ├── final/
-│   │   ├── phase_6.11.5_final_report.md # final report
-│   │   ├── phase_6.11.7_final_report.md # final report
-│   │   └── phase_6.11.9_final_report.md # final report
-│   ├── plans/
-│   │   ├── GGUF_PARSER_FIX_PLAN.md    # implementation plan
-│   │   ├── HF_MODEL_LOADING_PLAN.md   # implementation plan
-│   │   ├── LLAMA_CPP_FLAGS_PLAN.md    # implementation plan
-│   │   ├── SECURITY_OOM_REMEDIATION_PLAN.md # implementation plan
-│   │   ├── TEST_FRAMEWORK_PLAN.md     # implementation plan
-│   │   ├── TOKENIZER_IMPLEMENTATION_PLAN.md # implementation plan
-│   │   └── WEB_UI_PLAN.md             # implementation plan
-│   └── tech-architecture/
-│       ├── conv.txt                   # conversation transcript
-│       └── tech-stack.md              # tech-stack overview
-│
-├── Improvement suggestions/
-│   ├── decode improvements.md         # decode-path improvement ideas
-│   └── prefill improvements.md        # prefill-path improvement ideas
-│
 └── templates/
     ├── audit_template.md              # audit report template
     ├── benchmark_template.md          # benchmark report template
@@ -650,16 +621,6 @@ Examples:
 * audit format
 * benchmark format
 * report format
-
----
-
-## specs/
-
-**Purpose**
-
-Working documents: plans, diagnostics, final reports, and tech-architecture notes.
-
-Unlike `docs/`, specs are process artifacts, not canonical documentation.
 
 ---
 
@@ -1208,7 +1169,6 @@ Following this structure keeps tekom scalable, discoverable, and consistent for 
 | cmake/ | Build | Build system |
 | standards/ | Architecture | Conventions |
 | templates/ | Repository | Reusable templates |
-| specs/ | Planning | Working specs, plans, reports |
 
 # Engine Module Dependency Graph
 

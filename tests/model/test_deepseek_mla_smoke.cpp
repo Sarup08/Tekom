@@ -48,9 +48,9 @@ namespace {
 // DeepSeek-V2-Lite Q4_K_M (mradermacher), 9.53G. Pinned oracle: raw prompt
 // encode (NO chat template), temperature 0 / top_k 1, sampled from the LAST
 // prefill row; first run 2026-11-18 on the MLA implementation (Phase B).
-const char* kDefaultModelPath =
-    "/Users/sarup/.cache/huggingface/hub/models--mradermacher--DeepSeek-V2-Lite-GGUF/"
-    "snapshots/0f37fdf276e8094747457f0ae4d40f2e8d2521f9/DeepSeek-V2-Lite.Q4_K_M.gguf";
+// No built-in default (local model caches don't travel between machines):
+// set TEKOM_M6_MODEL to enable this smoke.
+const char* kDefaultModelPath = "";
 const char* kPrompt = "The capital of France is";
 const uint32_t kPinnedPrefix[16] = {0, 0, 0, 0, 0, 0, 0, 0,
                                     0, 0, 0, 0, 0, 0, 0, 0};
