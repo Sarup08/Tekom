@@ -198,6 +198,21 @@ validation at trust boundaries — not debt.
 ### vision
 - MiniCPM-V: no local fixture; encoder best-effort; Metal path documented
   unverified.
+
+### build & packaging (recorded at v0.1.0 release prep, 2026-12-13)
+- `scripts/package_release.py` is broken: it runs `cmake ..` without cd-ing
+  into the build dir it creates, and never enables `ENABLE_PACKAGING`, so
+  `cpack` would fail. Release = git tag + GitHub release (GitHub auto-attaches
+  source archives); fix the script if standalone cpack tarballs are ever wanted.
+- No `install()` rules anywhere in the CMakeLists → CPack BINARY generators
+  (TGZ/DEB/RPM/DragNDrop) would produce empty archives. Binary distribution
+  needs install() infrastructure + per-platform builds first — out of scope
+  for v0.1.0.
+- `cmake/Version.cmake` + `cmake/Packaging.cmake` are never included by the
+  root CMakeLists (dead infra): `tekom/version.h`/`get_version()` is generated
+  by nothing and consumed by nothing. `project(tekom VERSION 0.1.0)` is the
+  single source of truth; Version.cmake duplicates it (hardcoded) — wire or
+  delete before the two can drift.
 - PDF: no full-page rasterizer; JBIG2/CCITT/JPX images, raw-Flate PNG-style
   predictors, indexed/ICC color spaces, ToUnicode mapping all throw with
   context; no OCR.

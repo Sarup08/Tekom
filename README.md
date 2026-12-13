@@ -65,3 +65,9 @@ auto-detected on Apple hardware.
 
 Start with `repo_map.md` and `PRD.md`; they answer most questions before you
 open a single source file.
+
+---
+
+## License
+
+Apache-2.0 — see [LICENSE](LICENSE).
