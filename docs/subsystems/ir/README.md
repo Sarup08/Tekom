@@ -64,7 +64,12 @@ Each parser reads a specific format and emits the same `IRGraph`:
   Each tensor becomes a `WEIGHT` layer: float types
   (F32/F16/BF16) are dequantized to FP32 eagerly; quantized types keep their raw
   bytes only (no per-tensor FP32 copy — the 4×-memory fix; the
-  `WeightDispatcher` dequantizes on demand). Dequant is a single uniform block loop
+  `WeightDispatcher` dequantizes on demand). Tensor bytes ride through the graph as
+  `RawBytes` (`ir/raw_bytes.h`): the default eager path owns them in a vector
+  (byte-identical to the pre-zero-copy representation); the opt-in zero-copy path
+  (`--zero-copy` / `TEKOM_ZERO_COPY_WEIGHTS=1`, ADR 0007) borrows them straight
+  from the live mmap — no parse-time copy, the mapping kept alive by an owner
+  handle. Dequant is a single uniform block loop
   over the shared `core/quant_block` module (`quant_layout` for byte geometry +
   `dequant_element` for the per-element decode; byte-exact vs the reference).
   Decodable: F32, F16, BF16, I8, I16, I32, I64, F64, Q8_0,
