@@ -3,6 +3,7 @@
 #include <iostream>
 #include <cstring>
 #include <csignal>
+#include <cstdlib>
 #include <getopt.h>
 
 using namespace tekom;
@@ -22,6 +23,7 @@ enum {
     OPT_TURBO_QUANT,
     OPT_ZERO_COPY,
     OPT_DRAFT_MODEL,
+    OPT_KV_STORAGE,
 };
 
 void sigint_handler(int /*sig*/) {
@@ -56,6 +58,9 @@ void print_usage(const char* prog) {
               << "      --no-mmap             Do not memory-map model file\n"
               << "      --zero-copy          Borrow raw weights from a live mmap (no host copy; opt-in).\n"
               << "                            Env var TEKOM_ZERO_COPY_WEIGHTS=1 also enables it.\n"
+              << "      --kv-storage <loc>   KV pool storage (default: file-backed mmap in $TMPDIR — the\n"
+              << "                            SSD tier; ADR 0020). <loc> = a directory, \"file\" = $TMPDIR,\n"
+              << "                            \"ram\" = in-RAM pools (no tiering). Env TEKOM_KV_STORAGE also.\n"
               << "      --mlock               Lock model in RAM, preventing OS swapping\n"
               << "\n"
               << "Server Network & Security:\n"
@@ -121,6 +126,7 @@ int main(int argc, char* argv[]) {
         {"turbo-quant",        required_argument, 0, OPT_TURBO_QUANT},
         {"no-mmap",            no_argument,       0, 'N'},
         {"zero-copy",           no_argument,       0, OPT_ZERO_COPY},
+        {"kv-storage",         required_argument, 0, OPT_KV_STORAGE},
         {"draft-model",        required_argument, 0, OPT_DRAFT_MODEL},
         {"mlock",              no_argument,       0, OPT_MLOCK},
         {"api-key",            required_argument, 0, 'A'},
@@ -203,6 +209,12 @@ int main(int argc, char* argv[]) {
                 break;
             case OPT_ZERO_COPY:
                 config.zero_copy = true;
+                break;
+            case OPT_KV_STORAGE:
+                // The KV view reads TEKOM_KV_STORAGE at construction (ADR 0020);
+                // the flag is sugar over the env var — set it before any context
+                // exists. Invalid directories fail loudly at context construction.
+                setenv("TEKOM_KV_STORAGE", optarg, 1);
                 break;
             case OPT_DRAFT_MODEL:
                 config.draft_model_path = optarg;
