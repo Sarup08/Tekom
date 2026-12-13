@@ -2,10 +2,7 @@ class Tekom < Formula
   desc "C++17 LLM inference engine with CPU, CUDA, and Metal backends"
   homepage "https://github.com/Sarup08/Tekom"
   url "https://github.com/Sarup08/Tekom/archive/refs/tags/v0.1.0.tar.gz"
-  # TODO(release): fill at release time — after the v0.1.0 tag is pushed,
-  # `brew install --build-from-source` (or `brew fetch`) prints the real
-  # checksum on mismatch; paste it here. Until then use --HEAD below.
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "bbb71db232bd8cb1e19356a2a01f861162097e8f614805e74baf9468b3c45c28"
   license "Apache-2.0"
   head "https://github.com/Sarup08/Tekom.git", branch: "main"
 
