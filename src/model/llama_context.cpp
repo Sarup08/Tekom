@@ -28,7 +28,7 @@
 namespace tekom {
 
 // Name (case-insensitive) -> cache type. Throws for anything outside the
-// supported set: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1.
+// supported set: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1, turbo, nvfp4.
 static QuantType kv_cache_type_from_name(const std::string& name) {
     std::string n;
     n.reserve(name.size());
@@ -42,8 +42,9 @@ static QuantType kv_cache_type_from_name(const std::string& name) {
     if (n == "q4_1") return QuantType::Q4_1;
     if (n == "q5_1") return QuantType::Q5_1;
     if (n == "turbo" || n == "turboq" || n == "turboquant") return QuantType::TURBO;
+    if (n == "nvfp4" || n == "fp4") return QuantType::NVFP4_KV;
     throw std::runtime_error("Unsupported KV cache type '" + name +
-        "' (supported: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1, turbo)");
+        "' (supported: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1, turbo, nvfp4)");
 }
 
 // ─── kv_pool_storage (SSD-tiered KV pools, ADR 0020) ───────────────────

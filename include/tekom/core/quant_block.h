@@ -96,8 +96,11 @@ inline uint16_t float_to_f16(float f) {
 
 // Encode one block of type q: qk elements from x into the raw layout that
 // dequant_element decodes — the inverse of dequant_element. Supported:
-// FP32/F16/BF16 (1-element blocks) and Q4_0/Q4_1/Q5_0/Q5_1/Q8_0 (32-element
-// blocks with f16 scales, the reference GGUF layouts). Anything else throws.
+// FP32/F16/BF16 (1-element blocks), Q4_0/Q4_1/Q5_0/Q5_1/Q8_0 (32-element
+// blocks with f16 scales, the reference GGUF layouts), and NVFP4_KV
+// (16-element blocks: 8 E2M1 code bytes + 1 UE4M3 scale byte, the
+// vLLM/SGLang compressed-KV convention; KV-only, never a real GGUF type).
+// Anything else throws.
 // Used by the KV cache to store K/V rows in the configured cache type.
 void quantize_block(QuantType q, const float* x, uint8_t* blk);
 

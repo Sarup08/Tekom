@@ -156,6 +156,16 @@ enum class QuantType : uint8_t {
     // unknown block, can_dequant is false, and quantize_block/dequant_element
     // throw — these scalar-quant helpers are never called for TURBO.
     TURBO = 109,
+    // NVFP4 KV cache type — the vLLM/SGLang COMPRESSED_KV convention
+    // (reference: splash runtime/metal/kernels/common/kv_nvfp4.h): per
+    // 16-value block, 8 E2M1 code bytes (dim 2j in byte j's LOW nibble,
+    // 2j+1 in the high) + 1 UE4M3 scale byte at offset 8 =
+    // clamp(amax/6, 2^-9, 448) rounded nearest-even; 0x7F marks a block
+    // holding a non-finite value (every element of such a block decodes
+    // NaN). 9 B/16 = 4.5 bpw. Distinct from the GGUF weight type NVFP4=40
+    // ({d[4];qs[32]} 36B/64, scale-first, j/j+8 nibble pairing) — KV-only,
+    // reachable via --kv-cache-type/set_cache_type, never from a real GGUF.
+    NVFP4_KV = 110,
 };
 
 // ============================================================================

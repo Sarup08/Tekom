@@ -106,6 +106,12 @@ validation at trust boundaries — not debt.
   writeback), no explicit hot-tier budget or admission (Splash-style quota is
   the Phase-2 upgrade), and co-tenant page-cache churn can evict hot KV
   (fault-in latency, not corruption). Opt-out: `TEKOM_KV_STORAGE=ram`.
+- NVFP4 KV (ADR 0021): in-kernel dequant deferred — the type is excluded
+  from the on-the-fly `dispatch_flash_attention_quant` path (the MSL kernel
+  has no NVFP4 case), so attention stages via the FP32-build path; storage
+  compression is fully realized. Real-model generation quality unverified
+  (codec is a verbatim port of the published format; synthetic e2e cos>0.98
+  vs f32 is the pinned bar).
 
 ### runtime
 - M>1 dequant runs on host for the 8 legacy/unkernelled types and all

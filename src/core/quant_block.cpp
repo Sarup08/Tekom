@@ -2,6 +2,7 @@
 #include "tekom/core/quant_tables.h"
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -59,6 +60,43 @@ float ue4m3_to_float(uint8_t b) {
     float raw = (exp == 0) ? std::ldexpf(static_cast<float>(man), -9)
                            : std::ldexpf(1.0f + static_cast<float>(man) / 8.0f, exp - 7);
     return raw * 0.5f;
+}
+
+// NVFP4_KV (tekom KV cache type — vLLM/SGLang COMPRESSED_KV convention,
+// reference: splash runtime/metal/kernels/common/kv_nvfp4.h). Midpoints
+// between consecutive E2M1 magnitudes {0,.5,1,1.5,2,3,4,6} in scale units;
+// ties go to the even code (odd midpoints compare >=, even >). Every
+// midpoint × scale product is exact in fp32 (midpoints carry ≤2 mantissa
+// bits, scales ≤4), so the comparisons are well-defined.
+constexpr float kNvfp4Midpoints[7] = {0.25f, 0.75f, 1.25f, 1.75f, 2.5f, 3.5f, 5.0f};
+
+// The E4M3 scale of a block's amax, rounded to nearest even: y = amax/6
+// clamped to [2^-9 (the all-zero block's byte 0x01), 448], quantized to its
+// binade's quantum 2^(e-3) (e ≥ -6). Host port of splash_nvfp4_scale.
+float nvfp4_kv_scale(float amax) {
+    const float y = std::clamp(amax * (1.0f / 6.0f), 0x1p-9f, 448.0f);
+    uint32_t ybits;
+    std::memcpy(&ybits, &y, sizeof(ybits));
+    const uint32_t exponent = std::max(ybits >> 23, 127u - 6u) - 3u;
+    uint32_t qbits = exponent << 23, ibits = (254u - exponent) << 23;
+    float quantum, inverse;
+    std::memcpy(&quantum, &qbits, sizeof(quantum));
+    std::memcpy(&inverse, &ibits, sizeof(inverse));
+    return std::nearbyint(y * inverse) * quantum;  // RN-even in the default mode
+}
+
+// The 4-bit E2M1 code of `value` at its block's `scale`: the count of
+// midpoints the magnitude reaches/exceeds, plus sign bit 3 for a nonzero
+// code with signbit(value). Host port of splash_nvfp4_code (fp32 input).
+uint8_t nvfp4_kv_code(float value, float scale) {
+    const float magnitude = std::fabs(value);
+    uint32_t code = 0;
+    for (int m = 0; m < 7; ++m) {
+        const float mid = kNvfp4Midpoints[m] * scale;
+        code += (m % 2 ? magnitude >= mid : magnitude > mid) ? 1u : 0u;
+    }
+    if (code != 0 && std::signbit(value)) code |= 8u;
+    return static_cast<uint8_t>(code);
 }
 
 // OCP E4M3 (FN = finite, no inf/nan): [sign:1][exp:4][mant:3], bias 7.
@@ -139,6 +177,7 @@ QuantLayout quant_layout(QuantType q) {
         case QuantType::IQ4_XS:   return {256, 136};  // {f16 d; u16 scales_h; u8 scales_l[4]; u8 qs[128]}
         case QuantType::MXFP4:    return { 32,  17};  // {u8 e (E8M0); u8 qs[16]} (QK_MXFP4=32)
         case QuantType::NVFP4:    return { 64,  36};  // {u8 d[4] (UE4M3); u8 qs[32]} (QK_NVFP4=64, sub=16)
+    case QuantType::NVFP4_KV: return { 16,   9};  // {u8 qs[8]; u8 d (UE4M3)} (QK_NVFP4_KV=16, KV-only)
         case QuantType::TQ1_0:    return {256,  54};  // {u8 qs[48]; u8 qh[4]; f16 d} ternary, base-3 (QK=256)
         case QuantType::TQ2_0:    return {256,  66};  // {u8 qs[64]; f16 d} 2-bit ternary (QK=256)
         case QuantType::Q1_0:     return {128,  18};  // {f16 d; u8 qs[16]} 1-bit (QK1_0=128)
@@ -543,6 +582,19 @@ float dequant_element(QuantType q, const uint8_t* blk, int i) {
             return static_cast<float>(kvalues_fp4[code]) * d;
         }
 
+        case QuantType::NVFP4_KV: {  // {u8 qs[8]; u8 d (UE4M3)} 9B/16 — KV NVFP4
+            // A non-finite block is marked by the E4M3 NaN byte; every element
+            // decodes NaN (Splash convention: non-finite blocks read back
+            // non-finite, like a BF16 page's would).
+            if (blk[8] == 0x7F) return std::numeric_limits<float>::quiet_NaN();
+            // Byte j holds dims 2j (low nibble) and 2j+1 (high nibble).
+            const uint8_t q = blk[i >> 1];
+            const int code = (i % 2 == 0) ? (q & 0x0F) : (q >> 4);
+            // Doubled codebook × 0.5 UE4M3 scale decode = the exact true value
+            // (the same convention as the weight NVFP4 case above).
+            return static_cast<float>(kvalues_fp4[code]) * ue4m3_to_float(blk[8]);
+        }
+
         case QuantType::Q2_0: {  // {f16 d; u8 qs[16]} 18B/64, 2-bit — real reference Q2_0
             // Code grid: 00=-1, 01=0, 10=+1, 11=+2 (y = (q - 1) * d).
             const float scale = f16_to_float(*reinterpret_cast<const uint16_t*>(blk));
@@ -602,7 +654,7 @@ bool can_dequant(QuantType q) {
         case QuantType::IQ2_XXS: case QuantType::IQ2_XS: case QuantType::IQ2_S:
         case QuantType::IQ3_XXS: case QuantType::IQ3_S: case QuantType::IQ1_S:
         case QuantType::IQ1_M: case QuantType::IQ4_NL: case QuantType::IQ4_XS:
-        case QuantType::MXFP4: case QuantType::NVFP4:
+        case QuantType::MXFP4: case QuantType::NVFP4: case QuantType::NVFP4_KV:
         case QuantType::Q1_0: case QuantType::TQ1_0: case QuantType::TQ2_0:
         case QuantType::Q2_0:
             return true;
@@ -735,6 +787,31 @@ void quantize_block(QuantType q, const float* x, uint8_t* blk) {
             uint32_t qh = 0;
             pack_q5(q, blk + 8, &qh);
             std::memcpy(blk + 4, &qh, 4);
+            return;
+        }
+        case QuantType::NVFP4_KV: {  // {u8 qs[8]; u8 d (UE4M3)} 9B/16 — KV NVFP4
+            float amax = 0.0f;
+            bool nonfinite = false;
+            for (int i = 0; i < 16; ++i) {
+                if (!std::isfinite(x[i])) nonfinite = true;
+                amax = std::max(amax, std::fabs(x[i]));
+            }
+            if (nonfinite) {
+                // 0x7F marker; the codes are irrelevant (decode returns NaN
+                // before reading them).
+                std::memset(blk, 0, 8);
+                blk[8] = 0x7F;
+                return;
+            }
+            const float scale = nvfp4_kv_scale(amax);
+            for (int j = 0; j < 8; ++j) {
+                blk[j] = static_cast<uint8_t>(nvfp4_kv_code(x[2 * j], scale) |
+                                              (nvfp4_kv_code(x[2 * j + 1], scale) << 4));
+            }
+            // Scale byte = the top 9 bits of half(scale/256) — exact for every
+            // grid value (a 4-bit mantissa fits half's 11, subnormals to
+            // 2^-24), the inverse of ue4m3_to_float's ×0.5.
+            blk[8] = static_cast<uint8_t>(float_to_f16(scale * (1.0f / 256.0f)) >> 7);
             return;
         }
         default:
