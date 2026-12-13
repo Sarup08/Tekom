@@ -212,6 +212,54 @@ struct llama_kv_block {
 };
 
 /**
+ * @brief Backing storage for one contiguous KV pool: either a plain RAM
+ *        vector (the historical path — TEKOM_KV_STORAGE=ram, the byte-identity
+ *        oracle) or an mmap(MAP_SHARED) of an unlink-at-open temp file (the
+ *        SSD tier: the macOS page cache IS the hot/cold manager — hot pages
+ *        stay in RAM, cold pages fault back from SSD under pressure; untouched
+ *        slots cost nothing).
+ *
+ * File mode grows by ftruncate + remap on the same fd — the page cache
+ * preserves the data, so growth is copy-free; the mapping length always
+ * equals the file size (touching pages beyond EOF would SIGBUS). No
+ * msync/fsync by design: the file is ephemeral (no directory entry), KV dies
+ * with the process and is regenerable by re-prefill. Not copyable — the view
+ * is unique_ptr-held.
+ */
+class kv_pool_storage {
+public:
+    // dir empty -> RAM mode. Otherwise: create the unlink-at-open temp file
+    // in dir now (loud throw on a full/unwritable volume — the creation-time
+    // half of the SIGBUS guard); the mapping materializes on first growth.
+    explicit kv_pool_storage(const std::string& dir);
+    ~kv_pool_storage();
+    kv_pool_storage(const kv_pool_storage&) = delete;
+    kv_pool_storage& operator=(const kv_pool_storage&) = delete;
+
+    // std::vector<uint8_t>-compatible surface (the view's only usage):
+    // resize/assign value-fill [old_size, n) with v; data()/size()/begin()/end().
+    void resize(size_t n, uint8_t v);
+    void assign(size_t n, uint8_t v);
+    uint8_t* data() { return file_ ? static_cast<uint8_t*>(base_) : ram_.data(); }
+    const uint8_t* data() const { return file_ ? static_cast<const uint8_t*>(base_) : ram_.data(); }
+    size_t size() const { return file_ ? size_ : ram_.size(); }
+    uint8_t* begin() { return data(); }
+    uint8_t* end() { return data() + size(); }
+    const uint8_t* begin() const { return data(); }
+    const uint8_t* end() const { return data() + size(); }
+    bool file_backed() const { return file_; }
+
+private:
+    void grow_file(size_t n);  // ftruncate + remap so cap_ >= n (exception-safe)
+    void* base_ = nullptr;
+    int fd_ = -1;
+    size_t cap_ = 0;   // mapped file size (page multiple); file mode only
+    size_t size_ = 0;  // logical size; file mode only
+    bool file_ = false;
+    std::vector<uint8_t> ram_;
+};
+
+/**
  * @brief Paged KV cache view — manages virtual-to-physical block mapping.
  *
  * Implements PagedAttention memory management:
@@ -410,6 +458,9 @@ public:
     const uint8_t* key_pool() const { return k_pool_.data(); }
     const uint8_t* value_pool() const { return v_pool_.data(); }
     int32_t pool_blocks() const { return static_cast<int32_t>(blocks_.size()); }
+    // True when the pools are file-backed (mmap of an unlink-at-open temp
+    // file — the SSD tier); false on the RAM path (TEKOM_KV_STORAGE=ram).
+    bool pool_file_backed() const { return k_pool_.file_backed(); }
 
     /**
      * @brief Raw per-token block tables for one slot: table[t] = physical
@@ -480,8 +531,10 @@ private:
     // Contiguous block storage: invariant k_pool_.size() == v_pool_.size() ==
     // blocks_.size() * kv_bytes_per_block(). Block b's slice starts at
     // data() + b * kv_bytes_per_block() (see key_pool()/value_pool()).
-    std::vector<uint8_t> k_pool_;
-    std::vector<uint8_t> v_pool_;
+    // Backing: RAM vector or file-backed mmap (TEKOM_KV_STORAGE, ADR 0020) —
+    // the layout is byte-identical either way.
+    kv_pool_storage k_pool_;
+    kv_pool_storage v_pool_;
     std::vector<int32_t> free_list_;
     std::vector<std::vector<int32_t>> block_table_; // [slot][pos] -> block index
     std::vector<std::vector<int32_t>> block_offsets_; // [slot][pos] -> offset in block

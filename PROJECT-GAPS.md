@@ -26,7 +26,7 @@ are documented limitations or trigger-gated deferrals (leave alone).
 All other "unsupported" hits under `src/` are legitimate `fail()`/throw
 validation at trust boundaries — not debt.
 
-## B. `ponytail:` markers — 10 remaining, all triaged (PONYTAIL-DEBT.md)
+## B. `ponytail:` markers — 11 remaining, all triaged (PONYTAIL-DEBT.md)
 
 - **6 healthy — leave**: `src/runtime/qsa_selection.cpp:83` (per-token host
   sort), `src/backend/metal/metal_backend.mm:111` (wrap_buffer exact-base),
@@ -43,6 +43,9 @@ validation at trust boundaries — not debt.
   dispatch count dominates prefill).
 - **1 canonical memory gate**: `include/tekom/test/test_common.h:63`
   (one-shot snapshot, real trigger — replaced the 7 untriggered copies).
+- **1 new (2026-12-13, ADR 0020)**: `src/model/llama_context.cpp:51`
+  (KV-pool creation-time statvfs ceiling — mid-run disk-full can still
+  SIGBUS; upgrade: Phase-2 admission/quota + write budget).
 - Observation (not a marker): 3 copies of the memory-measure body remain
   (`test_bert_encoder.cpp`, `test_deepseek_mla_smoke.cpp`, `test_common.h`)
   — shared helper optional if a fourth appears.
@@ -98,6 +101,11 @@ validation at trust boundaries — not debt.
   loads everything else then throws `Token embedding weights not loaded`.
 - `handle_sigint` does nothing beyond printing.
 - `llama_scheduler` impl lives in `llama_context.cpp` (tight coupling).
+- KV pool SSD tiering (ADR 0020) Phase-1 ceilings: the `fstatvfs` headroom
+  guard is creation-time only (a disk filling mid-run can still SIGBUS on
+  writeback), no explicit hot-tier budget or admission (Splash-style quota is
+  the Phase-2 upgrade), and co-tenant page-cache churn can evict hot KV
+  (fault-in latency, not corruption). Opt-out: `TEKOM_KV_STORAGE=ram`.
 
 ### runtime
 - M>1 dequant runs on host for the 8 legacy/unkernelled types and all

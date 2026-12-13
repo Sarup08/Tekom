@@ -674,7 +674,12 @@ project_lm_head (dispatch_gemm; prefill projects the FLAGGED rows only — ADR 0
   directly, following the block tables — no staging copy, no dequant.
   Measured 2× on Metal decode (MiniCPM5-1B: 6.9 vs 3.5 tok/s). Any other
   shape (prefill, gaps, quantized cache, head_dim > 128, multi-group) keeps
-  the staged path byte-identically.
+  the staged path byte-identically. Since ADR 0020 the pools may be
+  **file-backed** (SSD tier, `TEKOM_KV_STORAGE`): the no-copy wrap then
+  binds mmap'd memory — verified on Apple Silicon (`newBufferWithBytesNoCopy`
+  accepts a writable MAP_SHARED file mapping; GPU writes land in the mapping,
+  so writeback is the kernel's) — meaning a decode read of evicted KV faults
+  it back from SSD inline, on this fast path and on the staged path alike.
 - **GEMM transposes on the host (residual path).** FP32-resident weights on
   `matmul_nk` backends (Metal, CPU) are read as `[N, K]` directly, and on Metal
   the quantized path's transpose is fused into the dequant kernel — but CUDA and

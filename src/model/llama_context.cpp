@@ -16,6 +16,14 @@
 #include <unordered_map>
 #include <chrono>
 #include <iostream>
+#include <atomic>
+#include <cerrno>
+
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 namespace tekom {
 
@@ -38,6 +46,104 @@ static QuantType kv_cache_type_from_name(const std::string& name) {
         "' (supported: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1, turbo)");
 }
 
+// ─── kv_pool_storage (SSD-tiered KV pools, ADR 0020) ───────────────────
+//
+// ponytail: the statvfs headroom check is creation-time best-effort — a disk
+// that fills MID-RUN still SIGBUSes on writeback (uncatchable). Upgrade path:
+// Phase-2 Splash-style admission/quota (reference/splash docs/internals.md
+// "Disk tier"). No msync/fsync by design: the page cache is the only copy;
+// the file is ephemeral (unlinked at open), KV dies with the process and is
+// regenerable by re-prefill.
+
+namespace {
+
+std::atomic<int> kv_file_seq{0};
+
+// TEKOM_KV_STORAGE: unset/"file" -> file-backed pools in $TMPDIR (default:
+// pressure-activated tiering — the page cache IS the hot/cold manager); a
+// directory path -> file-backed there; "ram" -> the historical RAM vector
+// pool (the byte-identity oracle). Read per view construction (precedent:
+// is_zero_copy_enabled, llama_model.cpp).
+std::string kv_storage_dir() {
+    const char* v = getenv("TEKOM_KV_STORAGE");
+    if (v == nullptr || *v == '\0' || std::strcmp(v, "file") == 0) {
+        const char* t = getenv("TMPDIR");
+        return (t != nullptr && *t != '\0') ? std::string(t) : std::string("/tmp");
+    }
+    if (std::strcmp(v, "ram") == 0) return {};
+    return std::string(v);
+}
+
+constexpr uint64_t kKvStorageMinFree = 256ull << 20;  // "effectively full" floor
+
+}  // namespace
+
+kv_pool_storage::kv_pool_storage(const std::string& dir) {
+    if (dir.empty()) return;  // RAM mode — today's behavior, byte for byte
+    file_ = true;
+    struct statvfs sv;
+    if (statvfs(dir.c_str(), &sv) != 0) {
+        throw std::runtime_error("KV storage: statvfs('" + dir + "') failed: " + strerror(errno));
+    }
+    const uint64_t free_bytes = static_cast<uint64_t>(sv.f_bavail) * sv.f_frsize;
+    if (free_bytes < kKvStorageMinFree) {
+        throw std::runtime_error("KV storage: '" + dir + "' has " + std::to_string(free_bytes) +
+            " B free (< " + std::to_string(kKvStorageMinFree) +
+            " B floor); refusing file-backed KV pools — free disk space or set TEKOM_KV_STORAGE=ram");
+    }
+    std::string d = dir;
+    if (d.back() != '/') d += '/';
+    const std::string path = d + "tekom-kv-" + std::to_string(static_cast<long>(::getpid())) +
+                             "-" + std::to_string(kv_file_seq.fetch_add(1)) + ".tmp";
+    fd_ = ::open(path.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
+    if (fd_ < 0) {
+        throw std::runtime_error("KV storage: cannot create '" + path + "': " + strerror(errno));
+    }
+    if (::unlink(path.c_str()) != 0) {  // no directory entry; blocks freed at close
+        const int e = errno;
+        ::close(fd_);
+        fd_ = -1;
+        throw std::runtime_error("KV storage: cannot unlink '" + path + "': " + strerror(e));
+    }
+}
+
+kv_pool_storage::~kv_pool_storage() {
+    if (base_ != nullptr) ::munmap(base_, cap_);
+    if (fd_ >= 0) ::close(fd_);  // unlink-at-open: the last close frees the blocks
+}
+
+void kv_pool_storage::grow_file(size_t n) {
+    const size_t page = static_cast<size_t>(::sysconf(_SC_PAGESIZE));
+    size_t new_cap = ((n + page - 1) / page) * page;   // page-rounded n
+    if (new_cap < cap_ * 2) new_cap = cap_ * 2;         // geometric: no per-block remaps
+    if (::ftruncate(fd_, static_cast<off_t>(new_cap)) != 0) {
+        throw std::runtime_error("KV storage: ftruncate(" + std::to_string(new_cap) +
+                                 ") failed: " + strerror(errno));
+    }
+    void* p = ::mmap(nullptr, new_cap, PROT_READ | PROT_WRITE, MAP_SHARED, fd_, 0);
+    if (p == MAP_FAILED) {
+        throw std::runtime_error("KV storage: mmap(" + std::to_string(new_cap) +
+                                 ") failed: " + strerror(errno));
+    }
+    if (base_ != nullptr) ::munmap(base_, cap_);  // only after the new mapping exists
+    base_ = p;
+    cap_ = new_cap;
+}
+
+void kv_pool_storage::resize(size_t n, uint8_t v) {
+    if (!file_) { ram_.resize(n, v); return; }
+    if (n > cap_) grow_file(n);
+    if (n > size_ && n > 0) ::memset(static_cast<uint8_t*>(base_) + size_, v, n - size_);
+    size_ = n;
+}
+
+void kv_pool_storage::assign(size_t n, uint8_t v) {
+    if (!file_) { ram_.assign(n, v); return; }
+    if (n > cap_) grow_file(n);
+    if (n > 0) ::memset(base_, v, n);
+    size_ = n;
+}
+
 // ─── llama_kv_cache_view ───────────────────────────────────────────────
 
 llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
@@ -45,7 +151,8 @@ llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
                                           int32_t block_size, int32_t n_slots)
     : n_layer_(n_layer), n_head_kv_(n_head_kv), head_dim_(head_dim),
       block_size_(block_size), n_slots_(1), total_blocks_(0), pool_cap_(0),
-      cache_type_name_("f32"), cache_quant_type_(QuantType::FP32) {
+      cache_type_name_("f32"), cache_quant_type_(QuantType::FP32),
+      k_pool_(kv_storage_dir()), v_pool_(kv_storage_dir()) {
     if (n_layer <= 0) n_layer = 1;
     if (n_head_kv <= 0) n_head_kv = 1;
     if (head_dim <= 0) head_dim = 128;

@@ -103,6 +103,15 @@ latent bug (upgraded from doc debt).
   3 copies of the measure code remain in total; a shared measurement helper
   is the optional follow-up if a fourth appears.
 
+## Model
+
+- `src/model/llama_context.cpp:51`, KV pool SSD tiering (ADR 0020) — the
+  `fstatvfs` headroom guard is creation-time only. ceiling: a disk filling
+  mid-run still SIGBUSes on writeback (uncatchable). upgrade: Phase-2
+  Splash-style admission/quota + write budget (machinery list folded into
+  the plan file). Status: **open** (Phase-1 by design — the marker names
+  the ceiling and its upgrade path).
+
 ## Doc references (not separate debt)
 
 - `docs/subsystems/runtime/README.md:173,205,237` — restate the single-stream
@@ -119,3 +128,5 @@ single-stream resolution (ADR 0018, same day): 6 healthy (unchanged),
 copies). 3 reclassified as non-debt (Phase 3, prefixes dropped). The 2
 deferred single-stream markers + their 3 doc refs are RESOLVED by ADR 0018
 (per-slot recurrent state — concurrent streams no longer share state).
++1 added 2026-12-13 (ADR 0020: the KV-pool creation-time statvfs ceiling,
+open by design) → **11 remaining**.
