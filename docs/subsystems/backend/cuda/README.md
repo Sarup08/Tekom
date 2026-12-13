@@ -124,7 +124,9 @@ It is a no-op otherwise.
 
 - `dispatch_paged_attention_fp8` and `dispatch_paged_attention_int8` bodies are
   stubs that log "not yet implemented" — the kernels exist but are not wired through
-  the dispatch layer yet.
+  the dispatch layer yet — and the backend nevertheless **advertises** both
+  capabilities, so the factory routes those ops here and gets a logged no-op
+  (flagged in the parent [README](README.md) capability matrix).
 - Quantized GEMV: `dispatch_gemv` (the fused entry the runtime dispatcher
   calls) is not implemented and `gemv` is not advertised — only the direct
   `gemv_fp8_e5m2` kernel is wired. (The legacy separate-scales
