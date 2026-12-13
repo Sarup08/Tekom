@@ -22,12 +22,13 @@ if(ENABLE_PACKAGING)
     # "/build[^/]*/" covers build/, build-asan/, build-tsan/, …
     set(CPACK_SOURCE_GENERATOR "TGZ;ZIP")
     set(CPACK_SOURCE_IGNORE_FILES "/\\.git/;/build[^/]*/;/__cmake_systeminformation/;/\\.tmp/;/\\.venv/;/\\.cache/;/\\.ruff_cache/;/Testing/;/reference/;/goldenref/;/standards/;/\\.claude/;/\\.DS_Store;/compile_commands\\.json;/\\.plan\\.md;/AGENTS_ref\\.md")
-# Internal working material — never in a published source package: the two
-# local ledgers, internal phase reports (docs/reports/, untracked), and the
-# dev scripts the team keeps out of the repo (.git/info/exclude; the three
-# release-critical scripts — package_release, memory_watcher, sanitize_check
-# — stay tracked and packaged).
-set(CPACK_SOURCE_IGNORE_FILES "${CPACK_SOURCE_IGNORE_FILES};/PONYTAIL-DEBT\\.md;/PROJECT-GAPS\\.md;/docs/reports/;/scripts/build\\.sh;/scripts/clean\\.sh;/scripts/configure\\.sh;/scripts/download_models\\.py;/scripts/download_test_data\\.py;/scripts/format\\.sh;/scripts/generate_docs\\.py;/scripts/lint\\.sh;/scripts/profile_cpu\\.sh;/scripts/profile_cuda\\.sh;/scripts/run_benchmarks\\.sh;/scripts/run_tests\\.sh;/\\.current_goal\\.md;/__pycache__/")
+# Internal working material — never in a published source package: the local
+# ledgers, contributor/internal docs (AGENTS.md, PRD.md, repo_map.md,
+# templates/), internal phase reports (docs/reports/), and the dev scripts
+# the team keeps out of the repo (.git/info/exclude; the three release-
+# critical scripts — package_release, memory_watcher, sanitize_check — stay
+# tracked and packaged).
+set(CPACK_SOURCE_IGNORE_FILES "${CPACK_SOURCE_IGNORE_FILES};/PONYTAIL-DEBT\\.md;/PROJECT-GAPS\\.md;/AGENTS\\.md;/PRD\\.md;/repo_map\\.md;/templates/;/docs/reports/;/scripts/build\\.sh;/scripts/clean\\.sh;/scripts/configure\\.sh;/scripts/download_models\\.py;/scripts/download_test_data\\.py;/scripts/format\\.sh;/scripts/generate_docs\\.py;/scripts/lint\\.sh;/scripts/profile_cpu\\.sh;/scripts/profile_cuda\\.sh;/scripts/run_benchmarks\\.sh;/scripts/run_tests\\.sh;/\\.current_goal\\.md;/__pycache__/")
 
     # Binary packaging — TGZ/ZIP only: the verified surface (ADR 0023).
     # DEB/RPM need dpkg/rpmbuild toolchains and DragNDrop wants an .app

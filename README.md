@@ -84,13 +84,11 @@ filled in; `--HEAD` works as soon as the repo is pushed.
 
 ## Go deeper
 
-- `repo_map.md` — the full map of what lives where.
-- `PRD.md` — the product requirements and design intent.
 - `docs/` — architecture, per-subsystem guides, decisions, and API docs.
 - `examples/` — runnable programs that show each subsystem in action.
 
-Start with `repo_map.md` and `PRD.md`; they answer most questions before you
-open a single source file.
+Start with the subsystem READMEs under `docs/subsystems/`; they answer most
+questions before you open a single source file.
 
 ---
 
