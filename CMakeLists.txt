@@ -19,6 +19,9 @@ include(CompilerOptions)
 # Include warnings
 include(Warnings)
 
+# Include packaging (CPack; gated on -DENABLE_PACKAGING=ON, ADR 0023)
+include(Packaging)
+
 # Global compiler warnings for clean code hygiene
 add_compile_options(-Wall -Wextra -Wpedantic)
 
@@ -325,6 +328,28 @@ set_target_properties(custom_backend PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${EXAMP
 add_executable(run_server src/server/main_server.cpp)
 target_link_libraries(run_server PRIVATE tekom)
 set_target_properties(run_server PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+# ============================================================
+# Install (ADR 0023) — makes the engine installable/runnable:
+# `cmake --install build --prefix <dir>` places the server binary,
+# the unified static lib, and the public headers. Examples stay
+# in-repo (dev tools, run from the build tree); the sub-libraries
+# (tekom_core etc.) are NOT installed — the unified `tekom` target
+# is self-contained, and eight archives would only make users
+# guess which to link.
+# ============================================================
+include(GNUInstallDirs)
+install(TARGETS run_server
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS tekom
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(DIRECTORY include/tekom
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+        PATTERN ".DS_Store" EXCLUDE)
+# Apache-2.0 §4: a distributed binary must carry the license — CPack's
+# TGZ/ZIP do NOT auto-embed CPACK_RESOURCE_FILE_LICENSE (that is DEB/RPM/
+# NSIS metadata), so install it (and the README) into the tree.
+install(FILES LICENSE README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
 # ============================================================
 # Tests

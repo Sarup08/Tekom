@@ -199,20 +199,19 @@ validation at trust boundaries — not debt.
 - MiniCPM-V: no local fixture; encoder best-effort; Metal path documented
   unverified.
 
-### build & packaging (recorded at v0.1.0 release prep, 2026-12-13)
-- `scripts/package_release.py` is broken: it runs `cmake ..` without cd-ing
-  into the build dir it creates, and never enables `ENABLE_PACKAGING`, so
-  `cpack` would fail. Release = git tag + GitHub release (GitHub auto-attaches
-  source archives); fix the script if standalone cpack tarballs are ever wanted.
-- No `install()` rules anywhere in the CMakeLists → CPack BINARY generators
-  (TGZ/DEB/RPM/DragNDrop) would produce empty archives. Binary distribution
-  needs install() infrastructure + per-platform builds first — out of scope
-  for v0.1.0.
-- `cmake/Version.cmake` + `cmake/Packaging.cmake` are never included by the
-  root CMakeLists (dead infra): `tekom/version.h`/`get_version()` is generated
-  by nothing and consumed by nothing. `project(tekom VERSION 0.1.0)` is the
-  single source of truth; Version.cmake duplicates it (hardcoded) — wire or
-  delete before the two can drift.
+### build & packaging (bridged for v0.1.0, 2026-12-13 — ADR 0023)
+- Install surface is deliberately minimal: `run_server` + the unified
+  `libtekom.a` + `include/tekom/**` (`.DS_Store` excluded). Examples stay
+  in-repo (dev tools, run from the build tree); the sub-libraries
+  (tekom_core etc.) are NOT installed — the unified `tekom` target is
+  self-contained, and eight archives would only make users guess.
+- CPack generators narrowed to TGZ/ZIP (the verified surface): DEB/RPM need
+  dpkg/rpmbuild toolchains, DragNDrop wants an .app bundle — add them when
+  someone actually ships those formats. `package_release.py` now works
+  (clean tree under `<output>/build`, packaging ON, binary + source cpack).
+- `cmake/Version.cmake` is STILL never included by the root CMakeLists (dead
+  infra; `project(tekom VERSION 0.1.0)` is the single source of truth) —
+  wire or delete before the two can drift.
 - PDF: no full-page rasterizer; JBIG2/CCITT/JPX images, raw-Flate PNG-style
   predictors, indexed/ICC color spaces, ToUnicode mapping all throw with
   context; no OCR.

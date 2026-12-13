@@ -54,6 +54,18 @@ Then run one of the examples:
 Enable CUDA with `cmake -DENABLE_CUDA=ON ..` (needs the CUDA toolkit). Metal is
 auto-detected on Apple hardware.
 
+To **install** the server, the unified static library, and the public headers
+into a prefix:
+
+```bash
+cmake --install build --prefix /usr/local   # or any directory
+run_server -m models/mistral-7b.gguf --port 9000
+```
+
+To produce source + binary TGZ/ZIP archives:
+`./scripts/package_release.py <version> <output-dir>` (a clean Release tree
+under `<output-dir>/build`, then CPack).
+
 ---
 
 ## Go deeper

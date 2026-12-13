@@ -76,6 +76,14 @@ decisions in `docs/decisions/` (ADRs 0001–0022).
   sidecar tokenizers.
 - GBNF grammar-constrained sampling.
 
+### Packaging & install
+
+- `cmake --install` places `run_server`, the unified `libtekom.a`, and the
+  public headers into a standard prefix (ADR 0023).
+- CPack packaging (`-DENABLE_PACKAGING=ON`): TGZ/ZIP source **and** binary
+  archives; `scripts/package_release.py` drives the clean release build and
+  produces both.
+
 ### Quality posture
 
 - 101-test CTest suite (real-model smokes excluded from the default gate);
