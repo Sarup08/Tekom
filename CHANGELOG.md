@@ -10,7 +10,7 @@ First release. tekom is a C++17 inference engine for LLMs with CPU, CUDA,
 and Metal backends, a paged KV cache with SSD tiering, and an
 OpenAI/Anthropic-compatible HTTP server. Every directory has one
 responsibility; subsystem docs live in `docs/subsystems/` and architectural
-decisions in `docs/decisions/` (ADRs 0001–0022).
+decisions in `docs/decisions/` (ADRs 0001–0024).
 
 ### Engines & backends
 
@@ -68,6 +68,11 @@ decisions in `docs/decisions/` (ADRs 0001–0022).
   `/v1/messages`; SSE streaming; server-wide sampling defaults with
   per-request overrides; API-key auth; request timeouts; parallel slots
   (ADR 0019).
+- Embedded web chat UI served at `/` (self-contained HTML/JS).
+- CLI robustness: numeric options validate their values (a clean usage
+  error instead of a crash on garbage), and `--n-gpu-layers` warns that
+  per-layer offload is not yet consumed (backend selection is
+  all-or-nothing; `TEKOM_BACKEND` pins it).
 
 ### Tokenizer & constrained decoding
 
@@ -83,6 +88,8 @@ decisions in `docs/decisions/` (ADRs 0001–0022).
 - CPack packaging (`-DENABLE_PACKAGING=ON`): TGZ/ZIP source **and** binary
   archives; `scripts/package_release.py` drives the clean release build and
   produces both.
+- Homebrew formula (`Formula/tekom.rb`, ADR 0024): `brew install
+  Sarup08/Tekom/tekom` builds from source; `--HEAD` tracks `main`.
 
 ### Quality posture
 
