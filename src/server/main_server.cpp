@@ -46,12 +46,13 @@ void print_usage(const char* prog) {
               << "\n"
               << "Hardware, Context & Memory:\n"
               << "  -c, --ctx-size <n>        Text context size in tokens (default: 4096)\n"
-              << "  -ngl, --n-gpu-layers <n>  Number of layers to offload to GPU (default: 0)\n"
+              << "  -g, --n-gpu-layers <n>    Not yet consumed — selection is all-or-nothing;\n"
+              << "                            use TEKOM_BACKEND=cpu|metal|cuda (default: 0)\n"
               << "  -b, --batch-size <n>      Logical batch size for prompt processing (default: 512)\n"
-              << "  -ub, --ubatch-size <n>    Physical micro-batch size (default: 512)\n"
+              << "  -U, --ubatch-size <n>     Physical micro-batch size (default: 512)\n"
               << "  -t, --threads <n>         Number of CPU threads (default: 4)\n"
-              << "  -tb, --threads-batch <n>  CPU threads for batch processing (default: 4)\n"
-              << "  -fa, --flash-attn         Enable FlashAttention optimization\n"
+              << "  -T, --threads-batch <n>   CPU threads for batch processing (default: 4)\n"
+              << "  -f, --flash-attn          Enable FlashAttention optimization\n"
               << "      --kv-cache-type <t>   KV cache type: f32, f16, bf16, q8_0, q4_0, q5_0, q4_1, q5_1, turbo, nvfp4 (default: f32)\n"
               << "                            'turbo' = TurboQuant codebook KV (~3 bits/elem; needs power-of-two head_dim)\n"
               << "                            'nvfp4' = NVFP4 compressed KV (4.5 bits/elem; head_dim a multiple of 16)\n"
@@ -107,6 +108,7 @@ int main(int argc, char* argv[]) {
     llama_server::server_config config;
     std::string turbo_quant_arg;
     bool have_turbo_quant = false;
+    bool ngl_given = false;
     bool have_kv_cache_type = false;
 
     static struct option long_options[] = {
@@ -181,6 +183,7 @@ int main(int argc, char* argv[]) {
                 break;
             case 'g':
                 config.n_gpu_layers = std::stoi(optarg);
+                ngl_given = true;
                 break;
             case 'B':
                 config.batch_size = std::stoi(optarg);
@@ -266,6 +269,15 @@ int main(int argc, char* argv[]) {
                 print_usage(argv[0]);
                 return 1;
         }
+    }
+
+    // --n-gpu-layers is parsed and carried but never consumed: backend selection is
+    // all-or-nothing (best_backend()). Warn loudly rather than let the flag
+    // imply per-layer offload that does not happen.
+    if (ngl_given) {
+        LOG_WARN("--n-gpu-layers is parsed but not yet consumed: backend "
+                 "selection is all-or-nothing. Use TEKOM_BACKEND=cpu|metal|cuda "
+                 "to choose the backend.");
     }
 
     // --turbo-quant is the friendly front-end for the prefill KV quant (D3):

@@ -49,7 +49,6 @@ set(TEKOM_BACKEND_SOURCES
     src/backend/cpu/cpu_allocator.cpp
     src/backend/cpu/cpu_backend.cpp
     src/backend/cuda/cuda_backend.cpp
-    src/backend/gpu_backend.cpp
 )
 
 # Apple Metal
@@ -229,7 +228,6 @@ add_library(tekom STATIC
     src/backend/cpu/cpu_allocator.cpp
     src/backend/cpu/cpu_backend.cpp
     src/backend/cuda/cuda_backend.cpp
-    src/backend/gpu_backend.cpp
     src/backend/metal/metal_backend.mm
     src/backend/metal/metal_shaders.mm
     src/backend/metal/metal_dispatch_attn.mm

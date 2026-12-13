@@ -6,10 +6,11 @@ registration and routing (`BackendFactory`), and three implementations —
 **Metal** (Apple GPUs, MSL kernels), and **CUDA** (opt-in,
 `-DENABLE_CUDA=ON`).
 
-The engine's single dispatch point is `BackendFactory::best_backend()`
-(used by `llama_context`); weights and KV land on the chosen backend's
-allocator, and the runtime executor checks that backend's capabilities per
-operation, falling back to host paths where a backend falls short.
+The transformer context dispatches through `BackendFactory::best_backend()`
+(`llama_context`): weights and KV land on the chosen backend's allocator,
+and the executor checks that backend's capabilities per operation, falling
+back to host paths where a backend falls short. The IR-graph op layer
+(`core/ops.h`) routes per-operation through `select_backend()` instead.
 
 ## Where the code lives
 
@@ -21,7 +22,6 @@ operation, falling back to host paths where a backend falls short.
 | `include/tekom/backend/cpu/cpu_allocator.h` + `src/backend/cpu/cpu_allocator.cpp` | `CpuMemoryAllocator` (malloc/free) |
 | `include/tekom/backend/metal/metal_backend.h` + `src/backend/metal/` | Metal implementation — detailed in [metal/README.md](metal/README.md) |
 | `include/tekom/backend/cuda/cuda_backend.h` + `src/backend/cuda/` | CUDA implementation — detailed in [cuda/README.md](cuda/README.md) |
-| `include/tekom/backend/gpu_backend.h` + `src/backend/gpu_backend.cpp` | Early `GpuBackend` stub — not wired into `IBackend`, zero references (see Gaps) |
 
 Every backend implements `IMemoryAllocator`
 (`include/tekom/core/memory.h`); `IBackend::allocator()` exposes a backend's
@@ -75,13 +75,14 @@ host allocator).
   `CudaBackend::is_available()`), Metal (if `MetalBackend::is_available()`),
   CPU (always — the fallback floor).
 - **`best_backend()`**: CUDA > Metal > CPU, honoring the `TEKOM_BACKEND` pin.
-  This is the engine's single dispatch point (`llama_context.cpp`); weights
+  The transformer context's dispatch point (`llama_context.cpp`); weights
   and KV land on that backend's allocator.
 - **`select_backend(op, input_devices)`**: device-majority preference (ties:
   CUDA > Metal > CPU), capability-gated, fallback chain
-  preferred → CUDA → Metal → CPU. Thread-safe. *No callers today* — the
-  runtime routes through `best_backend()` + per-op capability checks instead
-  (see Gaps).
+  preferred → CUDA → Metal → CPU. Thread-safe. The IR-graph op layer's
+  router: the `core/ops.h` operations (AddOp/MulOp/FillOp/MatmulOp/
+  RMSNormOp/SwiGLUOp/…) call it through `select_backend_for_op()`, executed
+  by `ir_executor` and the runtime executors.
 - **`TEKOM_BACKEND=cpu|metal|cuda`** (case-insensitive): pins
   `best_backend()` for reproducible oracle comparisons. An unknown value —
   or one naming an unavailable backend — fails loudly at factory init: a knob
@@ -163,21 +164,16 @@ host allocator).
   dispatch bodies are unwired stubs** — the router would send those operations
   to CUDA and get a logged no-op. Fix by wiring the kernels or setting the
   caps false. (Unverifiable on this machine — no NVIDIA device.)
-- **`--ngl` / `n_gpu_layers` is parsed and carried in the model config but
-  never consumed**: backend selection is all-or-nothing via `best_backend()`.
-  Per-layer offload counts are future work.
-- **`select_backend(op, devices)` has no callers** — the device-majority
-  routing it implements is exercised only by its own unit-level intent; the
-  live path is `best_backend()` + executor capability checks. Kept as the
-  future per-op routing seam.
+- **`-g` / `--n-gpu-layers` (`n_gpu_layers`) is parsed and carried in the
+  model config but never consumed**: backend selection is all-or-nothing via
+  `best_backend()` — the flag now warns loudly when used and its help text
+  says so. Per-layer offload counts are future work.
 - CPU `paged_attention_fp8`/`int8` are logging stubs (caps false — never
   routed); the base-class defaults for `dispatch_dequant_transpose`,
   `dispatch_matmul_nk`, `dispatch_flash_attention_quant`, and the paged
   dispatches throw, with capability gating keeping callers away.
 - CPU matmul row-parallelism is the ADR 0011 ceiling; the static kernel
   itself (no SIMD tiling) is the next perf lever.
-- `gpu_backend.h`/`.cpp`: the early `GpuBackend` stub — not wired into
-  `IBackend`, zero references anywhere. Dead; remove when convenient.
 - CUDA's naive matmul (production would use cuBLAS or a tiled kernel),
   head-by-head flash attention with the fixed `seq_k > 2048` split heuristic,
   and Metal's 4× FP32 dequant-fallback copy are each detailed in their
