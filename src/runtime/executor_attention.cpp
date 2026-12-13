@@ -849,6 +849,10 @@ void TransformerExecutor::run_flash_with_cache(
                     }
                 }
                 if (aligned) {
+                    // Phase-2 hot tier: steer the page cache around the
+                    // selection window (advisory; no-op unless
+                    // TEKOM_KV_HOT_BUDGET is set and the pools are file-backed).
+                    kv_cache_->mark_fetched(slot, sel_idxs, n_sel);
                     const int64_t gathered_elems = n_sel * n_kv_heads * head_dim;
                     Tensor k_gather = allocate_scratch({gathered_elems});
                     Tensor v_gather = allocate_scratch({gathered_elems});

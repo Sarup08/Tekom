@@ -248,6 +248,14 @@ public:
     const uint8_t* begin() const { return data(); }
     const uint8_t* end() const { return data() + size(); }
     bool file_backed() const { return file_; }
+    // Advisory page-cache hint for the hot-tier manager (ADR 0020 Phase 2):
+    // cold=true -> demote (MADV_COLD on Linux; MADV_DONTNEED on macOS —
+    // no MADV_COLD there; spike-verified data-safe for file-backed shared
+    // mappings: XNU writes dirty pages back), false -> MADV_WILLNEED
+    // (prefetch). No-op in RAM mode; best-effort — failures are ignored (the
+    // page cache keeps managing itself). off/len are byte offsets into the
+    // mapping; off must be page-aligned.
+    void advise(size_t off, size_t len, bool cold);
 
 private:
     void grow_file(size_t n);  // ftruncate + remap so cap_ >= n (exception-safe)
@@ -463,6 +471,27 @@ public:
     bool pool_file_backed() const { return k_pool_.file_backed(); }
 
     /**
+     * @brief Mark the blocks covering `positions` as fetched by this decode
+     *        pass (ADR 0020 Phase 2 hot tier). Stamps them, MADV_WILLNEEDs
+     *        any block becoming hot again, and — when the hot set exceeds
+     *        TEKOM_KV_HOT_BUDGET bytes — demotes the least-recently-fetched
+     *        hot blocks down to budget (MADV_COLD on Linux, MADV_DONTNEED
+     *        on macOS; blocks fetched in THIS call are never demoted).
+     *        Purely advisory: pool content and outputs never change. No-op
+     *        unless the knob is set AND the pools are file-backed. The
+     *        QSA-gather path is the only caller today (dense decode fetches
+     *        everything — nothing selective to manage); it is single-stream
+     *        by construction (QSA multi-slot throws), so no synchronization
+     *        is needed.
+     */
+    void mark_fetched(int32_t slot, const int32_t* positions, int64_t n);
+
+    /**
+     * @brief True when `block` is currently in the hot tier (observability).
+     */
+    bool block_hot(int32_t block) const;
+
+    /**
      * @brief Raw per-token block tables for one slot: table[t] = physical
      *        block of token t (-1 = empty), offset_table[t] = in-block token
      *        offset. Both have table_tokens() entries. The paged-attention
@@ -542,6 +571,17 @@ private:
 
     int32_t next_block_idx_ = 0;
 
+    // Phase-2 hot-tier tracking (TEKOM_KV_HOT_BUDGET, ADR 0020 Phase 2).
+    // Per-block fetch stamp + state (0 unknown / 1 hot / 2 cold), lazily
+    // sized to the pool; hot_bytes_ = sum of kv_bytes_per_block over hot
+    // blocks. Advisory madvise only — never affects data or outputs.
+    uint64_t hot_budget_ = 0;   // bytes; 0 = off (unset/unparseable env)
+    uint32_t fetch_step_ = 0;   // monotonic mark_fetched counter
+    uint64_t hot_bytes_ = 0;
+    uint32_t hot_blocks_ = 0;   // count of state==1 blocks (== hot_bytes_/per_block)
+    std::vector<uint32_t> block_stamp_;
+    std::vector<uint8_t> block_state_;
+
     // Bytes of one physical block of key (or value): block_size tokens
     size_t kv_bytes_per_block() const;
     // Bounds check shared by store_*/load_*
@@ -550,6 +590,12 @@ private:
     size_t kv_block_base(int32_t offset, int32_t layer) const;
     // Append one zeroed, freed block to the pool and its free list
     void push_free_block();
+    // Phase-2 hot-tier internals: page-aligned-outward MADV_COLD/WILLNEED
+    // over one block's slice of both pools; demote oldest hot blocks down
+    // to budget; drop all tracking state (clear/defrag/free invalidate it).
+    void advise_block(int32_t block, bool cold);
+    void enforce_hot_budget();
+    void reset_hot_tier();
 };
 
 /**

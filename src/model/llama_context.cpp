@@ -145,6 +145,25 @@ void kv_pool_storage::assign(size_t n, uint8_t v) {
     size_ = n;
 }
 
+void kv_pool_storage::advise(size_t off, size_t len, bool cold) {
+    if (!file_ || len == 0) return;  // RAM mode: no page cache to steer
+    // Demotion hint. Linux has MADV_COLD (write back + demote, mapping
+    // intact); macOS does NOT — its data-safe equivalent for file-backed
+    // shared mappings is MADV_DONTNEED, which invalidates this mapping's
+    // pages after writeback (spike-verified on XNU: .tmp/kv_madvise_spike —
+    // mapping/disk/outside all intact, write-after coherent, 8 cycles
+    // stable, residency actually drops). Anonymous MADV_DONTNEED would
+    // zero-fill, but this path only ever runs file-backed.
+#ifdef MADV_COLD
+    const int demote = MADV_COLD;
+#else
+    const int demote = MADV_DONTNEED;
+#endif
+    // Advisory and best-effort: a failure (or an unsupported hint) just
+    // leaves the page cache to its own management.
+    ::madvise(static_cast<uint8_t*>(base_) + off, len, cold ? demote : MADV_WILLNEED);
+}
+
 // ─── llama_kv_cache_view ───────────────────────────────────────────────
 
 llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
@@ -163,6 +182,13 @@ llama_kv_cache_view::llama_kv_cache_view(int32_t n_layer, int32_t n_head_kv,
     n_slots_ = n_slots;
     total_blocks_ = (max_tokens + block_size - 1) / block_size;
     pool_cap_ = n_slots_ * total_blocks_;
+
+    // Phase-2 hot-tier budget in bytes (TEKOM_KV_HOT_BUDGET). Unset, 0 or
+    // unparseable = off (the emergent page-cache behavior). Parsed once per
+    // view — the env is process-wide config, not per-call state.
+    if (const char* budget_env = std::getenv("TEKOM_KV_HOT_BUDGET")) {
+        hot_budget_ = std::strtoull(budget_env, nullptr, 10);
+    }
 
     block_table_.assign(static_cast<size_t>(n_slots_),
                         std::vector<int32_t>(static_cast<size_t>(max_tokens), -1));
@@ -230,6 +256,118 @@ size_t llama_kv_cache_view::kv_block_base(int32_t offset, int32_t layer) const {
            kv_bytes_per_token_layer();
 }
 
+// ─── Phase-2 hot-tier residency (ADR 0020 Phase 2, TEKOM_KV_HOT_BUDGET) ───
+//
+// mark_fetched is called by the QSA-gather decode path with the selection
+// window — the only place a fetch set is a strict subset of the pool (dense
+// decode fetches everything, so there is nothing selective to manage).
+// Effects are ADVISORY madvise hints only; pool content and outputs never
+// change.
+
+void llama_kv_cache_view::mark_fetched(int32_t slot, const int32_t* positions, int64_t n) {
+    // Off unless the knob is set, the pools are file-backed, and there is
+    // work (RAM mode has no page cache to steer).
+    if (hot_budget_ == 0 || positions == nullptr || n <= 0) return;
+    if (!k_pool_.file_backed()) return;
+    if (slot < 0 || slot >= n_slots_) return;
+    const std::vector<int32_t>& table = block_table_[static_cast<size_t>(slot)];
+    if (block_stamp_.size() < blocks_.size()) {
+        // Lazy sizing: the pool grows geometrically (alloc_block).
+        block_stamp_.resize(blocks_.size(), 0);
+        block_state_.resize(blocks_.size(), 0);
+    }
+    const uint32_t step = ++fetch_step_;
+    const size_t per_block = kv_bytes_per_block();
+    for (int64_t i = 0; i < n; ++i) {
+        const int32_t p = positions[i];
+        if (p < 0 || p >= static_cast<int32_t>(table.size())) continue;
+        const int32_t b = table[static_cast<size_t>(p)];
+        if (b < 0 || static_cast<size_t>(b) >= blocks_.size()) continue;
+        if (block_state_[static_cast<size_t>(b)] != 1) {
+            // Unknown -> hot (first fetch) or cold -> hot (re-heat): prefetch
+            // the block's pages before the kernel reads them.
+            advise_block(b, /*cold=*/false);
+            hot_bytes_ += per_block;
+            ++hot_blocks_;
+            block_state_[static_cast<size_t>(b)] = 1;
+        }
+        block_stamp_[static_cast<size_t>(b)] = step;
+    }
+    // Enforcement runs only while over budget — each pass demotes back down
+    // to it, so the scan is self-limiting. A budget below one call's fetch
+    // set is a misconfiguration: the current fetch set is protected and
+    // simply stays resident.
+    if (hot_bytes_ > hot_budget_) enforce_hot_budget();
+}
+
+void llama_kv_cache_view::enforce_hot_budget() {
+    // Demote (the storage advise's cold hint) the least-recently-fetched
+    // hot blocks down to the budget. Blocks stamped by the CURRENT
+    // mark_fetched call (stamp == fetch_step_) are never demoted, so a live
+    // fetch set is protected.
+    // ponytail: full O(pool_blocks) candidate scan per enforcing call; a
+    // (stamp, block) heap is the upgrade path if enforcement ever shows in
+    // a profile.
+    std::vector<int32_t> candidates;
+    for (size_t b = 0; b < block_state_.size(); ++b) {
+        if (block_state_[b] == 1 && block_stamp_[b] < fetch_step_) {
+            candidates.push_back(static_cast<int32_t>(b));
+        }
+    }
+    // Demote until the WHOLE hot set (candidates + the protected current
+    // fetch set) fits the budget — not just the candidates.
+    const size_t keep = static_cast<size_t>(hot_budget_ / kv_bytes_per_block());
+    if (hot_blocks_ <= keep) return;  // fits; nothing to demote
+    size_t cut = static_cast<size_t>(hot_blocks_) - keep;
+    if (cut > candidates.size()) cut = candidates.size();  // the current fetch
+    // set alone exceeds the budget (misconfiguration): demote everything
+    // eligible and let the excess stay resident.
+    std::nth_element(candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(cut),
+                     candidates.end(), [this](int32_t a, int32_t b) {
+                         return block_stamp_[static_cast<size_t>(a)] <
+                                block_stamp_[static_cast<size_t>(b)];
+                     });
+    const size_t per_block = kv_bytes_per_block();
+    for (size_t i = 0; i < cut; ++i) {
+        const size_t b = static_cast<size_t>(candidates[i]);
+        advise_block(candidates[i], /*cold=*/true);
+        block_state_[b] = 2;  // cold
+        hot_bytes_ -= per_block;
+        --hot_blocks_;
+    }
+}
+
+void llama_kv_cache_view::advise_block(int32_t block, bool cold) {
+    const size_t per_block = kv_bytes_per_block();
+    const size_t off = static_cast<size_t>(block) * per_block;
+    const size_t page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+    // Page-align outward: madvise requires a page-aligned address and block
+    // strides aren't page multiples, so a hint can bleed into the adjacent
+    // block's edge pages (a demote may spuriously cold a hot neighbour —
+    // cost is one refault; the hints are advisory). Clamp the tail to the
+    // pool size so the last block's range stays inside the mapping.
+    // ponytail: page-aligned block layout (Splash's 4 KiB pages, MFlashKV)
+    // would remove the bleed; not worth re-laying-out the pools for hints.
+    size_t end = ((off + per_block + page - 1) / page) * page;
+    if (end > k_pool_.size()) end = k_pool_.size();
+    const size_t start = (off / page) * page;
+    if (end <= start) return;
+    k_pool_.advise(start, end - start, cold);
+    v_pool_.advise(start, end - start, cold);
+}
+
+bool llama_kv_cache_view::block_hot(int32_t block) const {
+    return block >= 0 && static_cast<size_t>(block) < block_state_.size() &&
+           block_state_[static_cast<size_t>(block)] == 1;
+}
+
+void llama_kv_cache_view::reset_hot_tier() {
+    std::fill(block_state_.begin(), block_state_.end(), 0);
+    std::fill(block_stamp_.begin(), block_stamp_.end(), 0);
+    hot_bytes_ = 0;
+    hot_blocks_ = 0;
+}
+
 int32_t llama_kv_cache_view::alloc_block() {
     if (free_list_.empty()) {
         if (static_cast<int32_t>(blocks_.size()) >= pool_cap_) {
@@ -268,6 +406,14 @@ void llama_kv_cache_view::free_block(int32_t block_idx) {
     const size_t base = static_cast<size_t>(block_idx) * per_block;
     std::fill(k_pool_.begin() + base, k_pool_.begin() + base + per_block, 0);
     std::fill(v_pool_.begin() + base, v_pool_.begin() + base + per_block, 0);
+    // Drop hot-tier state with the block: it may be recycled, and the
+    // accounting must not carry a freed block's bytes.
+    if (static_cast<size_t>(block_idx) < block_state_.size() &&
+        block_state_[static_cast<size_t>(block_idx)] == 1) {
+        block_state_[static_cast<size_t>(block_idx)] = 0;
+        hot_bytes_ -= per_block;
+        --hot_blocks_;
+    }
     blk.freed = true;
     blk.ref_count = 0;
     free_list_.push_back(block_idx);
@@ -578,9 +724,13 @@ void llama_kv_cache_view::clear() {
         std::fill(offsets.begin(), offsets.end(), 0);
     }
     next_block_idx_ = 0;
+    reset_hot_tier();
 }
 
 bool llama_kv_cache_view::defrag(float threshold) {
+    // Defrag MOVES blocks — every stamp/state index goes stale; restart the
+    // hot-tier tracking from unknown (conservative; everything is advisory).
+    reset_hot_tier();
     // Simple defragmentation: move all used blocks to the front. Tokens map to
     // blocks via the per-slot block tables, so every move must remap the tokens
     // that point at the source block (they now live at the destination block).

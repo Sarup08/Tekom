@@ -101,11 +101,13 @@ validation at trust boundaries — not debt.
   loads everything else then throws `Token embedding weights not loaded`.
 - `handle_sigint` does nothing beyond printing.
 - `llama_scheduler` impl lives in `llama_context.cpp` (tight coupling).
-- KV pool SSD tiering (ADR 0020) Phase-1 ceilings: the `fstatvfs` headroom
-  guard is creation-time only (a disk filling mid-run can still SIGBUS on
-  writeback), no explicit hot-tier budget or admission (Splash-style quota is
-  the Phase-2 upgrade), and co-tenant page-cache churn can evict hot KV
-  (fault-in latency, not corruption). Opt-out: `TEKOM_KV_STORAGE=ram`.
+- KV pool SSD tiering (ADR 0020) ceilings: the `fstatvfs` headroom guard is
+  creation-time only (a disk filling mid-run can still SIGBUS on writeback),
+  and co-tenant page-cache churn can evict hot KV (fault-in latency, not
+  corruption). A bounded opt-in hot tier exists (ADR 0022:
+  `TEKOM_KV_HOT_BUDGET`, QSA-gather decode only; dense paths stay on the
+  emergent page-cache management); Splash-style admission/quota remains
+  future work. Opt-out: `TEKOM_KV_STORAGE=ram`.
 - NVFP4 KV (ADR 0021): in-kernel dequant deferred — the type is excluded
   from the on-the-fly `dispatch_flash_attention_quant` path (the MSL kernel
   has no NVFP4 case), so attention stages via the FP32-build path; storage
