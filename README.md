@@ -66,6 +66,20 @@ To produce source + binary TGZ/ZIP archives:
 `./scripts/package_release.py <version> <output-dir>` (a clean Release tree
 under `<output-dir>/build`, then CPack).
 
+### Homebrew
+
+```bash
+brew tap Sarup08/Tekom https://github.com/Sarup08/Tekom
+brew install Sarup08/Tekom/tekom          # builds from source (minutes)
+brew install --HEAD Sarup08/Tekom/tekom   # or track the development branch
+```
+
+The formula lives at [`Formula/tekom.rb`](Formula/tekom.rb) and ships with
+the repo. (The repo is not named `homebrew-*`, so the tap needs the explicit
+URL — the one-argument `brew tap Sarup08/Tekom` only resolves repos named
+`homebrew-<name>`.) The stable URL activates when the release checksum is
+filled in; `--HEAD` works as soon as the repo is pushed.
+
 ---
 
 ## Go deeper
