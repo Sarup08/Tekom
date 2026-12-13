@@ -1,8 +1,9 @@
 # PROJECT-GAPS.md — repo-wide flagged-work inventory
 
 Swept 2026-12-12 (release-1 @ 3dac3de); **refreshed 2026-12-13 (release-1 @
-5ed7af7)**: §B/§F counts re-censused, build&packaging brought current
-(ADRs 0023/0024), repo-hygiene flags + a state synthesis added. Sources:
+e550592)**: §B/§F counts re-censused, build&packaging brought current
+(ADRs 0023/0024), repo-hygiene flags + a state synthesis added, hygiene
+cleanup applied (e550592). Sources:
 every `TODO`/`FIXME` in code, all `ponytail:` markers (cross-checked against
 `PONYTAIL-DEBT.md`), the "Gaps / caveats" + "Known limitations" sections of
 all 11 subsystem READMEs, deferred/follow-up entries in every ADR,
@@ -55,9 +56,12 @@ upstream, packaging + brew formula verified end-to-end.
   only; Version.cmake dead/unwired; Homebrew source-only (no bottles;
   sha placeholder until release; Linux unverified — OBJCXX suspect);
   release act pending (tag → merge → push → draft, gated on GO).
-- **Repo hygiene** — `.venv` 133 MB untracked & not gitignored; stray
+- **Repo hygiene** — cleaned 2026-12-13 (e550592): AIEF→tekom rebrand (banner,
+  Web UI, demo string), internal specs/ + Improvement-suggestions docs removed,
+  compile_commands.json untracked + ignored, test/bench model paths
+  env-var-only. Remaining: `.venv` 133 MB untracked & not gitignored; stray
   `Testing/`; ~12 untracked scripts; stale backup branch + 3 stashes await
-  decision; release-1 132 ahead of origin/release-1.
+  decision; release-1 134 ahead of origin/release-1.
 - **Debt** — 13 ponytail markers, all triaged (PONYTAIL-DEBT.md).
 
 **Honest weak spots** (no trigger, no owner): anything CUDA (no device);
@@ -289,11 +293,13 @@ validation at trust boundaries — not debt.
   unverified from this machine** — `project()` requests OBJCXX
   unconditionally; that is the suspect if a Linux configure breaks (one-line
   fix — OBJCXX behind `if(APPLE)` — waits for evidence).
-- Repo hygiene (flagged 2026-12-13, not touched): `.venv/` (133 MB,
-  untracked, NOT in .gitignore), stray `Testing/` at the repo root (ctest
-  leftover), ~12 other `scripts/*` files untracked (only the release-critical
-  ones are committed; `package_release.py` was force-added from
-  `.git/info/exclude`).
+- Repo hygiene (flagged 2026-12-13; partially addressed by e550592 —
+  AIEF→tekom rebrand, specs/ + Improvement-suggestions removal,
+  compile_commands.json untracked+ignored, test/bench model paths
+  de-localized): remaining — `.venv/` (133 MB, untracked, NOT in .gitignore),
+  stray `Testing/` at the repo root (ctest leftover), ~12 other `scripts/*`
+  files untracked (only the release-critical ones are committed;
+  `package_release.py` was force-added from `.git/info/exclude`).
 
 ## D. ADR-recorded follow-ups & deferred verification
 
