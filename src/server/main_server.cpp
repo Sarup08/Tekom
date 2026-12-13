@@ -4,6 +4,7 @@
 #include <cstring>
 #include <csignal>
 #include <cstdlib>
+#include <sstream>
 #include <getopt.h>
 
 using namespace tekom;
@@ -104,6 +105,20 @@ void print_usage(const char* prog) {
               << std::endl;
 }
 
+// Parse a numeric CLI option; garbage ("-t abc", "--temp 0.7x") is a usage
+// error (clean message + exit 1), not an uncaught std::invalid_argument
+// crash. Trailing junk is rejected too: the stream must be fully consumed.
+template <typename T>
+T parse_num(const char* s, const char* opt) {
+    std::istringstream iss(s);
+    T v{};
+    if (!(iss >> v) || !iss.eof()) {
+        std::cerr << "Error: invalid value for " << opt << ": '" << s << "'\n";
+        std::exit(1);
+    }
+    return v;
+}
+
 int main(int argc, char* argv[]) {
     llama_server::server_config config;
     std::string turbo_quant_arg;
@@ -176,26 +191,26 @@ int main(int argc, char* argv[]) {
                 config.host = optarg;
                 break;
             case 'p':
-                config.port = std::stoi(optarg);
+                config.port = parse_num<int>(optarg, "--port");
                 break;
             case 'c':
-                config.ctx_size = std::stoi(optarg);
+                config.ctx_size = parse_num<int>(optarg, "--ctx-size");
                 break;
             case 'g':
-                config.n_gpu_layers = std::stoi(optarg);
+                config.n_gpu_layers = parse_num<int>(optarg, "--n-gpu-layers");
                 ngl_given = true;
                 break;
             case 'B':
-                config.batch_size = std::stoi(optarg);
+                config.batch_size = parse_num<int>(optarg, "--batch-size");
                 break;
             case 'U':
-                config.ubatch_size = std::stoi(optarg);
+                config.ubatch_size = parse_num<int>(optarg, "--ubatch-size");
                 break;
             case 't':
-                config.n_threads = std::stoi(optarg);
+                config.n_threads = parse_num<int>(optarg, "--threads");
                 break;
             case 'T':
-                config.n_threads_batch = std::stoi(optarg);
+                config.n_threads_batch = parse_num<int>(optarg, "--threads-batch");
                 break;
             case 'f':
                 config.flash_attn = true;
@@ -233,28 +248,28 @@ int main(int argc, char* argv[]) {
                 config.web_root = optarg;
                 break;
             case 'O':
-                config.timeout_seconds = std::stoi(optarg);
+                config.timeout_seconds = parse_num<int>(optarg, "--timeout");
                 break;
             case OPT_THREADS_HTTP:
-                config.n_http_threads = std::stoi(optarg);
+                config.n_http_threads = parse_num<int>(optarg, "--threads-http");
                 break;
             case 'P':
-                config.parallel = std::stoi(optarg);
+                config.parallel = parse_num<int>(optarg, "--parallel");
                 break;
             case OPT_TEMP:
-                config.temperature = std::stof(optarg);
+                config.temperature = parse_num<float>(optarg, "--temp");
                 break;
             case 'K':
-                config.top_k = std::stoi(optarg);
+                config.top_k = parse_num<int>(optarg, "--top-k");
                 break;
             case OPT_TOP_P:
-                config.top_p = std::stof(optarg);
+                config.top_p = parse_num<float>(optarg, "--top-p");
                 break;
             case OPT_MIN_P:
-                config.min_p = std::stof(optarg);
+                config.min_p = parse_num<float>(optarg, "--min-p");
                 break;
             case OPT_REPEAT_PEN:
-                config.repeat_penalty = std::stof(optarg);
+                config.repeat_penalty = parse_num<float>(optarg, "--repeat-penalty");
                 break;
             case 'l':
                 g_log_level() = log_level_from_str(optarg);
